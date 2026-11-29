@@ -38,4 +38,10 @@ class InvoiceController
     {
         \Request::all();
     }
+
+    public function export(StoreInvoiceRequest $data): void
+    {
+        $data->all();
+        $data->request->except('tenant_id');
+    }
 }

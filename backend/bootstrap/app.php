@@ -44,11 +44,21 @@ return Application::configure(basePath: dirname(__DIR__))
                 $e instanceof HttpExceptionInterface => $e->getStatusCode(),
                 default => 500,
             };
-            $code = [401 => 'unauthenticated', 403 => 'forbidden', 404 => 'not_found', 419 => 'csrf_mismatch',
-                429 => 'too_many_attempts'][$status] ?? null;
+            // A wrong method answers as a missing route; a body past the size limit as a refused
+            // file (SB-09); a bare 422 as validation_failed. Any other status has no code of its own.
+            [$status, $code] = match ($status) {
+                401 => [401, 'unauthenticated'],
+                403 => [403, 'forbidden'],
+                404, 405 => [404, 'not_found'],
+                413 => [422, 'file_invalid'],
+                419 => [419, 'csrf_mismatch'],
+                422 => [422, 'validation_failed'],
+                429 => [429, 'too_many_attempts'],
+                default => [$status, null],
+            };
             $response = $code !== null
                 ? (new ApiException($code, $status))->render()
-                : new JsonResponse(['message' => __('errors.unexpected')], $status);
+                : new JsonResponse(['message' => __('errors.unexpected', [], 'ar')], $status);
             $response->headers->add($e instanceof HttpExceptionInterface ? $e->getHeaders() : []);
 
             return $response;

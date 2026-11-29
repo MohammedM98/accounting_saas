@@ -22,6 +22,7 @@ it('SB-08 every controller returns a Resource: fails on its fixture', function (
         "{$file}:51  untyped(): no type",
         "{$file}:53  response(…)",
         "{$file}:56  maybe(): ?Tests\\Arch\\fixtures\\response\\Modules\\Trade\\Http\\Resources\\InvoiceResource",
+        "{$file}:61  __invoke(): array",
     ]);
 });
 

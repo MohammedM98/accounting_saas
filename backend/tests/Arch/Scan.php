@@ -213,18 +213,19 @@ final class Scan
     }
 
     /**
-     * SB-04: under $root, no `$guarded = []` (Pint turns array() into []), no unguard(, and no read of the whole input
-     * ($request->all(), ->input(), ->post(), ->query(), ->collect(), ->json() without a key, and
-     * ->except( at all, on $request, request() or the Request facade); in the controllers under
-     * $modules, no plain request class (Illuminate\Http\Request under any alias, the bare
-     * FormRequest, the Request facade) and no request( helper, so input arrives only through a
-     * Form Request.
+     * SB-04: under $root, no `$guarded = []` (Pint turns array() into []), no unguard(, and no
+     * read of the whole input (->all(), ->input(), ->post(), ->query(), ->collect(), ->json()
+     * without a key, and ->except( at all) on $request, request() or the Request facade, and in a
+     * controller on any receiver. In the controllers under $modules, no method takes a plain
+     * request (Illuminate\Http\Request or the bare FormRequest, however imported, read by
+     * reflection), and no file names a request class or the Request facade or calls request(,
+     * so input arrives only through a Form Request.
      *
      * @return list<string>
      */
     public static function input(string $root, string $modules): array
     {
-        $found = self::scan($root, function (array $t, int $i): ?string {
+        $found = self::scan($root, function (array $t, int $i, string $path): ?string {
             $token = $t[$i];
             if ($token->is(T_VARIABLE) && $token->text === '$guarded' && ($t[$i + 1] ?? null)?->text === '='
                 && ($t[$i + 2] ?? null)?->text === '[' && ($t[$i + 3] ?? null)?->text === ']') {
@@ -238,10 +239,13 @@ final class Scan
                 return null;
             }
             $whole = $token->text === 'except' || ($t[$i + 2] ?? null)?->text === ')';
+            $arrow = ! $t[$i - 1]->is(T_DOUBLE_COLON);
             $receiver = match (true) {
-                ($t[$i - 2] ?? null)?->text === '$request' => '$request->',
-                ($t[$i - 2] ?? null)?->text === ')' && ($t[$i - 3] ?? null)?->text === '(' && self::isName($t[$i - 4] ?? null, ['request']) => 'request()->',
-                $t[$i - 1]->is(T_DOUBLE_COLON) && self::isName($t[$i - 2] ?? null, ['Request']) => 'Request::',
+                $arrow && ($t[$i - 2] ?? null)?->text === '$request' => '$request->',
+                $arrow && ($t[$i - 2] ?? null)?->text === ')' && ($t[$i - 3] ?? null)?->text === '('
+                    && self::isName($t[$i - 4] ?? null, ['request']) => 'request()->',
+                ! $arrow && self::isName($t[$i - 2] ?? null, ['Request']) => 'Request::',
+                $arrow && str_contains("/{$path}", '/Http/Controllers/') => '->',
                 default => null,
             };
 
@@ -256,12 +260,20 @@ final class Scan
                 if ($token->is([T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED]) && in_array(strtolower(ltrim($token->text, '\\')), $request, true)) {
                     return ltrim($token->text, '\\');
                 }
-                if (self::isName($token, ['Request']) && ! $token->is(T_NAME_QUALIFIED) && ($t[$i + 1] ?? null)?->is(T_DOUBLE_COLON)) {
+                if (self::isName($token, ['Request']) && ($t[$i + 1] ?? null)?->is(T_DOUBLE_COLON)) {
                     return 'Request::';
                 }
 
                 return self::isFunctionCall($t, $i, ['request']) ? 'request(' : null;
             })];
+            foreach (self::actions($folder) as [$file, $method]) {
+                foreach ($method->getParameters() as $parameter) {
+                    $type = $parameter->getType();
+                    if ($type instanceof \ReflectionNamedType && in_array(strtolower($type->getName()), $request, true)) {
+                        $found[] = "{$file}:{$method->getStartLine()}  {$method->name}({$type->getName()} \${$parameter->name})";
+                    }
+                }
+            }
         }
         sort($found, SORT_NATURAL);
 
@@ -286,18 +298,10 @@ final class Scan
 
                 return self::isMethodCall($t, $i, ['json']) ? '->json(' : null;
             })];
-            foreach (self::classesIn($folder) as $class) {
-                foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
-                    if ($method->class !== $class || $method->isStatic() || str_starts_with($method->name, '__')) {
-                        continue;
-                    }
-                    $type = $method->getReturnType();
-                    $name = $type instanceof \ReflectionNamedType && ! $type->allowsNull() ? $type->getName() : null;
-                    if ($name !== null && (is_a($name, JsonResource::class, true)
-                        || $name === Response::class)) {
-                        continue;
-                    }
-                    $file = self::relative((string) $method->getFileName(), self::backend());
+            foreach (self::actions($folder) as [$file, $method]) {
+                $type = $method->getReturnType();
+                $name = $type instanceof \ReflectionNamedType && ! $type->allowsNull() ? $type->getName() : null;
+                if ($name === null || (! is_a($name, JsonResource::class, true) && $name !== Response::class)) {
                     $found[] = "{$file}:{$method->getStartLine()}  {$method->name}(): ".($type === null ? 'no type' : (string) $type);
                 }
             }
@@ -305,6 +309,28 @@ final class Scan
         sort($found, SORT_NATURAL);
 
         return $found;
+    }
+
+    /**
+     * The route actions of the controllers under $folder: every public, non-static method a
+     * class declares itself, __invoke included, other magic methods not; with the file's path
+     * from backend/.
+     *
+     * @return list<array{string, \ReflectionMethod}>
+     */
+    private static function actions(string $folder): array
+    {
+        $actions = [];
+        foreach (self::classesIn($folder) as $class) {
+            foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->class === $class && ! $method->isStatic()
+                    && ($method->name === '__invoke' || ! str_starts_with($method->name, '__'))) {
+                    $actions[] = [self::relative((string) $method->getFileName(), self::backend()), $method];
+                }
+            }
+        }
+
+        return $actions;
     }
 
     /**

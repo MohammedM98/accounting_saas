@@ -5,6 +5,7 @@ use App\Support\Rules\Amount;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -198,4 +199,29 @@ it('every code of rules section 6 has its Arabic line in lang/ar/errors.php', fu
     expect(rulesErrorCodes())->toHaveCount(73)
         ->and($lines)->toBe(rulesErrorCodes())
         ->and(__('errors.unexpected'))->toBe(UNEXPECTED);
+});
+
+it('answers the other client errors in the shapes of conventions C4', function () {
+    Route::get('api/v1/test/only-get', fn () => new JsonResource([]));
+    Route::post('api/v1/test/too-large', function () {
+        throw new PostTooLargeException;
+    });
+    Route::post('api/v1/test/abort-422', fn () => abort(422, 'internal text'));
+    Route::post('api/v1/test/abort-400', fn () => abort(400, 'internal text'));
+
+    postJson('api/v1/test/only-get')->assertStatus(404)->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
+    postJson('api/v1/test/too-large')->assertStatus(422)->assertExactJson([
+        'message' => rulesErrorCodes()['file_invalid'], 'code' => 'file_invalid', 'errors' => [],
+    ]);
+    postJson('api/v1/test/abort-422')->assertStatus(422)->assertExactJson([
+        'message' => 'راجع الحقول المظللة', 'code' => 'validation_failed', 'errors' => [],
+    ]);
+    postJson('api/v1/test/abort-400')->assertStatus(400)->assertExactJson(['message' => UNEXPECTED]);
+});
+
+it('answers in Arabic whatever the locale', function () {
+    app()->setLocale('en');
+
+    getJson('api/v1/test/404')->assertStatus(404)->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
+    getJson('api/v1/test/boom')->assertStatus(500)->assertExactJson(['message' => UNEXPECTED]);
 });

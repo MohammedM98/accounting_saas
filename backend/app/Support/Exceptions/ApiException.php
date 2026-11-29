@@ -21,7 +21,7 @@ final class ApiException extends RuntimeException
     /** @param array<string, list<string>> $errors Arabic messages by field */
     public function __construct(string $code, public readonly int $status, public readonly array $errors = [])
     {
-        if (! Lang::has('errors.'.$code) || $code === 'unexpected' || $status < 400 || $status > 499) {
+        if (! Lang::has('errors.'.$code, 'ar') || $code === 'unexpected' || $status < 400 || $status > 499) {
             throw new LogicException("No API error {$status} {$code} in lang/ar/errors.php.");
         }
         parent::__construct($code);
@@ -42,13 +42,13 @@ final class ApiException extends RuntimeException
         }
         $codes = array_keys($codes);
 
-        return new self(count($codes) === 1 ? (string) $codes[0] : 'validation_failed', 422, $e->errors());
+        return new self(count($codes) === 1 ? (string) $codes[0] : 'validation_failed', $e->status, $e->errors());
     }
 
     /** Laravel calls this to render the exception. A 422 always carries its errors, even none. */
     public function render(): JsonResponse
     {
-        $body = ['message' => __('errors.'.$this->errorCode), 'code' => $this->errorCode];
+        $body = ['message' => __('errors.'.$this->errorCode, [], 'ar'), 'code' => $this->errorCode];
         if ($this->errors !== [] || $this->status === 422) {
             $body['errors'] = (object) $this->errors;
         }

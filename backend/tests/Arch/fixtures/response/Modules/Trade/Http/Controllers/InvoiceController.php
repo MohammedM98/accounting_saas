@@ -58,6 +58,11 @@ class InvoiceController
         return null;
     }
 
+    public function __invoke(): array
+    {
+        return [];
+    }
+
     protected function helper(): array
     {
         return [];
