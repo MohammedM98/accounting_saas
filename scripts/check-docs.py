@@ -419,6 +419,37 @@ for pk in PACKAGES:
     all_steps += steps
 expect(len(all_steps) == len(set(all_steps)), "packages: a step code is used twice")
 
+# ui-prompts.md (brief ST-05): eleven prompts, each with the seven parts in order
+UI_PROMPTS = ["UI-1", "UI-2", "UI-3", "UI-3B", "UI-4", "UI-S1", "UI-S2", "UI-S3", "UI-S4", "UI-S5", "UI-CHECK"]
+UI_PARTS = ["Purpose", "Read first", "Build", "Rules", "States", "Check", "Hand back"]
+SHARED = """PageHeader DataTable FilterBar FormField MoneyInput DateInput EntityPicker LinesEditor
+TotalsPanel StatusBadge ConfirmDialog Toast StateBlock PrintLayout""".split()
+prompts_text = read("ui-prompts.md")
+if prompts_text is not None:
+    found = headings(prompts_text, r"^### (UI-[0-9A-Z]+)\b")
+    expect(found == UI_PROMPTS, f"ui-prompts.md: prompt headings {found}, expected {UI_PROMPTS}")
+    blocks = dict(re.findall(r"^### (UI-[0-9A-Z]+)\b.*?$(.*?)(?=^### |^## |\Z)", prompts_text, flags=re.M | re.S))
+    for p in UI_PROMPTS:
+        parts = headings(blocks.get(p, ""), r"^#### (.+?)\s*$")
+        expect(parts == UI_PARTS, f"ui-prompts.md {p}: parts {parts}, expected {UI_PARTS}")
+    owners = {}
+    for p in ["UI-3", "UI-S1", "UI-S2", "UI-S3", "UI-S4", "UI-S5"]:
+        for code in set(re.findall(r"\b(S[1-5]-\d\d)\b", blocks.get(p, ""))):
+            owners.setdefault(code, []).append(p)
+    wanted = [f"{g}-{n:02d}" for g, c in SCREEN_GROUPS.items() for n in range(1, c + 1)]
+    for code in wanted:
+        expect(len(owners.get(code, [])) == 1, f"ui-prompts.md: {code} is named by {owners.get(code, [])}, expected exactly one of UI-3, UI-S1 … UI-S5")
+    expect(set(owners) <= set(wanted), f"ui-prompts.md: unknown screen codes {sorted(set(owners) - set(wanted))}")
+    for c in SHARED:
+        expect(re.search(rf"`{c}`", blocks.get("UI-4", "")), f"ui-prompts.md UI-4: shared component `{c}` is not named")
+    pk00_steps = set(re.findall(r"`(PK-00-P\d-\d\d)`", read("packages/PK-00.md") or ""))
+    for p in ["UI-1", "UI-2", "UI-3", "UI-3B", "UI-4"]:
+        named = set(re.findall(r"\b(PK-00-P\d-\d\d)\b", blocks.get(p, "")))
+        expect(named and named <= pk00_steps, f"ui-prompts.md {p}: names no PK-00 step, or one that is not in PK-00.md: {sorted(named - pk00_steps)}")
+    expect(not re.search(r"(?<![\w/&])#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch)\(", prompts_text),
+           "ui-prompts.md writes a colour value (values live in UI-2's tokens)")
+    expect(read("ar/ui-prompts.md") is not None, "ar/ui-prompts.md: the Arabic summary of ui-prompts.md is missing")
+
 tests = read("tests.md")
 if tests is not None and rules is not None:
     for prefix, count in (("R", 12), ("V", 34)):
@@ -431,7 +462,7 @@ for path in DOCS.rglob("*.md"):
     for target in re.findall(r"\]\((?!https?:|#|mailto:)([^)#\s]+)", path.read_text(encoding="utf-8")):
         expect((path.parent / target).exists(), f"{path.relative_to(DOCS.parent)}: broken link to {target}")
 
-checked = [str(p.relative_to(DOCS)) for p in sorted(DOCS.rglob("*.md")) if p.parent.name in ("screens", "packages") or p.name in ("database.md", "rules.md", "tests.md")]
+checked = [str(p.relative_to(DOCS)) for p in sorted(DOCS.rglob("*.md")) if p.parent.name in ("screens", "packages") or p.name in ("database.md", "rules.md", "tests.md", "ui-prompts.md")]
 checked = [c for c in checked if not c.startswith(("ar/", "briefs/"))]
 if errors:
     print("\n".join(f"FAIL  {e}" for e in errors))
