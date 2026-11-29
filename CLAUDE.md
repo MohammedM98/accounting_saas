@@ -16,6 +16,7 @@ The owner reads Arabic. Talk to the owner in Arabic. Write code, commit messages
 | Fixed rules (R), validations (V), security baseline (SB), automatic entries | `docs/rules.md` |
 | The 56 screens | `docs/screens/S1.md` … `S5.md` |
 | The 13 packages and their coded steps | `docs/packages/PK-00.md` … `PK-12.md` |
+| The visual reference the interface is modelled on | `docs/ui-references.md` |
 | UI prompts | `docs/ui-prompts.md` |
 | Tests and automation | `docs/tests.md` |
 
