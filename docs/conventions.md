@@ -2,6 +2,10 @@
 
 How every session writes code and plan files, so that work done in separate sessions fits together. Where a line says "default", PK-00 may change it once, in this file, before any package depends on it.
 
+## C0. Which file wins
+
+The plan (`docs/accounting-saas.md`) wins over every other file. For the name and shape of a table, column or state, `docs/database.md` wins. For what is allowed, `docs/rules.md` wins. This file wins for how code is written. A brief explains how to write a file; once that file is written and ticked, the file wins over its brief.
+
 ## C1. Language and wording
 
 - Code, identifiers, commit messages, reference files in `docs/`: English.
