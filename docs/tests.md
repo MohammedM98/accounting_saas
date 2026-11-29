@@ -263,7 +263,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
-          cache: npm
+          # The npm cache needs the lock file, which exists from the frontend step on.
+          cache: ${{ hashFiles('frontend/package-lock.json') != '' && 'npm' || '' }}
           cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-python@v5
         with:
@@ -273,12 +274,14 @@ jobs:
         working-directory: backend
         run: composer install --no-interaction --prefer-dist --no-progress && cp .env.example .env && php artisan key:generate
       - name: Frontend dependencies
+        if: hashFiles('frontend/package-lock.json') != ''
         working-directory: frontend
         run: npm ci
-      - name: Gitleaks (pinned)
+      - name: Gitleaks (pinned, checksum verified)
         run: |
-          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
-          sudo mv gitleaks /usr/local/bin/
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
+          echo "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          sudo tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C /usr/local/bin gitleaks
       # One command runs every check, the same as on a developer's machine (section 11):
       # docs and scenario, Pint, Larastan, Pest (unit, feature, rules, arch, the books:check hook, the scenario),
       # composer audit, ESLint, tsc, Vitest, the build, npm audit, the secret scan.
@@ -353,6 +356,8 @@ on:
   schedule:
     - cron: "0 1 * * *"
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   full:
     uses: ./.github/workflows/ci.yml
@@ -373,15 +378,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
-        with: { php-version: "8.3", extensions: "bcmath, intl, mbstring, pdo_mysql, redis, zip" }
+        with: { php-version: "8.3", extensions: "bcmath, intl, mbstring, pdo_mysql, redis, zip", coverage: none }
       - working-directory: backend
         run: |
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env && php artisan key:generate
-          php artisan test --filter='R03Test|R07Test|JournalEntriesTest|InvoicesTest|ReturnsTest|VouchersTest|ChequesTest|ImportTest' --repeat=10
+          # The race tests that exist so far (the list grows with the packages). Pest has no --repeat,
+          # so each run is a fresh process; any failing run fails the job.
+          filter=""
+          for t in R03Test R07Test JournalEntriesTest InvoicesTest ReturnsTest VouchersTest ChequesTest ImportTest; do
+            if [ -n "$(find tests -name "$t.php")" ]; then filter="${filter:+$filter|}$t"; fi
+          done
+          if [ -z "$filter" ]; then echo "No race test exists yet."; exit 0; fi
+          for i in $(seq 1 10); do php artisan test --filter="$filter"; done
 ```
 
-The `full` job reuses `ci.yml` through its `workflow_call:` trigger. Every job sets `DB_CONNECTION: mysql`, so no test, and above all no race, ever runs on SQLite. GitHub emails the owner when a scheduled run fails; it is fixed the next working day in the stage that owns it (plan B8). The nightly `books:check` on production data is not a CI job: it is the Laravel schedule of section 6.
+Pest 4 has no `--repeat` option, and a filter that matches no test fails, so the job runs only the listed race tests that exist, ten times in a row in a shell loop (a repetition, never a retry: the first failing run fails the job); until the first one exists it prints that no race test exists yet. The `full` job reuses `ci.yml` through its `workflow_call:` trigger. Every job sets `DB_CONNECTION: mysql`, so no test, and above all no race, ever runs on SQLite. GitHub emails the owner when a scheduled run fails; it is fixed the next working day in the stage that owns it (plan B8). The nightly `books:check` on production data is not a CI job: it is the Laravel schedule of section 6.
 
 ### 9.3 What blocks a merge
 
