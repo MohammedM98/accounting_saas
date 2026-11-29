@@ -11,8 +11,21 @@ function Home() {
   );
 }
 
+// The dev pages: in development, and in a build with VITE_SHOW_DEV_PAGES=1 (the production-like
+// stack, staging). A production build has neither, so the import below is dropped from its bundle.
+const showDevPages = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV_PAGES === '1';
+const devRoutes: RouteObject[] = showDevPages
+  ? [
+      {
+        path: '/dev/ui',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/UiGallery')).UiGallery }),
+      },
+    ]
+  : [];
+
 // Each screen adds its route here (ui-prompts 1.4).
-export const routes: RouteObject[] = [{ path: '/', element: <Home /> }];
+export const routes: RouteObject[] = [{ path: '/', element: <Home /> }, ...devRoutes];
 
 export function createAppRouter(history: 'browser' | 'memory' = 'browser') {
   return history === 'memory' ? createMemoryRouter(routes) : createBrowserRouter(routes);
