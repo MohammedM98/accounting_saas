@@ -13,7 +13,7 @@ export const socialButtonVariants = tv({
   slots: {
     root: [
       // base
-      'relative inline-flex h-10 items-center justify-center gap-3.5 whitespace-nowrap rounded-10 px-4 text-label-sm outline-hidden',
+      'touch-target relative inline-flex h-10 items-center justify-center gap-3.5 whitespace-nowrap rounded-10 px-4 text-label-sm outline-hidden',
       'transition duration-200 ease-out',
       // focus
       'focus:outline-hidden',

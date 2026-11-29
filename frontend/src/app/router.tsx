@@ -21,6 +21,11 @@ const devRoutes: RouteObject[] = showDevPages
         HydrateFallback: () => null,
         lazy: async () => ({ Component: (await import('./dev/UiGallery')).UiGallery }),
       },
+      {
+        path: '/dev/style',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/StyleGuide')).StyleGuide }),
+      },
     ]
   : [];
 

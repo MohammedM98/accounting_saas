@@ -54,7 +54,7 @@ const horizontalStepperItemVariants = tv({
   slots: {
     root: [
       // base
-      'flex items-center gap-2 text-paragraph-sm',
+      'touch-target relative flex items-center gap-2 text-paragraph-sm',
     ],
     indicator: [
       // base

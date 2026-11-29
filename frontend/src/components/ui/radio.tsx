@@ -17,7 +17,7 @@ const RadioGroupItem = React.forwardRef<
     <RadioGroupPrimitive.Item
       ref={forwardedRef}
       className={cn(
-        'group/radio relative size-5 shrink-0 outline-hidden focus:outline-hidden',
+        'touch-target group/radio relative size-5 shrink-0 outline-hidden focus:outline-hidden',
         className,
       )}
       {...rest}

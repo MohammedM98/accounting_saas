@@ -47,7 +47,7 @@ function Calendar({
         day: 'group/cell relative size-10 shrink-0 select-none p-0',
         day_button: cn(
           // base
-          'flex size-10 shrink-0 items-center justify-center rounded-lg text-center text-label-sm text-text-sub-600 outline-hidden',
+          'touch-target relative flex size-10 shrink-0 items-center justify-center rounded-lg text-center text-label-sm text-text-sub-600 outline-hidden',
           'transition duration-200 ease-out',
           // hover
           'hover:bg-bg-weak-50 hover:text-text-strong-950',

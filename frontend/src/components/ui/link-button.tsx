@@ -13,7 +13,7 @@ export const linkButtonVariants = tv({
   slots: {
     root: [
       // base
-      'group inline-flex items-center justify-center whitespace-nowrap outline-hidden',
+      'touch-target relative group inline-flex items-center justify-center whitespace-nowrap outline-hidden',
       'transition duration-200 ease-out',
       'underline decoration-transparent underline-offset-[3px]',
       // hover

@@ -44,7 +44,7 @@ const TabMenuVerticalTrigger = React.forwardRef<
       ref={forwardedRef}
       className={cn(
         // base
-        'group/tab-item w-full rounded-lg p-2 text-start text-label-sm text-text-sub-600 outline-hidden',
+        'touch-target relative group/tab-item w-full rounded-lg p-2 text-start text-label-sm text-text-sub-600 outline-hidden',
         'grid auto-cols-auto grid-flow-col grid-cols-[auto_minmax(0,1fr)] items-center gap-1.5',
         'transition duration-200 ease-out',
         // hover
