@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Consistency test for the plan files in docs/.
+
+Checks only the files that exist, so it can run from the first planning step.
+Exit code 0 = consistent, 1 = at least one difference.
+"""
+import re
+import sys
+from pathlib import Path
+
+DOCS = Path(__file__).resolve().parent.parent / "docs"
+
+TABLES = """tenants users branches roles permissions sessions password_reset_tokens
+audit_logs tenant_settings document_sequences attachments plans subscriptions
+currencies exchange_rates fiscal_years periods accounts cost_centers
+journal_entries journal_lines taxes
+partners cash_accounts invoices invoice_items vouchers voucher_allocations
+cheques cheque_events""".split()
+
+SCREEN_GROUPS = {"S1": 14, "S2": 9, "S3": 19, "S4": 7, "S5": 7}
+PACKAGES = [f"PK-{n:02d}" for n in range(13)]
+# tables and screens per package, from section A7 of accounting-saas.md
+PACKAGE_SIZES = {
+    "PK-00": (0, 2), "PK-01": (6, 2), "PK-02": (2, 7), "PK-03": (3, 3),
+    "PK-04": (4, 4), "PK-05": (3, 5), "PK-06": (3, 4), "PK-07": (3, 7),
+    "PK-08": (4, 8), "PK-09": (0, 7), "PK-10": (2, 5), "PK-11": (0, 2),
+    "PK-12": (0, 0),
+}
+
+errors = []
+
+
+def read(name):
+    path = DOCS / name
+    return path.read_text(encoding="utf-8") if path.exists() else None
+
+
+def expect(condition, message):
+    if not condition:
+        errors.append(message)
+
+
+def headings(text, pattern):
+    return re.findall(pattern, text, flags=re.M)
+
+
+def ids(text, prefix, count):
+    """Every id prefix-01..prefix-count is defined exactly once as a heading."""
+    found = headings(text, rf"^#+\s+`?({prefix}-\d\d)\b")
+    wanted = [f"{prefix}-{n:02d}" for n in range(1, count + 1)]
+    return found, wanted
+
+
+assert len(TABLES) == 30 and sum(SCREEN_GROUPS.values()) == 56
+
+db = read("database.md")
+if db is not None:
+    found = headings(db, r"^###\s+`([a-z_]+)`")
+    expect(sorted(found) == sorted(TABLES),
+           f"database.md: table headings differ from the 30 tables: "
+           f"missing {sorted(set(TABLES) - set(found))}, extra {sorted(set(found) - set(TABLES))}, "
+           f"duplicates {sorted({t for t in found if found.count(t) > 1})}")
+    # every table is assigned to exactly one package: a line "Package: PK-nn" under its heading
+    owners = dict(re.findall(r"^###\s+`([a-z_]+)`\s*\n+Package:\s*(PK-\d\d)", db, flags=re.M))
+    expect(set(owners) == set(found), f"database.md: tables without a 'Package: PK-nn' line: {sorted(set(found) - set(owners))}")
+    for pk, (tables, _) in PACKAGE_SIZES.items():
+        got = sum(1 for v in owners.values() if v == pk)
+        expect(got == tables, f"database.md: {pk} owns {got} tables, section A7 says {tables}")
+
+rules = read("rules.md")
+if rules is not None:
+    for prefix, count in (("R", 12), ("V", 34), ("SB", 12)):
+        found, wanted = ids(rules, prefix, count)
+        expect(found == wanted, f"rules.md: {prefix} ids are {len(found)}, expected {prefix}-01..{prefix}-{count:02d} once each, in order")
+
+screens = read("screens.md")
+if screens is not None:
+    owners = re.findall(r"^###\s+`?(S[1-5])-(\d\d)\b.*\n+Package:\s*(PK-\d\d)", screens, flags=re.M)
+    for group, count in SCREEN_GROUPS.items():
+        got = [n for g, n, _ in owners if g == group]
+        expect(got == [f"{n:02d}" for n in range(1, count + 1)],
+               f"screens.md: group {group} has {len(got)} screens with a 'Package:' line, expected {count} numbered in order")
+    for pk, (_, count) in PACKAGE_SIZES.items():
+        got = sum(1 for _, _, p in owners if p == pk)
+        expect(got == count, f"screens.md: {pk} owns {got} screens, section A7 says {count}")
+
+packages = read("packages.md")
+if packages is not None:
+    found = headings(packages, r"^##\s+(PK-\d\d)\b")
+    expect(found == PACKAGES, f"packages.md: package headings are {found}, expected PK-00..PK-12 in order")
+    steps = headings(packages, r"^-\s+\[[ x]\]\s+`(PK-\d\d-P\d-\d\d)`")
+    expect(len(steps) == len(set(steps)), "packages.md: a step code is used twice")
+    for pk in PACKAGES:
+        expect(any(s.startswith(pk) for s in steps), f"packages.md: {pk} has no steps written as '- [ ] `{pk}-P1-01` ...'")
+
+tests = read("tests.md")
+if tests is not None and rules is not None:
+    for prefix, count in (("R", 12), ("V", 34)):
+        for n in range(1, count + 1):
+            code = f"{prefix}-{n:02d}"
+            expect(re.search(rf"\b{code}\b", tests), f"tests.md: no test named for {code}")
+
+# links between the docs must point at files that exist
+for path in DOCS.rglob("*.md"):
+    for target in re.findall(r"\]\((?!https?:|#|mailto:)([^)#\s]+)", path.read_text(encoding="utf-8")):
+        expect((path.parent / target).exists(), f"{path.relative_to(DOCS.parent)}: broken link to {target}")
+
+checked = [n for n in ("database.md", "rules.md", "screens.md", "packages.md", "tests.md") if (DOCS / n).exists()]
+if errors:
+    print("\n".join(f"FAIL  {e}" for e in errors))
+    sys.exit(1)
+print(f"OK  docs consistent (checked: {', '.join(checked) or 'no detailed files yet'})")
