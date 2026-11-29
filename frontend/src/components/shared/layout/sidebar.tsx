@@ -1,5 +1,5 @@
 import { RiArrowLeftSLine, type RemixiconComponentType } from '@remixicon/react';
-import type { HTMLAttributes, ReactNode } from 'react';
+import { useId, type HTMLAttributes, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, type Location } from 'react-router';
 import * as Badge from '@/components/ui/badge';
@@ -110,6 +110,8 @@ function Frame({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
 export function Sidebar({ sections, subscription, subscriptionTo, header, className }: SidebarProps) {
   const { t } = useTranslation();
   const location = useLocation();
+  // The drawer draws a second sidebar on a phone; each copy needs its own heading ids.
+  const idPrefix = useId();
   const shown = sections.filter((section) => section.items.length > 0);
   // One current item: the longest match, so `/accounts` and `/accounts/12` never mark two items.
   const currentTo = shown
@@ -126,7 +128,7 @@ export function Sidebar({ sections, subscription, subscriptionTo, header, classN
 
       <nav aria-label={t('shell.sidebar.label')} className='-mx-1 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-1'>
         {shown.map((section) => {
-          const id = `sidebar-section-${section.key}`;
+          const id = `${idPrefix}-section-${section.key}`;
           return (
             <div key={section.key}>
               {section.label && (

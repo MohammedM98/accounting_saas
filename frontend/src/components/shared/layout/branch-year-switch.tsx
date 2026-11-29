@@ -43,44 +43,57 @@ function write(key: string, value: string) {
   }
 }
 
-function stored(key: string, options: SwitchOption[] | undefined, fallback: number | null, allowAll: boolean) {
-  const value = read(key);
+function stored(value: string | null, options: SwitchOption[] | undefined, fallback: number | null, allowAll: boolean) {
   if (value === ALL && allowAll) return null;
   const id = value === null ? NaN : Number(value);
   return options?.some((o) => o.id === id) ? id : fallback;
 }
 
-/** The stored choice of a user, checked against the lists; what the shell reads to set the filters. */
-export function readBranchYear(
-  userId: number,
-  lists: Pick<BranchYearSwitchProps, 'branches' | 'years' | 'defaultBranchId' | 'defaultYearId'>,
-): BranchYear {
+type Lists = Pick<BranchYearSwitchProps, 'branches' | 'years' | 'defaultBranchId' | 'defaultYearId'>;
+
+function resolve(raw: { branch: string | null; year: string | null }, lists: Lists): BranchYear {
   return {
-    branchId: stored(storageKey('branch', userId), lists.branches, lists.defaultBranchId, true),
-    yearId: stored(storageKey('year', userId), lists.years, lists.defaultYearId, false),
+    branchId: stored(raw.branch, lists.branches, lists.defaultBranchId, true),
+    yearId: stored(raw.year, lists.years, lists.defaultYearId, false),
   };
+}
+
+/** The stored choice of a user, checked against the lists; what the shell reads to set the filters. */
+export function readBranchYear(userId: number, lists: Lists): BranchYear {
+  return resolve({ branch: read(storageKey('branch', userId)), year: read(storageKey('year', userId)) }, lists);
 }
 
 export function BranchYearSwitch({ userId, branches, years, defaultBranchId, defaultYearId, onChange, className }: BranchYearSwitchProps) {
   const { t } = useTranslation();
-  const [choice, setChoice] = useState(() => readBranchYear(userId, { branches, years, defaultBranchId, defaultYearId }));
+  // What this visit picked, over what is stored. The value is worked out on every render, so a list
+  // that arrives later (the years after the branches) still finds the stored choice.
+  // Kept with its user id, so another user signing in without a reload starts from their own choice.
+  const [state, setPicked] = useState<{ userId: number; branch?: string; year?: string }>({ userId });
+  const picked = state.userId === userId ? state : { userId };
+  const choice = resolve(
+    {
+      branch: picked.branch ?? read(storageKey('branch', userId)),
+      year: picked.year ?? read(storageKey('year', userId)),
+    },
+    { branches, years, defaultBranchId, defaultYearId },
+  );
 
   if (!branches && !years) return null;
 
-  const change = (next: BranchYear) => {
-    setChoice(next);
-    write(storageKey('branch', userId), next.branchId === null ? ALL : String(next.branchId));
-    if (next.yearId !== null) write(storageKey('year', userId), String(next.yearId));
-    onChange?.(next);
+  // Each select stores only its own value: a branch change leaves the year on its default.
+  const change = (what: 'branch' | 'year', value: string) => {
+    setPicked({ ...picked, [what]: value });
+    write(storageKey(what, userId), value);
+    onChange?.(what === 'branch' ? { ...choice, branchId: value === ALL ? null : Number(value) } : { ...choice, yearId: Number(value) });
   };
 
   return (
-    <div className={cn('flex items-center gap-2', className)} data-shell-switch>
+    <div className={cn('flex items-center gap-2', className)}>
       {branches && (
         <Select.Root
           size='xsmall'
           value={choice.branchId === null ? ALL : String(choice.branchId)}
-          onValueChange={(value) => change({ ...choice, branchId: value === ALL ? null : Number(value) })}
+          onValueChange={(value) => change('branch', value)}
         >
           <Select.Trigger aria-label={t('shell.switch.branch')} className='w-auto min-w-36'>
             <Select.Value />
@@ -99,7 +112,7 @@ export function BranchYearSwitch({ userId, branches, years, defaultBranchId, def
         <Select.Root
           size='xsmall'
           value={choice.yearId === null ? undefined : String(choice.yearId)}
-          onValueChange={(value) => change({ ...choice, yearId: Number(value) })}
+          onValueChange={(value) => change('year', value)}
         >
           <Select.Trigger aria-label={t('shell.switch.year')} className='w-auto min-w-28'>
             <Select.Value placeholder={t('shell.switch.year')} />

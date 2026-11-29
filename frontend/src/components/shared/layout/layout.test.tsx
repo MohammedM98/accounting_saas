@@ -108,6 +108,9 @@ describe('the shell pieces', () => {
     choose(branch, 'رام الله');
     expect(branch).toHaveTextContent('رام الله');
     expect(onChange).toHaveBeenLastCalledWith({ branchId: 2, yearId: 11 });
+    // Only the branch is stored: the year stays on its default until the user picks one.
+    expect(localStorage.getItem('shell.branch.7')).toBe('2');
+    expect(localStorage.getItem('shell.year.7')).toBeNull();
     first.unmount();
 
     // The same user finds the choice again; another user starts from their own default.
@@ -129,6 +132,25 @@ describe('the shell pieces', () => {
     localStorage.setItem('shell.branch.9', '99');
     renderAt('/', <BranchYearSwitch userId={9} branches={branches} years={years} defaultBranchId={null} defaultYearId={11} />);
     expect(screen.getByRole('combobox', { name: 'الفرع' })).toHaveTextContent('كل الفروع');
+
+    // A list that arrives after the first render still finds the stored choice.
+    localStorage.setItem('shell.year.7', '10');
+    const late = renderAt('/', <BranchYearSwitch userId={7} branches={branches} defaultBranchId={null} defaultYearId={11} />);
+    late.rerender(
+      <Providers>
+        <RouterProvider
+          router={createMemoryRouter([
+            {
+              path: '*',
+              element: (
+                <BranchYearSwitch userId={7} branches={branches} years={years} defaultBranchId={null} defaultYearId={11} />
+              ),
+            },
+          ])}
+        />
+      </Providers>,
+    );
+    expect(screen.getAllByRole('combobox', { name: 'السنة المالية' }).at(-1)).toHaveTextContent('2026');
 
     // Nothing is sent to the server.
     expect(fetchSpy).not.toHaveBeenCalled();
