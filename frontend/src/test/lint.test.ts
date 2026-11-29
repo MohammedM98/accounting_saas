@@ -55,6 +55,11 @@ describe('the screen check', () => {
     ['state-variant.tsx', /"hover:grid"/],
     ['style-prop.tsx', /style/],
     ['css-import.tsx', /index\.css/],
+    ['side-effect-import.tsx', /side effects/],
+    ['class-lookup.tsx', /"bg-orange-500"/],
+    ['class-imported.tsx', /cannot read/],
+    ['class-spread.tsx', /"rounded-full"/],
+    ['class-concatenated.tsx', /"text-red-600"/],
   ])('refuses the rest of the styling a screen could do: %s', async (file, message) => {
     expect(await lint(`features/${file}`)).toEqual([expect.stringMatching(message)]);
   });

@@ -2,6 +2,8 @@
 import * as Button from '@/components/ui/button';
 import { cn } from '@/utils/cn';
 
+const columns = { narrow: 'col-span-1', wide: 'col-span-2' };
+
 export function Layout({ wide }: { wide: boolean }) {
   return (
     <div className='grid grid-cols-1 gap-4 md:grid-cols-3'>
@@ -9,7 +11,8 @@ export function Layout({ wide }: { wide: boolean }) {
       <Button.Root className='order-last max-w-sm grow md:order-first' variant='primary'>
         x
       </Button.Root>
-      <div className='hidden lg:block'>x</div>
+      <div className={columns[wide ? 'wide' : 'narrow']}>x</div>
+      <div className={wide ? 'hidden lg:block' : `flex ${columns.wide}`}>x</div>
     </div>
   );
 }

@@ -29,6 +29,7 @@ const LAYOUT = new RegExp(
 // Only a breakpoint may change the layout; hover, focus, dark and the rest change the look.
 const BREAKPOINT = /^(?:max-)?(?:sm|md|lg|xl|2xl)$/;
 const CLASS_HELPERS = new Set(['cn', 'clsx', 'cx', 'twMerge', 'twJoin']);
+const CLASS_PROP = /^class(?:Name)?$|ClassName$/;
 
 function isLayout(cls) {
   const parts = cls.split(':');
@@ -44,19 +45,11 @@ function findVariable(scope, name) {
   return null;
 }
 
-/** The expression a `const` name or `obj.key` stands for, when it is written in this file. */
+/** The expression a `const` name of this file stands for, or undefined when the check cannot read it. */
 function resolve(node, scope) {
-  if (node.type === 'Identifier') {
-    const def = findVariable(scope, node.name)?.defs[0];
-    return def?.node.type === 'VariableDeclarator' && def.parent?.kind === 'const' ? def.node.init : null;
-  }
-  if (node.type === 'MemberExpression') {
-    const object = node.object.type === 'ObjectExpression' ? node.object : resolve(node.object, scope);
-    const key = node.computed ? node.property.value : node.property.name;
-    const prop = object?.type === 'ObjectExpression' && object.properties.find((p) => propName(p) === key);
-    return prop ? prop.value : null;
-  }
-  return null;
+  const def = findVariable(scope, node.name)?.defs[0];
+  const plain = def?.node.type === 'VariableDeclarator' && def.node.id.type === 'Identifier';
+  return plain && def.parent?.kind === 'const' ? def.node.init : undefined;
 }
 
 function propName(p) {
@@ -64,39 +57,56 @@ function propName(p) {
   return p.key.type === 'Identifier' && !p.computed ? p.key.name : p.key.value;
 }
 
-/** Every piece of class text an expression can produce, with the node that wrote it. */
+/**
+ * Every piece of class text an expression can produce, with the node that wrote it. A piece the check
+ * cannot follow (an import, a parameter, a call other than cn()) comes back as `{ node, unreadable }`.
+ */
 function classTexts(node, scope, seen = new Set()) {
   if (!node || seen.has(node)) return [];
   seen.add(node);
   const all = (nodes) => nodes.flatMap((n) => classTexts(n, scope, seen));
+  const unreadable = [{ node, unreadable: true }];
   switch (node.type) {
     case 'Literal':
       return typeof node.value === 'string' ? [{ node, text: node.value }] : [];
     case 'TemplateLiteral':
       return [...node.quasis.map((q) => ({ node: q, text: q.value.cooked ?? '' })), ...all(node.expressions)];
+    case 'BinaryExpression':
+      return node.operator === '+' ? all([node.left, node.right]) : unreadable;
     case 'ConditionalExpression':
       return all([node.consequent, node.alternate]);
     case 'LogicalExpression':
-      return all([node.left, node.right]);
+      // `wide && 'w-full'`: the left side of && is the condition.
+      return all(node.operator === '&&' ? [node.right] : [node.left, node.right]);
     case 'CallExpression':
-      return all(node.arguments);
+      return node.callee.type === 'Identifier' && CLASS_HELPERS.has(node.callee.name) ? all(node.arguments) : unreadable;
     case 'ArrayExpression':
       return all(node.elements);
     case 'ObjectExpression':
       // clsx's `{ 'class-name': condition }`: the keys are the classes.
       return node.properties.flatMap((p) => {
         const name = propName(p);
-        return typeof name === 'string' ? [{ node: p.key, text: name }] : [];
+        return typeof name === 'string' ? [{ node: p.key, text: name }] : [{ node: p, unreadable: true }];
       });
     case 'TSAsExpression':
     case 'TSSatisfiesExpression':
     case 'TSNonNullExpression':
       return classTexts(node.expression, scope, seen);
-    case 'Identifier':
-    case 'MemberExpression':
-      return classTexts(resolve(node, scope), scope, seen);
+    case 'Identifier': {
+      if (node.name === 'undefined') return [];
+      const init = resolve(node, scope);
+      return init ? classTexts(init, scope, seen) : unreadable;
+    }
+    case 'MemberExpression': {
+      // `styles.box` reads that value; `tone[kind]` could be any of them, so it reads them all.
+      const object = node.object.type === 'Identifier' ? resolve(node.object, scope) : node.object;
+      if (object?.type !== 'ObjectExpression') return unreadable;
+      const key = !node.computed ? node.property.name : node.property.type === 'Literal' ? node.property.value : null;
+      const values = object.properties.filter((p) => key === null || propName(p) === key).map((p) => p.value);
+      return values.length ? all(values) : unreadable;
+    }
     default:
-      return [];
+      return unreadable;
   }
 }
 
@@ -119,6 +129,9 @@ const noScreenStyling = {
       variants: 'A screen defines no tv() block: a variant is added in the component\'s own file (C6).',
       stylesheet: 'A screen brings no stylesheet of its own ("{{source}}"): styles live in src/styles/ (C6).',
       style: 'A screen sets no inline style: the look comes from the components (C6).',
+      unreadable:
+        'The check cannot read this class value: a screen writes its classes out here, as strings, consts of this file or cn() of those (C6, UI-CHECK).',
+      sideEffect: 'A screen imports nothing for its side effects ("{{source}}"); a stylesheet belongs in src/styles/ (C6).',
     },
     schema: [],
   },
@@ -126,11 +139,12 @@ const noScreenStyling = {
     const reported = new Set();
     const checkClasses = (expression) => {
       const scope = context.sourceCode.getScope(expression);
-      for (const { node, text } of classTexts(expression, scope)) {
-        const bad = text.split(/\s+/).find((cls) => cls && !isLayout(cls));
-        if (bad && !reported.has(node)) {
+      for (const { node, text, unreadable } of classTexts(expression, scope)) {
+        if (reported.has(node)) continue;
+        const bad = unreadable ? null : text.split(/\s+/).find((cls) => cls && !isLayout(cls));
+        if (unreadable || bad) {
           reported.add(node);
-          context.report({ node, messageId: 'cls', data: { cls: bad } });
+          context.report(unreadable ? { node, messageId: 'unreadable' } : { node, messageId: 'cls', data: { cls: bad } });
         }
       }
     };
@@ -140,13 +154,20 @@ const noScreenStyling = {
         if (PRIMITIVE.test(source)) context.report({ node, messageId: 'primitive', data: { source } });
         else if (VARIANTS.test(source)) context.report({ node, messageId: 'variants' });
         else if (STYLESHEET.test(source)) context.report({ node, messageId: 'stylesheet', data: { source } });
+        else if (node.parent.type === 'ImportDeclaration' && node.parent.specifiers.length === 0) {
+          context.report({ node, messageId: 'sideEffect', data: { source } });
+        }
       }),
       JSXAttribute(node) {
         const name = node.name.type === 'JSXIdentifier' ? node.name.name : '';
         if (name === 'style') context.report({ node, messageId: 'style' });
-        else if (/^class(?:Name)?$|ClassName$/.test(name) && node.value) {
+        else if (CLASS_PROP.test(name) && node.value) {
           checkClasses(node.value.type === 'JSXExpressionContainer' ? node.value.expression : node.value);
         }
+      },
+      // `{ className: '…' }` in a props object, spread onto a component or passed on.
+      Property(node) {
+        if (CLASS_PROP.test(propName(node) ?? '')) checkClasses(node.value);
       },
       CallExpression(node) {
         if (node.callee.type === 'Identifier' && CLASS_HELPERS.has(node.callee.name)) checkClasses(node);
@@ -169,7 +190,7 @@ const sharedImports = {
     schema: [],
   },
   create(context) {
-    const src = path.join(context.cwd, 'src');
+    const src = path.join(import.meta.dirname, '..', 'src');
     const inShared = (source) => {
       if (source.startsWith('@/')) return SHARED_ALIAS.test(source);
       const rel = path.relative(src, path.resolve(path.dirname(context.filename), source)).split(path.sep).join('/');
