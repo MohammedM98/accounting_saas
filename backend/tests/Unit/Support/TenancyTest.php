@@ -1,5 +1,7 @@
 <?php
 
+namespace Tests\Unit\Support;
+
 use App\Support\BelongsToTenant;
 use App\Support\Jobs\Middleware\WithTenant;
 use App\Support\MissingTenant;
@@ -10,6 +12,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use LogicException;
+use RuntimeException;
 
 /*
 | R-08 below the API: TenantContext, BelongsToTenant and WithTenant on a table made inside the test
@@ -114,8 +118,29 @@ it('refuses to save a row of another company', function () {
     $loaded = TenancyRow::withoutGlobalScope('tenant')->findOrFail($theirs->id);
     $loaded->name = 'changed';
     expect(fn () => $loaded->save())->toThrow(LogicException::class)
+        ->and(fn () => $loaded->saveQuietly())->toThrow(LogicException::class)
         ->and(fn () => $loaded->delete())->toThrow(LogicException::class)
-        ->and(DB::table('tenancy_rows')->pluck('tenant_id', 'name')->all())->toBe(['B' => 9, 'A' => 7]);
+        ->and(fn () => $loaded->deleteQuietly())->toThrow(LogicException::class);
+
+    // Saved without events, or loaded without its tenant_id, it is still refused.
+    $mine->refresh()->tenant_id = 9;
+    expect(fn () => $mine->saveQuietly())->toThrow(LogicException::class);
+    $blind = TenancyRow::withoutGlobalScope('tenant')->select('id', 'name')->findOrFail($theirs->id);
+    $blind->name = 'changed';
+    expect(fn () => $blind->save())->toThrow(LogicException::class);
+
+    // Bulk writes: no update moves a row, no insert or upsert writes another company's row.
+    expect(fn () => TenancyRow::query()->update(['tenant_id' => 9]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::insert([['name' => 'D', 'tenant_id' => 9]]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->insertGetId(['name' => 'D', 'tenant_id' => 9]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->upsert([['id' => $theirs->id, 'name' => 'D']], ['id']))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->updateOrInsert(['id' => $theirs->id], ['name' => 'D']))->toThrow(LogicException::class)
+        ->and(DB::table('tenancy_rows')->orderBy('id')->pluck('tenant_id', 'name')->all())->toBe(['B' => 9, 'A' => 7]);
+
+    (new TenancyRow(['name' => 'quiet']))->saveQuietly();
+    TenancyRow::insert([['name' => 'bulk']]);
+    TenancyRow::query()->insertOrIgnore(['name' => 'ignored']);
+    expect(DB::table('tenancy_rows')->whereIn('name', ['quiet', 'bulk', 'ignored'])->pluck('tenant_id')->all())->toBe([7, 7, 7]);
 });
 
 it('throws when no company is set', function () {
@@ -142,6 +167,12 @@ it('a queued job runs inside its company and clears it after', function () {
     expect(TenancyJob::$seen)->toBe([7, 7])
         ->and(tenancy()->id())->toBe(9)
         ->and(DB::table('tenancy_rows')->pluck('tenant_id')->all())->toBe([7, 7]);
+
+    // A job without a public int tenantId is refused before it runs.
+    expect(fn () => (new WithTenant)->handle(new class
+    {
+        public function __construct(protected int $tenantId = 7) {}
+    }, fn () => null))->toThrow(MissingTenant::class);
 
     // The company comes back even when the code inside run() throws.
     expect(fn () => tenancy()->run(7, fn () => throw new RuntimeException('boom')))->toThrow(RuntimeException::class)

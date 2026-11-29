@@ -9,13 +9,15 @@ use Closure;
 /**
  * Job middleware: a queued job carries the public int property `tenantId` and runs inside
  * TenantContext::run, so it reads and writes only its own company and leaves no company behind
- * (conventions C3).
+ * (conventions C3). A job carries ids, not company models: SerializesModels restores a model's
+ * relations before any middleware runs, so their scoped queries would throw MissingTenant.
  */
 final class WithTenant
 {
     public function handle(object $job, Closure $next): mixed
     {
-        $tenantId = property_exists($job, 'tenantId') ? $job->tenantId : null;
+        // Public properties only, so a protected tenantId is refused with MissingTenant, not an Error.
+        $tenantId = get_object_vars($job)['tenantId'] ?? null;
 
         if (! is_int($tenantId)) {
             throw MissingTenant::make();
