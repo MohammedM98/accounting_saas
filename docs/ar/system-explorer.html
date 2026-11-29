@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مستكشف نظام المحاسبة</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;display=swap">
+<style>/* Layout: a ledger sheet. Index on the start side, one reading column, diagrams in their own scrolling boxes. */
+:root {
+  --bg: #f5f7f6; --panel: #ffffff; --panel-2: #ecf0ee;
+  --ink: #15201d; --ink-2: #47544f; --ink-3: #63706b;
+  --line: rgba(21, 32, 29, .13); --line-2: rgba(21, 32, 29, .28);
+  --accent: #0b6652; --accent-bg: #dff0ea;
+  --sys: #35568a; --sys-bg: #e7eef8; --acc: #0b6652; --acc-bg: #dff0ea; --trd: #8a5410; --trd-bg: #f7ecd9;
+  --sans: "IBM Plex Sans Arabic", "Segoe UI", "Geeza Pro", "Noto Sans Arabic", Tahoma, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1413; --panel: #161d1b; --panel-2: #1e2725;
+    --ink: #e7edeb; --ink-2: #aab6b2; --ink-3: #8a9692;
+    --line: rgba(231, 237, 235, .14); --line-2: rgba(231, 237, 235, .32);
+    --accent: #62c7af; --accent-bg: #15332c;
+    --sys: #93b3ea; --sys-bg: #1a2436; --acc: #62c7af; --acc-bg: #15332c; --trd: #e2ae62; --trd-bg: #35291a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1413; --panel: #161d1b; --panel-2: #1e2725;
+  --ink: #e7edeb; --ink-2: #aab6b2; --ink-3: #8a9692;
+  --line: rgba(231, 237, 235, .14); --line-2: rgba(231, 237, 235, .32);
+  --accent: #62c7af; --accent-bg: #15332c;
+  --sys: #93b3ea; --sys-bg: #1a2436; --acc: #62c7af; --acc-bg: #15332c; --trd: #e2ae62; --trd-bg: #35291a;
+  color-scheme: dark;
+}
+:root { --slab: #ffffff; --slab-s1: #cfd7d3; --slab-s2: #dfe5e2; --room: #e3e8e6; --room-s1: #a9b4b0; --room-s2: #bfc8c5; --key-s1: #084c3d; --key-s2: #0a5a48; --on-accent: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --slab: #232d2a; --slab-s1: #131917; --slab-s2: #1a2220; --room: #34413d; --room-s1: #222b29; --room-s2: #2a3532; --key-s1: #2f8f79; --key-s2: #46ab94; --on-accent: #0f1413; } }
+:root[data-theme="dark"] { --slab: #232d2a; --slab-s1: #131917; --slab-s2: #1a2220; --room: #34413d; --room-s1: #222b29; --room-s2: #2a3532; --key-s1: #2f8f79; --key-s2: #46ab94; --on-accent: #0f1413; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+.page { font-family: var(--sans); font-size: 16px; line-height: 1.75; text-align: start; -webkit-text-size-adjust: 100%; }
+.page[lang="en"] { --sans: "IBM Plex Sans", "IBM Plex Sans Arabic", "Segoe UI", system-ui, sans-serif; line-height: 1.6; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 440px; max-width: 1480px; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); gap: 32px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+bdi { unicode-bidi: isolate; }
+
+/* stage */
+.stage-wrap { position: sticky; top: env(safe-area-inset-top, 0px); height: 100vh; min-height: 480px; display: flex; flex-direction: column; padding-block: 16px; gap: 12px; }
+.bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bar h1 { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; margin-inline-end: auto; }
+.btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; font-size: 13.5px; line-height: 1.5; cursor: pointer; color: var(--ink-2); }
+.btn:hover { background: var(--panel-2); color: var(--ink); }
+.btn[aria-pressed="true"] { background: var(--panel-2); color: var(--ink); border-color: var(--ink-3); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn:disabled { opacity: .4; cursor: default; }
+.stage { position: relative; flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.stage.dragging { cursor: grabbing; }
+.crumbs { position: absolute; inset-block-start: 12px; inset-inline-start: 12px; z-index: 5; display: flex; gap: 4px; align-items: center; font-size: 13.5px; flex-wrap: wrap; }
+.crumbs button { border: 0; background: var(--panel-2); padding: 4px 10px; border-radius: 8px; cursor: pointer; color: var(--ink-2); }
+.crumbs button[aria-current] { color: var(--ink); font-weight: 500; cursor: default; }
+.crumbs span { color: var(--ink-3); }
+.tools { position: absolute; inset-block-end: 12px; inset-inline-start: 12px; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap; }
+.tools .btn { background: var(--panel); }
+.hint { position: absolute; inset-block-end: 16px; inset-inline-end: 16px; z-index: 5; font-size: 12.5px; color: var(--ink-3); }
+.scene { position: absolute; inset: 0; perspective: 2600px; }
+.world { position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; margin: -150px 0 0 -150px; transform-style: preserve-3d; direction: ltr;
+  transform: scale(var(--s, 1)) rotateX(var(--rx, 58deg)) rotateZ(var(--rz, 45deg)) translateZ(var(--tz, 0px)); }
+.world.smooth { transition: transform .55s cubic-bezier(.2, .7, .2, 1); }
+.world * { transform-style: preserve-3d; }
+.floor3d { position: absolute; inset: 0; transform: translateZ(calc(var(--z) + var(--lift, 0px))); transition: transform .55s cubic-bezier(.2, .7, .2, 1), visibility 0s linear 0s; cursor: pointer; }
+.floor3d.away { visibility: hidden; transition: transform .55s cubic-bezier(.2, .7, .2, 1), visibility 0s linear .5s; }
+.box { position: absolute; }
+.box > i { position: absolute; display: block; }
+.box > .t { inset: 0; }
+.box > .f, .box > .b { left: 0; width: 100%; transform-origin: top; transform: rotateX(90deg); }
+.box > .l, .box > .r { top: 0; height: 100%; transform-origin: left; transform: rotateY(-90deg); }
+.plate > .t { background: var(--slab); border: 1px solid var(--line-2); }
+.plate > .f, .plate > .b { background: var(--slab-s1); } .plate > .l, .plate > .r { background: var(--slab-s2); }
+.room { cursor: pointer; }
+.room > .t { background: var(--room); border: 1px solid var(--line-2); }
+.room > .f, .room > .b { background: var(--room-s1); } .room > .l, .room > .r { background: var(--room-s2); }
+.room.sys > .t { background: var(--sys-bg); border-color: var(--sys); } .room.acc > .t { background: var(--acc-bg); border-color: var(--acc); } .room.trd > .t { background: var(--trd-bg); border-color: var(--trd); }
+.floor3d.on > .plate > .t { border-color: var(--accent); border-width: 2px; }
+.room.on > .t { background: var(--accent); border-color: var(--accent); }
+.room.on > .f, .room.on > .b { background: var(--key-s1); } .room.on > .l, .room.on > .r { background: var(--key-s2); }
+.tag { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none;
+  transform: translateZ(var(--tzl)) rotateZ(calc(var(--rz, 45deg) * -1)) rotateX(calc(var(--rx, 58deg) * -1)) scale(calc(1 / var(--s, 1))); }
+.tag > span { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap; font-family: var(--sans); background: var(--panel); border: 1px solid var(--line-2); border-radius: 6px; color: var(--ink); line-height: 1.5; }
+.ftag { transform: translateZ(0px) rotateZ(calc(var(--rz, 45deg) * -1)) rotateX(calc(var(--rx, 58deg) * -1)) translateX(236px) scale(calc(1 / var(--s, 1))); }
+.ftag > span { font-size: 13.5px; padding: 2px 10px; font-weight: 500; transform: translate(0, -50%); pointer-events: auto; cursor: pointer; }
+.ftag::before { content: ""; position: absolute; top: 0; right: 0; width: 20px; border-top: 1px dashed var(--ink-3); }
+.ftag b { font-family: var(--mono); font-weight: 500; color: var(--ink-3); margin-inline-end: 6px; }
+.rtag > span { font-size: 12.5px; padding: 1px 8px; }
+.rtag em { font-style: normal; font-family: var(--mono); color: var(--ink-3); margin-inline-start: 4px; }
+.room.on .rtag > span { border-color: var(--accent); font-weight: 600; }
+.world:not(.in) .rtag { display: none; }
+.world.in .ftag { display: none; }
+
+/* panel */
+.panel { padding-block: 16px 64px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.panel h2 { margin: 0; font-size: 26px; line-height: 1.35; font-weight: 600; text-wrap: balance; }
+.panel h3 { margin: 0 0 8px; font-size: 14px; line-height: 1.5; font-weight: 500; color: var(--ink-3); }
+.panel p { margin: 0; }
+.kicker { font-size: 13.5px; color: var(--ink-3); }
+.kicker b { font-family: var(--mono); font-weight: 500; }
+.sub { color: var(--ink-2); }
+.like { padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.list li { border-block-end: 1px solid var(--line); } .list li:last-child { border-block-end: 0; }
+.list button { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; width: 100%; padding: 12px 16px; border: 0; background: transparent; text-align: start; cursor: pointer; }
+.list button:hover { background: var(--panel-2); }
+.list .i { font-family: var(--mono); font-size: 14px; color: var(--ink-3); }
+.list .nm { font-weight: 500; } .list .ds { display: block; font-weight: 400; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.list .ct { font-family: var(--mono); font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+.pts { margin: 0; padding-inline-start: 20px; color: var(--ink-2); } .pts li { margin-block: 4px; } .pts li::marker { color: var(--ink-3); }
+.ex { padding-inline-start: 16px; border-inline-start: 2px solid var(--accent); }
+.code { font-family: var(--mono); font-size: 13px; color: var(--ink-2); direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
+.nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.trip { border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-bg); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.trip .n { font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
+.trip .tx { font-size: 17px; min-height: 3.4em; }
+.trip .btn { background: var(--panel); }
+.trip .btn.primary { background: var(--accent); }
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .stage-wrap { height: 52vh; min-height: 340px; padding-block: 8px; background: var(--bg); z-index: 4; gap: 8px; }
+  .bar h1 { font-size: 16px; } .btn { padding: 4px 10px; font-size: 13px; }
+  .hint { display: none; }
+  .panel { padding-block: 8px 48px; } .panel h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .world.smooth, .floor3d, .floor3d.away { transition: none; } }
+</style>
+</head>
+<body>
+<div class="page" lang="ar" dir="rtl"><div class="app">
+<div class="stage-wrap">
+<div class="bar"><h1 id="h1">مستكشف نظام المحاسبة</h1><button type="button" class="btn primary" id="trip">رحلة فاتورة</button><button type="button" class="btn" id="lang">English</button><button type="button" class="btn" id="theme">الوضع الداكن</button></div>
+<div class="stage" id="stage" tabindex="0" aria-label="مجسّم ثلاثي الأبعاد للنظام. الأسهم يميناً ويساراً للتدوير">
+<div class="crumbs" id="crumbs"></div>
+<div class="scene"><div class="world" id="world"></div></div>
+<div class="tools"><button type="button" class="btn" id="rotr" aria-label="Rotate right">↻</button><button type="button" class="btn" id="rotl" aria-label="Rotate left">↺</button><button type="button" class="btn" id="spin" aria-pressed="true">دوران تلقائي</button></div>
+<div class="hint" id="hint">اسحب للتدوير</div>
+</div>
+</div>
+<div class="panel" id="panel"><noscript><p>هذه الصفحة تحتاج JavaScript. الشرح نفسه بلا مجسّم في صفحة «برنامج المحاسبة ببساطة».</p></noscript></div>
+</div></div>
+<script>// Every text is [Arabic, English]. Facts come from docs/accounting-saas.md, docs/database.md, docs/conventions.md.
+const FLOORS = [
+ { id:'screens', name:['الشاشات','Screens'], sub:['ما يراه المستخدم ويلمسه','What the user sees and touches'],
+   like:['مثل شبّاك الموظف في البنك: يستلم منك ويعرض لك، ولا يقرّر شيئاً بنفسه.','Like a bank teller window: it takes your request and shows the answer, but decides nothing itself.'],
+   tech:['الواجهة (Frontend)، مبنية بـ React','The frontend, built with React'],
+   rooms:[
+    {id:'s1',box:[16,16,130,84,8],name:['الأساس','Foundation'],n:14,
+     what:['شاشات الدخول وإدارة الشركة نفسها. أول ما يراه كل مستخدم.','Sign-in screens and the screens that manage the company itself. The first thing every user sees.'],
+     items:[['الدخول، التسجيل، استعادة كلمة المرور، التحقق الثنائي','Login, register, password reset, two-factor'],['هيكل التطبيق: القائمة الجانبية والشريط العلوي','The app shell: side menu and top bar'],['حسابي، المستخدمون، الأدوار، الفروع','My account, users, roles, branches'],['إعدادات الشركة، سجل التدقيق، صفحات الخطأ','Company settings, audit log, error pages']],
+     ex:['صاحب شركة يسجّل شركته، ثم يضيف محاسبه ويعطيه دور «محاسب».','An owner registers the company, then adds the accountant and gives them the Accountant role.'],code:'S1'},
+    {id:'s2',box:[160,16,124,60,8],name:['المحاسبة','Accounting'],n:9,
+     what:['شاشات المحاسب اليومية: الحسابات والقيود والفترات.','The accountant\'s daily screens: accounts, entries and periods.'],
+     items:[['شجرة الحسابات','Chart of accounts'],['قيود اليومية: قائمة، نموذج، عرض','Journal entries: list, form, view'],['مراكز التكلفة','Cost centers'],['العملات وأسعار الصرف','Currencies and exchange rates'],['السنوات المالية والفترات','Fiscal years and periods'],['دفتر الأستاذ','General ledger']],
+     ex:['المحاسب يكتب قيد يومية، يحفظه مسودة، ثم يرحّله.','The accountant writes a journal entry, saves it as a draft, then posts it.'],code:'S2'},
+    {id:'s3',box:[16,116,150,104,8],name:['التجارة','Trade'],n:19,
+     what:['أكبر مجموعة. فيها كل ما يخص البيع والشراء والقبض والدفع.','The largest group. Everything about selling, buying, receiving and paying.'],
+     items:[['الأطراف: العملاء والموردون','Parties: customers and suppliers'],['الضرائب، الصناديق والحسابات البنكية','Taxes, cash boxes and bank accounts'],['فواتير المبيعات والمشتريات، والمرتجعات','Sales and purchase invoices, and returns'],['سندات القبض وسندات الصرف','Receipt and payment vouchers'],['الشيكات','Cheques'],['كشف الحساب، أعمار الديون','Statement of account, debt aging']],
+     ex:['مدخل البيانات يكتب فاتورة مبيعات ويعتمدها، ثم يسجّل سند قبض مقابلها.','A data-entry user writes a sales invoice and approves it, then records a receipt voucher against it.'],code:'S3'},
+    {id:'s4',box:[182,92,102,56,8],name:['التقارير','Reports'],n:7,
+     what:['شاشات للقراءة فقط. تعرض حالة الشركة المالية.','Read-only screens that show the company\'s financial position.'],
+     items:[['لوحة المعلومات، فهرس التقارير','Dashboard, reports index'],['ميزان المراجعة','Trial balance'],['قائمة الدخل، الميزانية العمومية','Income statement, balance sheet'],['كشف الحساب، تقرير الضريبة','Account statement, tax report']],
+     ex:['المالك يفتح قائمة الدخل ليرى ربح الشهر.','The owner opens the income statement to see this month\'s profit.'],code:'S4'},
+    {id:'s5',box:[182,164,102,56,8],name:['المنصة','Platform'],n:7,
+     what:['شاشات الاشتراك ونقل البيانات، وشاشات مالك المنصة.','Subscription and data screens, plus the platform owner\'s own screens.'],
+     items:[['الاشتراك','Subscription'],['استيراد البيانات، تصدير البيانات','Data import, data export'],['لوحة مالك المنصة، الشركات، تفاصيل الشركة، الباقات','Owner dashboard, companies, company detail, plans']],
+     ex:['شركة جديدة تستورد أرصدتها الافتتاحية من ملف Excel.','A new company imports its opening balances from an Excel file.'],code:'S5'},
+    {id:'kit',box:[16,236,268,48,5],name:['القطع المشتركة','Shared parts'],n:14,
+     what:['قطع جاهزة تتكرر في كل الشاشات، فتتشابه كلها في الشكل والتصرف.','Ready-made parts reused on every screen, so all screens look and behave alike.'],
+     items:[['جدول البيانات وشريط التصفية','Data table and filter bar'],['حقل المبلغ وحقل التاريخ','Money input and date input'],['منتقي الحساب أو الطرف مع البحث','Searchable picker for accounts and parties'],['محرر سطور المستند ولوحة المجاميع','Document lines editor and totals panel'],['شارة الحالة، نافذة التأكيد، قالب الطباعة','Status badge, confirm dialog, print layout']],
+     ex:['حقل المبلغ نفسه في الفاتورة والسند والقيد، فلا يختلف شكل رقم بين شاشة وأخرى.','The same money field is used in the invoice, the voucher and the entry, so a number never looks different between screens.'],code:'components/shared'},
+   ]},
+ { id:'gate', name:['البوّاب','Gatekeeper'], sub:['الدخول والصلاحيات وعزل الشركات','Sign-in, permissions and company isolation'],
+   like:['مثل موظف الاستقبال في عمارة مكاتب: يتأكد من هويتك، ويعرف أي مكتب مكتبك، ولا يفتح لك غيره.','Like the front desk of an office building: it checks who you are, knows which office is yours, and opens no other.'],
+   tech:['Sanctum للدخول، و tenant_id لعزل الشركات','Sanctum for sign-in, tenant_id for isolation'],
+   rooms:[
+    {id:'login',box:[16,16,128,128,34],name:['الدخول','Sign-in'],
+     what:['يتأكد أن من يطلب هو صاحب الحساب فعلاً.','Makes sure the person asking is really the account holder.'],
+     items:[['البريد وكلمة المرور، ثم رمز التحقق الثنائي','Email and password, then a two-factor code'],['بعد محاولات فاشلة كثيرة يُقفل الحساب إلى وقت محدد','After too many failed attempts the account is locked for a while'],['رابط استعادة كلمة المرور يصلح 60 دقيقة ولمرة واحدة','A password-reset link works for 60 minutes and only once'],['المستخدم المعطَّل يفقد جلساته فوراً','A switched-off user loses their sessions']],
+     ex:['محاسب نسي كلمة المرور: يطلب رابطاً، يغيّرها، ثم يدخل برمز التحقق.','An accountant forgot the password: they ask for a link, change it, then sign in with the code.'],code:'Sanctum · users · sessions'},
+    {id:'iso',box:[156,16,128,128,34],name:['عزل الشركات','Isolation'],
+     what:['كل الشركات في قاعدة بيانات واحدة، وثلاث طبقات تمنع أن ترى شركةٌ بيانات غيرها.','All companies share one database, and three layers stop any company from seeing another\'s data.'],
+     items:[['الأولى: الشركة تُعرف من حساب المستخدم، لا مما يكتبه','First: the company comes from the user\'s account, never from what they type'],['الثانية: كل بحث في البيانات يُصفّى تلقائياً برقم الشركة','Second: every data query is filtered by the company number automatically'],['الثالثة: قاعدة البيانات نفسها ترفض ربط سجل بسجل شركة أخرى','Third: the database itself refuses to link a record to another company\'s record'],['من يطلب سجل شركة أخرى يأخذ «غير موجود»، فلا يعرف حتى أنه موجود','Asking for another company\'s record answers "not found", so its existence is not revealed']],
+     ex:['لو خمّن أحدهم رقم فاتورة لشركة أخرى، يرى صفحة «غير موجود».','If someone guesses another company\'s invoice number, they see "not found".'],code:'tenant_id · TenantContext · 404'},
+    {id:'roles',box:[16,156,128,128,34],name:['الأدوار','Roles'],
+     what:['يعرف ماذا يحق لك. أربعة أدوار ثابتة لكل شركة.','Knows what you may do. Four fixed roles in every company.'],
+     items:[['المالك: كل شيء، ومنه المستخدمون والاشتراك والتصدير','Owner: everything, including users, subscription and export'],['المحاسب: الحسابات والقيود والترحيل وإقفال الفترات والتقارير','Accountant: accounts, entries, posting, period locking, reports'],['مدخل البيانات: الفواتير والسندات والشيكات. لا قيود يدوية ولا إقفال','Data entry: invoices, vouchers and cheques. No manual entries, no locking'],['المشاهد: يقرأ فقط، لمدقق أو شريك','Viewer: read only, for an auditor or a partner'],['الزر الذي لا يحق لك لا يظهر أصلاً','A button you may not use is not shown at all']],
+     ex:['مدخل البيانات لا يرى زر «إقفال الفترة» في أي شاشة.','A data-entry user never sees the "Lock period" button.'],code:'roles · permissions · journal.post'},
+    {id:'sub',box:[156,156,128,128,22],name:['الاشتراك','Subscription'],
+     what:['حالة اشتراك الشركة تحدد هل تكتب أم تقرأ فقط.','The company\'s subscription state decides whether it can write or only read.'],
+     items:[['تجريبي، ثم نشط: كل شيء يعمل','Trial, then active: everything works'],['منتهٍ أو موقوف: الشركة للقراءة فقط إلى أن تدفع','Expired or suspended: read-only until paid'],['الباقة تحدد أقصى عدد للمستخدمين والفروع','The plan sets the maximum number of users and branches'],['حظر الشركة كلياً قرار آخر بيد مالك المنصة','Blocking a company completely is a separate decision of the platform owner']],
+     ex:['شركة انتهى اشتراكها تفتح تقاريرها وتصدّر بياناتها، لكن لا تكتب فاتورة جديدة.','A company whose subscription ended can still read its reports, but cannot write a new invoice.'],code:'subscriptions · 423'},
+   ]},
+ { id:'depts', name:['الأقسام الخمسة','The five departments'], sub:['أين تُنفَّذ الأعمال','Where the work is done'],
+   like:['مثل أقسام شركة: لكل قسم اختصاصه، ولا يتدخل قسم في دفاتر قسم آخر.','Like departments of a company: each has its own job, and none writes in another\'s books.'],
+   tech:['الخلفية (Backend)، مبنية بـ Laravel في خمس وحدات','The backend, built with Laravel in five modules'],
+   rooms:[
+    {id:'core',box:[16,16,268,60,26],name:['الأساس','Core'],
+     what:['ما تحتاجه كل شركة قبل أي محاسبة.','What every company needs before any accounting.'],
+     items:[['الشركات والمستخدمون','Companies and users'],['إعدادات الشركة: العنوان، الشعار، تذييل الفاتورة، الضريبة الافتراضية','Company settings: address, logo, invoice footer, default tax'],['سجل التدقيق: من فعل ماذا ومتى، والقيمة قبل وبعد','Audit log: who did what and when, with the value before and after'],['سجل التدقيق يُضاف إليه فقط، ولا يُعدَّل فيه سطر','The audit log is append-only; no line is ever changed']],
+     ex:['غيّر أحدهم حد ائتمان عميل: السجل يحفظ اسمه والوقت والقيمتين.','Someone changes a customer\'s credit limit: the log keeps their name, the time and both values.'],code:'Core'},
+    {id:'accm',box:[16,88,128,112,40],name:['المحاسبة','Accounting'],
+     what:['هيكل الدفاتر: الحسابات والفترات والعملات والقيود.','The frame of the books: accounts, periods, currencies and entries.'],
+     items:[['شجرة الحسابات بخمسة أنواع: أصول، التزامات، حقوق ملكية، إيرادات، مصروفات','Chart of accounts in five types: assets, liabilities, equity, revenue, expenses'],['الحساب الرئيسي يجمع، والحساب الفرعي وحده يقبل المبالغ','A group account only sums; only a final account takes amounts'],['السنة المالية 12 فترة شهرية، تُقفل بالترتيب','A fiscal year is 12 monthly periods, locked in order'],['ثلاث عملات لكل شركة جديدة: الشيكل أساساً، والدولار والدينار','Three currencies for every new company: shekel as base, plus dollar and dinar'],['سعر صرف لكل عملة في كل تاريخ، والمستند يحتفظ بنسخته','An exchange rate per currency per date; each document keeps its own copy']],
+     ex:['بعد إقفال فترة يناير لا يدخلها قيد ولا فاتورة.','Once January is locked, no entry or invoice can go into it.'],code:'Accounting'},
+    {id:'trade',box:[156,88,128,112,40],name:['التجارة','Trade'],
+     what:['العمل اليومي: من يبيع لمن، وكم قُبض وكم دُفع.','The daily work: who sold to whom, and what was received and paid.'],
+     items:[['الطرف عميل أو مورد أو الاثنان، وله حد ائتمان وشروط دفع','A party is a customer, a supplier or both, with a credit limit and payment terms'],['الفاتورة: مسودة، ثم معتمدة، ثم مسدَّدة جزئياً، ثم مسدَّدة','An invoice: draft, approved, partially paid, paid'],['السطر وصف وحساب وكمية وسعر وخصم وضريبة. لا أصناف ولا مخزون','A line is a description, account, quantity, price, discount and tax. No products, no stock'],['السند نقداً أو بتحويل بنكي أو بشيك، ويُوزَّع على الفواتير','A voucher is paid in cash, by bank transfer or by cheque, and is allocated to invoices'],['الشيك الوارد: في الصندوق، ثم مودَع، ثم محصَّل أو مرتجع','An incoming cheque: in hand, deposited, then collected or bounced']],
+     ex:['شيك عميل ارتجع: الفاتورة تعود غير مسدَّدة تلقائياً، وقيد الارتجاع يُكتب.','A customer\'s cheque bounces: the invoice becomes unpaid again automatically, and the bounce entry is written.'],code:'Trade'},
+    {id:'rep',box:[16,212,128,72,22],name:['التقارير','Reports'],
+     what:['تقرأ من الدفاتر ولا تكتب فيها. ليس لها جداول خاصة.','Reads the books and never writes. It has no tables of its own.'],
+     items:[['دفتر الأستاذ وميزان المراجعة','General ledger and trial balance'],['قائمة الدخل والميزانية العمومية','Income statement and balance sheet'],['كشف حساب الطرف وأعمار الديون','Party statement and debt aging'],['تقرير الضريبة ولوحة المعلومات','Tax report and dashboard']],
+     ex:['ميزان المراجعة يُحسب من سطور القيود نفسها، فلا يختلف عن دفتر الأستاذ.','The trial balance is computed from the entry lines themselves, so it cannot differ from the ledger.'],code:'Reports'},
+    {id:'plat',box:[156,212,128,72,22],name:['المنصة','Platform'],
+     what:['قسمك أنت: بيع البرنامج وإدارة الشركات المشتركة.','Your own department: selling the product and managing subscribed companies.'],
+     items:[['الباقات وأسعارها الشهرية والسنوية','Plans with monthly and yearly prices'],['كل شركة جديدة تبدأ اشتراكاً تجريبياً، 14 يوماً افتراضياً','Every new company starts on a trial, 14 days by default'],['التجديد يضيف سطراً جديداً ويبقي القديم','A renewal adds a new row and keeps the old one'],['مالك المنصة لا يرى دفاتر أي شركة','The platform owner sees no company\'s books']],
+     ex:['توقف شركة لم تدفع: تصير للقراءة فقط إلى أن تدفع.','You suspend a company that did not pay: it becomes read-only until it pays.'],code:'Platform'},
+   ]},
+ { id:'post', name:['أمين الدفاتر','The bookkeeper'], sub:['الباب الوحيد إلى دفتر اليومية','The only door to the journal'],
+   like:['مثل كاتب العدل: لا تدخل ورقة إلى السجل الرسمي إلا من يده، وبعد أن يفحصها.','Like a notary: no paper enters the official register except through their hands, after they check it.'],
+   tech:['PostingService، قلب المشروع','PostingService, the heart of the project'],
+   rooms:[
+    {id:'in',box:[16,16,268,44,16],name:['الاستقبال','Intake'],
+     what:['سبعة أنواع من المصادر تطلب قيداً، وكلها تدخل من هذا الباب.','Seven kinds of sources ask for an entry, and all come through this door.'],
+     items:[['قيد يومية يدوي','A manual journal entry'],['أرصدة افتتاحية','Opening balances'],['اعتماد فاتورة أو مرتجع','Approving an invoice or a return'],['ترحيل سند قبض أو سند صرف','Posting a receipt or payment voucher'],['حدث شيك: إيداع، تحصيل، ارتجاع','A cheque event: deposit, collection, bounce'],['إغلاق سنة مالية، وعكس قيد','Closing a fiscal year, and reversing an entry']],
+     ex:['الفاتورة لا تغيّر رصيد العميل بنفسها. تطلب قيداً، والقيد هو الذي يغيّره.','An invoice never changes the customer balance itself. It asks for an entry, and the entry changes it.'],code:'PostingService'},
+    {id:'bal',box:[16,72,82,100,34],name:['التوازن','Balance'],
+     what:['أول فحص: مجموع المدين يساوي مجموع الدائن.','First check: total debit equals total credit.'],
+     items:[['القيد غير المتوازن يُرفض كله','An unbalanced entry is refused entirely'],['السطر مدين أو دائن، لا الاثنان معاً','A line is a debit or a credit, never both'],['المسودة وحدها قد تبقى غير متوازنة','Only a draft may stay unbalanced']],
+     ex:['قيد مدينه 1000 ودائنه 990 لا يُرحَّل.','An entry with debit 1000 and credit 990 is not posted.'],code:'total_debit = total_credit'},
+    {id:'per',box:[109,72,82,100,34],name:['الفترة','Period'],
+     what:['ثاني فحص: تاريخ القيد داخل فترة مفتوحة من سنة مفتوحة.','Second check: the entry date falls in an open period of an open year.'],
+     items:[['الفترة المقفلة لا تقبل شيئاً','A locked period accepts nothing'],['المسودة بلا فترة، فلا تعطّل إقفال الشهر','A draft has no period, so it never blocks locking a month'],['لا تُفتح من جديد إلا آخر فترة مقفلة','Only the last locked period can be reopened']],
+     ex:['فاتورة بتاريخ شهر مقفل تُرفض مع رسالة «الفترة مقفلة».','An invoice dated in a locked month is refused with "period locked".'],code:'periods · period_locked'},
+    {id:'accts',box:[202,72,82,100,34],name:['الحسابات','Accounts'],
+     what:['ثالث فحص: كل سطر على حساب يصح الترحيل عليه.','Third check: every line is on an account that may take it.'],
+     items:[['حساب فرعي ونشط، لا حساب رئيسي','A final, active account, never a group account'],['السطر على حساب ذمم يسمّي العميل أو المورد','A line on a receivables or payables account names the party'],['الحساب المحدد بعملة يقبل تلك العملة فقط','An account tied to one currency takes only that currency']],
+     ex:['سطر على «الذمم المدينة» بلا اسم عميل يُرفض.','A line on Receivables with no customer named is refused.'],code:'accounts · partner_id'},
+    {id:'fx',box:[16,184,128,44,20],name:['العملة والتقريب','Currency'],
+     what:['كل سطر يحتفظ بعملته وسعر صرفه ومبلغه بعملة الأساس.','Every line keeps its currency, its rate and its amount in the base currency.'],
+     items:[['المبالغ بدقة أربع خانات عشرية، بلا أخطاء تقريب','Amounts are exact to four decimals, with no rounding errors'],['فرق التقريب الصغير يصير سطراً على حساب خاص','A small rounding difference becomes its own line on a special account'],['فرق أكبر من 0.05 خطأ لا تقريب','A difference above 0.05 is an error, not rounding']],
+     ex:['فاتورة بالدولار تُحفظ بالدولار وبالشيكل معاً، بسعر يومها.','A dollar invoice is stored in dollars and in shekels, at that day\'s rate.'],code:'decimal(18,4) · rounding'},
+    {id:'wr',box:[156,184,128,44,20],name:['الترقيم والكتابة','Number and write'],
+     what:['بعد الفحوص يأخذ القيد رقمه ويُكتب، كله أو لا شيء.','After the checks the entry takes its number and is written, all or nothing.'],
+     items:[['الرقم يؤخذ لحظة الترحيل، مثل JV-2026-00001','The number is taken at posting, like JV-2026-00001'],['الأرقام متسلسلة بلا فجوة ولا تكرار','Numbers run with no gap and no repeat'],['المستند وقيده يُحفظان معاً. إن فشل أحدهما لم يُحفظ الآخر','The document and its entry are saved together. If one fails, neither is saved']],
+     ex:['انقطع الاتصال أثناء الاعتماد: لا فاتورة ولا قيد، والرقم لم يُستهلك.','The connection drops during approval: no invoice, no entry, and the number is not used up.'],code:'journal_entries · journal_lines'},
+    {id:'rev',box:[16,240,268,44,12],name:['العكس','Reversal'],
+     what:['ما كُتب لا يُمحى. التصحيح بقيد عكسي جديد.','What is written is never erased. A correction is a new reversing entry.'],
+     items:[['القيد المرحَّل لا يُعدَّل ولا يُحذف','A posted entry is never edited or deleted'],['يُعكس مرة واحدة، وفي فترة مفتوحة','It is reversed once, in an open period'],['قيد أنشأه مستند يُعكس من مستنده فقط','An entry made by a document is reversed only through its document'],['الأصل والعكس يبقيان ظاهرين للمدقق','Both the original and the reversal stay visible to the auditor']],
+     ex:['سند قبض خاطئ: يُكتب سند عاكس، والفاتورة تعود غير مسدَّدة.','A wrong receipt: a reversing voucher is written, and the invoice becomes unpaid again.'],code:'reversal_of_id'},
+   ]},
+ { id:'vault', name:['الخزنة','The vault'], sub:['أين تُحفظ البيانات، ومن يعمل في الليل','Where data is kept, and who works at night'],
+   like:['مثل أرشيف فيه 30 سجلاً مرتباً، ومعه عمّال ينجزون الأعمال الطويلة دون أن ينتظرهم أحد.','Like an archive of 30 ordered registers, with workers who do the long jobs while nobody waits.'],
+   tech:['قاعدة البيانات MySQL، ومعها Redis','The MySQL database, with Redis'],
+   rooms:[
+    {id:'dsys',box:[16,16,268,74,28],hue:'sys',name:['درج النظام','System drawer'],n:13,
+     what:['كل ما يخص الشركة ومستخدميها واشتراكها.','Everything about the company, its users and its subscription.'],
+     items:[['الشركات، الفروع، المستخدمون','Companies, branches, users'],['الأدوار والصلاحيات','Roles and permissions'],['جلسات الدخول، طلبات استعادة كلمة المرور','Sign-in sessions, password-reset requests'],['سجل التدقيق، الإعدادات، تسلسل أرقام المستندات','Audit log, settings, document number sequences'],['المرفقات، الباقات، الاشتراكات','Attachments, plans, subscriptions']],
+     ex:['سطر في جدول الشركات هو شركة واحدة، ومنه يتفرع كل شيء.','One row in the companies table is one company, and everything branches from it.'],code:'tenants · users · roles · audit_logs · …'},
+    {id:'dacc',box:[16,100,160,74,28],hue:'acc',name:['درج المحاسبة','Accounting drawer'],n:9,
+     what:['الدفاتر نفسها.','The books themselves.'],
+     items:[['العملات وأسعار الصرف','Currencies and exchange rates'],['السنوات المالية والفترات','Fiscal years and periods'],['الحسابات ومراكز التكلفة','Accounts and cost centers'],['قيود اليومية وسطورها','Journal entries and their lines'],['الضرائب','Taxes']],
+     ex:['رصيد أي عميل هو مجموع سطور القيود التي تحمل اسمه.','A customer\'s balance is the sum of the entry lines that carry their name.'],code:'accounts · journal_entries · journal_lines · …'},
+    {id:'dtrd',box:[186,100,98,74,28],hue:'trd',name:['درج التجارة','Trade drawer'],n:8,
+     what:['المستندات اليومية.','The daily documents.'],
+     items:[['الأطراف، الصناديق والحسابات البنكية','Parties, cash boxes and bank accounts'],['الفواتير وسطورها','Invoices and their lines'],['السندات وتوزيعها على الفواتير','Vouchers and their allocation to invoices'],['الشيكات وتاريخ كل شيك','Cheques and the history of each cheque']],
+     ex:['كل فاتورة معتمدة تحمل رقم القيد الذي رحّلها.','Every approved invoice carries the number of the entry that posted it.'],code:'partners · invoices · vouchers · cheques · …'},
+    {id:'work',box:[16,184,128,100,18],name:['عمّال الخلفية','Night workers'],
+     what:['أعمال تُنجز في الخلفية، فلا ينتظر المستخدم أمام الشاشة.','Jobs done in the background, so the user does not wait at the screen.'],
+     items:[['كل مهمة تحمل رقم شركتها، فلا تختلط الشركات','Every job carries its company number, so companies never mix'],['فحص محاسبي كل ليلة على كل شركة','An accounting check every night on every company'],['يتأكد: ميزان المراجعة متوازن','It checks: the trial balance balances'],['يتأكد: أرصدة العملاء تساوي حساب الذمم','It checks: customer balances equal the receivables account'],['يتأكد: الشيكات في الصندوق تساوي حسابها','It checks: cheques in hand equal their account']],
+     ex:['لو ظهر فرق قرش في شركة ما، يصلك تنبيه في الصباح.','If any company is off by a single cent, you get an alert in the morning.'],code:'Redis · queues'},
+    {id:'guard',box:[156,184,128,100,18],name:['أقفال الخزنة','Vault locks'],
+     what:['حمايات في قاعدة البيانات نفسها، تعمل حتى لو أخطأ الكود.','Protections in the database itself, which hold even if the code is wrong.'],
+     items:[['لا شيء له تاريخ يُحذف. يُعطَّل فقط','Nothing with history is deleted. It is only switched off'],['الحذف ممنوع إلا لسطور المسودات','Deleting is blocked, except for the lines of a draft'],['كل سجل يحمل رقم شركته، والربط بين شركتين مرفوض','Every record carries its company number, and a link across companies is refused'],['نسخة احتياطية يومية خارج الخادم','A daily backup kept off the server']],
+     ex:['عميل له فواتير قديمة لا يُحذف. يُعطَّل فيختفي من القوائم ويبقى في التاريخ.','A customer with old invoices is not deleted. They are switched off, hidden from pickers, kept in history.'],code:'ON DELETE RESTRICT · is_active'},
+   ]},
+];
+const TRIP = [
+ ['screens','s3',['المحاسب يفتح فاتورة مبيعات ويضغط «اعتماد».','The accountant opens a sales invoice and presses Approve.']],
+ ['gate','login',['البوّاب يتأكد أولاً أن المستخدم داخل بجلسة صالحة.','The gatekeeper first checks that the user is signed in with a valid session.']],
+ ['gate','iso',['ثم يعرف شركته من حسابه. فاتورة شركة أخرى تُجاب بـ «غير موجود».','Then it knows the company from the account. Another company\'s invoice answers "not found".']],
+ ['gate','roles',['ثم يسأل: هل يملك هذا الدور صلاحية اعتماد الفواتير؟','Then it asks: does this role hold the ability to approve invoices?']],
+ ['depts','trade',['قسم التجارة يحسب مجاميع الفاتورة من سطورها، ويعطيها رقمها التالي.','The Trade department computes the invoice totals from its lines and gives it the next number.']],
+ ['post','bal',['أمين الدفاتر يفحص قيد الفاتورة: هل يتوازن؟','The bookkeeper checks the invoice\'s entry: does it balance?']],
+ ['post','per',['ثم: هل تاريخها في فترة مفتوحة؟','Then: is its date in an open period?']],
+ ['post','wr',['ثم يعطي القيد رقمه ويكتبه في دفتر اليومية.','Then it numbers the entry and writes it into the journal.']],
+ ['vault','dtrd',['الفاتورة تُحفظ في درج التجارة، وقيدها في درج المحاسبة، معاً أو لا شيء.','The invoice is saved in the Trade drawer and its entry in the Accounting drawer, together or not at all.']],
+ ['screens','s3',['الشاشة تعرض الفاتورة معتمدة، والتقارير صارت محدَّثة.','The screen shows the invoice as approved, and the reports are up to date.']],
+];
+const UI = {
+ title:['مستكشف نظام المحاسبة','Accounting System Explorer'],
+ lead:['مبنى من خمسة طوابق. اسحب لتدويره، واضغط طابقاً لتدخله، ثم اضغط غرفة لترى ما فيها.','A building of five floors. Drag to rotate it, press a floor to enter it, then press a room to see what is inside.'],
+ building:['المبنى','Building'], floor:['الطابق','Floor'], enter:['ادخل الطابق','Enter floor'], back:['رجوع','Back'],
+ up:['الطابق الأعلى','Floor above'], down:['الطابق الأسفل','Floor below'], rooms:['غرف هذا الطابق','Rooms on this floor'],
+ inside:['ما بداخلها','What is inside'], example:['مثال','Example'], tech:['الاسم التقني','Technical name'],
+ trip:['رحلة فاتورة','Invoice journey'], tripLead:['تتبّع فاتورة مبيعات واحدة من ضغطة الزر إلى الدفاتر.','Follow one sales invoice from the button press to the books.'],
+ next:['التالي','Next'], prev:['السابق','Previous'], restart:['من البداية','Start over'], stop:['إنهاء الرحلة','End journey'],
+ rotL:['تدوير','Rotate'], spin:['دوران تلقائي','Auto-rotate'], dark:['الوضع الداكن','Dark mode'], light:['الوضع الفاتح','Light mode'], lang:['English','العربية'],
+ floors:['الطوابق الخمسة','The five floors'], screensN:['شاشة','screens'], tablesN:['جدولاً','tables'], partsN:['قطعة','parts'],
+ hint:['اسحب للتدوير','Drag to rotate'],
+};
+(function () {
+  var root = document.documentElement, page = document.querySelector('.page');
+  var G = 112, lang = 'ar', view = { floor: null, room: null }, trip = null;
+  var rz = 45, rx = 58, spin = !window.matchMedia('(prefers-reduced-motion: reduce)').matches, touched = false;
+  var world = document.getElementById('world'), stage = document.getElementById('stage'), panel = document.getElementById('panel');
+  var L = function (x) { return x[lang === 'ar' ? 0 : 1]; };
+  var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var el = function (id) { return document.getElementById(id); };
+  var fi = function (id) { return FLOORS.findIndex(function (f) { return f.id === id; }); };
+  var countLabel = function (f, r) { return r.n ? r.n + ' ' + L(f.id === 'vault' ? UI.tablesN : r.id === 'kit' ? UI.partsN : UI.screensN) : ''; };
+
+  function box(cls, x, y, w, d, h, inner) {
+    return '<div class="box ' + cls + '" style="left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + d + 'px">' +
+      '<i class="b" style="top:0;height:' + h + 'px"></i><i class="l" style="left:0;width:' + h + 'px"></i>' +
+      '<i class="r" style="left:' + w + 'px;width:' + h + 'px"></i><i class="f" style="top:' + d + 'px;height:' + h + 'px"></i>' +
+      '<i class="t" style="transform:translateZ(' + h + 'px)"></i>' + (inner || '') + '</div>';
+  }
+  function build() {
+    world.innerHTML = FLOORS.map(function (f, i) {
+      var rooms = f.rooms.map(function (r) {
+        var b = r.box;
+        return box('room ' + (r.hue || '') + '" data-room="' + r.id, b[0], b[1], b[2], b[3], b[4],
+          '<div class="tag rtag" style="--tzl:' + (b[4] + 4) + 'px"><span dir="' + (lang === 'ar' ? 'rtl' : 'ltr') + '">' + esc(L(r.name)) + (r.n ? '<em>' + r.n + '</em>' : '') + '</span></div>');
+      }).join('');
+      return '<div class="floor3d" data-floor="' + f.id + '" style="--z:' + ((FLOORS.length - 1 - i) * G) + 'px">' +
+        '<div class="box plate" style="left:0;top:0;width:300px;height:300px;transform:translateZ(-10px)">' +
+        '<i class="b" style="top:0;height:10px"></i><i class="l" style="left:0;width:10px"></i><i class="r" style="left:300px;width:10px"></i><i class="f" style="top:300px;height:10px"></i><i class="t" style="transform:translateZ(10px)"></i></div>' +
+        '<div style="position:absolute;inset:0;transform:translateZ(0.5px)">' + rooms + '</div>' +
+        '<div class="tag ftag" style="--tzl:62px"><span dir="' + (lang === 'ar' ? 'rtl' : 'ltr') + '"><b>' + (i + 1) + '</b>' + esc(L(f.name)) + '</span></div></div>';
+    }).join('');
+  }
+  function camera(smooth) {
+    var w = stage.clientWidth, h = stage.clientHeight, s, tz, i = view.floor === null ? -1 : fi(view.floor);
+    if (i < 0) { s = Math.min((w - 170) / 440, h / 700); tz = -(FLOORS.length - 1) * G / 2; rx = Math.max(rx, 54); }
+    else { s = Math.min(w / 470, h / 380); tz = -(FLOORS.length - 1 - i) * G - 14; }
+    world.classList.toggle('smooth', !!smooth);
+    world.classList.toggle('in', i >= 0);
+    world.style.setProperty('--s', s.toFixed(3)); world.style.setProperty('--tz', tz + 'px');
+    world.style.setProperty('--rz', rz.toFixed(2) + 'deg'); world.style.setProperty('--rx', (i < 0 ? rx : Math.min(rx, 50)).toFixed(2) + 'deg');
+    [].forEach.call(world.querySelectorAll('.floor3d'), function (f, k) {
+      f.classList.toggle('away', i >= 0 && k !== i);
+      f.style.setProperty('--lift', i < 0 || k === i ? '0px' : (k < i ? '520px' : '-520px'));
+      f.classList.toggle('on', i < 0 && trip !== null && TRIP[trip][0] === f.dataset.floor);
+    });
+    [].forEach.call(world.querySelectorAll('.room'), function (r) { r.classList.toggle('on', r.dataset.room === view.room && r.closest('.floor3d').dataset.floor === view.floor); });
+  }
+  function tripBox() {
+    if (trip === null) return '';
+    var last = trip === TRIP.length - 1;
+    return '<div class="trip" aria-live="polite"><p class="n"><bdi dir="ltr">' + (trip + 1) + ' / ' + TRIP.length + '</bdi> · ' + esc(L(UI.trip)) + '</p><p class="tx">' + esc(L(TRIP[trip][2])) + '</p>' +
+      '<div class="nav"><button class="btn" data-act="trip-prev"' + (trip === 0 ? ' disabled' : '') + '>' + esc(L(UI.prev)) + '</button>' +
+      '<button class="btn primary" data-act="trip-next">' + esc(L(last ? UI.restart : UI.next)) + '</button>' +
+      '<button class="btn" data-act="trip-stop">' + esc(L(UI.stop)) + '</button></div></div>';
+  }
+  function render() {
+    var h = tripBox(), f = view.floor === null ? null : FLOORS[fi(view.floor)], r = f && view.room ? f.rooms.find(function (x) { return x.id === view.room; }) : null;
+    if (!f) {
+      h += '<p class="kicker">' + esc(L(UI.building)) + '</p><h2>' + esc(L(UI.title)) + '</h2><p class="sub">' + esc(L(UI.lead)) + '</p>';
+      if (trip === null) h += '<div class="nav"><button class="btn primary" data-act="trip-start">' + esc(L(UI.trip)) + '</button></div><p class="kicker">' + esc(L(UI.tripLead)) + '</p>';
+      h += '<h3>' + esc(L(UI.floors)) + '</h3><ul class="list">' + FLOORS.map(function (x, i) {
+        return '<li><button data-floor="' + x.id + '"><span class="i">' + (i + 1) + '</span><span class="nm">' + esc(L(x.name)) + '<span class="ds">' + esc(L(x.sub)) + '</span></span><span class="ct">' + x.rooms.length + '</span></button></li>';
+      }).join('') + '</ul>';
+    } else if (!r) {
+      var i = fi(f.id);
+      h += '<p class="kicker">' + esc(L(UI.floor)) + ' <b>' + (i + 1) + '</b> / 5</p><h2>' + esc(L(f.name)) + '</h2><p class="sub">' + esc(L(f.sub)) + '</p><p class="like">' + esc(L(f.like)) + '</p>' +
+        '<h3>' + esc(L(UI.rooms)) + '</h3><ul class="list">' + f.rooms.map(function (x, k) {
+          return '<li><button data-room="' + x.id + '"><span class="i">' + (k + 1) + '</span><span class="nm">' + esc(L(x.name)) + '<span class="ds">' + esc(L(x.what)) + '</span></span><span class="ct">' + esc(countLabel(f, x)) + '</span></button></li>';
+        }).join('') + '</ul><p class="kicker">' + esc(L(UI.tech)) + ': <bdi>' + esc(L(f.tech)) + '</bdi></p>' +
+        '<div class="nav"><button class="btn" data-act="up"' + (i === 0 ? ' disabled' : '') + '>' + esc(L(UI.up)) + '</button><button class="btn" data-act="down"' + (i === FLOORS.length - 1 ? ' disabled' : '') + '>' + esc(L(UI.down)) + '</button><button class="btn" data-act="home">' + esc(L(UI.building)) + '</button></div>';
+    } else {
+      h += '<p class="kicker">' + esc(L(f.name)) + (r.n ? ' · <bdi>' + esc(countLabel(f, r)) + '</bdi>' : '') + '</p><h2>' + esc(L(r.name)) + '</h2><p class="sub">' + esc(L(r.what)) + '</p>' +
+        '<div><h3>' + esc(L(UI.inside)) + '</h3><ul class="pts">' + r.items.map(function (x) { return '<li>' + esc(L(x)) + '</li>'; }).join('') + '</ul></div>' +
+        '<div><h3>' + esc(L(UI.example)) + '</h3><p class="ex">' + esc(L(r.ex)) + '</p></div>' +
+        '<div><h3>' + esc(L(UI.tech)) + '</h3><p class="code">' + esc(r.code) + '</p></div>' +
+        '<div class="nav"><button class="btn" data-act="floor">' + esc(L(UI.back)) + ': ' + esc(L(f.name)) + '</button></div>';
+    }
+    panel.innerHTML = h;
+    var c = '<button data-act="home"' + (!f ? ' aria-current="true"' : '') + '>' + esc(L(UI.building)) + '</button>';
+    if (f) c += '<span>›</span><button data-act="floor"' + (!r ? ' aria-current="true"' : '') + '>' + esc(L(f.name)) + '</button>';
+    if (r) c += '<span>›</span><button aria-current="true">' + esc(L(r.name)) + '</button>';
+    el('crumbs').innerHTML = c;
+    el('h1').textContent = L(UI.title); el('lang').textContent = L(UI.lang); el('hint').textContent = L(UI.hint);
+    el('spin').textContent = L(UI.spin); el('spin').setAttribute('aria-pressed', String(spin));
+    el('trip').textContent = L(UI.trip); el('trip').hidden = trip !== null;
+    var dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme') === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    el('theme').textContent = L(dark ? UI.light : UI.dark);
+    document.title = L(UI.title);
+  }
+  function go(floor, room, keepTrip) {
+    if (!keepTrip) trip = null;
+    view = { floor: floor, room: room || null }; spin = floor === null && spin && !touched;
+    camera(true); render();
+    if (window.matchMedia('(max-width: 900px)').matches) window.scrollTo(0, 0);
+  }
+  function tripGo(n) { trip = n; touched = true; spin = false; go(TRIP[n][0], TRIP[n][1], true); }
+  function setLang(l) {
+    lang = l; page.lang = l; page.dir = l === 'ar' ? 'rtl' : 'ltr'; root.lang = l; root.dir = page.dir;
+    build(); camera(false); render();
+  }
+  function act(a) {
+    var i = view.floor === null ? -1 : fi(view.floor);
+    if (a === 'home') go(null); else if (a === 'floor') go(view.floor);
+    else if (a === 'up') go(FLOORS[i - 1].id); else if (a === 'down') go(FLOORS[i + 1].id);
+    else if (a === 'trip-start') tripGo(0); else if (a === 'trip-stop') { trip = null; render(); camera(true); }
+    else if (a === 'trip-next') tripGo(trip === TRIP.length - 1 ? 0 : trip + 1); else if (a === 'trip-prev') tripGo(trip - 1);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (b) { touched = true; act(b.dataset.act); return; }
+    var rb = e.target.closest('.panel [data-room]'); if (rb) { go(view.floor, rb.dataset.room); return; }
+    var fb = e.target.closest('.panel [data-floor]'); if (fb) { touched = true; go(fb.dataset.floor); }
+  });
+  // drag to rotate; a press without movement is a click on a floor or a room
+  var drag = null;
+  stage.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('button')) return;
+    drag = { x: e.clientX, y: e.clientY, rz: rz, rx: rx, moved: false, target: e.target };
+    world.classList.remove('smooth');
+  });
+  window.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+    if (!drag.moved) { drag.moved = true; touched = true; spin = false; stage.classList.add('dragging'); el('spin').setAttribute('aria-pressed', 'false'); }
+    rz = drag.rz - dx * 0.45; if (e.pointerType === 'mouse') rx = Math.max(30, Math.min(78, drag.rx - dy * 0.3));
+    camera(false);
+  });
+  window.addEventListener('pointerup', function () {
+    if (!drag) return;
+    var d = drag; drag = null; stage.classList.remove('dragging');
+    if (d.moved) return;
+    var room = d.target.closest && d.target.closest('.room'), floor = d.target.closest && d.target.closest('.floor3d');
+    if (!floor) return;
+    touched = true;
+    if (view.floor === floor.dataset.floor && room) go(view.floor, room.dataset.room);
+    else if (view.floor !== floor.dataset.floor) go(floor.dataset.floor);
+  });
+  window.addEventListener('pointercancel', function () { drag = null; stage.classList.remove('dragging'); });
+  stage.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { rz += e.key === 'ArrowLeft' ? 15 : -15; touched = true; spin = false; camera(true); render(); e.preventDefault(); }
+    if (e.key === 'Escape') act(view.room ? 'floor' : 'home');
+  });
+  el('rotl').addEventListener('click', function () { rz += 45; touched = true; spin = false; camera(true); render(); });
+  el('rotr').addEventListener('click', function () { rz -= 45; touched = true; spin = false; camera(true); render(); });
+  el('spin').addEventListener('click', function () { spin = !spin; touched = !spin; if (spin && view.floor !== null) go(null); render(); });
+  el('trip').addEventListener('click', function () { tripGo(0); });
+  el('lang').addEventListener('click', function () { setLang(lang === 'ar' ? 'en' : 'ar'); });
+  el('theme').addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme') === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.setAttribute('data-theme', dark ? 'light' : 'dark'); render();
+  });
+  window.addEventListener('resize', function () { camera(false); });
+  var last = 0;
+  function tick(t) {
+    if (spin && !drag && view.floor === null && !document.hidden) { rz -= Math.min(50, t - last) * 0.006; world.classList.remove('smooth'); world.style.setProperty('--rz', rz.toFixed(2) + 'deg'); }
+    last = t; requestAnimationFrame(tick);
+  }
+  setLang('ar'); requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
