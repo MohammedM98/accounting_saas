@@ -2,9 +2,10 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll } from 'vitest';
+import { handlers } from './mocks/handlers';
 
-// The API mock. PK-00-P4-02 adds the handlers in src/test/mocks/; a request with no handler fails the test.
-export const server = setupServer();
+// The API mock (src/test/mocks/); a request with no handler fails the test.
+export const server = setupServer(...handlers);
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {

@@ -1,0 +1,126 @@
+// The API client (C4): JSON, the Sanctum cookie session, and the error shape parsed once for every screen.
+
+/** An error answer: `{status, code, message, errors}` from the C4 error body. A network failure is status 0. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly errors: Record<string, string[]> = {},
+    /** Seconds to wait, from `Retry-After` on a 429. */
+    readonly retryAfter: number | null = null,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/** Full-page moves; a test replaces `go`. */
+export const navigation = {
+  go: (url: string) => window.location.assign(url),
+};
+
+const LOGIN = '/login';
+const TWO_FACTOR = '/account/two-factor';
+// The public pages of S1-01 to S1-05: a 401 there is an answer, not a reason to leave the page.
+const PUBLIC = [LOGIN, '/register', '/forgot-password', '/reset-password', '/two-factor'];
+
+// One cookie request at a time, shared by every write that waits for it; a failed one is tried again later.
+let csrf: Promise<void> | null = null;
+
+function fetchCsrfCookie(): Promise<void> {
+  csrf ??= send('GET', '/sanctum/csrf-cookie', undefined, false)
+    .then(async (response) => {
+      if (!response.ok) throw await toError(response);
+    })
+    .catch((error: unknown) => {
+      csrf = null;
+      throw error;
+    });
+  return csrf;
+}
+
+// Sanctum puts the token in the XSRF-TOKEN cookie; a fetch must send it back as a header itself.
+function xsrfToken(): string | null {
+  const cookie = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='));
+  try {
+    return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : null;
+  } catch {
+    return null; // A broken cookie: the server answers 419 and the retry fetches a new one.
+  }
+}
+
+async function toError(response: Response): Promise<ApiError> {
+  const body = (await response.json().catch(() => null)) as {
+    code?: string;
+    message?: string;
+    errors?: Record<string, string[]>;
+  } | null;
+  const retryAfter = response.headers.get('Retry-After');
+  return new ApiError(
+    response.status,
+    body?.code ?? '',
+    body?.message ?? '',
+    body?.errors ?? {},
+    retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : null,
+  );
+}
+
+async function send(method: string, path: string, body: unknown, write: boolean): Promise<Response> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (write) {
+    const token = xsrfToken();
+    if (token) headers['X-XSRF-TOKEN'] = token;
+  }
+  try {
+    return await fetch(path, {
+      method,
+      headers,
+      credentials: 'include',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'network_error', '');
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const write = method !== 'GET';
+  const cookie = write ? fetchCsrfCookie() : null;
+  await cookie;
+
+  let response = await send(method, path, body, write);
+  if (response.status === 419) {
+    // The session or its token expired: a new cookie (one for all the writes that met it), then one more try.
+    if (csrf === cookie) csrf = null;
+    await fetchCsrfCookie();
+    response = await send(method, path, body, write);
+  }
+
+  if (!response.ok) {
+    const error = await toError(response);
+    const here = window.location;
+    if (error.status === 401 && !PUBLIC.includes(here.pathname)) {
+      navigation.go(`${LOGIN}?return=${encodeURIComponent(here.pathname + here.search + here.hash)}`);
+    } else if (error.status === 403 && error.code === 'two_factor_required' && here.pathname !== TWO_FACTOR) {
+      navigation.go(TWO_FACTOR);
+    }
+    throw error;
+  }
+
+  const text = await response.text();
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(500, '', ''); // Not the API's JSON (a page served in its place): an unexpected error.
+  }
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>('GET', path),
+  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
+  delete: <T>(path: string) => request<T>('DELETE', path),
+};
