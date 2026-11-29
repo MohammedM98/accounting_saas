@@ -34,7 +34,7 @@ Each step writes reference files in English in `docs/` and a short Arabic summar
 | `ST-07` | Consistency review of the whole plan: `docs/plan-review.md` | [ST-07](briefs/ST-07.md) | ST-05, ST-06 |
 | `ST-08` | Plan page for the owner | [ST-08](briefs/ST-08.md) | ST-07 |
 
-- [ ] `ST-01`
+- [x] `ST-01`
 - [ ] `ST-02`
 - [ ] `ST-03a`
 - [ ] `ST-03b`

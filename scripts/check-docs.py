@@ -66,6 +66,21 @@ if db is not None:
     for pk, (tables, _) in PACKAGE_SIZES.items():
         got = sum(1 for v in owners.values() if v == pk)
         expect(got == tables, f"database.md: {pk} owns {got} tables, section A7 says {tables}")
+    # column tables: company tables carry tenant_id, no float, every *_id names an existing target
+    GLOBAL_TABLES = {"tenants", "plans", "sessions", "password_reset_tokens"}
+    parts = re.split(r"^###\s+`([a-z_]+)`\s*$", db, flags=re.M)
+    for name, body in zip(parts[1::2], parts[2::2]):
+        rows = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|([^|]*)\|[^|]*\|[^|]*\|(.*)\|\s*$", body, flags=re.M)
+        cols = {c: (typ, notes) for c, typ, notes in rows}
+        expect(cols, f"database.md: {name} has no column table")
+        expect(name in GLOBAL_TABLES or "tenant_id" in cols, f"database.md: {name} is company-owned but has no tenant_id")
+        for col, (typ, notes) in cols.items():
+            expect(not re.search(r"float|double", typ, re.I), f"database.md: {name}.{col} uses a float type")
+            if col.endswith("_id") and col[:-3] + "_type" not in cols:
+                targets = re.findall(r"→\s*`([a-z_]+)`", notes)
+                expect(targets, f"database.md: {name}.{col} does not name its target table (write → `table` in Notes)")
+                for target in targets:
+                    expect(target in TABLES, f"database.md: {name}.{col} points at unknown table {target}")
 
 rules = read("rules.md")
 if rules is not None:
