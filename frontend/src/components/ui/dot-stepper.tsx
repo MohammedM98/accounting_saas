@@ -14,7 +14,7 @@ export const dotStepperVariants = tv({
     root: 'flex flex-wrap',
     item: [
       // base
-      'touch-target shrink-0 rounded-full bg-bg-soft-200 outline-hidden transition duration-200 ease-out',
+      'shrink-0 rounded-full bg-bg-soft-200 outline-hidden transition duration-200 ease-out',
       // focus
       'focus:outline-hidden',
       'focus-visible:ring-2 focus-visible:ring-stroke-strong-950',

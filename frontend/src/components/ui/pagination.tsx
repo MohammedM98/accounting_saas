@@ -53,16 +53,17 @@ const paginationVariants = tv({
         ],
       },
       group: {
-        root: 'divide-x divide-stroke-soft-200 overflow-hidden rounded-lg border border-stroke-soft-200',
+        // no overflow-hidden: it would clip the items' touch targets; the end items round themselves
+        root: 'divide-x divide-stroke-soft-200 rounded-lg border border-stroke-soft-200',
         item: [
           // base
-          'h-8 min-w-10 px-1.5',
+          'h-8 min-w-10 px-1.5 first:rounded-s-[7px] last:rounded-e-[7px]',
           // hover
           'hover:bg-bg-weak-50',
         ],
         navButton: [
           // base
-          'h-8 w-10 px-1.5',
+          'h-8 w-10 px-1.5 first:rounded-s-[7px] last:rounded-e-[7px]',
           // hover
           'hover:bg-bg-weak-50',
         ],

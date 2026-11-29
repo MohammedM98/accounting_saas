@@ -26,8 +26,12 @@ describe('touch targets', () => {
     await screen.findAllByTestId(/^ui-/, {}, { timeout: 10000 });
 
     const missing = [...document.querySelectorAll<HTMLElement>(CONTROLS)]
-      // the fancy button keeps both pseudo-elements for its sheen; screens do not use it (UI-2 refuses gradients)
-      .filter((el) => !el.closest('[data-testid="ui-fancy-button"]'))
+      // Left out, each with its reason (CHANGES.md, item 5): the fancy button keeps both pseudo-elements
+      // for its sheen and screens do not use it (UI-2 refuses gradients); the dots of the dot stepper
+      // and a tag's dismiss button sit closer than 44 px to their neighbours, so an extension would
+      // take the taps meant for the next dot or for the tag's label.
+      .filter((el) => !el.closest('[data-testid="ui-fancy-button"], [data-testid="ui-dot-stepper"]'))
+      .filter((el) => !el.closest('[data-testid="ui-tag"]'))
       .filter((el) => !el.classList.contains('touch-target'))
       .map((el) => `${el.closest<HTMLElement>('[data-testid^="ui-"]')?.dataset.testid}: <${el.tagName.toLowerCase()} class="${el.className.slice(0, 50)}">`);
     expect([...new Set(missing)]).toEqual([]);

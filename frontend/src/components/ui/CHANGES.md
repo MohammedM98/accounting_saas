@@ -8,7 +8,7 @@ Source: `alignui/alignui-nextjs-typescript-starter`, commit `f37bd913a058ceca39d
 2. **`'use client'` removed** (Next.js only): 16 files, marked **client** below.
 3. **Type-only imports** (`import { type X }`), because the project compiles with `verbatimModuleSyntax`: marked **type** below.
 4. **Right to left** (C6, ui-prompts 1.5): every physical class made logical (`ml/mr/pl/pr` to `ms/me/ps/pe`, `left/right` to `start/end`, `text-left` to `text-start`, `border-l` to `border-s`, `rounded-l/r/tl/bl` to `rounded-s/e/ss/es`). Marked **rtl** below; anything beyond that mapping is written out.
-5. **Touch targets** (`PK-00-P4-04`, conventions C6): the class `touch-target` added once to the root of each control a person taps (button, compact button, link button, social button, button group item, checkbox, radio, switch, segmented control trigger, select trigger, both tab menus' items, pagination item and arrow, tag dismiss, accordion trigger, colour picker swatch, the date picker's day, the dot, horizontal and vertical steppers' items): 20 files, marked **touch** below. Below 768 px the utility (in `src/styles/index.css`) gives the control a transparent `::after` of at least 44 × 44 px centred on it, and `position: relative`; the look is unchanged, and from 768 px up nothing changes. `fancy-button.tsx` is left out: both its pseudo-elements draw its sheen, and UI-2 refuses gradients on chrome, so screens do not use it. Where controls sit closer than 44 px apart (the date picker's 40 px days, the dots of the dot stepper), the extensions overlap and the later one wins the overlap; `touch-target.test.tsx` checks every control of `/dev/ui` carries the class.
+5. **Touch targets** (`PK-00-P4-04`, conventions C6): the class `touch-target` added once to the root of each control a person taps (button, compact button, link button, social button, button group item, checkbox, radio, switch, segmented control trigger, select trigger, both tab menus' items, pagination item and arrow, accordion trigger, colour picker swatch, the date picker's day, horizontal and vertical steppers' items): 18 files, marked **touch** below. Below 768 px the utility (in `src/styles/index.css`) gives the control a transparent `::after` of at least 44 × 44 px centred on it, and `position: relative`; the look is unchanged, and from 768 px up nothing changes. Left out: `fancy-button.tsx` (both its pseudo-elements draw its sheen, and UI-2 refuses gradients on chrome, so screens do not use it), the dots of `dot-stepper.tsx` (8 px dots 18 px apart: a 44 px extension would take the taps of the dots before it) and the dismiss button of `tag.tsx` (16 px inside a 24 px tag: the extension would cover the tag's label, so a tap on the label would remove the tag). The pagination `group` variant no longer clips its items (`overflow-hidden` cut their extensions to 32 px); its end items round their own corners. The date picker's 40 px days sit next to each other, so their extensions overlap by 2 px and the later day wins that strip; `touch-target.test.tsx` checks every control of `/dev/ui` carries the class.
 
 The tokens are not in a component file: `PK-00-P4-04` set the design style in them (see its header). Before that, `src/styles/tokens.css` was the output of `@alignui/cli` 0.0.19 (`tailwind`, primary blue, neutral gray, hex), with `@import "tailwindcss"` moved to `src/styles/index.css` and its `prefers-color-scheme` block removed, so dark comes only from the `dark` class as the components' `dark:` variant expects. `index.css` adds `tw-animate-css` (the v4 replacement of the starter's `tailwindcss-animate` plugin), the class-based `dark` variant, the v3 default border colour the upgrade tool kept, and three utilities: `mirror-rtl` (mirrors a direction icon right to left), `origin-top-end` and `origin-bottom-end` (CSS has no logical transform origin).
 
@@ -43,7 +43,7 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `datepicker.tsx` | v4, client, touch | Moved from `react-day-picker` 8 (no React 19 support) to 9: the v9 class names for the same look (a day's state now on the cell); the range band built with logical classes; previous and next chevrons mirrored right to left, and faded when the month cannot change; `dir` from the Radix direction provider; the line between two months no longer drawn beside the nav, which v9 puts inside `months` |
 | `digit-input.tsx` | v4, type | Set left to right: a code reads that way, and the library's arrow keys expect it. Each box had the library's English label (`Please enter OTP character 1`); now `ui.digit` from `ar.json` |
 | `divider.tsx` | rtl | — |
-| `dot-stepper.tsx` | v4, touch | — |
+| `dot-stepper.tsx` | v4 | — |
 | `drawer.tsx` | client, rtl | Slides in from its end edge (`slide-in-from-end-full`); the close button gets the Arabic label `ui.close` (it had none) |
 | `dropdown.tsx` | v4, client, type, rtl | The four physical `data-[side]:origin-*` classes replaced by Radix's own `--radix-dropdown-menu-content-transform-origin`; the sub-menu chevron mirrored |
 | `fancy-button.tsx` | v4, type | — |
@@ -58,7 +58,7 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `modal.tsx` | v4, rtl | The close button gets the Arabic label `ui.close` (it had none) |
 | `notification.tsx` | v4, rtl | Enters from and is swiped toward its end edge (`slide-in-from-end-full`; swipe left when right to left); the close label `'Close'` comes from `ar.json`; on a phone the closing notification slides out (the starter wrote `data-[state=open]` on that line) |
 | `notification-provider.tsx` | client | — |
-| `pagination.tsx` | touch | — |
+| `pagination.tsx` | touch | The `group` variant's root lost `overflow-hidden`, which clipped the items' touch targets; its first and last items round their own corners (7 px, inside the 8 px border) |
 | `popover.tsx` | rtl | The arrow is drawn by rotation and `clip-path`: set left to right so its rounded corner stays on the tip |
 | `radio.tsx` | v4, touch | Centred by `inset-0 m-auto`, as in `checkbox.tsx` |
 | `segmented-control.tsx` | v4, client, rtl, touch | The floating background is placed from the list's start edge (`startOffset` in `use-tab-observer.ts`), not from `offsetLeft` |
@@ -70,7 +70,7 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `tab-menu-horizontal.tsx` | v4, client, rtl, touch | The underline placed from the start edge (`startOffset`), and the list scrolled to centre the active tab with right-to-left scroll values when the list reads right to left |
 | `tab-menu-vertical.tsx` | v4, client, type, rtl, touch | — |
 | `table.tsx` | rtl | — |
-| `tag.tsx` | v4, type, rtl, touch | — |
+| `tag.tsx` | v4, type, rtl | — |
 | `textarea.tsx` | v4, rtl | — |
 | `tooltip.tsx` | v4, client, rtl | The arrow set left to right, as in `popover.tsx` |
 | `vertical-stepper.tsx` | v4, rtl, touch | The arrow mirrored right to left |
