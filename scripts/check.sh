@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 python3 scripts/check-docs.py
+python3 scripts/scenario.py check
 
 if [ -f backend/artisan ]; then
   (cd backend && vendor/bin/pint --test && vendor/bin/phpstan analyse --no-progress && php artisan test)
