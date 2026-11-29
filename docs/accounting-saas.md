@@ -216,6 +216,7 @@ Nothing here is code. Skipping it is the most common reason a project like this 
 
 - [ ] On your computer: PHP, Composer, Node.js, MySQL 8, Redis, Git.
 - [ ] A private GitHub repository, with one folder each for `backend`, `frontend` and `docs`.
+- [ ] The main branch protected in GitHub, set by hand (`docs/tests.md` section 9.4): a pull request with your approval before merging, the status check `checks` green (then `stack` and `e2e` as their jobs first report), the branch up to date, conversations resolved, no force push, no deletion, no direct push, administrators included.
 - [ ] A small staging server. It is needed before the gates of package PK-02, because the walkthrough gate is done there, not on your computer. Until then the gates of PK-00 and PK-01 run on a production-like Docker Compose stack started in CI and in the session (owner's decision 2, `docs/decisions.md`).
 - [ ] An email-sending service and an error-monitoring account.
 
