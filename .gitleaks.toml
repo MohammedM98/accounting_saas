@@ -12,7 +12,7 @@ paths = [
   '''(^|/)vendor/''',
   '''(^|/)node_modules/''',
   '''(^|/)\.env$''',
-  '''(^|/)\.env\.(backup|production|testing)$''',
+  '''(^|/)\.env\.(backup|local|production|staging|testing)$''',
   '''^backend/storage/''',
   '''^backend/bootstrap/cache/''',
   '''^frontend/dist/''',

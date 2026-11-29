@@ -39,8 +39,8 @@ return [
     |
     */
 
-    // SB-12: production never shows debug pages, whatever APP_DEBUG says.
-    'debug' => env('APP_ENV') !== 'production' && (bool) env('APP_DEBUG', false),
+    // SB-12: debug pages only on a developer's machine and in tests, whatever APP_DEBUG says elsewhere.
+    'debug' => in_array(env('APP_ENV', 'production'), ['local', 'testing'], true) && (bool) env('APP_DEBUG', false),
 
     /*
     |--------------------------------------------------------------------------

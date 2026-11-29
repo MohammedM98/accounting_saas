@@ -14,7 +14,13 @@ if [ -f backend/artisan ]; then
 fi
 
 if [ -f frontend/package.json ]; then
-  (cd frontend && npm run lint && npm run typecheck && npm test -- --run && npm audit --audit-level=high)
+  (cd frontend && npm run lint && npm run typecheck && npm test -- --run && npm run build && npm audit --audit-level=high)
+fi
+
+# No .env file is ever committed, only the examples (SB-12; the scan below skips the local .env files).
+if git ls-files | grep -E '(^|/)\.env(\.|$)' | grep -v -E '(^|/)\.env\.example$'; then
+  echo "a .env file is tracked by git; remove it with git rm --cached" >&2
+  exit 1
 fi
 
 # Secret scan (SB-12) on the working tree, untracked files included. CI installs this exact version.
