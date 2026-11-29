@@ -35,7 +35,15 @@ final class Scan
 
     /** Raw SQL through the DB facade; refused in Modules/, where the company-owned code lives. */
     private const RAW_SQL = ['select', 'selectOne', 'scalar', 'cursor', 'insert', 'update', 'delete',
-        'statement', 'unprepared', 'affectingStatement'];
+        'statement', 'unprepared', 'affectingStatement', 'connection', 'getPdo', 'getReadPdo'];
+
+    /**
+     * Method calls refused in Modules/: a raw connection or the unscoped base query (both run SQL
+     * past TenantBuilder), and pivot relations (attach, sync and detach write the pivot table
+     * without a model, so without tenant_id).
+     */
+    private const RAW_METHODS = ['getConnection', 'getPdo', 'getReadPdo', 'getQuery',
+        'belongsToMany', 'morphToMany', 'morphedByMany'];
 
     /** Functions that calculate; a controller calls none of them (conventions C3). */
     private const MATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',
@@ -73,7 +81,8 @@ final class Scan
 
     /**
      * R-08: withoutGlobalScope, withoutGlobalScopes, DB::table(, DB::query( and ->table( anywhere
-     * under $root, and raw SQL (DB::select( and the rest of RAW_SQL) under its Modules folder.
+     * under $root, and raw SQL (DB::select( and the rest of RAW_SQL) and the RAW_METHODS under its
+     * Modules folder.
      *
      * @return list<string>
      */
@@ -88,7 +97,11 @@ final class Scan
                 return "DB::{$t[$i + 2]->text}(";
             }
 
-            return self::isMethodCall($t, $i, ['table']) ? '->table(' : null;
+            if (self::isMethodCall($t, $i, $modules ? ['table', ...self::RAW_METHODS] : ['table'])) {
+                return "->{$t[$i]->text}(";
+            }
+
+            return null;
         });
     }
 

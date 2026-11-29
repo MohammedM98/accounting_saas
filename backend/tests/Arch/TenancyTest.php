@@ -6,7 +6,8 @@ use Tests\Arch\Scan;
 /*
 | R-08: every model in app/Modules/<Module>/Models except Tenant and Plan uses BelongsToTenant (a
 | Pest arch() rule), and withoutGlobalScope, withoutGlobalScopes, DB::table( and the other raw
-| queries of Scan::tenancy appear only in allow-list.php (a file scan).
+| queries, raw connections and pivot relations of Scan::tenancy appear only in allow-list.php (a
+| file scan).
 */
 
 it('fails on its fixture', function () {
@@ -15,15 +16,25 @@ it('fails on its fixture', function () {
         ->classes()->toUseTrait(Scan::TENANT_TRAIT)
         ->ignoring(["{$fixture}\\Core\\Models\\Tenant", "{$fixture}\\Platform\\Models\\Plan"]);
     $file = 'tests/Arch/fixtures/tenancy/Modules/Trade/Services/InvoiceList.php';
+    $tag = 'tests/Arch/fixtures/tenancy/Modules/Trade/Models/Tag.php';
 
     expect($models)->toThrow(ArchExpectationFailedException::class, 'tenancy/Modules/Trade/Models/Invoice.php')
         ->and(Scan::tenancy(Scan::fixture('tenancy')))->toBe([
+            "{$tag}:18  ->belongsToMany(",
+            "{$tag}:24  ->morphToMany(",
+            "{$tag}:30  ->morphedByMany(",
             "{$file}:13  withoutGlobalScopes",
             "{$file}:14  withoutGlobalScope",
             "{$file}:15  DB::table(",
             "{$file}:16  ->table(",
+            "{$file}:16  DB::connection(",
             "{$file}:17  DB::query(",
             "{$file}:18  DB::select(",
+            "{$file}:19  DB::connection(",
+            "{$file}:20  DB::getPdo(",
+            "{$file}:21  DB::getReadPdo(",
+            "{$file}:22  ->getConnection(",
+            "{$file}:23  ->getQuery(",
         ]);
 });
 

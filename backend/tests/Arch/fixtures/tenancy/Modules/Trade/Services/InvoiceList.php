@@ -16,6 +16,11 @@ class InvoiceList
         DB::connection('mysql')->table('invoices')->get();
         DB::query()->from('invoices')->get();
         DB::select('select * from invoices');
+        DB::connection('mysql')->select('select * from invoices');
+        DB::getPdo()->query('select * from invoices');
+        DB::getReadPdo()->query('select * from invoices');
+        Invoice::query()->getConnection()->statement('delete from invoices');
+        Invoice::query()->getQuery()->delete();
     }
 
     /** Allowed: a transaction, and the scoped model query. */
