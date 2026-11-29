@@ -1,0 +1,37 @@
+import { DirectionProvider } from '@radix-ui/react-direction';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import i18n from 'i18next';
+import { useState, type ReactNode } from 'react';
+import { I18nextProvider, initReactI18next } from 'react-i18next';
+import ar from '@/locales/ar.json';
+
+// Arabic is the only language (C1).
+void i18n.use(initReactI18next).init({
+  lng: 'ar',
+  fallbackLng: 'ar',
+  resources: { ar: { translation: ar } },
+  interpolation: { escapeValue: false },
+  initAsync: false,
+});
+
+// A client error (4xx) is an answer, not a failure: it is never retried.
+function retry(failureCount: number, error: unknown) {
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status === 'number' && status >= 400 && status < 500) return false;
+  return failureCount < 2;
+}
+
+export function createQueryClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry }, mutations: { retry: false } } });
+}
+
+export function Providers({ children }: { children: ReactNode }) {
+  const [queryClient] = useState(createQueryClient);
+  return (
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={queryClient}>
+        <DirectionProvider dir='rtl'>{children}</DirectionProvider>
+      </QueryClientProvider>
+    </I18nextProvider>
+  );
+}
