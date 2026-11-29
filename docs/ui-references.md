@@ -51,7 +51,7 @@ Light, quiet and dense. Surfaces are white and very light grey; borders are hair
 
 ### What changes because this is accounting, in Arabic
 
-- Amount columns are aligned to the end, with tabular figures, the currency named once in the header, negatives and zero shown the same way everywhere, and a totals row where a list has one.
+- Amount columns are flush right so decimal points line up, with tabular figures, the currency named once in the header, negatives and zero shown the same way everywhere, and a totals row where a list has one.
 - Rows open the document on click; the checkbox is for bulk actions only.
 - A locked period, a posted document and an expired subscription have a clear read-only state.
 - Arabic text has no letter spacing and no uppercase labels; group labels are small and muted instead.
@@ -76,5 +76,9 @@ Structure and behaviour to study from the public help pages and product tours of
 - A document form is usable from the keyboard: add a line, move between cells, find an account by code or name.
 - One "new" entry point for the common documents.
 - A search that finds a document by number, a party by name and an account by code.
+
+## Prototype
+
+`prototype/` holds one built screen that follows R1: the sales invoices list, in React with the AlignUI base components. The owner approved its Arabic and asked for depth through layout layers, which it now has. PK-00 builds the real shell and `DataTable` from it.
 
 More references given by the owner are added here as R3, R4, with the same parts: what it shows, its character, how we use it.

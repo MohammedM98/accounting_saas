@@ -118,7 +118,7 @@ frontend/src/
 
 Defaults: React Router, TanStack Query for server data, React Hook Form with Zod for forms, `react-i18next` for texts, Vitest for unit tests, Playwright for the critical screens.
 
-- `<html lang="ar" dir="rtl">`. Use logical CSS only: `ms-`, `me-`, `ps-`, `pe-`, `start`, `end`. Never `ml-`, `mr-`, `left`, `right`. Amounts, codes and numbers are shown left to right inside right-to-left text (`dir="ltr"` on the value) and aligned to the end in table columns, with tabular figures.
+- `<html lang="ar" dir="rtl">`. Use logical CSS only: `ms-`, `me-`, `ps-`, `pe-`, `start`, `end`. Never `ml-`, `mr-`, `left`, `right`. Amounts, codes and numbers are shown left to right inside right-to-left text (`dir="ltr"` on the value), with tabular figures. An amount column is flush right, so decimal points line up; in a right-to-left table that is the column's start edge, the same edge as its header.
 - A screen contains no calculation. Totals come from the API. A form may show a running total only if it comes from a `POST …/preview` call to the server.
 - Every screen has four states: loading (skeleton), empty (with the next action), error (with retry), and the data.
 - A button for an action the role may not do is not shown.
@@ -147,7 +147,7 @@ Rules:
 - **Decided by the owner (29 November 2026):** we use the free base components only. AlignUI's paid Pro templates are not bought and not copied.
 - **Shell pieces.** AlignUI has no free sidebar or navigation bar, so ours are built from its base components, one file each in `src/components/shared/layout/`: `Sidebar`, `TopBar`, `PageHeader`, `UserMenu`, `BranchYearSwitch`. They belong to the app shell (S1-06) and are not counted among the 14 shared components.
 - **Restyling, in this order.** First copy the components unchanged and see them render. Then restyle through tokens: colours, typefaces, radius, shadows. Then sizes: each component keeps a small fixed set of sizes in its own `tv()` variants (for a button: `medium`, `small`, `xsmall`), changed there once. Never restyle at the place of use.
-- **Design principles every screen follows.** One primary action per screen. Hierarchy by size and colour, not by many weights. A 4 px spacing grid. Quiet neutral surfaces, with one accent used for the primary action and selection only; colour otherwise carries meaning (error, overdue, locked). The same thing looks the same everywhere. Contrast of at least 4.5 to 1, visible focus, targets of at least 44 px on phone. Dense tables with tabular figures and amounts aligned to the end. Arabic first: right to left, no letter spacing on Arabic text.
+- **Design principles every screen follows.** One primary action per screen. Hierarchy by size and colour, not by many weights. A 4 px spacing grid. Quiet neutral surfaces, with one accent used for the primary action and selection only; colour otherwise carries meaning (error, overdue, locked). The same thing looks the same everywhere. Contrast of at least 4.5 to 1, visible focus, targets of at least 44 px on phone. Dense tables with tabular figures and amounts flush right so decimal points line up. Depth comes from layers, not decoration: a grey page ground, a raised white panel, inset trays, raised tiles, with hairline borders and small neutral shadows. Arabic first: right to left, no letter spacing on Arabic text.
 
 ### The 14 shared components
 
