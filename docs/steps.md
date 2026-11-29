@@ -16,7 +16,7 @@ Every new session runs on the model Opus 5.5 at medium effort (owner's rule, 29 
 
 Each step writes one reference file in English in `docs/`, plus a short Arabic summary with the same name in `docs/ar/`. The headings must follow the format given, because `scripts/check-docs.py` counts them.
 
-- [ ] `ST-01` **Database** → `docs/database.md`
+- [x] `ST-01` **Database** → `docs/database.md`
   - The 30 tables of section A4, each as a heading ``### `table_name` `` followed by a line `Package: PK-nn`, then its columns (name, type, null, default, notes), keys, unique and other indexes.
   - The order of creation, package by package, matching the table counts of section A7.
   - Three ER diagrams in mermaid: system, accounting, trade.
