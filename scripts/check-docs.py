@@ -6,6 +6,7 @@ Exit code 0 = consistent, 1 = at least one difference.
 """
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
@@ -51,6 +52,77 @@ def ids(text, prefix, count):
     return found, wanted
 
 
+def section(text, number):
+    """Body of '## n. ...' up to the next '## ' heading."""
+    m = re.search(rf"^## {number}\..*?$(.*?)(?=^## |\Z)", text, flags=re.M | re.S)
+    return m.group(1) if m else ""
+
+
+def md_tables(text):
+    """Each markdown table as (header cells, rows of cells)."""
+    out, block = [], []
+    for line in text.splitlines() + [""]:
+        if line.startswith("|"):
+            block.append([c.strip() for c in line.strip().strip("|").split("|")])
+        elif block:
+            if len(block) > 2:
+                out.append((block[0], block[2:]))
+            block = []
+    return out
+
+
+def amount(cell):
+    cell = cell.replace("*", "").replace(",", "").strip()
+    return Decimal(cell) if cell else Decimal(0)
+
+
+def check_rules(text, conventions):
+    """Brief ST-02 test: fields of every rule, error codes both ways, system keys, worked examples."""
+    fields = ("Statement:", "Enforced in:", "Error:", "Test:", "Package:")
+    blocks = re.split(r"^###\s+((?:R|V|SB)-\d\d)\b.*$", text, flags=re.M)
+    used = set()
+    for code, body in zip(blocks[1::2], blocks[2::2]):
+        body = re.split(r"^#{1,3}\s", body, flags=re.M)[0]
+        lines = [l for l in body.splitlines() if l.strip()]
+        for f in fields:
+            hits = [l for l in lines if l.startswith(f)]
+            expect(len(hits) == 1 and len(hits[0]) > len(f) + 3, f"rules.md: {code} needs one non-empty '{f}' line")
+        expect(not code.startswith("SB") or any(l.startswith("Check:") for l in lines), f"rules.md: {code} needs a 'Check:' line")
+        expect(any(re.match(r"Package:\s*PK-\d\d", l) for l in lines), f"rules.md: {code} 'Package:' does not name PK-nn")
+        for l in lines:
+            if l.startswith("Error:"):
+                used |= set(re.findall(r"`([a-z_]+)`", l))
+    listed = set()
+    for header, rows in md_tables(section(text, 6)):
+        if header and header[0] == "Code":
+            listed |= {re.sub(r"`", "", r[0]) for r in rows}
+    expect(listed, "rules.md: section 6 has no error-code table")
+    expect(not used - listed, f"rules.md: codes used by rules but missing from section 6: {sorted(used - listed)}")
+    expect(not listed - used, f"rules.md: codes in section 6 that no rule's 'Error:' line uses: {sorted(listed - used)}")
+    c7 = re.search(r"^## C7\..*?(?=^## )", conventions, flags=re.M | re.S)
+    keys = set(re.findall(r"`([a-z_]+)`", c7.group(0))) if c7 else set()
+    expect(keys, "conventions.md: no system keys found in C7")
+    auto = section(text, 4)
+    for header, rows in md_tables(auto):
+        if "Account" in header:
+            col = header.index("Account")
+            for r in rows:
+                for key in re.findall(r"`([a-z_]+)`", r[col] if col < len(r) else ""):
+                    expect(key in keys, f"rules.md: section 4 names account `{key}`, which is not a system key of conventions C7")
+    examples = re.split(r"^####\s+(Example \d+)\b.*$", auto, flags=re.M)
+    expect(len(examples) >= 5, "rules.md: section 4 needs the two worked examples ('#### Example 1', '#### Example 2')")
+    for name, body in zip(examples[1::2], examples[2::2]):
+        for header, rows in md_tables(body):
+            if "Base debit" in header and "Base credit" in header:
+                d, c = header.index("Base debit"), header.index("Base credit")
+                lines = [r for r in rows if "Total" not in r[1]]
+                total = [r for r in rows if "Total" in r[1]]
+                dr, cr = sum(amount(r[d]) for r in lines), sum(amount(r[c]) for r in lines)
+                expect(dr == cr and dr > 0, f"rules.md: {name} does not balance ({dr} / {cr})")
+                expect(len(total) == 1 and amount(total[0][d]) == dr and amount(total[0][c]) == cr,
+                       f"rules.md: {name} total row differs from its lines")
+
+
 assert len(TABLES) == 30 and sum(SCREEN_GROUPS.values()) == 56
 
 db = read("database.md")
@@ -87,6 +159,7 @@ if rules is not None:
     for prefix, count in (("R", 12), ("V", 34), ("SB", 12)):
         found, wanted = ids(rules, prefix, count)
         expect(found == wanted, f"rules.md: {prefix} ids are {len(found)}, expected {prefix}-01..{prefix}-{count:02d} once each, in order")
+    check_rules(rules, read("conventions.md") or "")
 
 # screens: one file per group, docs/screens/S1.md ... S5.md
 screen_owners = []
