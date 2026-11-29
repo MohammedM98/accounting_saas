@@ -6,6 +6,8 @@ To start a step, open a new session on this repository and send:
 
 > Do step `ST-01` from `docs/steps.md`.
 
+Every new session runs on the model Opus 5.5 at medium effort (owner's rule, 29 November 2026).
+
 ## Phase 0 — Setup (done)
 
 - [x] `ST-00` Repository folders, the plan with its four decisions closed, project rules in `CLAUDE.md`, the project skills in `.claude/skills/`, the test command `scripts/check.sh`, and MySQL 8 + Redis for cloud sessions (`scripts/dev-services.sh`).

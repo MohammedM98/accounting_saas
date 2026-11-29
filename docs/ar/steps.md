@@ -8,6 +8,8 @@
 
 > Do step `ST-01` from `docs/steps.md`.
 
+كل جلسة جديدة تعمل على النموذج Opus 5.5 بمستوى جهد متوسط (medium).
+
 ## ما يحدث في نهاية كل خطوة
 
 1. **اختبار:** تشغيل `./scripts/check.sh` ويجب أن ينتهي بـ `ALL CHECKS PASSED`.
