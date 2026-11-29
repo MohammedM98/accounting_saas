@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 node_modules/
 dist/
+# Secrets live only in the environment (SB-12): no .env file is ever committed, only the examples.
+.env
+.env.*
+!.env.example

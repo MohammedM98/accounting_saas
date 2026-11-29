@@ -39,7 +39,8 @@ return [
     |
     */
 
-    'debug' => (bool) env('APP_DEBUG', false),
+    // SB-12: debug pages only on a developer's machine and in tests, whatever APP_DEBUG says elsewhere.
+    'debug' => in_array(env('APP_ENV', 'production'), ['local', 'testing'], true) && (bool) env('APP_DEBUG', false),
 
     /*
     |--------------------------------------------------------------------------

@@ -1,0 +1,19 @@
+# Secret scan (SB-12). `scripts/check.sh` runs gitleaks 8.21.2 on the working tree,
+# tracked and untracked files alike, so a key is caught before it is committed.
+title = "accounting-saas"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Third-party code, build output and the git-ignored local .env files"
+paths = [
+  '''(^|/)\.git/''',
+  '''(^|/)vendor/''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.env$''',
+  '''(^|/)\.env\.(backup|local|production|staging|testing)$''',
+  '''^backend/storage/''',
+  '''^backend/bootstrap/cache/''',
+  '''^frontend/dist/''',
+]
