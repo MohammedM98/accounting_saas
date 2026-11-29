@@ -25,6 +25,7 @@ it('answers 500 on /up when MySQL is down', function () {
     get('/up')->assertStatus(500);
 });
 
+// PK-00 creates no table (database section 2): only Laravel's migrations table exists.
 it('runs migrate:fresh on an empty database', function () {
     expect(Artisan::call('migrate:fresh'))->toBe(0)
         ->and(DB::connection()->getDriverName())->toBe('mysql')
