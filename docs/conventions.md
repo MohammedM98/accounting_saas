@@ -51,10 +51,10 @@ Modules: `Core`, `Accounting`, `Trade`, `Reports`, `Platform`.
 ### Company isolation
 
 - `TenantContext` holds the current company for the request. Middleware sets it from the signed-in user.
-- Every company-owned model uses the trait `BelongsToTenant`: a global scope adds `where tenant_id = current`, and `creating` fills `tenant_id`. `tenant_id` is never accepted from input.
+- Every company-owned model uses the trait `BelongsToTenant`: a global scope adds `where tenant_id = current`, and `save` fills `tenant_id` and refuses a row of another company. `tenant_id` is never accepted from input.
 - A record of another company answers `404`, never `403`, so its existence is not revealed.
 - `exists` and `unique` validation rules always include the company.
-- Queued jobs carry the company id and set `TenantContext` before they run.
+- Queued jobs carry the company id and set `TenantContext` before they run (job middleware `WithTenant`); they carry ids, not company models.
 - The platform owner's routes live under `/api/v1/platform`, use their own middleware, and never set a company context.
 
 ## C4. API
