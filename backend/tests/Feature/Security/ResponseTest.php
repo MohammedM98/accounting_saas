@@ -1,0 +1,238 @@
+<?php
+
+use App\Support\Exceptions\ApiException;
+use App\Support\Rules\Amount;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\PostTooLargeException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Validator;
+
+use function Pest\Laravel\getJson;
+use function Pest\Laravel\postJson;
+
+/*
+| SB-08: every response goes through a Resource, every error has the shape of conventions C4 with
+| the Arabic message of lang/ar/errors.php, and nothing internal leaves the server. A 500 carries
+| only the generic Arabic message and no code (owner's decision 8).
+*/
+
+const UNEXPECTED = 'حدث خطأ غير متوقع';
+
+/*
+| The only responses allowed to carry a two-factor secret: setting it up shows the QR code and the
+| key once, and the recovery codes once (screens S1, point 5). Nothing else may carry a field named
+| like a password, a token, a secret or a recovery code.
+*/
+const SECRET_FIELDS_ALLOWED = [
+    'POST api/v1/me/two-factor' => ['qr_svg', 'setup_key'],
+    'POST api/v1/me/two-factor/confirm' => ['recovery_codes'],
+    'POST api/v1/me/two-factor/recovery-codes' => ['recovery_codes'],
+];
+
+/**
+ * The secret-named fields of a JSON body, at any depth, that $route may not return.
+ *
+ * @param  array<mixed>  $json
+ * @return list<string>
+ */
+function secretFields(string $route, array $json): array
+{
+    $found = [];
+    $walk = function (array $node) use (&$walk, &$found, $route): void {
+        foreach ($node as $key => $value) {
+            if (is_string($key) && preg_match('/password|secret|token|recovery|setup_key|qr_svg/i', $key) === 1
+                && ! in_array($key, SECRET_FIELDS_ALLOWED[$route] ?? [], true)) {
+                $found[] = $key;
+            }
+            if (is_array($value)) {
+                $walk($value);
+            }
+        }
+    };
+    $walk($json);
+
+    return $found;
+}
+
+/** @return array<string, string> code => Arabic message, both tables of docs/rules.md section 6 */
+function rulesErrorCodes(): array
+{
+    $rules = (string) file_get_contents(base_path('../docs/rules.md'));
+    $section = (string) preg_replace('/^.*\n## 6\. Error codes\n(.*?)\n## 7\..*$/s', '$1', $rules);
+    preg_match_all('/^\| `([a-z_]+)` \| \d{3} \| [^|]+ \| ([^|]+?) \|$/m', $section, $rows);
+
+    return array_combine($rows[1], $rows[2]);
+}
+
+beforeEach(function () {
+    Route::get('api/v1/test/boom', function () {
+        throw new RuntimeException('SQLSTATE[42S22]: select password from users where id = 1 in /var/www/app/Secret.php');
+    });
+    Route::get('api/v1/test/resource', fn () => new JsonResource(['id' => 1]));
+    Route::get('api/v1/test/{status}', function (string $status) {
+        throw match ($status) {
+            '401' => new AuthenticationException,
+            '403' => new AuthorizationException('Policy InvoicePolicy::approve denied'),
+            '404' => new ModelNotFoundException('No query results for model [App\Modules\Trade\Models\Invoice] 7'),
+            '409' => new ApiException('period_locked', 409),
+            '419' => new TokenMismatchException('CSRF token mismatch.'),
+            '423' => new ApiException('company_read_only', 423),
+            default => new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => '60']),
+        };
+    })->whereIn('status', ['401', '403', '404', '409', '419', '423', '429']);
+    Route::post('api/v1/test/validate', function (Request $request) {
+        Validator::make($request->only('amount', 'name'), ['amount' => ['required', new Amount], 'name' => ['required']])->validate();
+    });
+});
+
+it('SB-08 leaks no secret and no internal error', function () {
+    config(['app.debug' => true]); // the worst case: debug left on by mistake
+
+    $response = getJson('api/v1/test/boom')->assertStatus(500);
+
+    expect($response->json())->toBe(['message' => UNEXPECTED]);
+    foreach (['SQLSTATE', 'select', 'password', 'RuntimeException', 'Exception', 'trace', '.php', 'line', base_path()] as $internal) {
+        expect($response->getContent())->not->toContain($internal);
+    }
+    foreach (['403', '404'] as $status) {
+        expect(getJson("api/v1/test/{$status}")->getContent())->not->toContain('Policy')
+            ->and(getJson("api/v1/test/{$status}")->getContent())->not->toContain('App\\');
+    }
+});
+
+it('SB-08 finds a secret-named field outside the two-factor setup responses', function () {
+    expect(secretFields('GET api/v1/me', ['data' => ['user' => ['name' => 'x', 'password' => 'h', 'remember_token' => 't']]]))
+        ->toBe(['password', 'remember_token'])
+        ->and(secretFields('GET api/v1/users', ['data' => [['two_factor_secret' => 's', 'two_factor_recovery_codes' => 'c']]]))
+        ->toBe(['two_factor_secret', 'two_factor_recovery_codes'])
+        ->and(secretFields('POST api/v1/me/two-factor', ['data' => ['qr_svg' => '<svg/>', 'setup_key' => 'K']]))->toBe([])
+        ->and(secretFields('POST api/v1/me/two-factor/confirm', ['data' => ['recovery_codes' => ['a']]]))->toBe([])
+        ->and(secretFields('POST api/v1/me/two-factor', ['data' => ['recovery_codes' => ['a'], 'token' => 't']]))
+        ->toBe(['recovery_codes', 'token'])
+        ->and(array_keys(SECRET_FIELDS_ALLOWED))->toBe([
+            'POST api/v1/me/two-factor', 'POST api/v1/me/two-factor/confirm', 'POST api/v1/me/two-factor/recovery-codes',
+        ]);
+});
+
+it('SB-08 no GET route of the API returns a secret-named field', function () {
+    $routes = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($route) => str_starts_with($route->uri(), 'api/') && in_array('GET', $route->methods(), true)
+            && ! str_starts_with($route->uri(), 'api/v1/test/') && $route->parameterNames() === []);
+
+    foreach ($routes as $route) {
+        $json = getJson($route->uri())->json() ?? [];
+        expect(secretFields('GET '.$route->uri(), is_array($json) ? $json : []))->toBe([], $route->uri());
+    }
+    expect(secretFields('GET api/v1/test/resource', getJson('api/v1/test/resource')->json()))->toBe([]);
+});
+
+it('each status of conventions C4 has its shape', function (string $status, string $code) {
+    $response = getJson("api/v1/test/{$status}")->assertStatus((int) $status);
+
+    expect($response->json())->toBe(['message' => __('errors.'.$code), 'code' => $code])
+        ->and(__('errors.'.$code))->toBe(rulesErrorCodes()[$code]);
+})->with([
+    ['401', 'unauthenticated'],
+    ['403', 'forbidden'],
+    ['404', 'not_found'],
+    ['409', 'period_locked'],
+    ['419', 'csrf_mismatch'],
+    ['423', 'company_read_only'],
+    ['429', 'too_many_attempts'],
+]);
+
+it('keeps the Retry-After header of a 429', function () {
+    getJson('api/v1/test/429')->assertStatus(429)->assertHeader('Retry-After', '60');
+});
+
+it('answers an unknown API route with 404 not_found', function () {
+    getJson('api/v1/no-such-route')->assertStatus(404)->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
+});
+
+it('answers success as data', function () {
+    getJson('api/v1/test/resource')->assertOk()->assertExactJson(['data' => ['id' => 1]]);
+});
+
+it('answers 422 with validation_failed and the errors by field', function () {
+    $response = postJson('api/v1/test/validate', ['amount' => '10.12345'])->assertStatus(422);
+
+    expect($response->json('message'))->toBe('راجع الحقول المظللة')
+        ->and($response->json('code'))->toBe('validation_failed')
+        ->and(array_keys($response->json('errors')))->toBe(['amount', 'name'])
+        ->and($response->json('errors.amount'))->toBe([__('errors.invalid_amount')]);
+});
+
+it('answers 422 with the rule\'s own code when only that rule failed', function () {
+    postJson('api/v1/test/validate', ['amount' => '1e3', 'name' => 'x'])->assertStatus(422)->assertExactJson([
+        'message' => 'المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية',
+        'code' => Amount::CODE,
+        'errors' => ['amount' => ['المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية']],
+    ]);
+});
+
+it('answers an ApiException with its errors by field', function () {
+    Route::post('api/v1/test/unbalanced', function () {
+        throw new ApiException('entry_unbalanced', 422, ['lines' => ['القيد غير متوازن']]);
+    });
+
+    postJson('api/v1/test/unbalanced')->assertStatus(422)->assertExactJson([
+        'message' => 'القيد غير متوازن: مجموع المدين لا يساوي مجموع الدائن',
+        'code' => 'entry_unbalanced',
+        'errors' => ['lines' => ['القيد غير متوازن']],
+    ]);
+});
+
+it('refuses an ApiException with an unknown code or a status outside 4xx', function (string $code, int $status) {
+    expect(fn () => new ApiException($code, $status))->toThrow(LogicException::class);
+})->with([['no_such_code', 409], ['period_locked', 500], ['period_locked', 200]]);
+
+it('every code of rules section 6 has its Arabic line in lang/ar/errors.php', function () {
+    $lines = require lang_path('ar/errors.php');
+    unset($lines['unexpected']); // the generic 500 message, not a code (owner's decision 8)
+
+    expect(rulesErrorCodes())->toHaveCount(73)
+        ->and($lines)->toBe(rulesErrorCodes())
+        ->and(__('errors.unexpected'))->toBe(UNEXPECTED);
+});
+
+it('answers the other client errors in the shapes of conventions C4', function () {
+    Route::get('api/v1/test/only-get', fn () => new JsonResource([]));
+    Route::post('api/v1/test/too-large', function () {
+        throw new PostTooLargeException;
+    });
+    Route::post('api/v1/test/abort-422', fn () => abort(422, 'internal text'));
+    Route::post('api/v1/test/abort-400', fn () => abort(400, 'internal text'));
+
+    postJson('api/v1/test/only-get')->assertStatus(404)->assertHeaderMissing('Allow')
+        ->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
+    postJson('api/v1/test/too-large')->assertStatus(422)->assertExactJson([
+        'message' => rulesErrorCodes()['file_invalid'], 'code' => 'file_invalid', 'errors' => [],
+    ]);
+    postJson('api/v1/test/abort-422')->assertStatus(422)->assertExactJson([
+        'message' => 'راجع الحقول المظللة', 'code' => 'validation_failed', 'errors' => [],
+    ]);
+    postJson('api/v1/test/abort-400')->assertStatus(400)->assertExactJson(['message' => UNEXPECTED]);
+});
+
+it('answers in Arabic whatever the locale', function () {
+    app()->setLocale('en');
+
+    getJson('api/v1/test/404')->assertStatus(404)->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
+    getJson('api/v1/test/boom')->assertStatus(500)->assertExactJson(['message' => UNEXPECTED]);
+});
+
+it('does not log an ApiException as an error', function () {
+    $log = Log::spy();
+
+    getJson('api/v1/test/409')->assertStatus(409);
+    getJson('api/v1/test/boom')->assertStatus(500);
+
+    $log->shouldHaveReceived('error')->once(); // the 500 only
+});

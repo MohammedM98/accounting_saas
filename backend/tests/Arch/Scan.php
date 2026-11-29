@@ -2,6 +2,8 @@
 
 namespace Tests\Arch;
 
+use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Response;
 use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -208,6 +210,156 @@ final class Scan
         sort($found, SORT_NATURAL);
 
         return $found;
+    }
+
+    /**
+     * SB-04: under $root, no `$guarded = []` (Pint turns array() into []), no unguard(, and no
+     * read of the whole input (->all(), ->input(), ->post(), ->query(), ->collect(), ->json()
+     * without a key, and ->except( at all) on $request, request() or the Request facade, and in a
+     * controller on any receiver. In the controllers under $modules, no method takes a plain
+     * request (Illuminate\Http\Request or the bare FormRequest, however imported, read by
+     * reflection), and no file names a request class or the Request facade or calls request(,
+     * so input arrives only through a Form Request.
+     *
+     * @return list<string>
+     */
+    public static function input(string $root, string $modules): array
+    {
+        $found = self::scan($root, function (array $t, int $i, string $path): ?string {
+            $token = $t[$i];
+            if ($token->is(T_VARIABLE) && $token->text === '$guarded' && ($t[$i + 1] ?? null)?->text === '='
+                && ($t[$i + 2] ?? null)?->text === '[' && ($t[$i + 3] ?? null)?->text === ']') {
+                return '$guarded = []';
+            }
+            if (self::isName($token, ['unguard', 'unguarded']) && self::isCall($t, $i)) {
+                return "{$token->text}(";
+            }
+            if (! self::isName($token, ['all', 'input', 'post', 'query', 'collect', 'json', 'except']) || ! self::isCall($t, $i)
+                || ! ($t[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON])) {
+                return null;
+            }
+            $whole = $token->text === 'except' || ($t[$i + 2] ?? null)?->text === ')';
+            $arrow = ! $t[$i - 1]->is(T_DOUBLE_COLON);
+            $receiver = match (true) {
+                $arrow && ($t[$i - 2] ?? null)?->text === '$request' => '$request->',
+                $arrow && ($t[$i - 2] ?? null)?->text === ')' && ($t[$i - 3] ?? null)?->text === '('
+                    && self::isName($t[$i - 4] ?? null, ['request']) => 'request()->',
+                ! $arrow && self::isName($t[$i - 2] ?? null, ['Request']) => 'Request::',
+                $arrow && str_contains("/{$path}", '/Http/Controllers/') => '->',
+                default => null,
+            };
+
+            return $whole && $receiver !== null ? $receiver.$token->text.($token->text === 'except' ? '(' : '()') : null;
+        });
+
+        $request = ['illuminate\\http\\request', 'illuminate\\foundation\\http\\formrequest',
+            'illuminate\\support\\facades\\request', 'symfony\\component\\httpfoundation\\request'];
+        foreach (glob($modules.'/*/Http/Controllers', GLOB_ONLYDIR) ?: [] as $folder) {
+            $found = [...$found, ...self::scan($folder, function (array $t, int $i) use ($request): ?string {
+                $token = $t[$i];
+                if ($token->is([T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED]) && in_array(strtolower(ltrim($token->text, '\\')), $request, true)) {
+                    return ltrim($token->text, '\\');
+                }
+                if (self::isName($token, ['Request']) && ($t[$i + 1] ?? null)?->is(T_DOUBLE_COLON)) {
+                    return 'Request::';
+                }
+
+                return self::isFunctionCall($t, $i, ['request']) ? 'request(' : null;
+            })];
+            foreach (self::actions($folder) as [$file, $method]) {
+                foreach ($method->getParameters() as $parameter) {
+                    $type = $parameter->getType();
+                    if ($type instanceof \ReflectionNamedType && in_array(strtolower($type->getName()), $request, true)) {
+                        $found[] = "{$file}:{$method->getStartLine()}  {$method->name}({$type->getName()} \${$parameter->name})";
+                    }
+                }
+            }
+        }
+        sort($found, SORT_NATURAL);
+
+        return $found;
+    }
+
+    /**
+     * SB-08: every public method of a controller under $modules declares an API Resource as its
+     * return type (a JsonResource or a collection of one), or Illuminate\Http\Response for an
+     * empty 204; and no controller calls response( with a body or ->json(.
+     *
+     * @return list<string>
+     */
+    public static function responses(string $modules): array
+    {
+        $found = [];
+        foreach (glob($modules.'/*/Http/Controllers', GLOB_ONLYDIR) ?: [] as $folder) {
+            $found = [...$found, ...self::scan($folder, function (array $t, int $i): ?string {
+                if (self::isFunctionCall($t, $i, ['response']) && ($t[$i + 2] ?? null)?->text !== ')') {
+                    return 'response(…)';
+                }
+
+                return self::isMethodCall($t, $i, ['json']) ? '->json(' : null;
+            })];
+            foreach (self::actions($folder) as [$file, $method]) {
+                $type = $method->getReturnType();
+                $name = $type instanceof \ReflectionNamedType && ! $type->allowsNull() ? $type->getName() : null;
+                if ($name === null || (! is_a($name, JsonResource::class, true) && $name !== Response::class)) {
+                    $found[] = "{$file}:{$method->getStartLine()}  {$method->name}(): ".($type === null ? 'no type' : (string) $type);
+                }
+            }
+        }
+        sort($found, SORT_NATURAL);
+
+        return $found;
+    }
+
+    /**
+     * The route actions of the controllers under $folder: every public, non-static method a
+     * class declares itself, __invoke included, other magic methods not; with the file's path
+     * from backend/.
+     *
+     * @return list<array{string, \ReflectionMethod}>
+     */
+    private static function actions(string $folder): array
+    {
+        $actions = [];
+        foreach (self::classesIn($folder) as $class) {
+            foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->class === $class && ! $method->isStatic()
+                    && ($method->name === '__invoke' || ! str_starts_with($method->name, '__'))) {
+                    $actions[] = [self::relative((string) $method->getFileName(), self::backend()), $method];
+                }
+            }
+        }
+
+        return $actions;
+    }
+
+    /**
+     * The classes declared in the PHP files under $root, read from their tokens.
+     *
+     * @return list<class-string>
+     */
+    private static function classesIn(string $root): array
+    {
+        $classes = [];
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
+            if (! str_ends_with((string) $file, '.php')) {
+                continue;
+            }
+            $t = array_values(array_filter(PhpToken::tokenize((string) file_get_contents((string) $file)), fn (PhpToken $token): bool => ! $token->isIgnorable()));
+            $namespace = '';
+            foreach (array_keys($t) as $i) {
+                if ($t[$i]->is(T_NAMESPACE) && isset($t[$i + 1])) {
+                    $namespace = $t[$i + 1]->text.'\\';
+                }
+                if ($t[$i]->is(T_CLASS) && ($t[$i + 1] ?? null)?->is(T_STRING) && ! ($t[$i - 1] ?? null)?->is([T_DOUBLE_COLON, T_NEW])) {
+                    /** @var class-string $class */
+                    $class = $namespace.$t[$i + 1]->text;
+                    $classes[] = $class;
+                }
+            }
+        }
+
+        return $classes;
     }
 
     /**

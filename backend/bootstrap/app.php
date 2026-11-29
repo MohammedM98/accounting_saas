@@ -1,9 +1,15 @@
 <?php
 
+use App\Support\Exceptions\ApiException;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -15,7 +21,45 @@ return Application::configure(basePath: dirname(__DIR__))
         //
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
-        );
+        $exceptions->dontReport(ApiException::class);
+
+        // Every API error in the shapes of conventions C4 (SB-08). Laravel has already turned a
+        // missing model into a 404, a denied policy into a 403 and a CSRF mismatch into a 419. Any
+        // other error is a 500 with the generic Arabic message only, debug or not (owner's decision 8).
+        $exceptions->render(function (Throwable $e, Request $request): ?JsonResponse {
+            if (! $request->is('api/*') && ! $request->expectsJson()) {
+                return null;
+            }
+            if ($e instanceof HttpResponseException) {
+                return null; // a response built on purpose, rendered as it is
+            }
+            if ($e instanceof ValidationException) {
+                return ApiException::fromValidation($e)->render();
+            }
+            $status = match (true) {
+                $e instanceof AuthenticationException => 401,
+                $e instanceof HttpExceptionInterface => $e->getStatusCode(),
+                default => 500,
+            };
+            // A wrong method answers as a missing route; a body past the size limit as a refused
+            // file (SB-09); a bare 422 as validation_failed. Any other status has no code of its own.
+            [$answer, $code] = match ($status) {
+                401 => [401, 'unauthenticated'],
+                403 => [403, 'forbidden'],
+                404, 405 => [404, 'not_found'],
+                413 => [422, 'file_invalid'],
+                419 => [419, 'csrf_mismatch'],
+                422 => [422, 'validation_failed'],
+                429 => [429, 'too_many_attempts'],
+                default => [$status, null],
+            };
+            $response = $code !== null
+                ? (new ApiException($code, $answer))->render()
+                : new JsonResponse(['message' => __('errors.unexpected', [], 'ar')], $answer);
+            if ($answer === $status && $e instanceof HttpExceptionInterface) {
+                $response->headers->add($e->getHeaders()); // Retry-After of a 429; not the Allow of a 405
+            }
+
+            return $response;
+        });
     })->create();
