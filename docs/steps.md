@@ -46,7 +46,7 @@ Each step writes reference files in English in `docs/` and a short Arabic summar
 - [x] `ST-05`
 - [x] `ST-06`
 - [x] `ST-07`
-- [ ] `ST-08`
+- [x] `ST-08`
 
 **Owner's gate after Phase A:** the owner reads the Arabic summaries, answers the open points collected in `docs/ar/plan-review.md`, and approves the plan. Nothing in Phase B starts before that.
 
