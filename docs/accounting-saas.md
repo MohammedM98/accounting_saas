@@ -204,7 +204,7 @@ Nothing here is code. Skipping it is the most common reason a project like this 
 
 **Plan files to finish.** Each is detailed with Claude, one at a time, in this order:
 
-- [x] Database: the 30 tables with columns, order of creation, and ER diagrams.
+- [ ] Database: the 30 tables with columns, order of creation, and ER diagrams.
 - [ ] Rules: the fixed rules and the validation rules.
 - [ ] Screens: the 56 screens.
 - [ ] Packages: the 13 packages with their stages and checks.
