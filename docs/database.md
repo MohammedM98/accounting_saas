@@ -1059,12 +1059,14 @@ The owner creates the first fiscal year in flow F2; it is not seeded. Creating i
 
 ## 9. Points for the owner
 
-The brief did not settle these, so this file took the safest reading. Each one can be changed before PK-01 starts.
+**Decided by the owner (29 November 2026, plan section A9):** version 1 has invoice-line discounts (`invoice_items.discount_amount`), tax-inclusive prices (`invoices.prices_include_tax`), a cost center on an invoice line, a credit limit and payment terms on a party, a tree of cost centers, and roles stored per company.
+
+**Still open.** The brief did not settle the points below, so this file took the safest reading. Each one can be changed before PK-01 starts. Points 1, 3, 4 and 5 are open questions for the owner.
 
 1. **Company-safe foreign keys.** References between company tables are composite, `(tenant_id, x_id)`. The database then refuses a link to another company's row, which backs up the company filter. The cost is one extra unique key `(tenant_id, id)` per table.
 2. **Suspension has two meanings.** `tenants.status = suspended` blocks the company completely, an action of the platform owner. `subscriptions.status = suspended` means unpaid, and the company becomes read-only.
 3. **One current subscription.** `subscriptions` has `is_current`, so "the current row" is never a guess.
-4. **Released allocations.** When a voucher is reversed, or one of its cheques bounces, `released_amount` on its allocations rises by the money undone, which stops counting toward the invoice. Returns are kept apart in `invoices.returned_total`.
+4. **Released allocations and returns.** When a voucher is reversed, or one of its cheques bounces, `released_amount` on its allocations rises by the money undone, which stops counting toward the invoice. Returns are kept apart in `invoices.returned_total`.
 5. **Return lines point at their original line.** `invoice_items.original_item_id` was added, so the returned quantity can be checked line by line.
 6. **A draft entry has no period.** `journal_entries.period_id` and `fiscal_year_id` are set at posting, so locking a period never leaves a draft pointing at it.
 7. **A reversed entry changes only its state.** The original entry's `status` becomes `reversed` and gets `reversed_by_id`; its lines and amounts never change.
