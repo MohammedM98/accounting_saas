@@ -9,9 +9,9 @@ use LogicException;
 /**
  * The query builder of every BelongsToTenant model. Its reads and its update and delete are
  * already limited by the company scope; this guards what bulk writes put into tenant_id (R-08): an
- * update never moves rows to another company, and an insert or upsert writes only rows of the
- * current company, filling tenant_id when it is missing; upsert and updateOrInsert are refused. A
- * model with its own builder extends this.
+ * update never moves rows to another company, an insert writes only rows of the current company
+ * (filling tenant_id when it is missing), and upsert and updateOrInsert are refused. A model with
+ * its own builder extends this.
  *
  * @template TModel of Model
  *
