@@ -223,7 +223,7 @@ A row is one signed-in browser session (Sanctum cookie session). This is Laravel
 | `user_id` | id | yes | NULL | → `users`, with no foreign key (Laravel's shape). NULL before sign-in |
 | `ip_address` | varchar(45) | yes | NULL | |
 | `user_agent` | text | yes | NULL | |
-| `payload` | longtext | no | | |
+| `payload` | longtext | no | | Laravel's session data; internal |
 | `last_activity` | int | no | | Unix time |
 
 Keys and indexes: primary `id`; index `user_id`; index `last_activity`.

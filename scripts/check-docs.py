@@ -457,6 +457,73 @@ if tests is not None and rules is not None:
             code = f"{prefix}-{n:02d}"
             expect(re.search(rf"\b{code}\b", tests), f"tests.md: no test named for {code}")
 
+# plan review (brief ST-07): the checks of the whole plan that can be automated
+METHODS = "GET|POST|PUT|PATCH|DELETE"
+
+
+def endpoint_key(method, path):
+    return f"{method} {re.sub(r'{[a-z_]+}', '{}', path.rstrip('/'))}"
+
+
+def contract_endpoints(cell):
+    """Endpoints of a contract row's first cell: `GET /api/v1/x`, `POST`, `PUT /api/v1/x/{id}`, and suffixes like `/bounce`."""
+    out, methods, last = [], [], None
+    for tok in re.findall(r"`([^`]+)`", cell):
+        m = re.fullmatch(rf"((?:(?:{METHODS}),?\s*)+)\s*(/\S*)?", tok)
+        if m:
+            methods = re.findall(METHODS, m.group(1))
+            if m.group(2):
+                last = m.group(2)
+                out += [endpoint_key(x, last) for x in methods]
+        elif tok.startswith("/api/"):
+            last = tok
+            out += [endpoint_key(x, tok) for x in methods]
+        elif tok.startswith("/") and last:
+            parent = "/".join(last.split("/")[:-tok.count("/")])
+            out += [endpoint_key(x, parent + tok) for x in methods]
+    return [e for e in out if " /api/v1/" in e]
+
+
+if all(read(f"packages/{pk}.md") for pk in PACKAGES) and all(read(f"screens/{g}.md") for g in SCREEN_GROUPS):
+    contract, guarded = {}, set()
+    for pk in PACKAGES:
+        part = re.search(r"^### 1\. Contract(.*?)^### 2\.", read(f"packages/{pk}.md"), flags=re.M | re.S)
+        for line in (part.group(1) if part else "").splitlines():
+            if not re.match(rf"^\| `({METHODS})", line):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            again = bool(re.search(r"\((?:un)?changed", cells[0]))
+            for a in re.findall(r"`([a-z-]+\.[a-z]+)`", cells[1] if len(cells) > 1 else ""):
+                expect(a in screen_ctx["abilities"], f"packages/{pk}.md: contract ability `{a}` is not in conventions C5")
+                guarded.add(a)
+            for e in contract_endpoints(cells[0]):
+                contract.setdefault(e, []).append((pk, again))
+    expect(not screen_ctx["abilities"] - guarded,
+           f"conventions C5: abilities that guard no endpoint of any package contract: {sorted(screen_ctx['abilities'] - guarded)}")
+    for e, rows in contract.items():
+        first = sorted({pk for pk, again in rows if not again})
+        expect(len(first) == 1, f"packages: {e} is introduced by {first or 'no package'}; one package introduces it, later ones write '(changed)'")
+    named = {}
+    for g in SCREEN_GROUPS:
+        for method, path in re.findall(rf"`({METHODS}) (/api/v1/[^`\s?]*)", read(f"screens/{g}.md")):
+            named.setdefault(endpoint_key(method, path), g)
+    expect(not set(named) - set(contract), f"screens: endpoints in no package contract: {sorted(set(named) - set(contract))}")
+    expect(not set(contract) - set(named), f"packages: contract endpoints no screen names: {sorted(set(contract) - set(named))}")
+    all_screens = "".join(read(f"screens/{g}.md") for g in SCREEN_GROUPS)
+    all_packages = "".join(read(f"packages/{pk}.md") for pk in PACKAGES)
+    for code in sorted(screen_ctx["codes"]):
+        expect(f"`{code}`" in all_screens, f"rules.md: error code `{code}` is handled by no screen file")
+        expect(f"`{code}`" in all_packages, f"rules.md: error code `{code}` is built by no package file")
+    # conventions C6: an amount column is flush right; no screen file says "end-aligned" (or "align to the end") for it
+    for g in SCREEN_GROUPS:
+        for line in read(f"screens/{g}.md").splitlines():
+            if line.startswith(("|", "- ")):
+                expect(not re.search(r"end-aligned|align(?:s|ed)? to the end", line, flags=re.I),
+                       f"screens/{g}.md says end-aligned, conventions C6 says flush right: {line[:70]}")
+if tests is not None:
+    for n in range(1, 13):
+        expect(re.search(rf"\bSB-{n:02d}\b", tests), f"tests.md: no test named for SB-{n:02d}")
+
 # links between the docs must point at files that exist
 for path in DOCS.rglob("*.md"):
     for target in re.findall(r"\]\((?!https?:|#|mailto:)([^)#\s]+)", path.read_text(encoding="utf-8")):

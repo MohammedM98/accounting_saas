@@ -104,7 +104,7 @@ The points already written in the Arabic summaries of the database, the rules, t
 
 ## 5. Points no package settles: for ST-07
 
-These were written as open in earlier files and no package of PK-00 to PK-12 settles them. The plan review of `ST-07` collects them for the owner.
+These were written as open in earlier files and no package of PK-00 to PK-12 settles them. The plan review of `ST-07` collects them for the owner. **Outcome (`ST-07`):** the amount alignment, the statistics strip and the files of ST-06 were plain inconsistencies and are fixed; every other row is a question, with its default, in [the plan review](ar/plan-review.md) (questions 1 to 3, 5 to 11, 28, 40 and 41; see [plan-review.md](plan-review.md) section 4).
 
 | Point | Source |
 | --- | --- |

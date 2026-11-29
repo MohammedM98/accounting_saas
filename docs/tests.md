@@ -101,7 +101,24 @@ The file and the first test name are the ones in [the rules](rules.md); later pa
 | V-33 | `backend/tests/Feature/Platform/SubscriptionTest.php` | `V-33 makes an expired company read-only` | Every write route of `route:list` on an expired company (423); every `GET`, the export and the subscription routes (success) |
 | V-34 | `backend/tests/Feature/Platform/ImportTest.php` | `V-34 refuses the whole file when one row is wrong`; PK-11 adds `V-34 two imports of one year at once make one entry`, `V-34 a fault half-way writes nothing` | 50 rows with one unknown code, one group account, one off by 0.01 and one on `notes_receivable`; a second import before the first is reversed; two imports in parallel |
 
-The security baseline SB-01 to SB-12 has its tests in `backend/tests/Feature/Security/` and `backend/tests/Arch/`, named in each item's Test line of [the rules](rules.md) section 3 and in PK-00 to PK-03.
+### 2.3 Security baseline SB-01 to SB-12
+
+Each item's Test line of [the rules](rules.md) section 3 is the full description; this table names the file and the test, and the package that first builds it.
+
+| Item | Test file (package) | Test names |
+| --- | --- | --- |
+| SB-01 Sign-in required | `backend/tests/Feature/Security/AuthenticationTest.php` (PK-01) | `SB-01 every route but the public list needs sign-in` |
+| SB-02 Every endpoint is authorized by an ability | `backend/tests/Feature/Security/AuthorizationTest.php`, `backend/tests/Arch/PolicyTest.php` (PK-02) | `SB-02 every action is refused to a role without the ability` |
+| SB-03 Every query is limited to the company | `backend/tests/Rules/R08Test.php` (PK-01) | the R-08 tests, shared, and every endpoint's own other-company test (conventions C3) |
+| SB-04 All input passes a Form Request | `backend/tests/Feature/Security/MassAssignmentTest.php` (PK-00) | `SB-04 ignores fields that are not listed` |
+| SB-05 Rate limits | `backend/tests/Feature/Security/RateLimitTest.php` (PK-01) | `SB-05 limits sign-in, reset, two-factor and API calls` |
+| SB-06 Cookies, CSRF and CORS | `backend/tests/Feature/Security/SessionTest.php` (PK-01) | `SB-06 refuses requests without CSRF and from other origins` |
+| SB-07 Passwords and sessions | `backend/tests/Feature/Security/SessionTest.php` (PK-01; PK-02 the password change) | `SB-07 locks after five failures and ends sessions on password change` |
+| SB-08 Responses list their fields | `backend/tests/Feature/Security/ResponseTest.php` (PK-00) | `SB-08 leaks no secret and no internal error` |
+| SB-09 Uploads | `backend/tests/Feature/Security/UploadTest.php` (PK-07) | `SB-09 refuses wrong files and serves only to the company` |
+| SB-10 No raw HTML, and the security headers | `backend/tests/Feature/Security/HeadersTest.php` (PK-00) | `SB-10 sets every security header` |
+| SB-11 Security events are logged | `backend/tests/Feature/Security/SecurityLogTest.php` (PK-03) | `SB-11 logs every security event` |
+| SB-12 Secrets, debug and dependencies | `scripts/check.sh`, `backend/tests/Feature/Security/ConfigTest.php` (PK-00) | the audits and the secret scan of `check.sh`; `SB-12 runs with debug off in production` |
 
 ## 3. Isolation test
 
@@ -399,8 +416,8 @@ The package wins in each case (session task of `ST-06`); `ST-07` reviews them.
 1. **The scenario test goes through the services, not the API only.** The brief says "through the API only"; `PK-09-P6-01` says "through the services of PK-01 to PK-08", with the opening balances as a manual `opening` entry until PK-11. This file keeps the package and keeps the brief's real point: never a factory and never a raw insert (section 7).
 2. **The isolation test expects 404 or an empty list.** The brief says 404; R-08 and `PK-01-P6-01` say "404 or an empty list", because a list filtered by another company's id is empty or refused on the filter, not 404.
 3. **The invariants hook is a Pest `afterEach` hook, not a trait.** The brief says "a trait"; `PK-05-P3-12` puts it in `tests/Pest.php` with the group `books-unchecked`.
-4. **"Controllers do not query" had no test.** No package names one, so this file adds `backend/tests/Arch/ControllerTest.php`. It belongs with the other scans of `PK-00-P3-03` or the controller test of `PK-00-P3-05`; that step's Files line does not list it yet.
-5. **CI runs `check.sh` plus a Playwright job.** PK-00 writes `ci.yml` as "then `./scripts/check.sh`"; the brief lists the steps one by one. The steps are all inside `check.sh` (section 11), and the `e2e` job and the nightly workflow are added, because Playwright is not in `check.sh` in any package. `PK-00-P3-01` (Files line) and `PK-01-P6-02` gain `.github/workflows/nightly.yml` and the `e2e` job.
+4. **"Controllers do not query" had no test.** No package names one, so this file adds `backend/tests/Arch/ControllerTest.php`. It belongs with the other scans of `PK-00-P3-03`, whose Files line names it since `ST-07`.
+5. **CI runs `check.sh` plus a Playwright job.** PK-00 writes `ci.yml` as "then `./scripts/check.sh`"; the brief lists the steps one by one. The steps are all inside `check.sh` (section 11), and the `e2e` job and the nightly workflow are added, because Playwright is not in `check.sh` in any package. `PK-00-P3-01` (Files line) names `.github/workflows/nightly.yml` and `PK-01-P6-02` the `e2e` job of `ci.yml` (added in `ST-07`).
 6. **The scenario's bank accounts are not in the seeded chart.** The seeded chart of PK-04 has one cash account (`1101`) and no bank. The scenario adds the group `1110` "البنوك" with `1111` (USD) and `1112` (ILS) under it, as the PK-04 and PK-06 examples already add `1110` and `1111`.
 
 ## 13. The scenario
