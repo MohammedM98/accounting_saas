@@ -61,7 +61,16 @@ it('refuses a float, an exponent and five decimals', function (mixed $bad) {
     'bare point' => '.5',
     'thousands' => '1,000',
     'null' => null,
+    '15 digits' => '123456789012345',
 ]);
+
+it('refuses a result past decimal(18,4) and a division by zero', function () {
+    expect(fn () => Money::add('99999999999999.9999', '0.0001'))->toThrow(InvalidAmount::class)
+        ->and(fn () => Money::mul('99999999999999', '10'))->toThrow(InvalidAmount::class)
+        ->and(fn () => Money::div('10', '0'))->toThrow(InvalidAmount::class)
+        ->and(fn () => Money::div('10', '-0.00000000'))->toThrow(InvalidAmount::class)
+        ->and(Money::sub('-99999999999999.9998', '0.0001'))->toBe('-99999999999999.9999');
+});
 
 it('refuses a factor with more than eight decimals and places out of 0 to 4', function () {
     expect(fn () => Money::mul('1', '1.123456789'))->toThrow(InvalidAmount::class)

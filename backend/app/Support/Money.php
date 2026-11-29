@@ -6,18 +6,23 @@ use InvalidArgumentException;
 
 /**
  * The one place that calculates money (R-09, conventions C2): numeric strings in and out,
- * bcmath at scale 4 for amounts and 8 for rates, half up away from zero.
+ * bcmath at scale 4 for amounts and 8 for rates, half up away from zero. Every amount in
+ * and out fits decimal(18,4): at most 14 digits before the point.
  *
  * Parameters are typed `mixed` on purpose: a float from a caller without strict types would
  * otherwise be turned into a string silently; here it is refused with InvalidAmount.
  */
 final class Money
 {
-    private const AMOUNT = '/^-?\d+(\.\d{1,4})?$/D';
+    /** An amount that fits decimal(18,4); the Amount rule uses the same pattern. */
+    public const AMOUNT = '/^-?\d{1,14}(\.\d{1,4})?$/D';
 
-    private const FACTOR = '/^-?\d+(\.\d{1,8})?$/D';
+    private const FACTOR = '/^-?\d{1,14}(\.\d{1,8})?$/D';
 
-    /** @param  string  ...$more */
+    /**
+     * @param  string  $amount
+     * @param  string  ...$more
+     */
     public static function add(mixed $amount, mixed ...$more): string
     {
         $sum = self::amount($amount);
@@ -55,7 +60,12 @@ final class Money
      */
     public static function div(mixed $amount, mixed $divisor, int $places = 4): string
     {
-        return self::roundExact(bcdiv(self::amount($amount), self::factor($divisor), 13), self::places($places));
+        $divisor = self::factor($divisor);
+        if (bccomp($divisor, '0', 8) === 0) {
+            throw new InvalidAmount('Money cannot divide by zero.');
+        }
+
+        return self::roundExact(bcdiv(self::amount($amount), $divisor, 13), self::places($places));
     }
 
     /**
@@ -141,7 +151,7 @@ final class Money
     }
 
     /**
-     * Four decimals, and never "-0.0000".
+     * Four decimals, never "-0.0000", and never past decimal(18,4).
      *
      * @param  numeric-string  $value
      */
@@ -149,6 +159,6 @@ final class Money
     {
         $value = bcadd($value, '0', 4);
 
-        return $value === '-0.0000' ? '0.0000' : $value;
+        return $value === '-0.0000' ? '0.0000' : self::amount($value);
     }
 }

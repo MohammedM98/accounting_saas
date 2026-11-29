@@ -48,4 +48,4 @@ it('R-09 reads and writes a decimal(18,4) column as a four-decimal string', func
 it('R-09 refuses a float and five decimals on write', function (mixed $bad) {
     expect(fn () => moneyProbe()->newQuery()->create(['amount' => $bad]))->toThrow(InvalidAmount::class)
         ->and(moneyProbe()->newQuery()->count())->toBe(0);
-})->with(['float' => 0.1, 'five decimals' => '1.00001', 'exponent' => '1e3']);
+})->with(['float' => 0.1, 'five decimals' => '1.00001', 'exponent' => '1e3', '15 digits' => '123456789012345']);

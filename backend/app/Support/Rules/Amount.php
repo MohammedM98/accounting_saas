@@ -2,6 +2,7 @@
 
 namespace App\Support\Rules;
 
+use App\Support\Money;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
@@ -12,7 +13,7 @@ final class Amount implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! is_string($value) || preg_match('/^-?\d{1,14}(\.\d{1,4})?$/D', $value) !== 1) {
+        if (! is_string($value) || preg_match(Money::AMOUNT, $value) !== 1) {
             $fail('errors.'.self::CODE)->translate();
         }
     }

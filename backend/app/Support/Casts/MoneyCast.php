@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * A decimal(18,4) column as a four-decimal string, both ways; a float is refused (R-09).
+ * Only for decimal(18,4) amount columns: a rate column or an aggregate with more decimals is refused.
  *
  * @implements CastsAttributes<string|null, string|null>
  */
