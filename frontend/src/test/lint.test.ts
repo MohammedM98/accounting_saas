@@ -73,6 +73,7 @@ describe('the screen check', () => {
       expect.stringMatching(/@radix-ui\/react-popover/),
     ]);
     expect(await lint('features/shared/screen-import.tsx')).toEqual([expect.stringMatching(/@\/app\/router/)]);
+    expect(await lint('features/shared/relative-import.tsx')).toEqual([expect.stringMatching(/src\/app\/router/)]);
     expect(await lint('features/shared/allowed.tsx')).toEqual([]);
   });
 });

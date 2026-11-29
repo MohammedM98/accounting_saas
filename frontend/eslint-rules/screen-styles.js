@@ -5,7 +5,7 @@ import path from 'node:path';
 
 // Headless primitives the base components wrap. Above layer 2, a file uses the base component instead.
 const PRIMITIVE = /^(?:@radix-ui\/|radix-ui$|react-aria-components$|cmdk$|react-day-picker$|react-otp-input$)/;
-const VARIANTS = /^(?:tailwind-variants$|@\/utils\/tv$)|\/utils\/tv$/;
+const VARIANTS = /^tailwind-variants$|\/utils\/tv$/;
 const STYLESHEET = /\.(?:css|scss|sass|less)(?:\?|$)/;
 
 // The layout set: grid, flex, gap, width, column span and order, with display and the grid and flex
@@ -167,7 +167,7 @@ const noScreenStyling = {
       },
       // `{ className: '…' }` in a props object, spread onto a component or passed on.
       Property(node) {
-        if (CLASS_PROP.test(propName(node) ?? '')) checkClasses(node.value);
+        if (node.parent.type === 'ObjectExpression' && CLASS_PROP.test(propName(node) ?? '')) checkClasses(node.value);
       },
       CallExpression(node) {
         if (node.callee.type === 'Identifier' && CLASS_HELPERS.has(node.callee.name)) checkClasses(node);

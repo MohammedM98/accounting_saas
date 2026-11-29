@@ -16,3 +16,8 @@ export function Layout({ wide }: { wide: boolean }) {
     </div>
   );
 }
+
+// A part may take its props apart; destructuring a `className` is not a class written here.
+export function Part({ className, label }: { className?: string; label: string }) {
+  return <span title={className}>{label}</span>;
+}
