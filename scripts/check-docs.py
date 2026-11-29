@@ -137,6 +137,88 @@ def check_rules(text, conventions):
                    f"rules.md: {name} total row differs from its lines")
 
 
+SCREEN_META = ("Arabic title:", "Route:", "Kind:", "Who:", "Flow:")
+SCREEN_PARTS = ("Layout", "Fields|Columns|Fields and columns", "Actions", "States", "API",
+                "Filters, sorting, search, export", "Keyboard", "Acceptance examples")
+ENDPOINT = re.compile(r"(\*\*)?`(GET|POST|PUT|PATCH|DELETE) (/[^`\s?]*)[^`]*`")
+SEGMENT = re.compile(r"^(?:[a-z0-9]+(?:-[a-z0-9]+)*|\{[a-z_]+\})$")
+
+
+def brief_screens():
+    """(code, name, package) of the 56 screens, from the tables of brief ST-03."""
+    brief = read("briefs/ST-03.md") or ""
+    return {code: (name, pk) for code, name, pk in
+            re.findall(r"^\|\s*(S\d-\d\d)\s*\|\s*(.+?)\s*\|\s*(PK-\d\d)\s*\|", brief, flags=re.M)}
+
+
+def check_screens(group, text, ctx):
+    """Brief ST-03 test: the screen format, and every name it uses exists in the plan files."""
+    fixed = brief_screens()
+    blocks = re.split(rf"^###\s+({group}-\d\d)\s+(.+?)\s*$", text, flags=re.M)
+    for code, name, body in zip(blocks[1::3], blocks[2::3], blocks[3::3]):
+        body = re.split(r"^#{1,3}\s", body, flags=re.M)[0]
+        where = f"screens/{group}.md: {code}"
+        want = fixed.get(code, (None, None))
+        expect(name == want[0], f"{where} is named '{name}', brief ST-03 says '{want[0]}'")
+        pk = re.search(r"^Package:\s*(PK-\d\d)", body, flags=re.M)
+        expect(pk and pk.group(1) == want[1], f"{where} package differs from brief ST-03 ({want[1]})")
+        for m in SCREEN_META:
+            hits = re.findall(rf"^- {re.escape(m)}\s*(.+)$", body, flags=re.M)
+            expect(len(hits) == 1 and len(hits[0]) > 2, f"{where} needs one non-empty '- {m}' line")
+        parts = re.split(r"^####\s+(\d)\.\s+(.+?)\s*$", body, flags=re.M)
+        got = [(n, t) for n, t in zip(parts[1::3], parts[2::3])]
+        expect([n for n, _ in got] == [str(i) for i in range(1, 9)], f"{where} parts are {[n for n, _ in got]}, expected 1..8")
+        for (n, title), part in zip(got, parts[3::3]):
+            ok = re.fullmatch(SCREEN_PARTS[int(n) - 1], title) if n.isdigit() and 1 <= int(n) <= 8 else None
+            expect(ok, f"{where} part {n} is '{title}', expected '{SCREEN_PARTS[int(n) - 1] if n.isdigit() and 1 <= int(n) <= 8 else '?'}'")
+            expect(part.strip(), f"{where} part {n} is empty")
+            if n == "2":
+                fields = [(h, rows) for h, rows in md_tables(part) if "API field" in h]
+                expect(fields, f"{where} part 2 has no table with an 'API field' column")
+                for h, rows in fields:
+                    col = h.index("API field")
+                    for r in rows:
+                        cell = r[col] if col < len(r) else ""
+                        names = re.findall(r"`([^`]+)`", cell)
+                        expect(names, f"{where} part 2: row '{r[0]}' has no API field in backticks")
+                        marked = re.search(r"calculated|input only|setting key", " ".join(r))
+                        for f in names:
+                            last = re.split(r"[.\[\]]+", f.strip("[]."))[-1]
+                            expect(last in ctx["columns"] or marked,
+                                   f"{where}: API field `{f}` is not a column of database.md and not marked 'calculated', 'input only' or 'setting key'")
+            if n == "3":
+                for h, rows in md_tables(part):
+                    for label in ("Ability", "Errors"):
+                        if label not in h:
+                            continue
+                        col = h.index(label)
+                        for r in rows:
+                            for tok in re.findall(r"`([^`]+)`", r[col] if col < len(r) else ""):
+                                known = ctx["abilities"] if label == "Ability" else ctx["codes"]
+                                expect(tok in known, f"{where} part 3: {label.lower()} `{tok}` is not in "
+                                       + ("conventions C5" if label == "Ability" else "rules.md section 6"))
+            if n == "8":
+                lines = [l for l in part.splitlines() if l.startswith("- ")]
+                expect(3 <= len(lines) <= 6, f"{where} has {len(lines)} acceptance examples, expected 3 to 6")
+                expect(all(re.match(r"- Given .+ when .+ then .+", l) for l in lines),
+                       f"{where}: every acceptance example reads 'Given … when … then …'")
+                expect(any(re.search(r"refus|`[a-z_]+`|\b4\d\d\b", l) for l in lines),
+                       f"{where}: no acceptance example for a refused action")
+        who = " ".join(re.findall(r"^- Who:(.+)$", body, flags=re.M))
+        for tok in re.findall(r"`([a-z-]+\.[a-z]+)`", who):
+            expect(tok in ctx["abilities"], f"{where} Who: ability `{tok}` is not in conventions C5")
+    for code in re.findall(r"\b((?:R|V|SB)-\d\d)\b", text):
+        expect(code in ctx["rule_ids"], f"screens/{group}.md names {code}, which is not in rules.md")
+    expect(not re.search(r"\b\d+px\b|(?<![\w/&])#[0-9a-fA-F]{6}\b|\bfont-(?:family|size)\b", text),
+           f"screens/{group}.md writes a colour, font or pixel size")
+    for line in text.splitlines():
+        for bold, method, path in ENDPOINT.findall(line):
+            segs = path.strip("/").split("/")
+            expect(path == "/sanctum/csrf-cookie" or (segs[:2] == ["api", "v1"] and len(segs) > 2 and all(SEGMENT.match(s) for s in segs[2:])),
+                   f"screens/{group}.md: path {method} {path} does not follow conventions C4")
+            (ctx["defined"] if bold else ctx["used"]).append((f"{method} {path}", group, line))
+
+
 assert len(TABLES) == 30 and sum(SCREEN_GROUPS.values()) == 56
 
 db = read("database.md")
@@ -176,15 +258,35 @@ if rules is not None:
     check_rules(rules, read("conventions.md") or "")
 
 # screens: one file per group, docs/screens/S1.md ... S5.md
+conv = read("conventions.md") or ""
+c5 = re.search(r"^## C5\..*?(?=^## )", conv, flags=re.M | re.S)
+screen_ctx = {
+    "columns": set(re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", db or "", flags=re.M)),
+    "abilities": set(re.findall(r"`([a-z-]+\.[a-z]+)`", c5.group(0))) if c5 else set(),
+    "codes": {re.sub(r"`", "", r[0]) for h, rows in md_tables(section(rules or "", 6)) if h and h[0] == "Code" for r in rows},
+    "rule_ids": set(re.findall(r"^#+\s+`?((?:R|V|SB)-\d\d)\b", rules or "", flags=re.M)),
+    "defined": [], "used": [],
+}
 screen_owners = []
 for group, count in SCREEN_GROUPS.items():
     text = read(f"screens/{group}.md")
     if text is None:
         continue
+    check_screens(group, text, screen_ctx)
+    summary = read(f"ar/screens-{group}.md")
+    expect(summary is not None, f"ar/screens-{group}.md: the Arabic summary of screens/{group}.md is missing")
+    missing = [f"{group}-{n:02d}" for n in range(1, count + 1) if summary and f"{group}-{n:02d}" not in summary]
+    expect(not missing, f"ar/screens-{group}.md: screens missing from the summary: {missing}")
     owners = re.findall(rf"^###\s+`?{group}-(\d\d)\b.*\n+Package:\s*(PK-\d\d)", text, flags=re.M)
     expect([n for n, _ in owners] == [f"{n:02d}" for n in range(1, count + 1)],
            f"screens/{group}.md: {len(owners)} screens with a 'Package:' line, expected {count} numbered in order")
     screen_owners += [p for _, p in owners]
+# an endpoint is described once (in bold), and every other mention points at a description
+defined = [e for e, _, _ in screen_ctx["defined"]]
+expect(len(defined) == len(set(defined)), f"screens: endpoints described twice: {sorted({e for e in defined if defined.count(e) > 1})}")
+for e, group, line in screen_ctx["used"]:
+    later = [g for g in re.findall(r"\b(S\d)-\d\d\b", line) if not (DOCS / "screens" / f"{g}.md").exists()]
+    expect(e in defined or later, f"screens/{group}.md: {e} is used but described nowhere (bold `{e}` in its first screen)")
 if all((DOCS / "screens" / f"{g}.md").exists() for g in SCREEN_GROUPS):
     for pk, (_, count) in PACKAGE_SIZES.items():
         got = screen_owners.count(pk)
