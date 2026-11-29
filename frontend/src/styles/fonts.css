@@ -1,0 +1,23 @@
+/*
+ * The two typeface candidates (UI-2), self-hosted: the font files are bundled from the @fontsource
+ * packages and served from the app's own origin, so no font host enters the security policy
+ * (SB-10, PK-00-P3-06). Two weights, 400 and 500. Each face is split by script (`unicode-range`),
+ * and a browser downloads only the files the page's text uses, so candidate B costs nothing until a
+ * page shows it. The owner keeps one candidate in PK-00-P4-12 and the other's lines are deleted.
+ */
+
+/* A: IBM Plex Sans Arabic for Arabic, IBM Plex Sans for Latin, IBM Plex Mono for codes and figures */
+@import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-500.css';
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+
+/* B: Noto Sans Arabic, Noto Sans, Noto Sans Mono */
+@import '@fontsource/noto-sans-arabic/arabic-400.css';
+@import '@fontsource/noto-sans-arabic/arabic-500.css';
+@import '@fontsource/noto-sans/latin-400.css';
+@import '@fontsource/noto-sans/latin-500.css';
+@import '@fontsource/noto-sans-mono/latin-400.css';
+@import '@fontsource/noto-sans-mono/latin-500.css';

@@ -13,7 +13,7 @@ export const buttonVariants = tv({
   slots: {
     root: [
       // base
-      'group relative inline-flex items-center justify-center whitespace-nowrap outline-hidden',
+      'touch-target group relative inline-flex items-center justify-center whitespace-nowrap outline-hidden',
       'transition duration-200 ease-out',
       // focus
       'focus:outline-hidden',

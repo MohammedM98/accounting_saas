@@ -101,7 +101,7 @@ function ColorSwatchPickerItem({
     <AriaColorSwatchPickerItem
       className={composeRenderProps(className, (className) =>
         cn(
-          'group/swatch-item cursor-pointer p-1 focus:outline-hidden',
+          'touch-target group/swatch-item cursor-pointer p-1 focus:outline-hidden',
           className,
         ),
       )}

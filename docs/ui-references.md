@@ -67,6 +67,53 @@ Light, quiet and dense. Surfaces are white and very light grey; borders are hair
 | Forms and document forms | Header and panel style, button hierarchy, field density; the lines grid uses the table style |
 | Dashboard (S4-01) | The statistics strip style for its figures, the panel style for its widgets |
 
+## Direction
+
+The five lines of `unslop`, written by `PK-00-P4-04` from the product and R1 (prompt UI-2 gave the draft; no line needed a change). The tokens in `frontend/src/styles/tokens.css` follow them, and `/dev/style` shows them.
+
+- **Product.** Cloud bookkeeping in Arabic for small and medium businesses, used all day by an accountant and a data-entry clerk.
+- **Character.** Exact, calm, a little warm.
+- **World.** The ledger book and its ruled paper, ink, the stamped and signed voucher.
+- **Moments.** The difference line of an entry reaching `0.00` before posting; the dashboard's charts.
+- **Signature.** The ledger's double rule above every totals row.
+
+### What the tokens hold
+
+- **Neutral ramp.** The grey ramp the owner saw in the prototype, kept, with two steps darkened so every text role reaches 4.5 to 1: the muted text is `#6b6b6b` (it was `#7b7b7b`, under 4.5 on the grey surfaces) and the secondary text `#525252`. The page ground is `#f1f1f1` (`bg-ground`), the panel white, the inset tray `bg-weak-50`. Not tinted: people look at these surfaces all day, and the world shows in the accent and the charts.
+- **Accent, two candidates** (`accent-a-*`, `accent-b-*`; `primary-*` points to A until the owner chooses in `PK-00-P4-12`):
+  - **A, ink teal** `#1a7569`: the prototype's accent, the green-blue of copying ink; quiet and far from the state colours. It sits near the success green (`#1c7747`), which always carries its word.
+  - **B, ledger ink blue** `#2e589f`: the blue-black ink a voucher is signed with; more formal. It sits near the information blue (`#3b5fd7`), which always carries its word.
+  - Both: white text on the accent 5.5 (A) and 6.8 (B) to 1, accent text on white the same.
+- **Meaning colours.** `error`, `warning`, `success`, `information` from AlignUI's state families with their `base` darkened so it reads as text at 4.5 to 1 on every surface and carries a white label at 4.5; `locked` is an alias of the `faded` family. Each is used only with its word.
+- **Type, two candidates** (`--font-sans`, `--font-mono`; B is `[data-typeface='b']`), self-hosted from `@fontsource` 5.3.0 in `frontend/src/styles/fonts.css`, so the security policy keeps `font-src 'self'`:
+  - **A, IBM Plex Sans Arabic** with IBM Plex Sans and IBM Plex Mono: drawn for interfaces, regular and open letters; the prototype's.
+  - **B, Noto Sans Arabic** with Noto Sans and Noto Sans Mono: the most widely read Arabic sans, calmer and rounder.
+  - Amounts use the interface face's tabular figures (the `num` utility); `/dev/style` shows the same table in the mono too.
+- **Sizes.** AlignUI's scale with Arabic sizes: table text 14 px and more, form and reading text 15 (`paragraph-sm`), captions 13; line height 1.6 for reading text and 1.3 or more for headings and labels; letter spacing 0 on every size. Two weights, 400 and 500.
+- **Spacing** Tailwind's 4 px step; **radius** 8 on controls (`rounded-lg`), 16 to 20 on panels (`rounded-2xl`, `rounded-20`); **shadows** `regular-xs`, `-sm`, `-md`, neutral; **table density** `--spacing-table-row` 44 px and `--spacing-table-cell` 12 px; **focus ring** `focus-ring`, the accent, drawn by the three focus shadows (AlignUI drew a 10 % tint, too faint to see).
+- **Dark theme.** Kept ready, not shipped (decision 19). On a dark surface a colour light enough to be read as text cannot also carry a white label at 4.5 to 1: the accent and the meaning colours read as text at 4.5 and carry a white label at 3.
+
+### Contrast (`frontend/src/styles/tokens.test.ts`)
+
+Checked in light and dark, with each accent: the three text roles, the accent and every meaning colour on the panel, the tray and the page ground (4.5); the strong and secondary text on `bg-soft-200` (4.5); white on the dark neutral button (4.5); white on the accent and on each meaning colour (4.5 light, 3 dark); each meaning's dark text on its light and lighter tints (4.5); the focus ring on every surface (3). All pass.
+
+### Chart colours (screens S4, 1.3)
+
+From the `dataviz` reference palette, run through its validator (`validate_palette.js`) against the chart surface of each theme:
+
+| Token | Light | Dark | Job |
+| --- | --- | --- | --- |
+| `chart-series-1` | `#257de0` | `#338ced` | First series |
+| `chart-series-2` | `#f47230` | `#e76624` | Second series |
+| `chart-rank-1` … `-4` | `#0f4a96` `#2370cd` `#519ced` `#84b9f3` | `#9dc8f7` `#519ced` `#2370cd` `#1757ac` | One-hue ramp for ranked bars, 1 the largest |
+| `chart-loss` | `#dc3c3d` | `#eb6263` | Below the zero line, with its word |
+| `chart-axis`, `chart-grid` | `stroke-sub-300`, `stroke-soft-200` | the same tokens | Axis and grid |
+
+- Two series, light on `#ffffff`: lightness band, chroma floor, CVD separation (worst ΔE 26.6, protan) and normal-vision floor (35.2) pass; contrast WARN for `#f47230` at 2.88 to 1, so the second series always has its direct label and the table view ("عرض كجدول"), as S4 1.3 requires of every chart.
+- Two series, dark on `#171717`: every check passes (CVD 27.5, normal vision 33.3, contrast 3 to 1 or more).
+- Series 1 with the loss colour, light and dark: every check passes.
+- The rank ramp as an ordinal scale: passes in light (light end 2.06 to 1) and dark (2.56 to 1).
+
 ## R2. Working patterns from accounting programs
 
 Structure and behaviour to study from the public help pages and product tours of established accounting programs, when writing the screens and UI prompts. Nothing visual is copied from them.

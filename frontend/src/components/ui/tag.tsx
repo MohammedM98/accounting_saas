@@ -27,7 +27,7 @@ export const tagVariants = tv({
     ],
     dismissButton: [
       // base
-      'group/dismiss-button -ms-1.5 -me-1 size-4 shrink-0',
+      'touch-target group/dismiss-button -ms-1.5 -me-1 size-4 shrink-0',
       // focus
       'focus:outline-hidden',
     ],

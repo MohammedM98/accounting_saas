@@ -15,7 +15,7 @@ export const buttonGroupVariants = tv({
     root: 'flex *:not-last:-me-[1.5px]',
     item: [
       // base
-      'group relative flex items-center justify-center whitespace-nowrap bg-bg-white-0 text-center text-text-sub-600 outline-hidden',
+      'touch-target group relative flex items-center justify-center whitespace-nowrap bg-bg-white-0 text-center text-text-sub-600 outline-hidden',
       'border border-stroke-soft-200',
       'transition duration-200 ease-out',
       // hover
