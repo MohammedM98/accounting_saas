@@ -60,7 +60,7 @@ This one file holds the general plan (Part A) and the workflow to follow from th
 - All inventory: products, units, warehouses, stock movements, cost of goods sold, stock reports.
 - Point of sale, manufacturing, payroll, sales and purchase orders, price lists.
 
-**Later, as separate packages:** bank reconciliation, recurring entries, budgets, fixed assets, government e-invoicing, English interface. Also later, each as its own change to the plan: discounts on invoice lines, tax-inclusive prices, a cost center on an invoice line, a credit limit and payment terms on a party, and a tree of cost centers (decided 29 November 2026: version 1 keeps the invoice line as a description, an account, a quantity, a price and a tax). Inventory can return later as an optional module, because invoices are designed so that a product line can be added without changing the accounting.
+**Later, as separate packages:** bank reconciliation, recurring entries, budgets, fixed assets, government e-invoicing, English interface. Inventory can return later as an optional module, because invoices are designed so that a product line can be added without changing the accounting.
 
 ## A2. Size at a glance
 
