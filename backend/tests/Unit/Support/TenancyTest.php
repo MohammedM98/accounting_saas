@@ -1,0 +1,149 @@
+<?php
+
+use App\Support\BelongsToTenant;
+use App\Support\Jobs\Middleware\WithTenant;
+use App\Support\MissingTenant;
+use App\Support\TenantContext;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/*
+| R-08 below the API: TenantContext, BelongsToTenant and WithTenant on a table made inside the test
+| (a temporary table, so PK-00 adds no table and leaves nothing behind).
+*/
+
+/**
+ * @property int $id
+ * @property int|null $tenant_id
+ * @property string $name
+ */
+class TenancyRow extends Model
+{
+    use BelongsToTenant;
+
+    protected $table = 'tenancy_rows';
+
+    /** tenant_id is listed on purpose: the trait must take it out (tenant_id is never fillable). */
+    protected $fillable = ['name', 'tenant_id'];
+}
+
+class TenancyJob implements ShouldQueue
+{
+    use Queueable;
+
+    /** @var list<int|null> */
+    public static array $seen = [];
+
+    public function __construct(public int $tenantId) {}
+
+    /** @return list<object> */
+    public function middleware(): array
+    {
+        return [new WithTenant];
+    }
+
+    public function handle(TenantContext $context): void
+    {
+        self::$seen[] = $context->id();
+        TenancyRow::create(['name' => 'from job']);
+    }
+}
+
+function tenancy(): TenantContext
+{
+    return app(TenantContext::class);
+}
+
+beforeEach(function () {
+    Schema::create('tenancy_rows', function (Blueprint $table) {
+        $table->temporary();
+        $table->id();
+        $table->unsignedBigInteger('tenant_id');
+        $table->string('name');
+        $table->timestamps();
+    });
+});
+
+afterEach(function () {
+    tenancy()->clear();
+    DB::statement('drop temporary table if exists tenancy_rows');
+});
+
+it('R-08 scopes every query to the current company', function () {
+    $other = tenancy()->run(9, fn () => TenancyRow::create(['name' => 'B']));
+    tenancy()->run(7, fn () => TenancyRow::create(['name' => 'A']));
+
+    tenancy()->set(7);
+
+    expect(TenancyRow::pluck('name')->all())->toBe(['A'])
+        ->and(TenancyRow::count())->toBe(1)
+        ->and(TenancyRow::find($other->id))->toBeNull()
+        ->and(TenancyRow::where('name', 'B')->exists())->toBeFalse()
+        ->and(TenancyRow::query()->update(['name' => 'changed']))->toBe(1)
+        ->and(DB::table('tenancy_rows')->where('tenant_id', 9)->value('name'))->toBe('B');
+});
+
+it('fills tenant_id on create and ignores it in input', function () {
+    tenancy()->set(7);
+
+    $row = TenancyRow::create(['name' => 'A', 'tenant_id' => 9]);
+    $filled = (new TenancyRow)->fill(['name' => 'B', 'tenant_id' => 9]);
+
+    expect($row->isFillable('tenant_id'))->toBeFalse()
+        ->and(DB::table('tenancy_rows')->where('id', $row->id)->value('tenant_id'))->toBe(7)
+        ->and($filled->tenant_id)->toBeNull();
+});
+
+it('refuses to save a row of another company', function () {
+    $theirs = tenancy()->run(9, fn () => TenancyRow::create(['name' => 'B']));
+    tenancy()->set(7);
+    $mine = TenancyRow::create(['name' => 'A']);
+
+    $new = new TenancyRow(['name' => 'C']);
+    $new->tenant_id = 9;
+    expect(fn () => $new->save())->toThrow(LogicException::class);
+
+    $mine->tenant_id = 9;
+    expect(fn () => $mine->save())->toThrow(LogicException::class);
+
+    // A row of company 9 that reached company 7's code by another road is refused too.
+    $loaded = TenancyRow::withoutGlobalScope('tenant')->findOrFail($theirs->id);
+    $loaded->name = 'changed';
+    expect(fn () => $loaded->save())->toThrow(LogicException::class)
+        ->and(fn () => $loaded->delete())->toThrow(LogicException::class)
+        ->and(DB::table('tenancy_rows')->pluck('tenant_id', 'name')->all())->toBe(['B' => 9, 'A' => 7]);
+});
+
+it('throws when no company is set', function () {
+    tenancy()->run(7, fn () => TenancyRow::create(['name' => 'A']));
+
+    expect(tenancy()->has())->toBeFalse()
+        ->and(fn () => tenancy()->id())->toThrow(MissingTenant::class)
+        ->and(fn () => TenancyRow::query()->get())->toThrow(MissingTenant::class)
+        ->and(fn () => TenancyRow::count())->toThrow(MissingTenant::class)
+        ->and(fn () => TenancyRow::create(['name' => 'B']))->toThrow(MissingTenant::class)
+        ->and(DB::table('tenancy_rows')->count())->toBe(1);
+});
+
+it('a queued job runs inside its company and clears it after', function () {
+    TenancyJob::$seen = [];
+
+    dispatch(new TenancyJob(7));
+    expect(TenancyJob::$seen)->toBe([7])
+        ->and(tenancy()->has())->toBeFalse();
+
+    // Inside a request of company 9 the job still runs as its own company, and 9 comes back after.
+    tenancy()->set(9);
+    dispatch(new TenancyJob(7));
+    expect(TenancyJob::$seen)->toBe([7, 7])
+        ->and(tenancy()->id())->toBe(9)
+        ->and(DB::table('tenancy_rows')->pluck('tenant_id')->all())->toBe([7, 7]);
+
+    // The company comes back even when the code inside run() throws.
+    expect(fn () => tenancy()->run(7, fn () => throw new RuntimeException('boom')))->toThrow(RuntimeException::class)
+        ->and(tenancy()->id())->toBe(9);
+});
