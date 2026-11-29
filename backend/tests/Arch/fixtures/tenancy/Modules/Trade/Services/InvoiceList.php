@@ -13,6 +13,14 @@ class InvoiceList
         Invoice::withoutGlobalScopes()->get();
         Invoice::query()->withoutGlobalScope('tenant')->get();
         DB::table('invoices')->get();
-        DB::table('invoices')->get();
+        DB::connection('mysql')->table('invoices')->get();
+        DB::query()->from('invoices')->get();
+        DB::select('select * from invoices');
+    }
+
+    /** Allowed: a transaction, and the scoped model query. */
+    public function scoped(): void
+    {
+        DB::transaction(fn () => Invoice::query()->get());
     }
 }

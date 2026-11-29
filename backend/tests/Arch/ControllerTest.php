@@ -20,9 +20,13 @@ it('fails on its fixture', function () {
         "{$file}:18  ::all(",
         "{$file}:19  ->get(",
         "{$file}:19  arithmetic +",
-        "{$file}:21  ->sum(",
-        "{$file}:21  Money::",
+        "{$file}:20  ::sum(",
+        "{$file}:20  arithmetic **",
+        "{$file}:21  array_sum(",
         "{$file}:21  bcadd(",
+        "{$file}:23  ->sum(",
+        "{$file}:23  Money::",
+        "{$file}:23  bcadd(",
     ]);
 });
 

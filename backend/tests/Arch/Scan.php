@@ -16,14 +16,32 @@ final class Scan
 {
     /** Write methods of an Eloquent model or its query builder (R-10). */
     private const WRITES = [
-        'create', 'createQuietly', 'forceCreate', 'forceCreateQuietly', 'make', 'insert', 'insertOrIgnore',
+        'create', 'createQuietly', 'forceCreate', 'forceCreateQuietly', 'createMany', 'insert', 'insertOrIgnore',
         'insertGetId', 'insertUsing', 'update', 'updateOrCreate', 'updateOrInsert', 'updateQuietly', 'upsert',
-        'firstOrCreate', 'createOrFirst', 'save', 'saveQuietly', 'push', 'increment', 'decrement',
+        'firstOrCreate', 'createOrFirst', 'save', 'saveQuietly', 'saveMany', 'increment', 'decrement',
         'delete', 'deleteQuietly', 'forceDelete', 'destroy', 'truncate', 'restore', 'touch',
     ];
 
-    /** The arithmetic operators of R-09 and conventions C3: + - * / and their short forms. */
-    private const ARITHMETIC = ['+', '-', '*', '/', T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL, T_DIV_EQUAL, T_INC, T_DEC];
+    /** Arithmetic operators (R-09, conventions C3): + - * / and also % and **, with their short forms. */
+    private const ARITHMETIC = ['+', '-', '*', '/', '%', T_POW, T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL,
+        T_DIV_EQUAL, T_MOD_EQUAL, T_POW_EQUAL, T_INC, T_DEC];
+
+    private const CASTS = [T_INT_CAST, T_DOUBLE_CAST, T_STRING_CAST, T_BOOL_CAST, T_ARRAY_CAST, T_OBJECT_CAST];
+
+    /** DB facade calls that build a query past the company scope (R-08); DB::transaction stays allowed. */
+    private const RAW_BUILDER = ['table', 'query'];
+
+    /** Raw SQL through the DB facade; refused in Modules/, where the company-owned code lives. */
+    private const RAW_SQL = ['select', 'selectOne', 'scalar', 'cursor', 'insert', 'update', 'delete',
+        'statement', 'unprepared', 'affectingStatement'];
+
+    /** Functions that calculate; a controller calls none of them (conventions C3). */
+    private const MATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',
+        'bcround', 'bcfloor', 'bcceil', 'array_sum', 'array_product', 'round', 'floor', 'ceil', 'abs', 'intdiv',
+        'fmod', 'floatval', 'number_format', 'max', 'min'];
+
+    /** Query builder methods that fetch or aggregate; a controller calls none of them (conventions C3). */
+    private const QUERY = '/^(query|all|where\w*|find\w*|get|first\w*|latest|oldest|exists|doesntExist|value|sum|count|avg|average|min|max|pluck|paginate|simplePaginate|cursorPaginate|chunk\w*|lazy\w*)$/i';
 
     public const TENANT_TRAIT = 'App\\Support\\BelongsToTenant';
 
@@ -52,18 +70,23 @@ final class Scan
     }
 
     /**
-     * R-08: withoutGlobalScope, withoutGlobalScopes and DB::table( anywhere under $root.
+     * R-08: withoutGlobalScope, withoutGlobalScopes, DB::table(, DB::query( and ->table( anywhere
+     * under $root, and raw SQL (DB::select( and the rest of RAW_SQL) under its Modules folder.
      *
      * @return list<string>
      */
     public static function tenancy(string $root): array
     {
-        return self::scan($root, function (array $t, int $i): ?string {
+        return self::scan($root, function (array $t, int $i, string $path) use ($root): ?string {
             if (self::isName($t[$i], ['withoutGlobalScope', 'withoutGlobalScopes'])) {
                 return $t[$i]->text;
             }
+            $modules = str_starts_with(self::relative($path, $root), 'Modules/');
+            if (self::isStaticCall($t, $i, 'DB', $modules ? [...self::RAW_BUILDER, ...self::RAW_SQL] : self::RAW_BUILDER)) {
+                return "DB::{$t[$i + 2]->text}(";
+            }
 
-            return self::isStaticCall($t, $i, 'DB', ['table']) ? 'DB::table(' : null;
+            return self::isMethodCall($t, $i, ['table']) ? '->table(' : null;
         });
     }
 
@@ -78,6 +101,7 @@ final class Scan
         $code = self::scan($modules, function (array $t, int $i): ?string {
             $token = $t[$i];
             if ($token->is(T_DOUBLE_CAST)) {
+                // (float), (double) and (real) are one token.
                 return '(float)';
             }
             if (self::isName($token, ['float']) && ! self::isCall($t, $i)) {
@@ -106,7 +130,10 @@ final class Scan
 
     /**
      * R-10: outside Modules/Accounting/Services/PostingService.php, no write on JournalEntry or
-     * JournalLine and no journal table name in DB::table( or in an insert, update or delete string.
+     * JournalLine (static, `new`, or through a relation named journal…), no alias of either model,
+     * and no journal table name in table( or in an insert, update or delete string. A write on a
+     * variable that holds a journal model (`$entry->save()`) cannot be seen here; the model's
+     * own guard of R-10 (PK-05) refuses it at run time.
      *
      * @return list<string>
      */
@@ -122,9 +149,17 @@ final class Scan
                 if (($t[$i - 1] ?? null)?->is(T_NEW)) {
                     return "new {$model}";
                 }
+                if (($t[$i + 1] ?? null)?->is(T_AS)) {
+                    return "alias of {$model}";
+                }
                 if (($t[$i + 1] ?? null)?->is(T_DOUBLE_COLON) && ($write = self::writeInStatement($t, $i + 1)) !== null) {
                     return "{$model}::…{$write}(";
                 }
+            }
+            if ($token->is(T_STRING) && preg_match('/^journal/i', $token->text) === 1 && self::isCall($t, $i)
+                && ($t[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR])
+                && ($write = self::writeInStatement($t, $i + 1)) !== null) {
+                return "->{$token->text}()…{$write}(";
             }
             if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE])
                 && preg_match('/journal_(entries|lines)/i', $token->text, $table) === 1) {
@@ -154,19 +189,16 @@ final class Scan
                 if (self::isName($token, ['DB', 'Money']) && ($t[$i + 1] ?? null)?->is(T_DOUBLE_COLON)) {
                     return self::last($token->text).'::';
                 }
-                if ($token->is(T_STRING) && ($t[$i + 1] ?? null)?->text === '(') {
+                if (self::isFunctionCall($t, $i, self::MATH)) {
+                    return self::last($token->text).'(';
+                }
+                if ($token->is(T_STRING) && self::isCall($t, $i) && preg_match(self::QUERY, $token->text) === 1) {
                     $before = $t[$i - 1] ?? null;
-                    $name = $token->text;
-                    if ($before?->is(T_DOUBLE_COLON) && preg_match('/^(query|all|where\w*|find\w*)$/i', $name) === 1) {
-                        return "::{$name}(";
+                    if ($before?->is(T_DOUBLE_COLON)) {
+                        return "::{$token->text}(";
                     }
-                    if ($before?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR])
-                        && preg_match('/^(where\w*|get|first|sum|count|avg|min|max|pluck|paginate)$/i', $name) === 1) {
-                        return "->{$name}(";
-                    }
-                    if (! $before?->is([T_DOUBLE_COLON, T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_FUNCTION])
-                        && preg_match('/^bc(add|sub|mul|div|mod|pow|powmod|sqrt|comp|round|floor|ceil)$/i', $name) === 1) {
-                        return "{$name}(";
+                    if ($before?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR])) {
+                        return "->{$token->text}(";
                     }
                 }
 
@@ -189,7 +221,7 @@ final class Scan
         if (! is_dir($root)) {
             return [];
         }
-        /** @var array<string, array<string, string>> $allowed */
+        /** @var array<string, array<string, list<string>>> $allowed */
         $allowed = require __DIR__.'/allow-list.php';
         $found = [];
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
@@ -202,10 +234,17 @@ final class Scan
                 fn (PhpToken $token): bool => ! $token->isIgnorable(),
             ));
             $relative = self::relative($path, self::backend());
+            $inFile = [];
             foreach (array_keys($tokens) as $i) {
                 $what = $check($tokens, $i, $path);
-                if ($what !== null && ! isset($allowed[$relative][$what])) {
-                    $found[] = "{$relative}:{$tokens[$i]->line}  {$what}";
+                if ($what !== null) {
+                    $inFile[$what][] = "{$relative}:{$tokens[$i]->line}  {$what}";
+                }
+            }
+            // Each reason in the allow-list excuses one finding of its kind in its file, no more.
+            foreach ($inFile as $what => $lines) {
+                if (count($lines) > count($allowed[$relative][$what] ?? [])) {
+                    $found = [...$found, ...$lines];
                 }
             }
         }
@@ -303,8 +342,8 @@ final class Scan
     }
 
     /**
-     * Names of the operand that ends just before $i: `$total`, `$line->amount`, `$row['debit']`,
-     * `$this->balance()`. Arguments inside parentheses are skipped.
+     * Names in the operand that ends just before $i: `$total`, `$line->amount`, `$row['debit']`,
+     * `$this->balance()`, `($amount)`; everything inside brackets counts too (`intval($amount)`).
      *
      * @param  list<PhpToken>  $t
      * @return list<string>
@@ -328,15 +367,21 @@ final class Scan
     }
 
     /**
+     * Names in the operand that starts just after $i, past any cast or unary sign: `(string) $amount`.
+     *
      * @param  list<PhpToken>  $t
      * @return list<string>
      */
     private static function operandAfter(array $t, int $i): array
     {
         $names = [];
-        for ($j = $i + 1; isset($t[$j]); $j++) {
+        $j = $i + 1;
+        while (isset($t[$j]) && ($t[$j]->is(self::CASTS) || in_array($t[$j]->text, ['-', '+', '!', '@'], true))) {
+            $j++;
+        }
+        for (; isset($t[$j]); $j++) {
             $token = $t[$j];
-            if (($token->text === '(' && $j > $i + 1) || $token->text === '[') {
+            if ($token->text === '(' || $token->text === '[') {
                 [$j, $inner] = self::matching($t, $j, 1);
                 $names = [...$names, ...$inner];
             } elseif (self::isOperandPart($token)) {
@@ -350,29 +395,30 @@ final class Scan
     }
 
     /**
-     * Walks from a bracket to its partner; returns the partner's index and, for square brackets,
-     * the string keys directly inside (`['amount']`).
+     * Walks from a bracket to its partner; returns the partner's index and the names inside:
+     * variables, identifiers and string keys (`['amount']`).
      *
      * @param  list<PhpToken>  $t
      * @return array{int, list<string>}
      */
     private static function matching(array $t, int $j, int $step): array
     {
-        $square = in_array($t[$j]->text, ['[', ']'], true);
-        $keys = [];
+        $names = [];
         $depth = 0;
         for (; isset($t[$j]); $j += $step) {
             $text = $t[$j]->text;
             $depth += in_array($text, ['(', '['], true) ? $step : (in_array($text, [')', ']'], true) ? -$step : 0);
-            if ($square && $depth === 1 && $t[$j]->is(T_CONSTANT_ENCAPSED_STRING)) {
-                $keys[] = trim($text, '\'"');
+            if ($t[$j]->is([T_VARIABLE, T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])) {
+                $names[] = self::nameOf($t[$j]);
+            } elseif ($t[$j]->is(T_CONSTANT_ENCAPSED_STRING)) {
+                $names[] = trim($text, '\'"');
             }
             if ($depth === 0) {
                 break;
             }
         }
 
-        return [$j, $keys];
+        return [$j, $names];
     }
 
     private static function isOperandPart(PhpToken $token): bool

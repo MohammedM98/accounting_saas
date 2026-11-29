@@ -9,7 +9,7 @@ class Totals
     public float $rateUsed = 0;
 
     /** @param array<string, string> $line */
-    public function wrong(string $amount, array $line, string $exchangeRate): float
+    public function wrong(string $amount, array $line, string $exchangeRate, int $count): float
     {
         $total = (float) $amount;
         $base = floatval($amount) * 2;
@@ -17,6 +17,8 @@ class Totals
         $shown = number_format($base, 2).round($total, 2);
         $sum = $line['debit'] - $line['credit'];
         $converted = $this->balance() * $exchangeRate;
+        $share = $count * ($amount) + $count * (string) $amount;
+        $left = $amount % 3 + $amount ** 2;
 
         return $sum + $converted;
     }

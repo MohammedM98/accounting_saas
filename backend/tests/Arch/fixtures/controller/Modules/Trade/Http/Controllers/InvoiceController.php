@@ -17,7 +17,9 @@ class InvoiceController
         Invoice::find(1);
         $invoices = Invoice::all()->where('state', 'approved');
         $page = $request->get('page') + 1;
+        $sum = Invoice::sum('total') ** 2;
+        $parts = [\bcadd('1', '2', 4), array_sum([1, 2])];
 
-        return [$invoices->sum('total'), Money::add('1', '2'), bcadd('1', '2', 4), $page];
+        return [$invoices->sum('total'), Money::add('1', '2'), bcadd('1', '2', 4), $page, $sum, $parts];
     }
 }

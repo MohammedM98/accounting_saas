@@ -4,6 +4,7 @@ namespace Tests\Arch\fixtures\posting\Modules\Trade\Services;
 
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalLine;
+use App\Modules\Accounting\Models\JournalLine as Line;
 use Illuminate\Support\Facades\DB;
 
 class InvoicePoster
@@ -16,6 +17,13 @@ class InvoicePoster
         (new JournalLine)->save();
         DB::table('journal_lines')->insert(['debit' => '1.0000']);
         DB::statement('delete from journal_entries where id = 1');
+        $this->invoice()->journalEntry()->update(['state' => 'reversed']);
+        Line::create([]);
+    }
+
+    public function invoice(): mixed
+    {
+        return null;
     }
 
     /** Reading is allowed. */
