@@ -1,0 +1,1649 @@
+{
+ "about": "Hand-calculated scenario of brief ST-06. Written by scripts/scenario.py json; docs/scenario.xlsx holds the same figures as formulas. Amounts are strings with four decimals (conventions C2), rates with eight; the base currency is ILS.",
+ "company": {
+  "base_currency": "ILS",
+  "fiscal_year": "2027",
+  "start_date": "2027-01-01",
+  "end_date": "2027-12-31",
+  "periods": 12,
+  "branches": 1,
+  "tax": {
+   "code": "VAT16",
+   "rate": "16.0000",
+   "sales_account": "2103",
+   "purchase_account": "1105"
+  }
+ },
+ "chart": {
+  "seeded": "PK-04 chart of accounts (51 accounts)",
+  "added": [
+   {
+    "code": "1110",
+    "name_ar": "البنوك",
+    "type": "asset",
+    "is_group": true,
+    "parent": "11"
+   },
+   {
+    "code": "1111",
+    "name_ar": "بنك فلسطين - دولار",
+    "type": "asset",
+    "is_group": false,
+    "parent": "1110",
+    "currency": "USD"
+   },
+   {
+    "code": "1112",
+    "name_ar": "بنك فلسطين - شيكل",
+    "type": "asset",
+    "is_group": false,
+    "parent": "1110",
+    "currency": "ILS"
+   }
+  ],
+  "limited_to_currency": [
+   {
+    "code": "1101",
+    "currency": "ILS"
+   },
+   {
+    "code": "1111",
+    "currency": "USD"
+   },
+   {
+    "code": "1112",
+    "currency": "ILS"
+   }
+  ],
+  "used": [
+   {
+    "code": "1101",
+    "name_ar": "الصندوق الرئيسي",
+    "type": "asset",
+    "system_key": null
+   },
+   {
+    "code": "1102",
+    "name_ar": "ذمم العملاء",
+    "type": "asset",
+    "system_key": "receivables"
+   },
+   {
+    "code": "1103",
+    "name_ar": "شيكات في الصندوق",
+    "type": "asset",
+    "system_key": "notes_receivable"
+   },
+   {
+    "code": "1104",
+    "name_ar": "شيكات تحت التحصيل",
+    "type": "asset",
+    "system_key": "cheques_under_collection"
+   },
+   {
+    "code": "1105",
+    "name_ar": "ضريبة المدخلات",
+    "type": "asset",
+    "system_key": "vat_input"
+   },
+   {
+    "code": "1111",
+    "name_ar": "بنك فلسطين - دولار",
+    "type": "asset",
+    "system_key": null
+   },
+   {
+    "code": "1112",
+    "name_ar": "بنك فلسطين - شيكل",
+    "type": "asset",
+    "system_key": null
+   },
+   {
+    "code": "2101",
+    "name_ar": "ذمم الموردين",
+    "type": "liability",
+    "system_key": "payables"
+   },
+   {
+    "code": "2103",
+    "name_ar": "ضريبة المخرجات",
+    "type": "liability",
+    "system_key": "vat_output"
+   },
+   {
+    "code": "3101",
+    "name_ar": "رأس المال",
+    "type": "equity",
+    "system_key": null
+   },
+   {
+    "code": "4101",
+    "name_ar": "المبيعات",
+    "type": "revenue",
+    "system_key": null
+   },
+   {
+    "code": "4201",
+    "name_ar": "فروق العملة",
+    "type": "revenue",
+    "system_key": "fx_gain_loss"
+   },
+   {
+    "code": "5101",
+    "name_ar": "المشتريات",
+    "type": "expense",
+    "system_key": null
+   },
+   {
+    "code": "5202",
+    "name_ar": "الإيجار",
+    "type": "expense",
+    "system_key": null
+   }
+  ]
+ },
+ "partners": [
+  {
+   "code": "C-001",
+   "name_ar": "العميل أ",
+   "kind": "customer",
+   "currency": "ILS",
+   "control": "1102"
+  },
+  {
+   "code": "C-002",
+   "name_ar": "العميل ب",
+   "kind": "customer",
+   "currency": "USD",
+   "control": "1102"
+  },
+  {
+   "code": "S-001",
+   "name_ar": "المورد س",
+   "kind": "supplier",
+   "currency": "ILS",
+   "control": "2101"
+  }
+ ],
+ "cash_accounts": [
+  {
+   "name_ar": "الصندوق الرئيسي",
+   "type": "cash",
+   "currency": "ILS",
+   "account": "1101"
+  },
+  {
+   "name_ar": "بنك فلسطين - شيكل",
+   "type": "bank",
+   "currency": "ILS",
+   "account": "1112"
+  },
+  {
+   "name_ar": "بنك فلسطين - دولار",
+   "type": "bank",
+   "currency": "USD",
+   "account": "1111"
+  }
+ ],
+ "exchange_rates": [
+  {
+   "currency": "USD",
+   "date": "2027-01-08",
+   "rate": "3.70000000"
+  },
+  {
+   "currency": "USD",
+   "date": "2027-01-26",
+   "rate": "3.75000000"
+  }
+ ],
+ "events": [
+  {
+   "no": 1,
+   "date": "2027-01-01",
+   "event": "Opening balances (table below)",
+   "document": "opening entry"
+  },
+  {
+   "no": 2,
+   "date": "2027-01-03",
+   "event": "Purchase invoice from X: purchases + VAT",
+   "document": "PI-2027-00001"
+  },
+  {
+   "no": 3,
+   "date": "2027-01-05",
+   "event": "Sales invoice to A: sales + VAT (one line, 15 × 2,000.00)",
+   "document": "SI-2027-00001"
+  },
+  {
+   "no": 4,
+   "date": "2027-01-08",
+   "event": "Sales invoice to B in USD: + VAT",
+   "document": "SI-2027-00002"
+  },
+  {
+   "no": 5,
+   "date": "2027-01-10",
+   "event": "Sales return from A against event 3: + VAT (1 × 2,000.00 of its line)",
+   "document": "SR-2027-00001"
+  },
+  {
+   "no": 6,
+   "date": "2027-01-12",
+   "event": "Cash receipt from A on his opening balance",
+   "document": "RV-2027-00001"
+  },
+  {
+   "no": 7,
+   "date": "2027-01-14",
+   "event": "Receipt from A by cheque CHQ-1 against SI-2027-00001",
+   "document": "RV-2027-00002"
+  },
+  {
+   "no": 8,
+   "date": "2027-01-15",
+   "event": "CHQ-1 deposited in the ILS bank",
+   "document": "CHQ-1 deposited"
+  },
+  {
+   "no": 9,
+   "date": "2027-01-18",
+   "event": "CHQ-1 collected",
+   "document": "CHQ-1 collected"
+  },
+  {
+   "no": 10,
+   "date": "2027-01-19",
+   "event": "Receipt from A by cheque CHQ-2 against SI-2027-00001; deposited on the second date",
+   "document": "RV-2027-00003"
+  },
+  {
+   "no": 11,
+   "date": "2027-01-22",
+   "event": "CHQ-2 bounces",
+   "document": "CHQ-2 bounced"
+  },
+  {
+   "no": 12,
+   "date": "2027-01-24",
+   "event": "Payment to X by bank transfer against PI-2027-00001",
+   "document": "PV-2027-00001"
+  },
+  {
+   "no": 13,
+   "date": "2027-01-26",
+   "event": "Receipt from B into the USD bank against SI-2027-00002",
+   "document": "RV-2027-00004"
+  },
+  {
+   "no": 14,
+   "date": "2027-01-28",
+   "event": "Manual entry: rent paid from the ILS bank",
+   "document": "manual entry"
+  },
+  {
+   "no": 15,
+   "date": "2027-01-31",
+   "event": "January locked; then a manual entry dated 30/01 (rent 100.00 from the ILS bank) is refused",
+   "document": "period lock"
+  }
+ ],
+ "invoices": [
+  {
+   "number": "PI-2027-00001",
+   "type": "purchase",
+   "date": "2027-01-03",
+   "partner": "S-001",
+   "currency": "ILS",
+   "rate": "1.00000000",
+   "subtotal": "20000.0000",
+   "tax_total": "3200.0000",
+   "total": "23200.0000",
+   "base_total": "23200.0000",
+   "base_subtotal": "20000.0000",
+   "base_tax": "3200.0000",
+   "paid_amount": "15000.0000",
+   "returned_total": "0.0000",
+   "original_invoice": null,
+   "items": [
+    {
+     "line": 1,
+     "account": "5101",
+     "quantity": "1.0000",
+     "unit_price": "20000.0000",
+     "discount_amount": "0.0000",
+     "tax": "VAT16",
+     "tax_rate": "16.0000",
+     "line_subtotal": "20000.0000",
+     "tax_amount": "3200.0000",
+     "line_total": "23200.0000",
+     "original_line": null
+    }
+   ],
+   "open_balance": "8200.0000",
+   "status": "partially_paid"
+  },
+  {
+   "number": "SI-2027-00001",
+   "type": "sales",
+   "date": "2027-01-05",
+   "partner": "C-001",
+   "currency": "ILS",
+   "rate": "1.00000000",
+   "subtotal": "30000.0000",
+   "tax_total": "4800.0000",
+   "total": "34800.0000",
+   "base_total": "34800.0000",
+   "base_subtotal": "30000.0000",
+   "base_tax": "4800.0000",
+   "paid_amount": "20000.0000",
+   "returned_total": "2320.0000",
+   "original_invoice": null,
+   "items": [
+    {
+     "line": 1,
+     "account": "4101",
+     "quantity": "15.0000",
+     "unit_price": "2000.0000",
+     "discount_amount": "0.0000",
+     "tax": "VAT16",
+     "tax_rate": "16.0000",
+     "line_subtotal": "30000.0000",
+     "tax_amount": "4800.0000",
+     "line_total": "34800.0000",
+     "original_line": null
+    }
+   ],
+   "open_balance": "12480.0000",
+   "status": "partially_paid"
+  },
+  {
+   "number": "SI-2027-00002",
+   "type": "sales",
+   "date": "2027-01-08",
+   "partner": "C-002",
+   "currency": "USD",
+   "rate": "3.70000000",
+   "subtotal": "1000.0000",
+   "tax_total": "160.0000",
+   "total": "1160.0000",
+   "base_total": "4292.0000",
+   "base_subtotal": "3700.0000",
+   "base_tax": "592.0000",
+   "paid_amount": "1160.0000",
+   "returned_total": "0.0000",
+   "original_invoice": null,
+   "items": [
+    {
+     "line": 1,
+     "account": "4101",
+     "quantity": "1.0000",
+     "unit_price": "1000.0000",
+     "discount_amount": "0.0000",
+     "tax": "VAT16",
+     "tax_rate": "16.0000",
+     "line_subtotal": "1000.0000",
+     "tax_amount": "160.0000",
+     "line_total": "1160.0000",
+     "original_line": null
+    }
+   ],
+   "open_balance": "0.0000",
+   "status": "paid"
+  },
+  {
+   "number": "SR-2027-00001",
+   "type": "sales_return",
+   "date": "2027-01-10",
+   "partner": "C-001",
+   "currency": "ILS",
+   "rate": "1.00000000",
+   "subtotal": "2000.0000",
+   "tax_total": "320.0000",
+   "total": "2320.0000",
+   "base_total": "2320.0000",
+   "base_subtotal": "2000.0000",
+   "base_tax": "320.0000",
+   "paid_amount": "0.0000",
+   "returned_total": "0.0000",
+   "original_invoice": "SI-2027-00001",
+   "items": [
+    {
+     "line": 1,
+     "account": "4101",
+     "quantity": "1.0000",
+     "unit_price": "2000.0000",
+     "discount_amount": "0.0000",
+     "tax": "VAT16",
+     "tax_rate": "16.0000",
+     "line_subtotal": "2000.0000",
+     "tax_amount": "320.0000",
+     "line_total": "2320.0000",
+     "original_line": 1
+    }
+   ],
+   "open_balance": "0.0000",
+   "status": "approved"
+  }
+ ],
+ "vouchers": [
+  {
+   "number": "RV-2027-00001",
+   "type": "receipt",
+   "date": "2027-01-12",
+   "partner": "C-001",
+   "payment_method": "cash",
+   "cash_account": "1101",
+   "currency": "ILS",
+   "rate": "1.00000000",
+   "amount": "5000.0000",
+   "base_amount": "5000.0000",
+   "allocations": [],
+   "status": "posted",
+   "entry": "JV-2027-00006"
+  },
+  {
+   "number": "RV-2027-00002",
+   "type": "receipt",
+   "date": "2027-01-14",
+   "partner": "C-001",
+   "payment_method": "cheque",
+   "cash_account": null,
+   "currency": "ILS",
+   "rate": "1.00000000",
+   "amount": "20000.0000",
+   "base_amount": "20000.0000",
+   "allocations": [
+    {
+     "invoice": "SI-2027-00001",
+     "amount": "20000.0000"
+    }
+   ],
+   "status": "posted",
+   "entry": "JV-2027-00007"
+  },
+  {
+   "number": "RV-2027-00003",
+   "type": "receipt",
+   "date": "2027-01-19",
+   "partner": "C-001",
+   "payment_method": "cheque",
+   "cash_account": null,
+   "currency": "ILS",
+   "rate": "1.00000000",
+   "amount": "10000.0000",
+   "base_amount": "10000.0000",
+   "allocations": [
+    {
+     "invoice": "SI-2027-00001",
+     "amount": "10000.0000",
+     "released_amount": "10000.0000"
+    }
+   ],
+   "status": "posted",
+   "entry": "JV-2027-00010"
+  },
+  {
+   "number": "PV-2027-00001",
+   "type": "payment",
+   "date": "2027-01-24",
+   "partner": "S-001",
+   "payment_method": "bank_transfer",
+   "cash_account": "1112",
+   "currency": "ILS",
+   "rate": "1.00000000",
+   "amount": "15000.0000",
+   "base_amount": "15000.0000",
+   "allocations": [
+    {
+     "invoice": "PI-2027-00001",
+     "amount": "15000.0000"
+    }
+   ],
+   "status": "posted",
+   "entry": "JV-2027-00013"
+  },
+  {
+   "number": "RV-2027-00004",
+   "type": "receipt",
+   "date": "2027-01-26",
+   "partner": "C-002",
+   "payment_method": "bank_transfer",
+   "cash_account": "1111",
+   "currency": "USD",
+   "rate": "3.75000000",
+   "amount": "1160.0000",
+   "base_amount": "4350.0000",
+   "allocations": [
+    {
+     "invoice": "SI-2027-00002",
+     "amount": "1160.0000"
+    }
+   ],
+   "status": "posted",
+   "entry": "JV-2027-00014"
+  }
+ ],
+ "cheques": [
+  {
+   "number": "CHQ-1",
+   "direction": "incoming",
+   "voucher": "RV-2027-00002",
+   "partner": "C-001",
+   "currency": "ILS",
+   "amount": "20000.0000",
+   "due_date": "2027-01-14",
+   "bank_name": "بنك القدس",
+   "received": "2027-01-14",
+   "deposited": "2027-01-15",
+   "deposited_in": "1112",
+   "final_date": "2027-01-18",
+   "status": "collected"
+  },
+  {
+   "number": "CHQ-2",
+   "direction": "incoming",
+   "voucher": "RV-2027-00003",
+   "partner": "C-001",
+   "currency": "ILS",
+   "amount": "10000.0000",
+   "due_date": "2027-01-19",
+   "bank_name": "بنك القدس",
+   "received": "2027-01-19",
+   "deposited": "2027-01-20",
+   "deposited_in": "1112",
+   "final_date": "2027-01-22",
+   "status": "bounced"
+  }
+ ],
+ "entries": [
+  {
+   "number": "JV-2027-00001",
+   "date": "2027-01-01",
+   "type": "opening",
+   "event": 1,
+   "source": null,
+   "total": "65000.0000",
+   "lines": [
+    {
+     "account": "1101",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "10000.0000",
+     "credit": "0.0000",
+     "base_debit": "10000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1112",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "50000.0000",
+     "credit": "0.0000",
+     "base_debit": "50000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1102",
+     "partner": "C-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "5000.0000",
+     "credit": "0.0000",
+     "base_debit": "5000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "2101",
+     "partner": "S-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "8000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "8000.0000"
+    },
+    {
+     "account": "3101",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "57000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "57000.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00002",
+   "date": "2027-01-03",
+   "type": "purchase_invoice",
+   "event": 2,
+   "source": "PI-2027-00001",
+   "total": "23200.0000",
+   "lines": [
+    {
+     "account": "5101",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "20000.0000",
+     "credit": "0.0000",
+     "base_debit": "20000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1105",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "3200.0000",
+     "credit": "0.0000",
+     "base_debit": "3200.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "2101",
+     "partner": "S-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "23200.0000",
+     "base_debit": "0.0000",
+     "base_credit": "23200.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00003",
+   "date": "2027-01-05",
+   "type": "sales_invoice",
+   "event": 3,
+   "source": "SI-2027-00001",
+   "total": "34800.0000",
+   "lines": [
+    {
+     "account": "1102",
+     "partner": "C-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "34800.0000",
+     "credit": "0.0000",
+     "base_debit": "34800.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "4101",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "30000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "30000.0000"
+    },
+    {
+     "account": "2103",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "4800.0000",
+     "base_debit": "0.0000",
+     "base_credit": "4800.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00004",
+   "date": "2027-01-08",
+   "type": "sales_invoice",
+   "event": 4,
+   "source": "SI-2027-00002",
+   "total": "4292.0000",
+   "lines": [
+    {
+     "account": "1102",
+     "partner": "C-002",
+     "currency": "USD",
+     "rate": "3.70000000",
+     "debit": "1160.0000",
+     "credit": "0.0000",
+     "base_debit": "4292.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "4101",
+     "partner": null,
+     "currency": "USD",
+     "rate": "3.70000000",
+     "debit": "0.0000",
+     "credit": "1000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "3700.0000"
+    },
+    {
+     "account": "2103",
+     "partner": null,
+     "currency": "USD",
+     "rate": "3.70000000",
+     "debit": "0.0000",
+     "credit": "160.0000",
+     "base_debit": "0.0000",
+     "base_credit": "592.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00005",
+   "date": "2027-01-10",
+   "type": "sales_return",
+   "event": 5,
+   "source": "SR-2027-00001",
+   "total": "2320.0000",
+   "lines": [
+    {
+     "account": "4101",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "2000.0000",
+     "credit": "0.0000",
+     "base_debit": "2000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "2103",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "320.0000",
+     "credit": "0.0000",
+     "base_debit": "320.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1102",
+     "partner": "C-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "2320.0000",
+     "base_debit": "0.0000",
+     "base_credit": "2320.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00006",
+   "date": "2027-01-12",
+   "type": "receipt",
+   "event": 6,
+   "source": "RV-2027-00001",
+   "total": "5000.0000",
+   "lines": [
+    {
+     "account": "1101",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "5000.0000",
+     "credit": "0.0000",
+     "base_debit": "5000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1102",
+     "partner": "C-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "5000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "5000.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00007",
+   "date": "2027-01-14",
+   "type": "receipt",
+   "event": 7,
+   "source": "RV-2027-00002",
+   "total": "20000.0000",
+   "lines": [
+    {
+     "account": "1103",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "20000.0000",
+     "credit": "0.0000",
+     "base_debit": "20000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1102",
+     "partner": "C-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "20000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "20000.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00008",
+   "date": "2027-01-15",
+   "type": "cheque",
+   "event": 8,
+   "source": "CHQ-1 deposited",
+   "total": "20000.0000",
+   "lines": [
+    {
+     "account": "1104",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "20000.0000",
+     "credit": "0.0000",
+     "base_debit": "20000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1103",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "20000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "20000.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00009",
+   "date": "2027-01-18",
+   "type": "cheque",
+   "event": 9,
+   "source": "CHQ-1 collected",
+   "total": "20000.0000",
+   "lines": [
+    {
+     "account": "1112",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "20000.0000",
+     "credit": "0.0000",
+     "base_debit": "20000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1104",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "20000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "20000.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00010",
+   "date": "2027-01-19",
+   "type": "receipt",
+   "event": 10,
+   "source": "RV-2027-00003",
+   "total": "10000.0000",
+   "lines": [
+    {
+     "account": "1103",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "10000.0000",
+     "credit": "0.0000",
+     "base_debit": "10000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1102",
+     "partner": "C-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "10000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "10000.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00011",
+   "date": "2027-01-20",
+   "type": "cheque",
+   "event": 10,
+   "source": "CHQ-2 deposited",
+   "total": "10000.0000",
+   "lines": [
+    {
+     "account": "1104",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "10000.0000",
+     "credit": "0.0000",
+     "base_debit": "10000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1103",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "10000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "10000.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00012",
+   "date": "2027-01-22",
+   "type": "cheque",
+   "event": 11,
+   "source": "CHQ-2 bounced",
+   "total": "10000.0000",
+   "lines": [
+    {
+     "account": "1102",
+     "partner": "C-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "10000.0000",
+     "credit": "0.0000",
+     "base_debit": "10000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1104",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "10000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "10000.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00013",
+   "date": "2027-01-24",
+   "type": "payment",
+   "event": 12,
+   "source": "PV-2027-00001",
+   "total": "15000.0000",
+   "lines": [
+    {
+     "account": "2101",
+     "partner": "S-001",
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "15000.0000",
+     "credit": "0.0000",
+     "base_debit": "15000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1112",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "15000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "15000.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00014",
+   "date": "2027-01-26",
+   "type": "receipt",
+   "event": 13,
+   "source": "RV-2027-00004",
+   "total": "4350.0000",
+   "lines": [
+    {
+     "account": "1111",
+     "partner": null,
+     "currency": "USD",
+     "rate": "3.75000000",
+     "debit": "1160.0000",
+     "credit": "0.0000",
+     "base_debit": "4350.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1102",
+     "partner": "C-002",
+     "currency": "USD",
+     "rate": "3.70000000",
+     "debit": "0.0000",
+     "credit": "1160.0000",
+     "base_debit": "0.0000",
+     "base_credit": "4292.0000"
+    },
+    {
+     "account": "4201",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "58.0000",
+     "base_debit": "0.0000",
+     "base_credit": "58.0000"
+    }
+   ]
+  },
+  {
+   "number": "JV-2027-00015",
+   "date": "2027-01-28",
+   "type": "manual",
+   "event": 14,
+   "source": null,
+   "total": "3000.0000",
+   "lines": [
+    {
+     "account": "5202",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "3000.0000",
+     "credit": "0.0000",
+     "base_debit": "3000.0000",
+     "base_credit": "0.0000"
+    },
+    {
+     "account": "1112",
+     "partner": null,
+     "currency": "ILS",
+     "rate": "1.00000000",
+     "debit": "0.0000",
+     "credit": "3000.0000",
+     "base_debit": "0.0000",
+     "base_credit": "3000.0000"
+    }
+   ]
+  }
+ ],
+ "january": {
+  "locked_on": "2027-01-31",
+  "refused": {
+   "entry_date": "2027-01-30",
+   "lines": [
+    {
+     "account": "5202",
+     "debit": "100.0000"
+    },
+    {
+     "account": "1112",
+     "credit": "100.0000"
+    }
+   ],
+   "status": 409,
+   "code": "period_locked",
+   "next_number": "JV-2027-00016"
+  }
+ },
+ "reports": {
+  "range": {
+   "date_from": "2027-01-01",
+   "date_to": "2027-01-31"
+  },
+  "trial_balance": {
+   "rows": [
+    {
+     "code": "1101",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "15000.0000",
+     "period_credit": "0.0000",
+     "closing_debit": "15000.0000",
+     "closing_credit": "0.0000"
+    },
+    {
+     "code": "1102",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "54092.0000",
+     "period_credit": "41612.0000",
+     "closing_debit": "12480.0000",
+     "closing_credit": "0.0000"
+    },
+    {
+     "code": "1103",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "30000.0000",
+     "period_credit": "30000.0000",
+     "closing_debit": "0.0000",
+     "closing_credit": "0.0000"
+    },
+    {
+     "code": "1104",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "30000.0000",
+     "period_credit": "30000.0000",
+     "closing_debit": "0.0000",
+     "closing_credit": "0.0000"
+    },
+    {
+     "code": "1105",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "3200.0000",
+     "period_credit": "0.0000",
+     "closing_debit": "3200.0000",
+     "closing_credit": "0.0000"
+    },
+    {
+     "code": "1111",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "4350.0000",
+     "period_credit": "0.0000",
+     "closing_debit": "4350.0000",
+     "closing_credit": "0.0000"
+    },
+    {
+     "code": "1112",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "70000.0000",
+     "period_credit": "18000.0000",
+     "closing_debit": "52000.0000",
+     "closing_credit": "0.0000"
+    },
+    {
+     "code": "2101",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "15000.0000",
+     "period_credit": "31200.0000",
+     "closing_debit": "0.0000",
+     "closing_credit": "16200.0000"
+    },
+    {
+     "code": "2103",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "320.0000",
+     "period_credit": "5392.0000",
+     "closing_debit": "0.0000",
+     "closing_credit": "5072.0000"
+    },
+    {
+     "code": "3101",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "0.0000",
+     "period_credit": "57000.0000",
+     "closing_debit": "0.0000",
+     "closing_credit": "57000.0000"
+    },
+    {
+     "code": "4101",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "2000.0000",
+     "period_credit": "33700.0000",
+     "closing_debit": "0.0000",
+     "closing_credit": "31700.0000"
+    },
+    {
+     "code": "4201",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "0.0000",
+     "period_credit": "58.0000",
+     "closing_debit": "0.0000",
+     "closing_credit": "58.0000"
+    },
+    {
+     "code": "5101",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "20000.0000",
+     "period_credit": "0.0000",
+     "closing_debit": "20000.0000",
+     "closing_credit": "0.0000"
+    },
+    {
+     "code": "5202",
+     "opening_debit": "0.0000",
+     "opening_credit": "0.0000",
+     "period_debit": "3000.0000",
+     "period_credit": "0.0000",
+     "closing_debit": "3000.0000",
+     "closing_credit": "0.0000"
+    }
+   ],
+   "totals": {
+    "opening_debit": "0.0000",
+    "opening_credit": "0.0000",
+    "period_debit": "246962.0000",
+    "period_credit": "246962.0000",
+    "closing_debit": "110030.0000",
+    "closing_credit": "110030.0000"
+   },
+   "is_balanced": true,
+   "difference": "0.0000"
+  },
+  "income_statement": {
+   "revenue": [
+    {
+     "code": "4101",
+     "amount": "31700.0000"
+    },
+    {
+     "code": "4201",
+     "amount": "58.0000"
+    }
+   ],
+   "expenses": [
+    {
+     "code": "5101",
+     "amount": "20000.0000"
+    },
+    {
+     "code": "5202",
+     "amount": "3000.0000"
+    }
+   ],
+   "totals": {
+    "revenue": "31758.0000",
+    "expenses": "23000.0000",
+    "net_profit": "8758.0000"
+   },
+   "monthly": [
+    {
+     "month": "2027-01",
+     "revenue": "31758.0000",
+     "expenses": "23000.0000",
+     "net_profit": "8758.0000"
+    }
+   ]
+  },
+  "balance_sheet": {
+   "assets": [
+    {
+     "code": "1101",
+     "balance": "15000.0000"
+    },
+    {
+     "code": "1102",
+     "balance": "12480.0000"
+    },
+    {
+     "code": "1103",
+     "balance": "0.0000"
+    },
+    {
+     "code": "1104",
+     "balance": "0.0000"
+    },
+    {
+     "code": "1105",
+     "balance": "3200.0000"
+    },
+    {
+     "code": "1111",
+     "balance": "4350.0000"
+    },
+    {
+     "code": "1112",
+     "balance": "52000.0000"
+    }
+   ],
+   "liabilities": [
+    {
+     "code": "2101",
+     "balance": "16200.0000"
+    },
+    {
+     "code": "2103",
+     "balance": "5072.0000"
+    }
+   ],
+   "equity": [
+    {
+     "code": "3101",
+     "balance": "57000.0000"
+    }
+   ],
+   "unclosed_profit": "8758.0000",
+   "totals": {
+    "assets": "87030.0000",
+    "liabilities": "21272.0000",
+    "equity": "65758.0000",
+    "liabilities_and_equity": "87030.0000"
+   },
+   "is_balanced": true,
+   "difference": "0.0000",
+   "same_after_period_lock": true
+  },
+  "tax": {
+   "sales": [
+    {
+     "tax": "VAT16",
+     "tax_rate": "16.0000",
+     "documents_count": 3,
+     "base_taxable_amount": "31700.0000",
+     "base_tax_amount": "5072.0000"
+    }
+   ],
+   "purchases": [
+    {
+     "tax": "VAT16",
+     "tax_rate": "16.0000",
+     "documents_count": 1,
+     "base_taxable_amount": "20000.0000",
+     "base_tax_amount": "3200.0000"
+    }
+   ],
+   "sales_total": "5072.0000",
+   "purchases_total": "3200.0000",
+   "output_tax": "5072.0000",
+   "input_tax": "3200.0000",
+   "net_tax": "1872.0000",
+   "ledger_check": [
+    {
+     "account": "2103",
+     "report_amount": "5072.0000",
+     "ledger_amount": "5072.0000",
+     "difference": "0.0000"
+    },
+    {
+     "account": "1105",
+     "report_amount": "3200.0000",
+     "ledger_amount": "3200.0000",
+     "difference": "0.0000"
+    }
+   ]
+  },
+  "account_statements": {
+   "1101": {
+    "lines": [
+     {
+      "entry": "JV-2027-00001",
+      "date": "2027-01-01",
+      "debit": "10000.0000",
+      "credit": "0.0000",
+      "balance": "10000.0000"
+     },
+     {
+      "entry": "JV-2027-00006",
+      "date": "2027-01-12",
+      "debit": "5000.0000",
+      "credit": "0.0000",
+      "balance": "15000.0000"
+     }
+    ],
+    "opening_balance": "0.0000",
+    "closing_balance": "15000.0000",
+    "closing_base_balance": "15000.0000"
+   },
+   "1112": {
+    "lines": [
+     {
+      "entry": "JV-2027-00001",
+      "date": "2027-01-01",
+      "debit": "50000.0000",
+      "credit": "0.0000",
+      "balance": "50000.0000"
+     },
+     {
+      "entry": "JV-2027-00009",
+      "date": "2027-01-18",
+      "debit": "20000.0000",
+      "credit": "0.0000",
+      "balance": "70000.0000"
+     },
+     {
+      "entry": "JV-2027-00013",
+      "date": "2027-01-24",
+      "debit": "0.0000",
+      "credit": "15000.0000",
+      "balance": "55000.0000"
+     },
+     {
+      "entry": "JV-2027-00015",
+      "date": "2027-01-28",
+      "debit": "0.0000",
+      "credit": "3000.0000",
+      "balance": "52000.0000"
+     }
+    ],
+    "opening_balance": "0.0000",
+    "closing_balance": "52000.0000",
+    "closing_base_balance": "52000.0000"
+   },
+   "1111": {
+    "lines": [
+     {
+      "entry": "JV-2027-00014",
+      "date": "2027-01-26",
+      "debit": "1160.0000",
+      "credit": "0.0000",
+      "balance": "1160.0000"
+     }
+    ],
+    "opening_balance": "0.0000",
+    "closing_balance": "1160.0000",
+    "closing_base_balance": "4350.0000",
+    "view_currency": "USD"
+   }
+  },
+  "partner_statements": {
+   "C-001": {
+    "lines": [
+     {
+      "entry": "JV-2027-00001",
+      "date": "2027-01-01",
+      "debit": "5000.0000",
+      "credit": "0.0000",
+      "balance": "5000.0000"
+     },
+     {
+      "entry": "JV-2027-00003",
+      "date": "2027-01-05",
+      "debit": "34800.0000",
+      "credit": "0.0000",
+      "balance": "39800.0000"
+     },
+     {
+      "entry": "JV-2027-00005",
+      "date": "2027-01-10",
+      "debit": "0.0000",
+      "credit": "2320.0000",
+      "balance": "37480.0000"
+     },
+     {
+      "entry": "JV-2027-00006",
+      "date": "2027-01-12",
+      "debit": "0.0000",
+      "credit": "5000.0000",
+      "balance": "32480.0000"
+     },
+     {
+      "entry": "JV-2027-00007",
+      "date": "2027-01-14",
+      "debit": "0.0000",
+      "credit": "20000.0000",
+      "balance": "12480.0000"
+     },
+     {
+      "entry": "JV-2027-00010",
+      "date": "2027-01-19",
+      "debit": "0.0000",
+      "credit": "10000.0000",
+      "balance": "2480.0000"
+     },
+     {
+      "entry": "JV-2027-00012",
+      "date": "2027-01-22",
+      "debit": "10000.0000",
+      "credit": "0.0000",
+      "balance": "12480.0000"
+     }
+    ],
+    "opening_balance": "0.0000",
+    "closing_balance": "12480.0000",
+    "closing_base_balance": "12480.0000",
+    "currency": "ILS",
+    "side": "debit"
+   },
+   "C-002": {
+    "lines": [
+     {
+      "entry": "JV-2027-00004",
+      "date": "2027-01-08",
+      "debit": "1160.0000",
+      "credit": "0.0000",
+      "balance": "1160.0000"
+     },
+     {
+      "entry": "JV-2027-00014",
+      "date": "2027-01-26",
+      "debit": "0.0000",
+      "credit": "1160.0000",
+      "balance": "0.0000"
+     }
+    ],
+    "opening_balance": "0.0000",
+    "closing_balance": "0.0000",
+    "closing_base_balance": "0.0000",
+    "currency": "USD",
+    "side": "debit"
+   },
+   "S-001": {
+    "lines": [
+     {
+      "entry": "JV-2027-00001",
+      "date": "2027-01-01",
+      "debit": "0.0000",
+      "credit": "8000.0000",
+      "balance": "8000.0000"
+     },
+     {
+      "entry": "JV-2027-00002",
+      "date": "2027-01-03",
+      "debit": "0.0000",
+      "credit": "23200.0000",
+      "balance": "31200.0000"
+     },
+     {
+      "entry": "JV-2027-00013",
+      "date": "2027-01-24",
+      "debit": "15000.0000",
+      "credit": "0.0000",
+      "balance": "16200.0000"
+     }
+    ],
+    "opening_balance": "0.0000",
+    "closing_balance": "16200.0000",
+    "closing_base_balance": "16200.0000",
+    "currency": "ILS",
+    "side": "credit"
+   }
+  },
+  "aging": {
+   "as_of": "2027-01-31",
+   "rows": [
+    {
+     "partner": "C-001",
+     "kind": "customer",
+     "currency": "ILS",
+     "not_due": "0.0000",
+     "days_1_30": "12480.0000",
+     "days_31_60": "0.0000",
+     "days_61_90": "0.0000",
+     "days_over_90": "0.0000",
+     "unlinked": "0.0000",
+     "balance": "12480.0000"
+    },
+    {
+     "partner": "S-001",
+     "kind": "supplier",
+     "currency": "ILS",
+     "not_due": "0.0000",
+     "days_1_30": "8200.0000",
+     "days_31_60": "0.0000",
+     "days_61_90": "0.0000",
+     "days_over_90": "0.0000",
+     "unlinked": "8000.0000",
+     "balance": "16200.0000"
+    }
+   ]
+  },
+  "dashboard": {
+   "figures": {
+    "cash_total": {
+     "value": "71350.0000"
+    },
+    "receivables_total": {
+     "value": "12480.0000"
+    },
+    "payables_total": {
+     "value": "16200.0000"
+    },
+    "net_profit": {
+     "value": "8758.0000"
+    }
+   },
+   "monthly": [
+    {
+     "month": "2027-01",
+     "revenue": "31758.0000",
+     "expenses": "23000.0000",
+     "net_profit": "8758.0000"
+    }
+   ],
+   "cash_by_month": [
+    {
+     "month": "2027-01",
+     "balance": "71350.0000"
+    }
+   ],
+   "top_expenses": [
+    {
+     "account": {
+      "code": "5101"
+     },
+     "amount": "20000.0000"
+    },
+    {
+     "account": {
+      "code": "5202"
+     },
+     "amount": "3000.0000"
+    }
+   ],
+   "top_expenses_other": "0.0000"
+  }
+ }
+}

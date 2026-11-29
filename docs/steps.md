@@ -35,18 +35,18 @@ Each step writes reference files in English in `docs/` and a short Arabic summar
 | `ST-08` | Plan page for the owner | [ST-08](briefs/ST-08.md) | ST-07 |
 
 - [x] `ST-01`
-- [ ] `ST-02`
-- [ ] `ST-03a`
-- [ ] `ST-03b`
-- [ ] `ST-03c`
-- [ ] `ST-04a`
-- [ ] `ST-04b`
-- [ ] `ST-04c`
-- [ ] `ST-04d`
-- [ ] `ST-05`
-- [ ] `ST-06`
-- [ ] `ST-07`
-- [ ] `ST-08`
+- [x] `ST-02`
+- [x] `ST-03a`
+- [x] `ST-03b`
+- [x] `ST-03c`
+- [x] `ST-04a`
+- [x] `ST-04b`
+- [x] `ST-04c`
+- [x] `ST-04d`
+- [x] `ST-05`
+- [x] `ST-06`
+- [x] `ST-07`
+- [x] `ST-08`
 
 **Owner's gate after Phase A:** the owner reads the Arabic summaries, answers the open points collected in `docs/ar/plan-review.md`, and approves the plan. Nothing in Phase B starts before that.
 
