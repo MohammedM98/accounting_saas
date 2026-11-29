@@ -9,8 +9,8 @@ use RecursiveIteratorIterator;
 /**
  * The static scans of the architecture tests (docs/tests.md section 5). Each scan reads the
  * PHP tokens of every file under a folder, so comments never count, and returns one line per
- * finding: "path:line  what", the path relative to backend/. The lines of allow-list.php are
- * dropped. A scan is run on its fixture folder first and must find something there.
+ * finding: "path:line  what", the path relative to backend/. Each reason in allow-list.php
+ * excuses one finding of its kind in its file. A scan is run on its fixture folder first and must find something there.
  */
 final class Scan
 {
@@ -77,11 +77,11 @@ final class Scan
      */
     public static function tenancy(string $root): array
     {
-        return self::scan($root, function (array $t, int $i, string $path) use ($root): ?string {
+        return self::scan($root, function (array $t, int $i, string $path): ?string {
             if (self::isName($t[$i], ['withoutGlobalScope', 'withoutGlobalScopes'])) {
                 return $t[$i]->text;
             }
-            $modules = str_starts_with(self::relative($path, $root), 'Modules/');
+            $modules = str_starts_with($path, 'Modules/');
             if (self::isStaticCall($t, $i, 'DB', $modules ? [...self::RAW_BUILDER, ...self::RAW_SQL] : self::RAW_BUILDER)) {
                 return "DB::{$t[$i + 2]->text}(";
             }
@@ -139,8 +139,8 @@ final class Scan
      */
     public static function postingGateway(string $root): array
     {
-        return self::scan($root, function (array $t, int $i, string $path) use ($root): ?string {
-            if (self::relative($path, $root) === 'Modules/Accounting/Services/PostingService.php') {
+        return self::scan($root, function (array $t, int $i, string $path): ?string {
+            if ($path === 'Modules/Accounting/Services/PostingService.php') {
                 return null;
             }
             $token = $t[$i];
@@ -211,7 +211,8 @@ final class Scan
     }
 
     /**
-     * Runs $check on every significant token of every PHP file under $root.
+     * Runs $check on every significant token of every PHP file under $root; $check gets the
+     * file's path relative to $root.
      *
      * @param  callable(list<PhpToken>, int, string): ?string  $check
      * @return list<string>
@@ -234,23 +235,39 @@ final class Scan
                 fn (PhpToken $token): bool => ! $token->isIgnorable(),
             ));
             $relative = self::relative($path, self::backend());
+            $inRoot = self::relative($path, $root);
             $inFile = [];
             foreach (array_keys($tokens) as $i) {
-                $what = $check($tokens, $i, $path);
+                $what = $check($tokens, $i, $inRoot);
                 if ($what !== null) {
                     $inFile[$what][] = "{$relative}:{$tokens[$i]->line}  {$what}";
                 }
             }
-            // Each reason in the allow-list excuses one finding of its kind in its file, no more.
-            foreach ($inFile as $what => $lines) {
-                if (count($lines) > count($allowed[$relative][$what] ?? [])) {
-                    $found = [...$found, ...$lines];
-                }
-            }
+            $found = [...$found, ...self::unexcused($inFile, $allowed[$relative] ?? [])];
         }
         sort($found, SORT_NATURAL);
 
         return $found;
+    }
+
+    /**
+     * The findings of one file that its allow-list reasons do not cover. Each reason excuses one
+     * finding of its kind; one finding more and every finding of that kind is reported again.
+     *
+     * @param  array<string, list<string>>  $findings  kind => lines
+     * @param  array<string, list<string>>  $reasons  kind => reasons
+     * @return list<string>
+     */
+    public static function unexcused(array $findings, array $reasons): array
+    {
+        $left = [];
+        foreach ($findings as $what => $lines) {
+            if (count($lines) > count($reasons[$what] ?? [])) {
+                $left = [...$left, ...$lines];
+            }
+        }
+
+        return $left;
     }
 
     private static function relative(string $path, string $root): string

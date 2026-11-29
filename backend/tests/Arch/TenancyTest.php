@@ -36,3 +36,12 @@ arch('passes on app/: every model uses BelongsToTenant', function () {
 it('passes on app/: no query skips the company scope', function () {
     expect(Scan::tenancy(Scan::backend().'/app'))->toBe([]);
 });
+
+it('excuses one finding per allow-list reason, no more', function () {
+    $findings = ['withoutGlobalScopes' => ['a.php:3  withoutGlobalScopes', 'a.php:9  withoutGlobalScopes']];
+
+    expect(Scan::unexcused($findings, []))->toBe($findings['withoutGlobalScopes'])
+        ->and(Scan::unexcused($findings, ['withoutGlobalScopes' => ['PK-10', 'PK-10 again']]))->toBe([])
+        ->and(Scan::unexcused($findings, ['withoutGlobalScopes' => ['PK-10']]))->toBe($findings['withoutGlobalScopes'])
+        ->and(Scan::unexcused($findings, ['DB::table(' => ['other kind']]))->toBe($findings['withoutGlobalScopes']);
+});
