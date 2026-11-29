@@ -96,13 +96,13 @@ Abilities are named `resource.action`. Policies check abilities, never role name
 | `audit.view` | yes | yes | | |
 | `data.import` | yes | yes | | |
 | `accounts.manage`, `cost-centers.manage`, `currencies.manage`, `periods.manage`, `periods.lock`, `taxes.manage`, `cash-accounts.manage` | yes | yes | | |
-| `journal.create`, `journal.post`, `journal.reverse` | yes | yes | | |
+| `journal.create`, `journal.post`, `journal.reverse`, `vouchers.reverse` | yes | yes | | |
 | `partners.manage` | yes | yes | | |
 | `invoices.create`, `invoices.approve`, `vouchers.create`, `vouchers.post`, `cheques.manage` | yes | yes | yes | |
 | `accounts.view`, `journal.view`, `partners.view`, `invoices.view`, `vouchers.view`, `cheques.view` | yes | yes | partners, invoices, vouchers, cheques only | yes |
 | `reports.view` | yes | yes | | yes |
 
-Data entry approves invoices and posts vouchers, because those documents build their own entries; it never touches manual journal entries or periods. This reading of section A6 is for the owner to confirm in `ST-02`.
+Data entry approves invoices and posts vouchers, because those documents build their own entries; it never touches manual journal entries or periods. Reversing a posted voucher is a control action and needs `vouchers.reverse`, which data entry does not hold (owner's decision 5, `docs/decisions.md`).
 
 ## C6. Frontend structure (React, TypeScript, Vite)
 

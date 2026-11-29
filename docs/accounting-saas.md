@@ -216,7 +216,7 @@ Nothing here is code. Skipping it is the most common reason a project like this 
 
 - [ ] On your computer: PHP, Composer, Node.js, MySQL 8, Redis, Git.
 - [ ] A private GitHub repository, with one folder each for `backend`, `frontend` and `docs`.
-- [ ] A small staging server. It is needed from package PK-01 on, because the walkthrough gate is done there, not on your computer.
+- [ ] A small staging server. It is needed before the gates of package PK-02, because the walkthrough gate is done there, not on your computer. Until then the gates of PK-00 and PK-01 run on a production-like Docker Compose stack started in CI and in the session (owner's decision 2, `docs/decisions.md`).
 - [ ] An email-sending service and an error-monitoring account.
 
 **People**
@@ -228,7 +228,7 @@ Nothing here is code. Skipping it is the most common reason a project like this 
 
 | Rule | Value |
 | --- | --- |
-| Environments | Local (your computer), staging (deployed automatically from the main branch), production (from PK-12) |
+| Environments | Local (your computer), a production-like Docker Compose stack in CI and in the session (stands in for staging during PK-00 and PK-01), staging (deployed automatically from the main branch, needed before PK-02's gates), production (from PK-12) |
 | Branch name | The package and step code, for example `PK-05-P3-03-posting-service` |
 | Commit message | Starts with the step code |
 | Merging | Only through a pull request with green checks, even working alone |

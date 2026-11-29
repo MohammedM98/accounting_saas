@@ -112,14 +112,14 @@ These were written as open in earlier files and no package of PK-00 to PK-12 set
 | Amounts flush right: correct every screen file that says "end-aligned" | PK-00, point 7; screens S4, point 13 |
 | New error codes for refusals that now answer `validation_failed` | screens S1 point 4, S2 point 4, S3 point 3; PK-04 point 6; PK-05 point 4 |
 | A `server_error` code for 500 | PK-00, point 11 |
-| A server-side check that two-factor is required | PK-03, point 4 |
-| A `vouchers.reverse` ability in conventions C5 | screens S3, point 5; PK-08, point 5 |
+| A server-side check that two-factor is required — **decided (`ST-09`, decision 6): `two_factor_required`, built by PK-03-P3-04** | PK-03, point 4 |
+| A `vouchers.reverse` ability in conventions C5 — **decided (`ST-09`, decision 5): added for owner and accountant** | screens S3, point 5; PK-08, point 5 |
 | The statistics strip named among the components of C6 | screens S3, point 10 |
 | A draft state on cheques | screens S3, point 4; PK-08, point 1 |
 | No path in version 1 for a cheque taken back or deposited again, a later allocation, a refund of a party's credit, or revaluation | rules section 7, points 3, 10 and 12; PK-07, point 5; PK-08, points 7 and 8 |
 | The lines on receivables and payables without a partner, listed by `trade:partnerless-lines` (a data action for the owner) | PK-06, point 11 |
 | The stored names of the first year's periods | PK-04, point 5 |
-| "فاتورة ضريبية" and the amount in words on the invoice print, and the boxes of the VAT return (legal questions for the accountant and the lawyer) | screens S3, point 16; PK-07, point 7; screens S4, point 6 |
-| The staging server is needed from week 1, not from PK-01 (an owner action) | PK-00, point 8 |
-| The `/api/v1/me` routes exempt from V-33, so a read-only user can change their password (PK-10 follows V-33 as written) | screens S1, point 18; PK-02, point 6; PK-10, point 1 |
+| "فاتورة ضريبية" and the amount in words on the invoice print, and the boxes of the VAT return (legal questions for the accountant and the lawyer) — **the print decided (`ST-09`, decision 41): "فاتورة ضريبية", both tax numbers, the total in words; the VAT boxes stay as written** | screens S3, point 16; PK-07, point 7; screens S4, point 6 |
+| The staging server is needed from week 1, not from PK-01 (an owner action) — **decided (`ST-09`, decision 2): a production-like Docker Compose stack stands in for PK-00 and PK-01; the real server is needed before PK-02's gates** | PK-00, point 8 |
+| The `/api/v1/me` routes exempt from V-33, so a read-only user can change their password — **decided (`ST-09`, decision 3): the password, two-factor and sessions routes are exempt** | screens S1, point 18; PK-02, point 6; PK-10, point 1 |
 | The calendar of section 3 of this file | this file |

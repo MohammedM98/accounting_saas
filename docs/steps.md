@@ -48,7 +48,7 @@ Each step writes reference files in English in `docs/` and a short Arabic summar
 - [x] `ST-06`
 - [x] `ST-07`
 - [x] `ST-08`
-- [ ] `ST-09`
+- [x] `ST-09`
 
 **Owner's gate after Phase A:** the owner reads the Arabic summaries, answers the open points collected in `docs/ar/plan-review.md`, and approves the plan. Nothing in Phase B starts before that.
 
@@ -81,6 +81,6 @@ A package closes with its `P7` step (the seven gates, `/security-review`, `ponyt
 - [ ] Agree with a certified accountant on three reviews: week 4 (chart of accounts), week 7 (entries), week 14 (reports).
 - [ ] Find one or two pilot companies for week 16, with their opening balances.
 - [ ] Install on your computer: PHP, Composer, Node.js, MySQL 8, Redis, Git.
-- [ ] Rent a small staging server (needed from PK-01).
+- [ ] Rent a small staging server (needed before the gates of PK-02; until then PK-00 and PK-01 use a Docker stack, decision 2).
 - [ ] Open an email-sending account and an error-monitoring account.
 - [ ] Choose the product name and domain before week 16.

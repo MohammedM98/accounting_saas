@@ -322,7 +322,7 @@ Package: PK-07
 ### V-24 Only a draft document changes
 
 Statement: Only a draft invoice or draft voucher is edited or deleted; an approved invoice changes only through a return, and a posted voucher only through a reversing voucher.
-Enforced in: Policy (`update`, `delete` for drafts only); the invoice and voucher services (check `status = 'draft'` under a row lock).
+Enforced in: Policy (`update`, `delete` for drafts only; a voucher's reversal asks `vouchers.reverse`); the invoice and voucher services (check `status = 'draft'` under a row lock).
 Error: 409 `document_not_draft`.
 Test: `InvoicesTest.php` › `V-24 refuses to edit or delete an approved invoice`; `backend/tests/Feature/Trade/VouchersTest.php` › `V-24 refuses to edit or delete a posted voucher`.
 Package: PK-07 (PK-08 adds vouchers)
@@ -393,10 +393,10 @@ Package: PK-02 (email is PK-01's; the plan limits are added in PK-10)
 
 ### V-33 A read-only company
 
-Statement: When the current subscription is `expired` or `suspended`, the company can sign in and read, but every write is refused, except the subscription routes and data export.
-Enforced in: middleware (on every `POST`, `PUT`, `PATCH` and `DELETE` route under `/api/v1`, except the subscription routes, sign-out and export, it reads the current subscription row).
+Statement: When the current subscription is `expired` or `suspended`, the company can sign in and read, but every write is refused, except the subscription routes, data export, and the user's own account security: the password, two-factor and sessions routes (`/api/v1/me/password`, `/api/v1/me/two-factor`, `/api/v1/me/sessions`), because security must not depend on paying (owner's decision 3).
+Enforced in: middleware (on every `POST`, `PUT`, `PATCH` and `DELETE` route under `/api/v1`, except the subscription routes, sign-out, export and the user's own password, two-factor and sessions routes, it reads the current subscription row).
 Error: 423 `company_read_only`.
-Test: `backend/tests/Feature/Platform/SubscriptionTest.php` › `V-33 makes an expired company read-only`: expires the subscription, then for every write route expects 423, and for `GET` routes, export and the subscription routes expects success.
+Test: `backend/tests/Feature/Platform/SubscriptionTest.php` › `V-33 makes an expired company read-only`: expires the subscription, then for every write route expects 423, and for `GET` routes, export, the subscription routes and the user's own password, two-factor and sessions routes expects success.
 Package: PK-10
 
 ### V-34 Imported opening balances
@@ -469,11 +469,11 @@ Check: The route is under the stateful API group (no CSRF exception), and no new
 
 ### SB-07 Passwords and sessions
 
-Statement: Passwords are hashed with bcrypt, at least 10 characters with letters and numbers, and checked against known breached passwords in production; after 5 failed sign-ins in a row the user is locked for 15 minutes (`failed_login_count`, `locked_until`); changing or resetting a password ends the user's other sessions, and switching a user off ends all of them.
-Enforced in: Form Request (`Password::min(10)->letters()->numbers()`, `->uncompromised()` in production); the sign-in service (counts failures, locks, resets on success); the password and user services (delete the user's other `sessions` rows).
-Error: 422 `password_weak`, field password; 422 `invalid_credentials`, field email; 429 `account_locked`.
-Test: `SessionTest.php` › `SB-07 locks after five failures and ends sessions on password change`: five wrong passwords then the right one (429); two browsers signed in, a password change in one, the other gets 401; checks the stored password is a bcrypt hash.
-Package: PK-01 (sign-in and lockout; PK-02 the password change and switching users off)
+Statement: Passwords are hashed with bcrypt, at least 10 characters with letters and numbers, and checked against known breached passwords in production; after 5 failed sign-ins in a row the user is locked for 15 minutes (`failed_login_count`, `locked_until`); changing or resetting a password ends the user's other sessions, and switching a user off ends all of them; when the company setting `require_two_factor` is on, a user without confirmed two-factor (`two_factor_confirmed_at` NULL) is refused on every company route except sign-out (`POST /api/v1/logout`), `GET /api/v1/me` and the two-factor setup routes (`POST /api/v1/me/two-factor`, `POST /api/v1/me/two-factor/confirm`) (owner's decision 6).
+Enforced in: Form Request (`Password::min(10)->letters()->numbers()`, `->uncompromised()` in production); the sign-in service (counts failures, locks, resets on success); the password and user services (delete the user's other `sessions` rows); middleware `EnsureTwoFactor` on the company routes, after the company middleware (reads the setting and the signed-in user).
+Error: 422 `password_weak`, field password; 422 `invalid_credentials`, field email; 429 `account_locked`; 403 `two_factor_required`.
+Test: `SessionTest.php` › `SB-07 locks after five failures and ends sessions on password change`: five wrong passwords then the right one (429); two browsers signed in, a password change in one, the other gets 401; checks the stored password is a bcrypt hash; `TwoFactorTest.php` › `SB-07 refuses every company route to a user without two-factor when the company requires it`: walks the route table and expects 403 `two_factor_required` on every company route except the exempt ones.
+Package: PK-01 (sign-in and lockout; PK-02 the password change and switching users off; PK-03 the two-factor requirement)
 Check: A new place that sets a password uses the shared password rule, and a new place that changes access ends the affected sessions.
 
 ### SB-08 Responses list their fields
@@ -683,7 +683,7 @@ The invoice's state after any allocation, release or return is calculated, never
 
 ### 4.16 Reversing a voucher, and the order of release
 
-A posted voucher paid in cash or by bank transfer is undone by a reversing voucher (`POST /vouchers/{id}/reverse`): a new voucher row of the same type with `reversal_of_id`, dated on or after the original in an open period, with its own number from the same series. Its entry is the original entry with every debit and credit swapped, `type = 'reversal'`, `reversal_of_id` the original entry, and `source` the reversing voucher. In the same transaction the original voucher and its entry become `reversed`, every allocation's `released_amount` becomes its `amount`, and each invoice's `paid_amount` and `status` are recalculated. A voucher paid by cheque is not reversed; its cheques undo it (V-31).
+A posted voucher paid in cash or by bank transfer is undone by a reversing voucher (`POST /vouchers/{id}/reverse`, ability `vouchers.reverse`, the owner's and the accountant's only, conventions C5): a new voucher row of the same type with `reversal_of_id`, dated on or after the original in an open period, with its own number from the same series. Its entry is the original entry with every debit and credit swapped, `type = 'reversal'`, `reversal_of_id` the original entry, and `source` the reversing voucher. In the same transaction the original voucher and its entry become `reversed`, every allocation's `released_amount` becomes its `amount`, and each invoice's `paid_amount` and `status` are recalculated. A voucher paid by cheque is not reversed; its cheques undo it (V-31).
 
 When a cheque bounces or is returned, its amount is released from its voucher in this order: first the part of the voucher not allocated to any invoice, then the allocations in descending `voucher_allocations.id` (the last allocated first). Each released part is booked back at the rate the voucher used for it: the invoice's rate for an allocation, the voucher's rate for the part not allocated.
 
@@ -968,6 +968,7 @@ Codes returned with other statuses, listed so that every code of this file is in
 | --- | --- | --- | --- |
 | `unauthenticated` | 401 | SB-01 | سجّل الدخول للمتابعة |
 | `company_blocked` | 403 | SB-01 | حساب الشركة موقوف، تواصل مع الدعم |
+| `two_factor_required` | 403 | SB-07 | شركتك تشترط التحقق بخطوتين، فعّله من «حسابي» للمتابعة |
 | `forbidden` | 403 | SB-02 | لا تملك صلاحية لهذا الإجراء |
 | `not_found` | 404 | R-08, SB-03 | غير موجود |
 | `csrf_mismatch` | 419 | SB-06 | انتهت صلاحية الصفحة، أعد تحميلها |
