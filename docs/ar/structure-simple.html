@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>برنامج المحاسبة ببساطة</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;display=swap">
+<style>/* Layout: a ledger sheet. Index on the start side, one reading column, diagrams in their own scrolling boxes. */
+:root {
+  --bg: #f5f7f6; --panel: #ffffff; --panel-2: #ecf0ee;
+  --ink: #15201d; --ink-2: #47544f; --ink-3: #63706b;
+  --line: rgba(21, 32, 29, .13); --line-2: rgba(21, 32, 29, .28);
+  --accent: #0b6652; --accent-bg: #dff0ea;
+  --sys: #35568a; --sys-bg: #e7eef8; --acc: #0b6652; --acc-bg: #dff0ea; --trd: #8a5410; --trd-bg: #f7ecd9;
+  --sans: "IBM Plex Sans Arabic", "Segoe UI", "Geeza Pro", "Noto Sans Arabic", Tahoma, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1413; --panel: #161d1b; --panel-2: #1e2725;
+    --ink: #e7edeb; --ink-2: #aab6b2; --ink-3: #8a9692;
+    --line: rgba(231, 237, 235, .14); --line-2: rgba(231, 237, 235, .32);
+    --accent: #62c7af; --accent-bg: #15332c;
+    --sys: #93b3ea; --sys-bg: #1a2436; --acc: #62c7af; --acc-bg: #15332c; --trd: #e2ae62; --trd-bg: #35291a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1413; --panel: #161d1b; --panel-2: #1e2725;
+  --ink: #e7edeb; --ink-2: #aab6b2; --ink-3: #8a9692;
+  --line: rgba(231, 237, 235, .14); --line-2: rgba(231, 237, 235, .32);
+  --accent: #62c7af; --accent-bg: #15332c;
+  --sys: #93b3ea; --sys-bg: #1a2436; --acc: #62c7af; --acc-bg: #15332c; --trd: #e2ae62; --trd-bg: #35291a;
+  color-scheme: dark;
+}
+
+:root { --slab: #ffffff; --slab-l: #d5dcd9; --slab-r: #e4e9e7; --obj: #c3ccc8; --obj-l: #98a5a0; --obj-r: #adb8b4; --key-l: #084c3d; --key-r: #0a5a48; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --slab: #25302d; --slab-l: #161d1b; --slab-r: #1c2523; --obj: #4a5854; --obj-l: #313c39; --obj-r: #3c4945; --key-l: #2f8f79; --key-r: #46ab94; } }
+:root[data-theme="dark"] { --slab: #25302d; --slab-l: #161d1b; --slab-r: #1c2523; --obj: #4a5854; --obj-l: #313c39; --obj-r: #3c4945; --key-l: #2f8f79; --key-r: #46ab94; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+.page { font-family: var(--sans); font-size: 17px; line-height: 1.8; text-align: start; -webkit-text-size-adjust: 100%; }
+.wrap { max-width: 1120px; margin-inline: auto; padding-block: 40px 96px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { margin: 0 0 16px; font-size: 44px; line-height: 1.3; font-weight: 600; text-wrap: balance; }
+.lead { margin: 0; max-width: 60ch; font-size: 19px; color: var(--ink-2); }
+h2 { margin: 72px 0 8px; font-size: 28px; line-height: 1.35; font-weight: 600; text-wrap: balance; }
+h2 + p { margin: 0 0 24px; max-width: 64ch; color: var(--ink-2); }
+h3 { margin: 0; font-size: 19px; line-height: 1.4; font-weight: 600; }
+p, ul, ol { margin: 0 0 12px; }
+ul, ol { padding-inline-start: 22px; }
+li { margin-block: 4px; }
+li::marker { color: var(--ink-3); }
+a { color: var(--accent); text-underline-offset: 3px; }
+bdi, code { unicode-bidi: isolate; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 32px 0 0; border-block-start: 1px solid var(--line-2); border-block-end: 3px double var(--line-2); }
+.stats div { padding: 16px; border-inline-start: 1px solid var(--line); display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.stats div:first-child { border-inline-start: 0; }
+.stats dt { font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.stats dd { margin: 0; font-family: var(--mono); font-size: 34px; line-height: 1.3; font-weight: 500; font-variant-numeric: tabular-nums; }
+.building { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 48px; align-items: start; }
+.model { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); margin: 0; }
+.model svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 32px); }
+.slab { cursor: pointer; outline: none; }
+.s-t { fill: var(--slab); stroke: var(--line-2); stroke-width: 1; stroke-linejoin: round; }
+.s-l { fill: var(--slab-l); } .s-r { fill: var(--slab-r); }
+.f-t.obj { fill: var(--obj); } .f-l.obj { fill: var(--obj-l); } .f-r.obj { fill: var(--obj-r); }
+.f-t.key { fill: var(--accent); } .f-l.key { fill: var(--key-l); } .f-r.key { fill: var(--key-r); }
+.badge { fill: var(--panel); stroke: var(--line-2); } .badge-t { font-family: var(--mono); font-size: 13px; fill: var(--ink-2); }
+.slab[aria-pressed="true"] .s-t { fill: var(--accent-bg); stroke: var(--accent); stroke-width: 2; }
+.slab[aria-pressed="true"] .badge { fill: var(--accent); stroke: var(--accent); } .slab[aria-pressed="true"] .badge-t { fill: var(--bg); }
+.slab:focus-visible .s-t { stroke: var(--accent); stroke-width: 2; }
+.side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.trip { border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel); padding: 20px; }
+.trip h3 { margin-block-end: 8px; }
+.trip .text { min-height: 5.4em; margin: 0 0 12px; }
+.trip .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.trip button { font: inherit; font-size: 15px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line-2); background: transparent; color: var(--ink); cursor: pointer; }
+.trip button.next { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.trip button:disabled { opacity: .4; cursor: default; }
+.trip .count { font-family: var(--mono); font-size: 14px; color: var(--ink-2); margin-inline-start: auto; }
+.floor { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); cursor: pointer; }
+.floor[aria-current="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.floor .no { margin: 0; font-family: var(--mono); font-size: 22px; line-height: 1.4; color: var(--ink-3); }
+.floor h3 span { display: block; font-size: 14.5px; font-weight: 400; color: var(--ink-2); }
+.floor .like { margin-block: 8px; }
+.floor ul { font-size: 15.5px; line-height: 1.7; color: var(--ink-2); }
+.floor .tech { margin: 0; font-size: 13.5px; color: var(--ink-3); }
+.rules { list-style: none; padding: 0; margin: 0; border-block-start: 1px solid var(--line-2); }
+.rules li { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; margin: 0; padding-block: 16px; border-block-end: 1px solid var(--line); }
+.rules strong { font-weight: 600; } .rules span { color: var(--ink-2); }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.col { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 20px; min-width: 0; }
+.col h3 { margin-block-end: 4px; } .col .n { font-family: var(--mono); font-size: 14px; color: var(--ink-3); margin: 0 0 8px; }
+.col ul { font-size: 15.5px; line-height: 1.7; color: var(--ink-2); margin: 0; }
+.col.sys { border-block-start: 3px solid var(--sys); } .col.acc { border-block-start: 3px solid var(--acc); } .col.trd { border-block-start: 3px solid var(--trd); }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.7; }
+th, td { padding: 12px 16px; text-align: start; vertical-align: top; border-block-end: 1px solid var(--line); }
+th { font-weight: 500; font-size: 14px; color: var(--ink-2); background: var(--panel-2); white-space: nowrap; }
+tbody tr:last-child td { border-block-end: 0; } td:first-child { white-space: nowrap; font-weight: 500; }
+td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2); }
+tr.now td { background: var(--accent-bg); }
+.state { font-size: 13.5px; color: var(--ink-2); white-space: nowrap; } tr.now .state { color: var(--accent); font-weight: 500; }
+.words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; margin: 0; border-block-start: 1px solid var(--line-2); }
+.words div { padding-block: 12px; border-block-end: 1px solid var(--line); }
+.words dt { font-weight: 600; } .words dd { margin: 0; color: var(--ink-2); font-size: 15.5px; }
+.more { margin-block-start: 56px; padding-block-start: 20px; border-block-start: 1px solid var(--line-2); color: var(--ink-2); font-size: 15.5px; }
+@media (max-width: 860px) {
+  .page { font-size: 16px; } h1 { font-size: 31px; } .lead { font-size: 17px; } h2 { font-size: 23px; margin-block-start: 56px; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stats div:nth-child(odd) { border-inline-start: 0; } .stats div:nth-child(-n+2) { border-block-end: 1px solid var(--line); } .stats dd { font-size: 28px; }
+  .building { grid-template-columns: minmax(0, 1fr); gap: 16px; } .model { position: static; } .model svg { max-width: 280px; margin-inline: auto; max-height: none; }
+  .rules li { grid-template-columns: minmax(0, 1fr); gap: 4px; } .cols, .words { grid-template-columns: minmax(0, 1fr); }
+  td:first-child { white-space: normal; min-width: 120px; }
+}
+@media (prefers-reduced-motion: no-preference) { .s-t, .badge, .floor, .trip button { transition: fill .18s ease-out, background-color .18s ease-out, border-color .18s ease-out; } }
+</style>
+</head>
+<body>
+<div class="page" lang="ar" dir="rtl"><div class="wrap">
+<header>
+<h1>برنامج المحاسبة ببساطة</h1>
+<p class="lead">شرح للمشروع كله لمن لا يعرف البرمجة: ممّ يتكوّن، كيف تتحرك فاتورة واحدة داخله، ما القواعد التي تحمي الدفاتر، وما الذي يُعمل عليه الآن.</p>
+<dl class="stats"><div><dt>شاشة يراها المستخدم</dt><dd><bdi dir="ltr">56</bdi></dd></div><div><dt>جدولاً تُحفظ فيها البيانات</dt><dd><bdi dir="ltr">30</bdi></dd></div><div><dt>حزمة يُبنى بها البرنامج</dt><dd><bdi dir="ltr">13</bdi></dd></div><div><dt>أسبوعاً تقريباً للبناء</dt><dd><bdi dir="ltr">16</bdi></dd></div></dl>
+</header>
+
+<h2>ما هذا المشروع</h2>
+<p>برنامج محاسبة يعمل من المتصفح، للشركات الصغيرة والمتوسطة التي تعمل بالعربية. الشركة تشترك شهرياً أو سنوياً، وتفتح البرنامج من أي حاسوب أو هاتف دون تنزيل شيء.</p>
+<ul>
+<li>كل الشركات تستعمل البرنامج نفسه، لكن كل شركة لا ترى إلا دفاترها.</li>
+<li>السوق الأول فلسطين: العملة الأساسية الشيكل، ومعها الدولار والدينار.</li>
+<li>فيه المحاسبة والفواتير والسندات والشيكات والتقارير المالية. ليس فيه مخزون ولا رواتب ولا نقاط بيع في الإصدار الأول.</li>
+<li>يبنيه مطوّر واحد متفرغ يعمل مع Claude، حزمة بعد حزمة.</li>
+</ul>
+
+<h2>المشروع كمبنى من خمسة طوابق</h2>
+<p>تخيّل البرنامج مبنى. كل طلب يدخل من الطابق الأعلى وينزل طابقاً طابقاً حتى الخزنة، ثم يصعد الجواب. اضغط على أي طابق في المجسّم لتقرأ عنه، أو تتبّع رحلة فاتورة خطوة خطوة.</p>
+<div class="building">
+<figure class="model"><svg viewBox="0 0 314 644" role="img" aria-label="المشروع كمبنى من خمسة طوابق: الشاشات، البوّاب، الأقسام الخمسة، أمين الدفاتر، الخزنة"><g class="slab" data-layer="4" tabindex="0" role="button" aria-label="الطابق 5: الخزنة"><polygon points="30,556 150,616 150,632 30,572" class="s-l"/><polygon points="150,616 270,556 270,572 150,632" class="s-r"/><polygon points="150,496 270,556 150,616 30,556" class="s-t"/><polygon points="84.0,550.0 108.0,562.0 108.0,548.0 84.0,536.0" class="f-l obj"/><polygon points="108.0,562.0 174.0,529.0 174.0,515.0 108.0,548.0" class="f-r obj"/><polygon points="150.0,503.0 174.0,515.0 108.0,548.0 84.0,536.0" class="f-t obj"/><polygon points="113.4,567.7 132.6,577.3 132.6,563.3 113.4,553.7" class="f-l obj"/><polygon points="132.6,577.3 186.6,550.3 186.6,536.3 132.6,563.3" class="f-r obj"/><polygon points="167.4,526.7 186.6,536.3 132.6,563.3 113.4,553.7" class="f-t obj"/><polygon points="137.4,582.7 156.6,592.3 156.6,578.3 137.4,568.7" class="f-l obj"/><polygon points="156.6,592.3 204.6,568.3 204.6,554.3 156.6,578.3" class="f-r obj"/><polygon points="185.4,544.7 204.6,554.3 156.6,578.3 137.4,568.7" class="f-t obj"/><circle cx="292" cy="556" r="13" class="badge"/><text x="292" y="560" text-anchor="middle" class="badge-t">5</text></g><g class="slab" data-layer="3" tabindex="0" role="button" aria-label="الطابق 4: أمين الدفاتر"><polygon points="30,436 150,496 150,512 30,452" class="s-l"/><polygon points="150,496 270,436 270,452 150,512" class="s-r"/><polygon points="150,376 270,436 150,496 30,436" class="s-t"/><polygon points="123.6,436.0 150.0,449.2 150.0,419.2 123.6,406.0" class="f-l key"/><polygon points="150.0,449.2 176.4,436.0 176.4,406.0 150.0,419.2" class="f-r key"/><polygon points="150.0,392.8 176.4,406.0 150.0,419.2 123.6,406.0" class="f-t key"/><circle cx="292" cy="436" r="13" class="badge"/><text x="292" y="440" text-anchor="middle" class="badge-t">4</text></g><g class="slab" data-layer="2" tabindex="0" role="button" aria-label="الطابق 3: الأقسام الخمسة"><polygon points="30,316 150,376 150,392 30,332" class="s-l"/><polygon points="150,376 270,316 270,332 150,392" class="s-r"/><polygon points="150,256 270,316 150,376 30,316" class="s-t"/><polygon points="62.4,316.0 78.0,323.8 78.0,303.8 62.4,296.0" class="f-l obj"/><polygon points="78.0,323.8 93.6,316.0 93.6,296.0 78.0,303.8" class="f-r obj"/><polygon points="78.0,288.2 93.6,296.0 78.0,303.8 62.4,296.0" class="f-t obj"/><polygon points="98.4,316.0 114.0,323.8 114.0,303.8 98.4,296.0" class="f-l obj"/><polygon points="114.0,323.8 129.6,316.0 129.6,296.0 114.0,303.8" class="f-r obj"/><polygon points="114.0,288.2 129.6,296.0 114.0,303.8 98.4,296.0" class="f-t obj"/><polygon points="134.4,316.0 150.0,323.8 150.0,303.8 134.4,296.0" class="f-l obj"/><polygon points="150.0,323.8 165.6,316.0 165.6,296.0 150.0,303.8" class="f-r obj"/><polygon points="150.0,288.2 165.6,296.0 150.0,303.8 134.4,296.0" class="f-t obj"/><polygon points="170.4,316.0 186.0,323.8 186.0,303.8 170.4,296.0" class="f-l obj"/><polygon points="186.0,323.8 201.6,316.0 201.6,296.0 186.0,303.8" class="f-r obj"/><polygon points="186.0,288.2 201.6,296.0 186.0,303.8 170.4,296.0" class="f-t obj"/><polygon points="206.4,316.0 222.0,323.8 222.0,303.8 206.4,296.0" class="f-l obj"/><polygon points="222.0,323.8 237.6,316.0 237.6,296.0 222.0,303.8" class="f-r obj"/><polygon points="222.0,288.2 237.6,296.0 222.0,303.8 206.4,296.0" class="f-t obj"/><circle cx="292" cy="316" r="13" class="badge"/><text x="292" y="320" text-anchor="middle" class="badge-t">3</text></g><g class="slab" data-layer="1" tabindex="0" role="button" aria-label="الطابق 2: البوّاب"><polygon points="30,196 150,256 150,272 30,212" class="s-l"/><polygon points="150,256 270,196 270,212 150,272" class="s-r"/><polygon points="150,136 270,196 150,256 30,196" class="s-t"/><polygon points="159.0,179.5 171.0,185.5 171.0,155.5 159.0,149.5" class="f-l obj"/><polygon points="171.0,185.5 183.0,179.5 183.0,149.5 171.0,155.5" class="f-r obj"/><polygon points="171.0,143.5 183.0,149.5 171.0,155.5 159.0,149.5" class="f-t obj"/><polygon points="105.0,206.5 117.0,212.5 117.0,182.5 105.0,176.5" class="f-l obj"/><polygon points="117.0,212.5 129.0,206.5 129.0,176.5 117.0,182.5" class="f-r obj"/><polygon points="117.0,170.5 129.0,176.5 117.0,182.5 105.0,176.5" class="f-t obj"/><polygon points="143.4,210.7 150.6,214.3 150.6,206.3 143.4,202.7" class="f-l obj"/><polygon points="150.6,214.3 186.6,196.3 186.6,188.3 150.6,206.3" class="f-r obj"/><polygon points="179.4,184.7 186.6,188.3 150.6,206.3 143.4,202.7" class="f-t obj"/><circle cx="292" cy="196" r="13" class="badge"/><text x="292" y="200" text-anchor="middle" class="badge-t">2</text></g><g class="slab" data-layer="0" tabindex="0" role="button" aria-label="الطابق 1: الشاشات"><polygon points="30,76 150,136 150,152 30,92" class="s-l"/><polygon points="150,136 270,76 270,92 150,152" class="s-r"/><polygon points="150,16 270,76 150,136 30,76" class="s-t"/><polygon points="123.6,50.2 147.6,62.2 147.6,59.2 123.6,47.2" class="f-l obj"/><polygon points="147.6,62.2 164.4,53.8 164.4,50.8 147.6,59.2" class="f-r obj"/><polygon points="140.4,38.8 164.4,50.8 147.6,59.2 123.6,47.2" class="f-t obj"/><polygon points="165.6,62.2 189.6,74.2 189.6,71.2 165.6,59.2" class="f-l obj"/><polygon points="189.6,74.2 206.4,65.8 206.4,62.8 189.6,71.2" class="f-r obj"/><polygon points="182.4,50.8 206.4,62.8 189.6,71.2 165.6,59.2" class="f-t obj"/><polygon points="81.6,68.2 105.6,80.2 105.6,77.2 81.6,65.2" class="f-l obj"/><polygon points="105.6,80.2 122.4,71.8 122.4,68.8 105.6,77.2" class="f-r obj"/><polygon points="98.4,56.8 122.4,68.8 105.6,77.2 81.6,65.2" class="f-t obj"/><polygon points="123.6,80.2 147.6,92.2 147.6,89.2 123.6,77.2" class="f-l obj"/><polygon points="147.6,92.2 164.4,83.8 164.4,80.8 147.6,89.2" class="f-r obj"/><polygon points="140.4,68.8 164.4,80.8 147.6,89.2 123.6,77.2" class="f-t obj"/><polygon points="165.6,89.2 189.6,101.2 189.6,98.2 165.6,86.2" class="f-l obj"/><polygon points="189.6,101.2 206.4,92.8 206.4,89.8 189.6,98.2" class="f-r obj"/><polygon points="182.4,77.8 206.4,89.8 189.6,98.2 165.6,86.2" class="f-t obj"/><polygon points="93.6,98.2 117.6,110.2 117.6,107.2 93.6,95.2" class="f-l obj"/><polygon points="117.6,110.2 134.4,101.8 134.4,98.8 117.6,107.2" class="f-r obj"/><polygon points="110.4,86.8 134.4,98.8 117.6,107.2 93.6,95.2" class="f-t obj"/><circle cx="292" cy="76" r="13" class="badge"/><text x="292" y="80" text-anchor="middle" class="badge-t">1</text></g></svg></figure>
+<div class="side">
+<div class="trip" aria-live="polite"><h3>رحلة فاتورة واحدة</h3><p class="text" id="trip-text">المحاسب يفتح فاتورة مبيعات ويضغط «اعتماد».</p>
+<div class="bar"><button type="button" id="trip-prev">السابق</button><button type="button" id="trip-next" class="next">التالي</button><span class="count" id="trip-count" dir="ltr"></span></div></div>
+<article class="floor" data-layer="0" tabindex="0"><p class="no"><bdi dir="ltr">1</bdi></p><div><h3>الشاشات <span>ما يراه المستخدم ويلمسه</span></h3><p class="like">مثل شبّاك الموظف في البنك: يستلم منك ويعرض لك، ولا يقرّر شيئاً بنفسه.</p><ul><li>56 شاشة في خمس مجموعات: الأساس، المحاسبة، التجارة، التقارير، المنصة</li><li>كلها بالعربية من اليمين إلى اليسار، على الحاسوب والهاتف</li><li>الشاشة لا تحسب أي رقم. كل مجموع يأتيها جاهزاً من الخلف، فلا يختلف رقم بين شاشة وتقرير</li></ul><p class="tech">اسمه التقني: <bdi>الواجهة، أو Frontend، مبنية بـ React</bdi></p></div></article><article class="floor" data-layer="1" tabindex="0"><p class="no"><bdi dir="ltr">2</bdi></p><div><h3>البوّاب <span>الدخول والصلاحيات وعزل الشركات</span></h3><p class="like">مثل موظف الاستقبال في عمارة مكاتب: يتأكد من هويتك، ويعرف أي مكتب مكتبك، ولا يفتح لك غيره.</p><ul><li>يتأكد من كلمة المرور ورمز التحقق الثنائي</li><li>يعرف شركتك من حسابك، فلا ترى شركةٌ بيانات شركة أخرى أبداً</li><li>يعرف دورك: مالك، محاسب، مدخل بيانات، أو مشاهد. الزر الذي لا يحق لك لا يظهر أصلاً</li></ul><p class="tech">اسمه التقني: <bdi>Sanctum للدخول، و tenant_id لعزل الشركات</bdi></p></div></article><article class="floor" data-layer="2" tabindex="0"><p class="no"><bdi dir="ltr">3</bdi></p><div><h3>الأقسام الخمسة <span>أين تُنفَّذ الأعمال</span></h3><p class="like">مثل أقسام شركة: لكل قسم اختصاصه وموظفوه، ولا يتدخل قسم في دفاتر قسم آخر.</p><ul><li>الأساس: الشركات والمستخدمون والإعدادات وسجل التدقيق</li><li>المحاسبة: شجرة الحسابات والقيود والفترات والعملات</li><li>التجارة: العملاء والموردون والفواتير والسندات والشيكات</li><li>التقارير: ميزان المراجعة وقائمة الدخل والميزانية العمومية</li><li>المنصة: الاشتراكات ولوحتك أنت كمالك للمنصة</li></ul><p class="tech">اسمه التقني: <bdi>الخلفية، أو Backend، مبنية بـ Laravel في خمس وحدات</bdi></p></div></article><article class="floor" data-layer="3" tabindex="0"><p class="no"><bdi dir="ltr">4</bdi></p><div><h3>أمين الدفاتر <span>الباب الوحيد إلى دفتر اليومية</span></h3><p class="like">مثل كاتب العدل: لا تدخل ورقة إلى السجل الرسمي إلا من يده، وبعد أن يفحصها.</p><ul><li>كل مبلغ يدخل الدفاتر يمرّ من هنا، سواء جاء من فاتورة أو سند أو شيك أو قيد يدوي</li><li>يرفض القيد غير المتوازن، والقيد في فترة مقفلة</li><li>ما كُتب لا يُمحى ولا يُعدَّل. الخطأ يُصحَّح بقيد عكسي جديد يبقى أثره ظاهراً</li></ul><p class="tech">اسمه التقني: <bdi>PostingService، وهو قلب المشروع</bdi></p></div></article><article class="floor" data-layer="4" tabindex="0"><p class="no"><bdi dir="ltr">5</bdi></p><div><h3>الخزنة <span>أين تُحفظ البيانات، ومن يعمل في الليل</span></h3><p class="like">مثل أرشيف فيه 30 سجلاً مرتباً، ومعه عمّال ينجزون الأعمال الطويلة دون أن ينتظرهم أحد.</p><ul><li>30 جدولاً في ثلاثة أدراج: النظام 13، المحاسبة 9، التجارة 8</li><li>المبالغ تُحفظ بدقة أربع خانات عشرية، فلا يضيع قرش في التقريب</li><li>عمّال الخلفية ينفذون الأعمال الطويلة، ومنها فحص ليلي يتأكد أن دفاتر كل شركة متوازنة</li></ul><p class="tech">اسمه التقني: <bdi>قاعدة البيانات MySQL، ومعها Redis للعمل في الخلفية</bdi></p></div></article>
+</div>
+</div>
+
+<h2>ست قواعد تحمي الدفاتر</h2>
+<p>هذه أهم ما في المشروع. البرنامج نفسه يرفض أي تغيير يكسر واحدة منها، ولكل قاعدة اختبار آلي يحاول كسرها في كل مرة يتغير الكود.</p>
+<ul class="rules">
+<li><strong>باب واحد إلى الدفاتر</strong><span>لا يدخل مبلغ إلى دفتر اليومية إلا عبر أمين الدفاتر. الفاتورة والسند والشيك لا تغيّر الأرصدة بنفسها.</span></li>
+<li><strong>كل قيد متوازن</strong><span>مجموع المدين يساوي مجموع الدائن دائماً، وإلا رُفض القيد.</span></li>
+<li><strong>ما رُحِّل لا يُمحى</strong><span>القيد المرحَّل لا يُعدَّل ولا يُحذف. الخطأ يُصحَّح بقيد عكسي جديد، فيبقى التاريخ كاملاً أمام المدقق.</span></li>
+<li><strong>الفترة المقفلة لا تقبل شيئاً</strong><span>بعد إقفال الشهر لا يدخله قيد ولا فاتورة ولا سند.</span></li>
+<li><strong>كل شركة في عزلة</strong><span>ثلاث طبقات حماية تمنع أن تظهر بيانات شركة عند شركة أخرى، آخرها في قاعدة البيانات نفسها.</span></li>
+<li><strong>الأرقام بلا فجوات والمبالغ بلا تقريب خاطئ</strong><span>أرقام الفواتير والسندات متسلسلة لا ينقص منها رقم، والمبالغ تُحسب بدقة عشرية كاملة.</span></li>
+</ul>
+
+<h2>ماذا يحفظ البرنامج</h2>
+<p>البيانات في 30 جدولاً. الجدول مثل سجل ورقي له أعمدة ثابتة، وكل سطر فيه شيء واحد: شركة، أو فاتورة، أو شيك. وهي في ثلاثة أدراج.</p>
+<div class="cols">
+<div class="col sys"><h3>درج النظام</h3><p class="n"><bdi dir="ltr">13</bdi> جدولاً</p><ul><li>الشركات وفروعها</li><li>المستخدمون وأدوارهم وصلاحياتهم</li><li>إعدادات كل شركة</li><li>سجل التدقيق: من فعل ماذا ومتى</li><li>الباقات والاشتراكات</li></ul></div>
+<div class="col acc"><h3>درج المحاسبة</h3><p class="n"><bdi dir="ltr">9</bdi> جداول</p><ul><li>شجرة الحسابات</li><li>قيود اليومية وسطورها</li><li>السنوات المالية والفترات</li><li>العملات وأسعار الصرف</li><li>مراكز التكلفة والضرائب</li></ul></div>
+<div class="col trd"><h3>درج التجارة</h3><p class="n"><bdi dir="ltr">8</bdi> جداول</p><ul><li>العملاء والموردون</li><li>الصناديق والحسابات البنكية</li><li>الفواتير وسطورها</li><li>سندات القبض والصرف</li><li>الشيكات وتاريخ كل شيك</li></ul></div>
+</div>
+
+<h2>من يستعمل البرنامج</h2>
+<p>داخل كل شركة أربعة أدوار ثابتة، وفوق الشركات كلها أنت.</p>
+<div class="tbl"><table><thead><tr><th>الدور</th><th>ماذا يفعل</th></tr></thead><tbody>
+<tr><td>المالك</td><td>كل شيء في شركته: المستخدمون والإعدادات والاشتراك وتصدير البيانات</td></tr>
+<tr><td>المحاسب</td><td>الحسابات والقيود والترحيل وإقفال الفترات وكل التقارير</td></tr>
+<tr><td>مدخل البيانات</td><td>ينشئ الفواتير والسندات ويرى العملاء والموردين. لا يمسّ القيود اليدوية ولا يقفل الفترات</td></tr>
+<tr><td>المشاهد</td><td>يقرأ فقط، وهو لمدقق خارجي أو شريك</td></tr>
+<tr><td>مالك المنصة</td><td>أنت: الباقات والشركات والاشتراكات. لا ترى دفاتر أي شركة</td></tr>
+</tbody></table></div>
+
+<h2>كيف يُبنى، وأين نحن الآن</h2>
+<p>العمل مرحلتان. الأولى كتابة الخطة كاملة قبل أي كود، ونحن فيها. الثانية البناء في 13 حزمة، كل حزمة شريحة كاملة تعمل وتُختبر قبل أن تبدأ التي بعدها.</p>
+<div class="tbl"><table><thead><tr><th>المرحلة</th><th>ما ينتج عنها</th><th>الأسابيع</th><th>الحالة</th></tr></thead><tbody>
+<tr><td>تجهيز المشروع</td><td>المجلدات، القواعد العامة، أدوات الفحص</td><td class="num"></td><td class="state">اكتمل</td></tr>
+<tr><td>خطة قاعدة البيانات</td><td>الجداول الثلاثون بأعمدتها وعلاقاتها</td><td class="num"></td><td class="state">اكتمل</td></tr>
+<tr class="now"><td>خطة القواعد</td><td>القواعد الثابتة وقواعد التحقق والقيود التلقائية</td><td class="num"></td><td class="state">التالي</td></tr>
+<tr><td>خطة الشاشات والحزم</td><td>وصف الشاشات الـ 56 وخطوات الحزم الـ 13، ثم الاختبارات ومراجعة الخطة كلها</td><td class="num"></td><td class="state">بعدها</td></tr>
+<tr><td>موافقتك على الخطة</td><td>تقرأ الملخصات العربية وتجيب عن النقاط المفتوحة. لا يبدأ البناء قبلها</td><td class="num"></td><td class="state">بوابة</td></tr>
+<tr><td>الأساس</td><td>شركة تسجّل وتدخل، مستخدمون بأدوار، ولا شيء يتسرّب بين الشركات</td><td class="num"><bdi dir="ltr">1–3</bdi></td><td class="state">بناء</td></tr>
+<tr><td>الدفاتر</td><td>شجرة الحسابات، القيود، دفتر الأستاذ، ميزان المراجعة</td><td class="num"><bdi dir="ltr">4–7</bdi></td><td class="state">بناء</td></tr>
+<tr><td>العمل اليومي</td><td>العملاء والموردون، الفواتير، السندات، الشيكات</td><td class="num"><bdi dir="ltr">8–12</bdi></td><td class="state">بناء</td></tr>
+<tr><td>القوائم المالية</td><td>قائمة الدخل، الميزانية العمومية، تقرير الضريبة، لوحة المعلومات</td><td class="num"><bdi dir="ltr">13–14</bdi></td><td class="state">بناء</td></tr>
+<tr><td>البيع والإطلاق</td><td>الاشتراكات، استيراد الأرصدة الافتتاحية، ثم شركات تجريبية حقيقية</td><td class="num"><bdi dir="ltr">15–16</bdi></td><td class="state">بناء</td></tr>
+</tbody></table></div>
+
+<h2>ما يمكنك العمل عليه أنت، دون برمجة</h2>
+<p>هذه أعمال تذكرها الخطة ولا يقدر عليها غيرك، وبعضها يوقف البناء إن تأخر.</p>
+<ul class="rules">
+<li><strong>محاسب قانوني</strong><span>يراجع شجرة الحسابات في الأسبوع 4، والقيود في الأسبوع 7، والتقارير في الأسبوع 14. الخطة تعدّ مراجعته بوابة لا مجاملة، فابحث عنه من الآن.</span></li>
+<li><strong>شركة أو شركتان للتجربة</strong><span>تقبلان استعمال البرنامج في الأسبوع 16 وإعطاءك أرصدتهما الافتتاحية.</span></li>
+<li><strong>النقاط المفتوحة</strong><span>في آخر الصفحة المفصّلة 14 نقطة لم تحسمها الخطة، مثل مسار الشيك الصادر وصلاحيات مدخل البيانات. كل جواب منك يغلق سؤالاً قبل أن يصير كوداً.</span></li>
+<li><strong>مراجعة التصميم</strong><span>في نهاية الأسبوع الأول تعتمد شكل البرنامج وخمس شاشات نموذجية تُنسخ عنها البقية. تغييرها حينها يكلّف دقائق، وبعدها يكلّف المرور على كل شاشة.</span></li>
+<li><strong>الاسم والأسعار والقانون</strong><span>اسم المنتج ونطاقه، الباقات وأسعارها، شروط الاستخدام وسياسة الخصوصية بمراجعة محامٍ، والتسجيل القانوني وطريقة تحصيل الاشتراكات.</span></li>
+<li><strong>الخدمات والخادم</strong><span>خادم تجريبي صغير يلزم من الحزمة الثانية، وخدمة لإرسال البريد، وحساب لمراقبة الأخطاء.</span></li>
+<li><strong>دليل المستخدم والدعم</strong><span>دليل عربي للمستخدم وقناة دعم، وكلاهما مطلوب قبل الإطلاق.</span></li>
+</ul>
+
+<h2>كلمات ستسمعها</h2>
+<p>ثماني كلمات تقنية تتكرر في ملفات المشروع، بمعناها البسيط.</p>
+<dl class="words">
+<div><dt>الواجهة <bdi>Frontend</bdi></dt><dd>ما يظهر في المتصفح: الشاشات والأزرار والجداول.</dd></div>
+<div><dt>الخلفية <bdi>Backend</bdi></dt><dd>ما يعمل على الخادم ولا يراه المستخدم: الفحص والحساب والحفظ.</dd></div>
+<div><dt><bdi>API</bdi></dt><dd>اللغة التي تتخاطب بها الواجهة والخلفية: طلب محدد، وجواب محدد.</dd></div>
+<div><dt>قاعدة البيانات</dt><dd>المكان الذي تُحفظ فيه كل البيانات، في جداول.</dd></div>
+<div><dt>الترحيل</dt><dd>تثبيت القيد في الدفاتر. قبله مسودة تُعدَّل، وبعده لا يُغيَّر.</dd></div>
+<div><dt>الحزمة</dt><dd>جزء كامل من البرنامج يُبنى ويُختبر ويُسلَّم وحده، ورمزه مثل <bdi>PK-05</bdi>.</dd></div>
+<div><dt>الاختبار الآلي</dt><dd>كود يجرّب البرنامج تلقائياً بعد كل تغيير، ويمنع عودة خطأ قديم.</dd></div>
+<div><dt><bdi>tenant</bdi></dt><dd>الشركة المشتركة. كل سطر في البيانات يحمل رقم شركته.</dd></div>
+</dl>
+
+<p class="more">للتفاصيل الكاملة، بمخططات العلاقات والجداول والصلاحيات: <a href="structure.html">خريطة نظام المحاسبة</a>.</p>
+</div></div>
+<script>(function(){
+var root=document.documentElement; if(!root.getAttribute('dir')){root.setAttribute('dir','rtl');root.setAttribute('lang','ar');}
+var steps=[[0, "المحاسب يفتح فاتورة مبيعات ويضغط «اعتماد»."], [1, "البوّاب يسأل ثلاثة أسئلة: من أنت؟ من أي شركة؟ هل يحق لك اعتماد الفواتير؟"], [2, "قسم التجارة يحسب مجاميع الفاتورة من سطورها، ويعطيها رقمها التالي في التسلسل بلا فجوة."], [3, "أمين الدفاتر يفحص قيد الفاتورة: هل يتوازن؟ هل الفترة مفتوحة؟ ثم يكتبه في دفتر اليومية."], [4, "الفاتورة والقيد يُحفظان معاً في الخزنة. إن فشل أحدهما لم يُحفظ الآخر، فلا فاتورة بلا قيد."], [0, "الشاشة تعرض الفاتورة معتمدة، بمجاميعها الجاهزة، وصارت أرصدة العميل والتقارير محدَّثة."]], i=0, slabs=[].slice.call(document.querySelectorAll('.slab')), floors=[].slice.call(document.querySelectorAll('.floor'));
+var text=document.getElementById('trip-text'), count=document.getElementById('trip-count'), prev=document.getElementById('trip-prev'), next=document.getElementById('trip-next');
+function pick(n){slabs.forEach(function(s){s.setAttribute('aria-pressed',String(+s.dataset.layer===n));});floors.forEach(function(f){if(+f.dataset.layer===n)f.setAttribute('aria-current','true');else f.removeAttribute('aria-current');});}
+function show(){text.textContent=steps[i][1];count.textContent=(i+1)+' / '+steps.length;prev.disabled=i===0;next.textContent=i===steps.length-1?'من البداية':'التالي';pick(steps[i][0]);}
+prev.addEventListener('click',function(){if(i>0){i--;show();}});
+next.addEventListener('click',function(){i=i===steps.length-1?0:i+1;show();});
+function go(el,scroll){var n=+el.dataset.layer;pick(n);if(scroll){var f=floors[n];f.scrollIntoView({block:'nearest',behavior:'smooth'});}}
+slabs.forEach(function(s){s.addEventListener('click',function(){go(s,true);});s.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go(s,true);}});});
+floors.forEach(function(f){f.addEventListener('click',function(){go(f,false);});f.addEventListener('focus',function(){go(f,false);});});
+show();
+})();</script>
+</body>
+</html>
