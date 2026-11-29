@@ -1,6 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import i18n from 'i18next';
 import '@/styles/index.css';
 import { App } from '@/app/App';
 import { createAppRouter } from '@/app/router';
@@ -13,4 +12,3 @@ createRoot(root).render(
     <App router={createAppRouter()} />
   </StrictMode>,
 );
-document.title = i18n.t('app.name');

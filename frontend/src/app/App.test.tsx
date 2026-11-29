@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import ar from '@/locales/ar.json';
 import indexHtml from '../../index.html?raw';
 import { App } from './App';
-import { Providers } from './providers';
+import { createQueryClient, Providers } from './providers';
 import { createAppRouter } from './router';
 
 function DirectionProbe() {
@@ -24,5 +24,14 @@ describe('App', () => {
       </Providers>,
     );
     expect(screen.getByTestId('dir')).toHaveTextContent('rtl');
+  });
+
+  it('does not retry a 4xx answer, and retries a server failure', () => {
+    const retry = createQueryClient().getDefaultOptions().queries?.retry;
+    if (typeof retry !== 'function') throw new Error('retry is not a function');
+    expect(retry(0, Object.assign(new Error(), { status: 404 }))).toBe(false);
+    expect(retry(0, Object.assign(new Error(), { status: 422 }))).toBe(false);
+    expect(retry(0, Object.assign(new Error(), { status: 500 }))).toBe(true);
+    expect(retry(2, Object.assign(new Error(), { status: 500 }))).toBe(false);
   });
 });

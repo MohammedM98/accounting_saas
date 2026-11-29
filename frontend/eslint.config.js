@@ -1,53 +1,24 @@
 import js from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
-import ts from 'typescript';
 import tseslint from 'typescript-eslint';
 
-// Physical left/right classes (C6, ui-prompts 1.5): ml- mr- pl- pr- left- right- text-left text-right,
-// border-l/r, rounded-l/r and rounded-tl/tr/bl/br (with or without a value), space-x-, float-left/right.
+// Physical left/right classes (C6, ui-prompts 1.5), checked on every string, since a class list can be
+// built anywhere: ml- mr- pl- pr- left- right- scroll-m/p-l/r space-x-; border-l/r and rounded-l/r,
+// rounded-tl/tr/bl/br (with or without a value); text-, float-, clear-, bg-, object- and origin- left/right.
+// `ltr:` and `rtl:` variants are refused too: a logical class does the same in both directions.
 const PHYSICAL_CLASS =
-  /(?:^|[\s"'`:!])(-?(?:(?:m[lr]|p[lr]|left|right|space-x|scroll-m[lr]|scroll-p[lr])-\S*|(?:border-[lr]|rounded-[lr]|rounded-[tb][lr])(?:-\S*)?(?=$|[\s"'`])|(?:text|float|clear)-(?:left|right)\b))/;
+  /(?:^|[\s"'`:!])(-?(?:(?:m[lr]|p[lr]|left|right|space-x|scroll-m[lr]|scroll-p[lr])-\S*|(?:border-[lr]|rounded-[lr]|rounded-[tb][lr])(?:-\S*)?(?=$|[\s"'`])|(?:text|float|clear|bg|object|origin)-(?:(?:top|bottom)-)?(?:left|right)\b))/;
 
 const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 
-const MONEY_TYPE = /\bMoney\b/;
-
 /**
- * True when the expression is typed `Money` where it is declared: a variable, parameter, property or
- * function return written `: Money`, followed through plain copies (`const t = invoice.total`) and
- * destructuring (`const { total } = invoice`). `Money` is a plain string alias, so its name survives
- * only in the declarations, not in the checked type.
+ * True when the expression's type is `Money` (or a union holding it). `Money` is declared
+ * `string & {}` (lib/money.ts), so TypeScript keeps its name through arrays, callbacks and generics.
  */
-function isMoney(checker, expr, depth = 0) {
-  if (depth > 5) return false;
-  while (ts.isParenthesizedExpression(expr) || ts.isNonNullExpression(expr)) expr = expr.expression;
-  if (ts.isCallExpression(expr)) {
-    const type = checker.getResolvedSignature(expr)?.declaration?.type;
-    return !!type && MONEY_TYPE.test(type.getText());
-  }
-  const at = ts.isPropertyAccessExpression(expr)
-    ? expr.name
-    : ts.isElementAccessExpression(expr)
-      ? expr.argumentExpression
-      : ts.isIdentifier(expr)
-        ? expr
-        : null;
-  const symbol = at && checker.getSymbolAtLocation(at);
-  return (symbol?.declarations ?? []).some((d) => declaredMoney(checker, d, depth + 1));
-}
-
-function declaredMoney(checker, decl, depth) {
-  if (decl.type) return MONEY_TYPE.test(decl.type.getText());
-  if (ts.isVariableDeclaration(decl) && decl.initializer && ts.isIdentifier(decl.name)) {
-    return isMoney(checker, decl.initializer, depth);
-  }
-  if (ts.isBindingElement(decl) && ts.isObjectBindingPattern(decl.parent)) {
-    const name = (decl.propertyName ?? decl.name).getText();
-    const property = checker.getTypeAtLocation(decl.parent).getProperty(name);
-    return (property?.declarations ?? []).some((d) => declaredMoney(checker, d, depth + 1));
-  }
-  return false;
+function isMoney(checker, tsNode) {
+  const type = checker.getTypeAtLocation(tsNode);
+  return [type, ...(type.isUnion() ? type.types : [])].some((t) => t.aliasSymbol?.name === 'Money');
 }
 
 // SB-10: user text never reaches the page as HTML.
@@ -57,10 +28,15 @@ const RAW_HTML = [
     message: 'No dangerouslySetInnerHTML: put user text on screen as text (SB-10).',
   },
   {
-    selector: 'MemberExpression[property.name=/^(innerHTML|outerHTML|insertAdjacentHTML)$/]',
-    message: 'No innerHTML, outerHTML or insertAdjacentHTML: set textContent instead (SB-10).',
+    selector:
+      'MemberExpression[property.name=/^(innerHTML|outerHTML|insertAdjacentHTML|write|writeln|createContextualFragment)$/], MemberExpression[property.value=/^(innerHTML|outerHTML|insertAdjacentHTML)$/]',
+    message:
+      'No innerHTML, outerHTML, insertAdjacentHTML, document.write or createContextualFragment: set textContent instead (SB-10).',
   },
 ];
+
+const NUMERIC = new Set(['parseFloat', 'parseInt', 'Number', 'BigInt']);
+const OPERATORS = new Set(['+', '-', '*', '/', '%', '**', '<', '>', '<=', '>=']);
 
 const project = {
   rules: {
@@ -69,7 +45,8 @@ const project = {
         type: 'problem',
         messages: {
           money:
-            'A Money value is a string: show it with lib/money.ts, never turn it into a number or calculate with it (R-09).',
+            'A Money value is a string: show it with lib/money.ts, never turn it into a number, calculate or compare with it (R-09).',
+          plainAlias: 'Declare Money as `string & {}` so the lint can follow it (R-09).',
         },
         schema: [],
       },
@@ -82,25 +59,26 @@ const project = {
             context.report({ node, messageId: 'money' });
           }
         };
-        const NUMERIC = new Set(['parseFloat', 'parseInt', 'Number', 'BigInt']);
+        // `parseFloat(x)`, `Math.round(x)`, `Number.parseFloat(x)`, also through `globalThis.` or `window.`.
+        const numericCall = (callee) => {
+          if (callee.type === 'MemberExpression' && ['globalThis', 'window', 'self'].includes(callee.object.name)) {
+            callee = callee.property;
+          }
+          if (callee.type === 'Identifier') return NUMERIC.has(callee.name);
+          return callee.type === 'MemberExpression' && ['Math', 'Number'].includes(callee.object.name);
+        };
         return {
           CallExpression(node) {
-            const c = node.callee;
-            const numeric =
-              (c.type === 'Identifier' && NUMERIC.has(c.name)) ||
-              (c.type === 'MemberExpression' &&
-                c.object.type === 'Identifier' &&
-                (c.object.name === 'Math' || (c.object.name === 'Number' && c.property.type === 'Identifier')));
-            if (numeric) node.arguments.forEach(check);
+            if (numericCall(node.callee)) node.arguments.forEach(check);
           },
           BinaryExpression(node) {
-            if (['+', '-', '*', '/', '%', '**'].includes(node.operator)) {
+            if (OPERATORS.has(node.operator)) {
               check(node.left);
               check(node.right);
             }
           },
           AssignmentExpression(node) {
-            if (['+=', '-=', '*=', '/=', '%=', '**='].includes(node.operator)) {
+            if (node.operator !== '=') {
               check(node.left);
               check(node.right);
             }
@@ -110,6 +88,10 @@ const project = {
           },
           UpdateExpression(node) {
             check(node.argument);
+          },
+          // A plain `type Money = string` loses its name in TypeScript, and the checks above go blind.
+          "TSTypeAliasDeclaration[id.name='Money'] > TSStringKeyword"(node) {
+            context.report({ node, messageId: 'plainAlias' });
           },
         };
       },
@@ -128,7 +110,7 @@ const project = {
           if (m) context.report({ node, messageId: 'physical', data: { cls: m[1] } });
         };
         return {
-          Literal: (node) => check(node, node.value),
+          Literal: (node) => !node.parent.type.endsWith('Declaration') && check(node, node.value),
           TemplateElement: (node) => check(node, node.value.cooked),
         };
       },

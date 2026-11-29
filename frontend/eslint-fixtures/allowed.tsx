@@ -1,5 +1,5 @@
 // Everything here is allowed: logical classes, text set as text, a Money value only passed on.
-type Money = string;
+type Money = string & {};
 
 export function Total({ total, label }: { total: Money; label: string }) {
   const count = 1 + 2;

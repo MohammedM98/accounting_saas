@@ -1,4 +1,4 @@
-type Money = string;
+type Money = string & {};
 
 interface Line {
   amount: Money;
