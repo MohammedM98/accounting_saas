@@ -2,6 +2,7 @@ import js from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import screen from './eslint-rules/screen-styles.js';
 
 // Physical left/right classes (C6, ui-prompts 1.5), checked on every string, since a class list can be
 // built anywhere: ml- mr- pl- pr- left- right- scroll-m/p-l/r space-x-; border-l/r and rounded-l/r,
@@ -126,7 +127,7 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.browser, ...globals.node },
       parserOptions: {
-        projectService: { allowDefaultProject: ['eslint.config.js'] },
+        projectService: { allowDefaultProject: ['eslint.config.js', 'eslint-rules/*.js'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -155,5 +156,19 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // The screen check (C6, UI-CHECK): a screen styles nothing itself. Its fixtures stand in for src/features/.
+    files: ['src/features/**/*.{ts,tsx}', 'eslint-fixtures/features/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', 'eslint-fixtures/features/shared/**'],
+    plugins: { screen },
+    rules: { 'screen/no-screen-styling': 'error' },
+  },
+  {
+    // A shared component is built from the base components (C6).
+    files: ['src/components/shared/**/*.{ts,tsx}', 'eslint-fixtures/features/shared/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    plugins: { screen },
+    rules: { 'screen/shared-imports': 'error' },
   },
 );
