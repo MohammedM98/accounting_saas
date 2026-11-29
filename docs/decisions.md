@@ -1,0 +1,61 @@
+# Owner decisions (29 November 2026)
+
+The owner delegated the answers to the open questions of `docs/plan-review.md` ("choose the best standards; everything can be changed later"). These are the answers. Numbers follow `docs/ar/plan-review.md`. Questions 26 to 44 are the accountant's: the answers below are the working defaults until the accountant reviews them in weeks 4, 7 and 14; any change then goes through the plan first.
+
+## Owner questions
+
+| # | Question | Decision |
+| --- | --- | --- |
+| 1 | Calendar | **(d) Measure, then decide.** Build PK-00 and PK-01 (48 steps), count finished steps per working day, and re-plan the calendar at that pace before PK-02. Scope is unchanged. |
+| 2 | Staging server and providers | **Changed from the default.** Until the owner rents a server, the PK-00 and PK-01 gates that say "on staging" run against a production-like Docker Compose stack (same PHP, MySQL 8, Redis and built frontend) started in CI and in the session, so PK-00 can close. A real staging server is required before PK-02's gates; its absence is then a blocker reported to the owner. No provider is chosen on the owner's behalf: `PK-12-P1-01` waits for the owner's choice. |
+| 3 | Password change in a read-only company | **Changed: allow it.** V-33 exempts the owner's own account routes for password, two-factor and sessions (`/api/v1/me/password`, `/api/v1/me/two-factor`, `/api/v1/me/sessions`). Security must not depend on paying. |
+| 4 | Data entry approves invoices and posts vouchers | **Yes** (default). |
+| 5 | Who reverses a voucher | **Changed: a separate ability `vouchers.reverse`** for owner and accountant only. Reversing money is a control action and should not sit with data entry. |
+| 6 | Two-factor enforced on the server | **Changed: yes.** When the company setting `require_two_factor` is on, a middleware refuses every company route except sign-out and two-factor setup for a user without confirmed two-factor (code `two_factor_required`, 403). |
+| 7 | Specific error codes instead of `validation_failed` | Default: keep `validation_failed` with the field name and an Arabic message. |
+| 8 | `server_error` code for 500 | Default: no code, a generic Arabic message, no detail leaves the server. |
+| 9 | Draft state for cheques | Default: no; cheques travel with the post call, with the unsaved-changes warning. |
+| 10 | Paths with no flow in v1 | Default: out of v1; handled by a new receipt voucher or a manual entry. |
+| 11 | Receivable lines without a partner | Default: listed by `trade:partnerless-lines`, corrected by the owner. |
+| 12 | Order of release when a cheque bounces | Default: the unallocated part first, then the last allocation backwards. |
+| 13 | Opening-balance file | Default: the file balances by itself; no line is added. |
+| 14 | Small rule readings | Default: as written. |
+| 15 | Default limits | Default: as written. |
+| 16 | Database readings | Default: as written (composite company keys, `is_current`, `released_amount`, original line on returns). |
+| 17 | Chart library | Recharts. |
+| 18 | Speed targets | Default: 2 s per year report, 1.5 s dashboard, on 200,000 lines; measured and recorded. |
+| 19 | Dark-mode switch | Default: no switch in v1; tokens keep dark ready. |
+| 20 | Platform | Default: one platform owner created by a command; no online payment; price changes apply from the next renewal. |
+| 21 | Legal pages, guide, support | Default: static pages; still 56 screens. |
+| 22 | When production changes | Default: staging on every merge, production only on a version tag. |
+| 23 | Export and import | Default: as written. |
+| 24 | `frontend-design` skill | **Keep it.** It is an enabled plugin skill named `frontend-design:frontend-design`; `CLAUDE.md` names it that way. |
+| 25 | Trial balance at milestone M2 | Default: no trial-balance screen before PK-09; in week 7 the accountant sees tree balances, the ledger and `books:check`. |
+
+## Accountant questions (working defaults)
+
+| # | Question | Working default |
+| --- | --- | --- |
+| 26 | Bank group in the seeded chart | **Changed: add group `1110` "البنوك"** to the seeded chart, empty, so every company has the place for its banks (the scenario already uses it). |
+| 27 | One account each for FX and rounding | As written (`4201`, `5302`). |
+| 28 | Purchases as an expense | As written (`5101`). |
+| 29 | Period names | Levantine month names. |
+| 30 | Glossary | As written. |
+| 31 | Automatic entries | As written; reviewed on paper in week 7. |
+| 32 | Returns | As written. |
+| 33 | FX only on allocation | As written. |
+| 34 | FX line takes the whole base difference | As written. |
+| 35 | 0.05 rounding tolerance | As written. |
+| 36 | Reversal copies base amounts | As written. |
+| 37 | Cash box never below zero | As written. |
+| 38 | Year close | As written. |
+| 39 | Manual entries never touch cheque accounts | As written. |
+| 40 | VAT 16% | As written. |
+| 41 | Printed invoice title | **Changed: "فاتورة ضريبية"** with both tax numbers, and the total also in Arabic words. It costs one helper and is the safer reading of tax practice; the accountant confirms. |
+| 42 | VAT return boxes | As written; the accountant may add boxes in week 14. |
+| 43 | Statement shapes | As written. |
+| 44 | Arabic error wording | As written. |
+
+## What changes in the plan files
+
+Decisions 2, 3, 5, 6, 24, 26 and 41 change the plan. Step `ST-09` applies them to the files that own them, with `./scripts/check.sh` passing, before `PK-00-P1-01` starts.

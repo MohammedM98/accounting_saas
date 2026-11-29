@@ -33,6 +33,7 @@ Each step writes reference files in English in `docs/` and a short Arabic summar
 | `ST-06` | Tests, automation and the scenario: `docs/tests.md`, `docs/scenario.xlsx`, `docs/scenario.json` | [ST-06](briefs/ST-06.md) | ST-04d |
 | `ST-07` | Consistency review of the whole plan: `docs/plan-review.md` | [ST-07](briefs/ST-07.md) | ST-05, ST-06 |
 | `ST-08` | Plan page for the owner | [ST-08](briefs/ST-08.md) | ST-07 |
+| `ST-09` | Apply the owner's decisions to the plan files | [decisions](decisions.md) | ST-08 |
 
 - [x] `ST-01`
 - [x] `ST-02`
@@ -47,6 +48,7 @@ Each step writes reference files in English in `docs/` and a short Arabic summar
 - [x] `ST-06`
 - [x] `ST-07`
 - [x] `ST-08`
+- [ ] `ST-09`
 
 **Owner's gate after Phase A:** the owner reads the Arabic summaries, answers the open points collected in `docs/ar/plan-review.md`, and approves the plan. Nothing in Phase B starts before that.
 

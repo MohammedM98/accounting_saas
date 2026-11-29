@@ -12,6 +12,7 @@ The owner reads Arabic. Talk to the owner in Arabic. Write code, commit messages
 | The ordered list of steps and which one is next | `docs/steps.md` |
 | How code and plan files are written (money, API, structure, abilities, glossary) | `docs/conventions.md` |
 | The full instructions of each planning step | `docs/briefs/ST-nn.md` |
+| The owner's answers to the open questions | `docs/decisions.md` |
 | Tables and columns | `docs/database.md` |
 | Fixed rules (R), validations (V), security baseline (SB), automatic entries | `docs/rules.md` |
 | The 56 screens | `docs/screens/S1.md` … `S5.md` |
@@ -47,7 +48,7 @@ Never tick a step whose test failed. Never skip or weaken a test to make it pass
 | Writing or changing code | `ponytail` (smallest complete change) |
 | Reviewing a change | `code-review`, then `ponytail-review` |
 | Auditing a whole package before its gates | `ponytail-audit`, `security-review` |
-| Visual direction, colours, type, UX rules for a screen | `ui-ux-pro-max`, `frontend-design` |
+| Visual direction, colours, type, UX rules for a screen | `ui-ux-pro-max`, `frontend-design:frontend-design` |
 | Polishing a built screen | `unslop` |
 | Charts on the dashboard and reports | `dataviz` |
 | Excel files (opening-balance template, the hand-calculated scenario) | `xlsx` |
