@@ -58,4 +58,4 @@ The owner delegated the answers to the open questions of `docs/plan-review.md` (
 
 ## What changes in the plan files
 
-Decisions 2, 3, 5, 6, 24, 26 and 41 change the plan. Step `ST-09` applies them to the files that own them, with `./scripts/check.sh` passing, before `PK-00-P1-01` starts.
+Decisions 2, 3, 5, 6, 24, 26 and 41 change the plan. Step `ST-09` applied them to the files that own them and to every file that repeats them, with `./scripts/check.sh` passing, before `PK-00-P1-01` starts. The readings it took where a decision was silent are in [the Arabic summary](ar/decisions.md), section "ملاحظات التطبيق".

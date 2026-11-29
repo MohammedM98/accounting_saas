@@ -15,15 +15,8 @@
   }
  },
  "chart": {
-  "seeded": "PK-04 chart of accounts (51 accounts)",
+  "seeded": "PK-04 chart of accounts (52 accounts, with the empty group 1110 'البنوك' under 11)",
   "added": [
-   {
-    "code": "1110",
-    "name_ar": "البنوك",
-    "type": "asset",
-    "is_group": true,
-    "parent": "11"
-   },
    {
     "code": "1111",
     "name_ar": "بنك فلسطين - دولار",

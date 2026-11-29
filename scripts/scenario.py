@@ -308,10 +308,9 @@ def build_json():
         "company": {"base_currency": "ILS", "fiscal_year": "2027", "start_date": "2027-01-01", "end_date": "2027-12-31",
                     "periods": 12, "branches": 1, "tax": {"code": "VAT16", "rate": s4(VAT), "sales_account": "2103",
                                                           "purchase_account": "1105"}},
-        "chart": {"seeded": "PK-04 chart of accounts (51 accounts)",
-                  "added": [{"code": "1110", "name_ar": "البنوك", "type": "asset", "is_group": True, "parent": "11"}]
-                  + [{"code": str(c), "name_ar": a[0], "type": "asset", "is_group": False, "parent": "1110", "currency": a[3]}
-                     for c, a in ACCOUNTS.items() if a[4]],
+        "chart": {"seeded": "PK-04 chart of accounts (52 accounts, with the empty group 1110 'البنوك' under 11)",
+                  "added": [{"code": str(c), "name_ar": a[0], "type": "asset", "is_group": False, "parent": "1110", "currency": a[3]}
+                            for c, a in ACCOUNTS.items() if a[4]],
                   "limited_to_currency": [{"code": str(c), "currency": a[3]} for c, a in ACCOUNTS.items() if a[3]],
                   "used": [{"code": str(c), "name_ar": a[0], "type": a[1], "system_key": a[2]} for c, a in ACCOUNTS.items()]},
         "partners": [dict(p, control=str(p["control"])) for p in PARTNERS.values()],
@@ -404,7 +403,7 @@ def build_xlsx():
     es["B30"].font = blue
     put(es, 31, ["Base currency", "ILS"])
     put(es, 32, ["Partners", "C-001 customer A (ILS), C-002 customer B (USD), S-001 supplier X (ILS); no payment terms, so no due dates"])
-    put(es, 33, ["Cash accounts", "1101 cash box ILS, 1112 bank ILS, 1111 bank USD (1110 'البنوك' and the two banks added to the seeded chart)"])
+    put(es, 33, ["Cash accounts", "1101 cash box ILS, 1112 bank ILS, 1111 bank USD (the two banks added under the seeded group 1110 'البنوك')"])
     put(es, 34, ["Exchange rates", "USD 3.70 on 08/01/2027, USD 3.75 on 26/01/2027"])
 
     # Entries -----------------------------------------------------------

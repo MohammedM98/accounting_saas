@@ -98,7 +98,7 @@ The file and the first test name are the ones in [the rules](rules.md); later pa
 | V-30 | `backend/tests/Feature/Trade/ChequesTest.php` | `V-30 needs complete cheques that add up` | A cheque without a number; two cheques of 400 on 1,000; a cheque voucher with no partner |
 | V-31 | `backend/tests/Feature/Trade/ChequesTest.php` | `V-31 follows the allowed path in date order` | Collects a cheque in hand; bounces a collected one; two deposits in parallel; a collection dated before its deposit; reverses a cheque voucher |
 | V-32 | `backend/tests/Feature/Core/UsersTest.php` | `V-32 keeps emails unique, the owner in place and the plan limit` | An email of another company; the registering owner switched off; the only owner's role changed; a third user on `max_users = 2` |
-| V-33 | `backend/tests/Feature/Platform/SubscriptionTest.php` | `V-33 makes an expired company read-only` | Every write route of `route:list` on an expired company (423); every `GET`, the export and the subscription routes (success) |
+| V-33 | `backend/tests/Feature/Platform/SubscriptionTest.php` | `V-33 makes an expired company read-only` | Every write route of `route:list` on an expired company (423); every `GET`, the export, the subscription routes and the user's own password, two-factor and sessions routes (success) |
 | V-34 | `backend/tests/Feature/Platform/ImportTest.php` | `V-34 refuses the whole file when one row is wrong`; PK-11 adds `V-34 two imports of one year at once make one entry`, `V-34 a fault half-way writes nothing` | 50 rows with one unknown code, one group account, one off by 0.01 and one on `notes_receivable`; a second import before the first is reversed; two imports in parallel |
 
 ### 2.3 Security baseline SB-01 to SB-12
@@ -113,7 +113,7 @@ Each item's Test line of [the rules](rules.md) section 3 is the full description
 | SB-04 All input passes a Form Request | `backend/tests/Arch/InputTest.php` (PK-00); `backend/tests/Feature/Security/MassAssignmentTest.php` (PK-02, then PK-04 to PK-08 add their routes) | `SB-04 every controller with input takes a Form Request`; `SB-04 ignores tenant_id, is_owner and is_platform_owner on the user routes`, and each later package's `SB-04 ignores … on the … routes`; rules SB-04's `SB-04 ignores fields that are not listed` is their sum |
 | SB-05 Rate limits | `backend/tests/Feature/Security/RateLimitTest.php` (PK-01; PK-02 adds the `forgot-password` and `two-factor` limiters, PK-11 `export` and `import`) | `SB-05 limits sign-in, registration, verification and API calls` (`PK-01-P3-03`); rules SB-05's `SB-05 limits sign-in, reset, two-factor and API calls` names the whole item, which `PK-01-P1-01` updates with the registration limit |
 | SB-06 Cookies, CSRF and CORS | `backend/tests/Feature/Security/SessionTest.php` (PK-01) | `SB-06 refuses requests without CSRF and from other origins` |
-| SB-07 Passwords and sessions | `backend/tests/Feature/Security/SessionTest.php` (PK-01; PK-02 the password change) | `SB-07 locks after five failures and ends sessions on password change` |
+| SB-07 Passwords and sessions | `backend/tests/Feature/Security/SessionTest.php` (PK-01; PK-02 the password change); `backend/tests/Feature/Core/TwoFactorTest.php` (PK-03 the two-factor requirement) | `SB-07 locks after five failures and ends sessions on password change`; `SB-07 refuses every company route to a user without two-factor when the company requires it` |
 | SB-08 Responses list their fields | `backend/tests/Feature/Security/ResponseTest.php` (PK-00) | `SB-08 leaks no secret and no internal error` |
 | SB-09 Uploads | `backend/tests/Feature/Security/UploadTest.php` (PK-07) | `SB-09 refuses wrong files and serves only to the company` |
 | SB-10 No raw HTML, and the security headers | `backend/tests/Feature/Security/HeadersTest.php` (PK-00) | `SB-10 sets every security header` |
@@ -200,7 +200,7 @@ The company of [scenario.json](scenario.json) is built and every report is compa
 | Flow (plan B11) | Spec files and tests (from the packages) |
 | --- | --- |
 | F1 Sign in | `frontend/e2e/sign-in.spec.ts` › `F1 signs out and in`, `a wrong password shows invalid_credentials`; `frontend/e2e/users.spec.ts` › `F1 with two-factor reaches home`, `the owner adds users and each sees their sections`, `a switched-off user is signed out` |
-| F2 New company setup | `sign-in.spec.ts` › `F2 registers a company and lands signed in`; `frontend/e2e/settings.spec.ts` › `F2 registers and lands on the settings`, `a new default branch moves the badge`, `require two-factor sends a user to the two-factor tab`, `the audit log shows the changes`; `frontend/e2e/chart-and-year.spec.ts` › `F2 opens the seeded chart`, `adds a bank under a new group`, `a USD rate shows as the latest`, `the first year makes 12 periods`, `January locks and February cannot be unlocked first`; `frontend/e2e/parties.spec.ts` › `adds a cash box and a bank on their own accounts`, `adds a customer and a supplier`, `a control-account line needs its partner`, `the party's balance shows in the list`, `a cash box cannot go below zero`; `frontend/e2e/import-export.spec.ts` › `F2 imports opening balances after a failed check`, `a reversed opening entry allows a new import`, `the owner downloads the export` |
+| F2 New company setup | `sign-in.spec.ts` › `F2 registers a company and lands signed in`; `frontend/e2e/settings.spec.ts` › `F2 registers and lands on the settings`, `a new default branch moves the badge`, `require two-factor sends a user to the two-factor tab`, `the audit log shows the changes`; `frontend/e2e/chart-and-year.spec.ts` › `F2 opens the seeded chart`, `adds a bank under the seeded banks group`, `a USD rate shows as the latest`, `the first year makes 12 periods`, `January locks and February cannot be unlocked first`; `frontend/e2e/parties.spec.ts` › `adds a cash box and a bank on their own accounts`, `adds a customer and a supplier`, `a control-account line needs its partner`, `the party's balance shows in the list`, `a cash box cannot go below zero`; `frontend/e2e/import-export.spec.ts` › `F2 imports opening balances after a failed check`, `a reversed opening entry allows a new import`, `the owner downloads the export` |
 | F3 Sale to cash | `frontend/e2e/invoices.spec.ts` › `F3 approves a sales invoice and prints it`, `the totals come from the server`, `an attachment uploads and downloads`; `frontend/e2e/vouchers.spec.ts` › `F3 receives by cheque and posts`, `a bounced cheque makes the invoice owed again`, `the statement and the aging agree`, `a reversed receipt gives the invoice back its balance` |
 | F4 Purchase to payment | `invoices.spec.ts` › `F4 approves a purchase invoice and refuses its number twice`; `vouchers.spec.ts` › `F4 pays and the cash box cannot go below zero` |
 | F5 Return | `invoices.spec.ts` › `F5 returns part of an invoice` |
@@ -341,6 +341,8 @@ jobs:
           path: frontend/playwright-report/
 ```
 
+The job `stack` is added by `PK-00-P4-20` (owner's decision 2): after `checks`, on `ubuntu-24.04`, it runs `./scripts/stack.sh up`, `./scripts/stack.sh smoke` and `./scripts/stack.sh down`, so the production-like Docker Compose stack that stands in for staging during PK-00 and PK-01 is proven on every push.
+
 ### 9.2 `.github/workflows/nightly.yml`
 
 Written with `ci.yml` in `PK-00-P3-01` (its race list grows as each package adds races); runs every night at 01:00 UTC on the main branch, and by hand.
@@ -383,11 +385,11 @@ The `full` job reuses `ci.yml` through its `workflow_call:` trigger. Every job s
 
 ### 9.3 What blocks a merge
 
-Both jobs `checks` and `e2e` are required status checks. Nothing in either job may be allowed to fail: no `continue-on-error`, no `|| true`, no retry loop, no test marked skipped. A Pest `todo()` is allowed only when it names the later package that fills it (`todo('PK-10')`), and the P7 gate G1 of that package fails while it is still a todo. A flaky test is a failing test: it is fixed or its race is made deterministic, never retried until green.
+The jobs `checks`, `e2e` and `stack` are required status checks. Nothing in any of these jobs may be allowed to fail: no `continue-on-error`, no `|| true`, no retry loop, no test marked skipped. A Pest `todo()` is allowed only when it names the later package that fills it (`todo('PK-10')`), and the P7 gate G1 of that package fails while it is still a todo. A flaky test is a failing test: it is fixed or its race is made deterministic, never retried until green.
 
 ### 9.4 Branch protection (set by the owner by hand in GitHub, `PK-00-P3-01` writes the checklist)
 
-On the main branch: require a pull request before merging, with one approval (the owner); require the status checks `checks` and `e2e` to pass, and the branch to be up to date before merging; require conversation resolution; block force pushes and deletion; apply the rules to administrators too. No one pushes to the main branch directly.
+On the main branch: require a pull request before merging, with one approval (the owner); require the status checks `checks`, `e2e` and `stack` to pass (each added to the list only once its job exists and has reported once: `checks` from `PK-00-P3-01`, `stack` from `PK-00-P4-20`, `e2e` from `PK-01-P6-02`, so no pull request waits for a check that never runs), and the branch to be up to date before merging; require conversation resolution; block force pushes and deletion; apply the rules to administrators too. No one pushes to the main branch directly.
 
 ## 10. Test data
 
@@ -418,7 +420,7 @@ The package wins in each case (session task of `ST-06`); `ST-07` reviews them.
 3. **The invariants hook is a Pest `afterEach` hook, not a trait.** The brief says "a trait"; `PK-05-P3-12` puts it in `tests/Pest.php` with the group `books-unchecked`.
 4. **"Controllers do not query" had no test.** No package names one, so this file adds `backend/tests/Arch/ControllerTest.php`. It belongs with the other scans of `PK-00-P3-03`, whose Files line names it since `ST-07`.
 5. **CI runs `check.sh` plus a Playwright job.** PK-00 writes `ci.yml` as "then `./scripts/check.sh`"; the brief lists the steps one by one. The steps are all inside `check.sh` (section 11), and the `e2e` job and the nightly workflow are added, because Playwright is not in `check.sh` in any package. `PK-00-P3-01` (Files line) names `.github/workflows/nightly.yml` and `PK-01-P6-02` the `e2e` job of `ci.yml` (added in `ST-07`).
-6. **The scenario's bank accounts are not in the seeded chart.** The seeded chart of PK-04 has one cash account (`1101`) and no bank. The scenario adds the group `1110` "البنوك" with `1111` (USD) and `1112` (ILS) under it, as the PK-04 and PK-06 examples already add `1110` and `1111`.
+6. **The scenario's bank accounts are not in the seeded chart; their group is.** The seeded chart of PK-04 has one cash account (`1101`) and the empty group `1110` "البنوك" (owner's decision 26). The scenario adds `1111` (USD) and `1112` (ILS) under it, as the PK-04 and PK-06 examples already add `1111`.
 
 ## 13. The scenario
 
@@ -426,7 +428,7 @@ The workbook [scenario.xlsx](scenario.xlsx) books the fifteen events of the brie
 
 ### 13.1 The company
 
-Base currency ILS, VAT `VAT16` at 16% on `2103` and `1105`, fiscal year 2027 with twelve monthly periods, one branch. Accounts: the seeded chart of PK-04, `1101` limited to ILS, and `1110` "البنوك" (group) with `1111` "بنك فلسطين - دولار" (USD) and `1112` "بنك فلسطين - شيكل" (ILS). Cash accounts: the cash box on `1101`, the ILS bank on `1112`, the USD bank on `1111`. Parties: customer A `C-001` (ILS), customer B `C-002` (USD), supplier X `S-001` (ILS), on `1102` and `2101`, with no payment terms. USD rates 3.70 on 08/01/2027 and 3.75 on 26/01/2027.
+Base currency ILS, VAT `VAT16` at 16% on `2103` and `1105`, fiscal year 2027 with twelve monthly periods, one branch. Accounts: the seeded chart of PK-04, `1101` limited to ILS, and under its group `1110` "البنوك" the added `1111` "بنك فلسطين - دولار" (USD) and `1112` "بنك فلسطين - شيكل" (ILS). Cash accounts: the cash box on `1101`, the ILS bank on `1112`, the USD bank on `1111`. Parties: customer A `C-001` (ILS), customer B `C-002` (USD), supplier X `S-001` (ILS), on `1102` and `2101`, with no payment terms. USD rates 3.70 on 08/01/2027 and 3.75 on 26/01/2027.
 
 ### 13.2 The entries
 
@@ -471,7 +473,7 @@ The anchors of the brief all hold: VAT on event 3 is 4,800.00; the invoice of ev
 
 ### 13.4 Readings taken where the brief is silent
 
-1. The ILS bank and the USD bank are new accounts `1112` and `1111` under a new group `1110` (section 12, point 6).
+1. The ILS bank and the USD bank are new accounts `1112` and `1111` under the seeded group `1110` (section 12, point 6).
 2. No party has payment terms and no invoice a due date, so the aging counts days from the invoice date (PK-08 `DebtAgingQuery`: "else the invoice date").
 3. The cash receipt of event 6 is not allocated: an opening balance is not an invoice (V-28), so it stays an unallocated part (rules section 7, point 12).
 4. The bounce of event 11 releases the allocation of RV-2027-00003 to SI-2027-00001, at the invoice's rate (rules 4.16); the invoice goes back to an open balance of 12,480.00.
