@@ -67,7 +67,7 @@ if db is not None:
         got = sum(1 for v in owners.values() if v == pk)
         expect(got == tables, f"database.md: {pk} owns {got} tables, section A7 says {tables}")
     # column tables: company tables carry tenant_id, no float, every *_id names an existing target
-    GLOBAL_TABLES = {"tenants", "plans", "sessions", "password_reset_tokens"}
+    GLOBAL_TABLES = {"tenants", "plans", "sessions", "password_reset_tokens", "roles", "permissions"}  # roles: platform data (conventions C3)
     parts = re.split(r"^###\s+`([a-z_]+)`\s*$", db, flags=re.M)
     for name, body in zip(parts[1::2], parts[2::2]):
         rows = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|([^|]*)\|[^|]*\|[^|]*\|(.*)\|\s*$", body, flags=re.M)

@@ -352,10 +352,10 @@ A person who signs in. Belongs to one company, except the platform owner, who be
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | yes | NULL | FK `tenants`. NULL only when `is_platform_owner = 1` |
+| `tenant_id` | bigint unsigned | yes | NULL | → `tenants`. NULL only when `is_platform_owner = 1` |
 | `is_platform_owner` | boolean | no | 0 | |
-| `role_id` | bigint unsigned | yes | NULL | FK `roles`. Added by PK-02. NULL only for the platform owner |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches`. Default branch for new documents |
+| `role_id` | bigint unsigned | yes | NULL | → `roles`. Added by PK-02. NULL only for the platform owner |
+| `branch_id` | bigint unsigned | yes | NULL | → `branches`. Default branch for new documents |
 | `name` | varchar(150) | no | | |
 | `email` | varchar(191) | no | | Unique across the platform, stored lower-case |
 | `email_verified_at` | timestamp | yes | NULL | |
@@ -380,7 +380,7 @@ A branch of a company. Registration creates the main branch.
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `code` | varchar(20) | no | | |
 | `name` | varchar(150) | no | | |
 | `phone` | varchar(30) | yes | NULL | |
@@ -416,7 +416,7 @@ One row per role and ability. No pivot table. A platform table, seeded with the 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `role_id` | bigint unsigned | no | | FK `roles` |
+| `role_id` | bigint unsigned | no | | → `roles` |
 | `ability` | varchar(100) | no | | For example `journal.post`, `period.lock`, `users.manage` |
 | timestamps | | | | |
 
@@ -431,7 +431,7 @@ Laravel's database session store, used by Sanctum's cookie sessions for the sing
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | varchar(255) | no | | Primary key, the session id |
-| `user_id` | bigint unsigned | yes | NULL | No foreign key (Laravel default); NULL before sign-in |
+| `user_id` | bigint unsigned | yes | NULL | → `users`, with no foreign key (Laravel default); NULL before sign-in |
 | `ip_address` | varchar(45) | yes | NULL | |
 | `user_agent` | text | yes | NULL | |
 | `payload` | longtext | no | | |
@@ -460,8 +460,8 @@ Who did what, when, with the values before and after. Append-only: never updated
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | yes | NULL | FK `tenants`. NULL only for platform events (plans, suspending a company) |
-| `user_id` | bigint unsigned | yes | NULL | FK `users`. NULL for system jobs and failed sign-ins |
+| `tenant_id` | bigint unsigned | yes | NULL | → `tenants`. NULL only for platform events (plans, suspending a company) |
+| `user_id` | bigint unsigned | yes | NULL | → `users`. NULL for system jobs and failed sign-ins |
 | `event` | varchar(30) | no | | `created`, `updated`, `deleted`, `posted`, `approved`, `reversed`, `locked`, `closed`, `login`, `login_failed`, `logout`, `exported`, `imported` |
 | `auditable_type` | varchar(100) | yes | NULL | Model name |
 | `auditable_id` | bigint unsigned | yes | NULL | |
@@ -482,7 +482,7 @@ Company settings as key and value, one row per setting.
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `setting_key` | varchar(100) | no | | Known keys only, for example `fiscal_year_start_month`, `date_format`, `invoice_footer`, `logo_path`, `default_sales_tax_id`, `default_purchase_tax_id` |
 | `value` | json | yes | NULL | |
 | timestamps | | | | |
@@ -498,7 +498,7 @@ The next number of each document type, per company and fiscal year. Creating a f
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `document_type` | varchar(30) | no | | `journal_entry`, `sales_invoice`, `purchase_invoice`, `sales_return`, `purchase_return`, `receipt_voucher`, `payment_voucher` |
 | `year` | smallint unsigned | no | | Year in which the fiscal year starts. Not a foreign key, so this table can come before `fiscal_years` |
 | `prefix` | varchar(10) | no | | For example `JV`, `SI`, `PI`, `SR`, `PR`, `RV`, `PV` |
@@ -517,7 +517,7 @@ A file attached to a document (invoice, voucher, journal entry). The file itself
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `attachable_type` | varchar(50) | no | | `invoice`, `voucher`, `journal_entry` |
 | `attachable_id` | bigint unsigned | no | | |
 | `disk` | varchar(20) | no | `'private'` | |
@@ -525,7 +525,7 @@ A file attached to a document (invoice, voucher, journal entry). The file itself
 | `original_name` | varchar(255) | no | | |
 | `mime_type` | varchar(100) | no | | Allowed: PDF, JPEG, PNG |
 | `size_bytes` | int unsigned | no | | Limit set in rules |
-| `uploaded_by` | bigint unsigned | no | | FK `users` |
+| `uploaded_by` | bigint unsigned | no | | → `users` |
 | `created_at` | timestamp | no | CURRENT_TIMESTAMP | |
 
 Indexes: `(tenant_id, attachable_type, attachable_id)`, `uploaded_by`.
@@ -561,8 +561,8 @@ A company's subscription to a plan. A new row for every renewal or plan change; 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `plan_id` | bigint unsigned | no | | FK `plans` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `plan_id` | bigint unsigned | no | | → `plans` |
 | `status` | varchar(20) | no | `'trial'` | `trial`, `active`, `expired` (read-only), `suspended` (no access until paid). Payment only; closing a company is `tenants.is_active` |
 | `billing_cycle` | varchar(10) | yes | NULL | `monthly`, `yearly`; NULL during trial |
 | `price` | decimal(18,4) | no | 0 | Price agreed for this period |
@@ -584,7 +584,7 @@ The currencies a company uses. Registration creates ILS as the base currency, an
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `code` | char(3) | no | | ISO 4217, for example `ILS` |
 | `name` | varchar(50) | no | | Arabic name |
 | `symbol` | varchar(10) | no | | |
@@ -605,11 +605,11 @@ The rate of a foreign currency on a date. A document takes the latest rate on or
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `currency_id` | bigint unsigned | no | | FK `currencies`; never the base currency |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `currency_id` | bigint unsigned | no | | → `currencies`; never the base currency |
 | `rate_date` | date | no | | |
 | `rate` | decimal(18,8) | no | | Base units per one unit; greater than 0 |
-| `created_by` | bigint unsigned | no | | FK `users` |
+| `created_by` | bigint unsigned | no | | → `users` |
 | timestamps | | | | |
 
 Unique: `(tenant_id, currency_id, rate_date)`.
@@ -621,13 +621,13 @@ Package: PK-04
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `name` | varchar(50) | no | | For example `2026` |
 | `start_date` | date | no | | |
 | `end_date` | date | no | | Years of one company never overlap |
 | `status` | varchar(20) | no | `'open'` | `open`, `closed` |
 | `closed_at` | timestamp | yes | NULL | |
-| `closed_by` | bigint unsigned | yes | NULL | FK `users` |
+| `closed_by` | bigint unsigned | yes | NULL | → `users` |
 | timestamps | | | | |
 
 Unique: `(tenant_id, start_date)`. The closing entry points back to its year through `journal_entries.source_type = 'fiscal_year'`.
@@ -641,15 +641,15 @@ The months of a fiscal year. A locked period accepts nothing.
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `fiscal_year_id` | bigint unsigned | no | | FK `fiscal_years` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `fiscal_year_id` | bigint unsigned | no | | → `fiscal_years` |
 | `number` | tinyint unsigned | no | | 1 to 12 |
 | `name` | varchar(50) | no | | |
 | `start_date` | date | no | | |
 | `end_date` | date | no | | |
 | `status` | varchar(20) | no | `'open'` | `open`, `locked`. One way only in version 1 |
 | `locked_at` | timestamp | yes | NULL | |
-| `locked_by` | bigint unsigned | yes | NULL | FK `users` |
+| `locked_by` | bigint unsigned | yes | NULL | → `users` |
 | timestamps | | | | |
 
 Unique: `(fiscal_year_id, number)`. Index: `(tenant_id, start_date, end_date)`.
@@ -663,8 +663,8 @@ The chart of accounts, a tree. Only final accounts (`is_group = 0`) take posting
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `parent_id` | bigint unsigned | yes | NULL | FK `accounts`; must be a group account of the same company |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `parent_id` | bigint unsigned | yes | NULL | → `accounts`; must be a group account of the same company |
 | `code` | varchar(20) | no | | |
 | `name` | varchar(150) | no | | |
 | `type` | varchar(20) | no | | `asset`, `liability`, `equity`, `revenue`, `expense`; same as the parent |
@@ -686,7 +686,7 @@ An optional tag on a journal line, for reporting by department or project. A fla
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `code` | varchar(20) | no | | |
 | `name` | varchar(150) | no | | |
 | `is_active` | boolean | no | 1 | |
@@ -703,18 +703,18 @@ The head of an entry. Written only by `PostingService`. A posted entry is never 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches` |
-| `period_id` | bigint unsigned | yes | NULL | FK `periods`. Set at posting to the open period that contains `entry_date`; NULL while a draft, so a draft does not depend on a period |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `branch_id` | bigint unsigned | yes | NULL | → `branches` |
+| `period_id` | bigint unsigned | yes | NULL | → `periods`. Set at posting to the open period that contains `entry_date`; NULL while a draft, so a draft does not depend on a period |
 | `number` | varchar(30) | yes | NULL | Given at posting |
 | `entry_date` | date | no | | |
 | `description` | varchar(500) | no | | |
 | `status` | varchar(20) | no | `'draft'` | `draft`, `posted`. An entry is "reversed" when a posted entry has `reversal_of_id` pointing to it; its own row does not change |
 | `source_type` | varchar(30) | yes | NULL | NULL for a manual entry, else `invoice`, `voucher`, `cheque_event`, `fiscal_year`, `opening_balance` |
 | `source_id` | bigint unsigned | yes | NULL | The id of the source document |
-| `reversal_of_id` | bigint unsigned | yes | NULL | FK `journal_entries` |
-| `created_by` | bigint unsigned | no | | FK `users` |
-| `posted_by` | bigint unsigned | yes | NULL | FK `users` |
+| `reversal_of_id` | bigint unsigned | yes | NULL | → `journal_entries` |
+| `created_by` | bigint unsigned | no | | → `users` |
+| `posted_by` | bigint unsigned | yes | NULL | → `users` |
 | `posted_at` | timestamp | yes | NULL | |
 | timestamps | | | | |
 
@@ -729,14 +729,14 @@ The lines of an entry. Each line keeps its currency and rate, and its amount in 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `journal_entry_id` | bigint unsigned | no | | FK `journal_entries` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `journal_entry_id` | bigint unsigned | no | | → `journal_entries` |
 | `line_no` | smallint unsigned | no | | |
-| `account_id` | bigint unsigned | no | | FK `accounts`; a final account |
-| `partner_id` | bigint unsigned | yes | NULL | FK `partners`. Added by PK-06. Required on lines to the receivables and payables accounts |
-| `cost_center_id` | bigint unsigned | yes | NULL | FK `cost_centers` |
+| `account_id` | bigint unsigned | no | | → `accounts`; a final account |
+| `partner_id` | bigint unsigned | yes | NULL | → `partners`. Added by PK-06. Required on lines to the receivables and payables accounts |
+| `cost_center_id` | bigint unsigned | yes | NULL | → `cost_centers` |
 | `description` | varchar(255) | yes | NULL | |
-| `currency_id` | bigint unsigned | no | | FK `currencies` |
+| `currency_id` | bigint unsigned | no | | → `currencies` |
 | `exchange_rate` | decimal(18,8) | no | 1 | |
 | `debit` | decimal(18,4) | no | 0 | In the line's currency |
 | `credit` | decimal(18,4) | no | 0 | In the line's currency |
@@ -758,12 +758,12 @@ A tax rate and its accounts. Registration seeds VAT at 16% (to be confirmed by t
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `code` | varchar(20) | no | | For example `VAT16` |
 | `name` | varchar(100) | no | | |
 | `rate` | decimal(7,4) | no | | `16.0000`; 0 to 100 |
-| `sales_account_id` | bigint unsigned | no | | FK `accounts`; output tax |
-| `purchase_account_id` | bigint unsigned | no | | FK `accounts`; input tax |
+| `sales_account_id` | bigint unsigned | no | | → `accounts`; output tax |
+| `purchase_account_id` | bigint unsigned | no | | → `accounts`; input tax |
 | `is_active` | boolean | no | 1 | |
 | timestamps | | | | |
 
@@ -780,7 +780,7 @@ A customer, a supplier, or both. A party has no account of its own: its balance 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `type` | varchar(20) | no | | `customer`, `supplier`, `both` |
 | `code` | varchar(20) | no | | |
 | `name` | varchar(150) | no | | |
@@ -788,7 +788,7 @@ A customer, a supplier, or both. A party has no account of its own: its balance 
 | `phone` | varchar(30) | yes | NULL | |
 | `email` | varchar(191) | yes | NULL | |
 | `address` | text | yes | NULL | |
-| `currency_id` | bigint unsigned | no | | FK `currencies`; proposed currency for its documents |
+| `currency_id` | bigint unsigned | no | | → `currencies`; proposed currency for its documents |
 | `is_active` | boolean | no | 1 | |
 | timestamps | | | | |
 
@@ -803,12 +803,12 @@ A cash box or a bank account, tied to one final account of the chart.
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `type` | varchar(10) | no | | `cash`, `bank` |
 | `name` | varchar(150) | no | | |
-| `account_id` | bigint unsigned | no | | FK `accounts`; a final asset account |
-| `currency_id` | bigint unsigned | no | | FK `currencies` |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches` |
+| `account_id` | bigint unsigned | no | | → `accounts`; a final asset account |
+| `currency_id` | bigint unsigned | no | | → `currencies` |
+| `branch_id` | bigint unsigned | yes | NULL | → `branches` |
 | `bank_name` | varchar(100) | yes | NULL | Bank only |
 | `account_number` | varchar(50) | yes | NULL | Bank only |
 | `iban` | varchar(34) | yes | NULL | Bank only |
@@ -826,25 +826,25 @@ Sales and purchase invoices and their returns, in one table. Approving it posts 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `branch_id` | bigint unsigned | yes | NULL | → `branches` |
 | `type` | varchar(20) | no | | `sales`, `purchase`, `sales_return`, `purchase_return` |
 | `number` | varchar(30) | yes | NULL | Given at approval |
 | `reference` | varchar(50) | yes | NULL | The supplier's own invoice number |
-| `partner_id` | bigint unsigned | no | | FK `partners` |
+| `partner_id` | bigint unsigned | no | | → `partners` |
 | `invoice_date` | date | no | | |
 | `due_date` | date | yes | NULL | |
-| `currency_id` | bigint unsigned | no | | FK `currencies` |
+| `currency_id` | bigint unsigned | no | | → `currencies` |
 | `exchange_rate` | decimal(18,8) | no | 1 | Copied at approval |
-| `return_of_id` | bigint unsigned | yes | NULL | FK `invoices`; required for a return, the approved invoice it returns |
+| `return_of_id` | bigint unsigned | yes | NULL | → `invoices`; required for a return, the approved invoice it returns |
 | `subtotal` | decimal(18,4) | no | 0 | Sum of line subtotals |
 | `tax_total` | decimal(18,4) | no | 0 | Sum of line taxes |
 | `total` | decimal(18,4) | no | 0 | `subtotal + tax_total` |
 | `status` | varchar(20) | no | `'draft'` | `draft`, `approved`, `partially_paid`, `paid`, `cancelled` (fully returned) |
-| `journal_entry_id` | bigint unsigned | yes | NULL | FK `journal_entries`; set at approval |
+| `journal_entry_id` | bigint unsigned | yes | NULL | → `journal_entries`; set at approval |
 | `notes` | text | yes | NULL | |
-| `created_by` | bigint unsigned | no | | FK `users` |
-| `approved_by` | bigint unsigned | yes | NULL | FK `users` |
+| `created_by` | bigint unsigned | no | | → `users` |
+| `approved_by` | bigint unsigned | yes | NULL | → `users` |
 | `approved_at` | timestamp | yes | NULL | |
 | timestamps | | | | |
 
@@ -859,19 +859,19 @@ A line: a description, an account, a quantity, a price and a tax. No product. A 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `invoice_id` | bigint unsigned | no | | FK `invoices` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `invoice_id` | bigint unsigned | no | | → `invoices` |
 | `line_no` | smallint unsigned | no | | |
 | `description` | varchar(255) | no | | |
-| `account_id` | bigint unsigned | no | | FK `accounts`; a final revenue account on sales, expense or asset on purchases |
+| `account_id` | bigint unsigned | no | | → `accounts`; a final revenue account on sales, expense or asset on purchases |
 | `quantity` | decimal(18,4) | no | 1 | Greater than 0 |
 | `unit_price` | decimal(18,4) | no | | 0 or more |
-| `tax_id` | bigint unsigned | yes | NULL | FK `taxes` |
+| `tax_id` | bigint unsigned | yes | NULL | → `taxes` |
 | `tax_rate` | decimal(7,4) | no | 0 | Copy of the rate when saved |
 | `line_subtotal` | decimal(18,4) | no | | `quantity × unit_price`, rounded to the invoice currency's places |
 | `tax_amount` | decimal(18,4) | no | 0 | `line_subtotal × tax_rate / 100`, rounded the same way |
 | `line_total` | decimal(18,4) | no | | `line_subtotal + tax_amount` |
-| `return_of_item_id` | bigint unsigned | yes | NULL | FK `invoice_items`; on a return, the line it returns. Returned quantity never exceeds the original |
+| `return_of_item_id` | bigint unsigned | yes | NULL | → `invoice_items`; on a return, the line it returns. Returned quantity never exceeds the original |
 | timestamps | | | | |
 
 Unique: `(invoice_id, line_no)`. Indexes: `(tenant_id, account_id)`, `tax_id`, `return_of_item_id`.
@@ -885,24 +885,24 @@ Receipt and payment vouchers. Posting it posts its entry. A posted voucher is un
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `branch_id` | bigint unsigned | yes | NULL | → `branches` |
 | `type` | varchar(10) | no | | `receipt`, `payment` |
 | `number` | varchar(30) | yes | NULL | Given at posting |
 | `voucher_date` | date | no | | |
 | `method` | varchar(10) | no | | `cash`, `transfer`, `cheque` |
-| `partner_id` | bigint unsigned | yes | NULL | FK `partners`. Exactly one of `partner_id` and `counter_account_id` is set |
-| `counter_account_id` | bigint unsigned | yes | NULL | FK `accounts`; a final account, for money not from or to a party (an expense paid in cash) |
-| `cash_account_id` | bigint unsigned | yes | NULL | FK `cash_accounts`; required for `cash` and `transfer`, NULL for `cheque` (the cheques carry the money) |
-| `currency_id` | bigint unsigned | no | | FK `currencies` |
+| `partner_id` | bigint unsigned | yes | NULL | → `partners`. Exactly one of `partner_id` and `counter_account_id` is set |
+| `counter_account_id` | bigint unsigned | yes | NULL | → `accounts`; a final account, for money not from or to a party (an expense paid in cash) |
+| `cash_account_id` | bigint unsigned | yes | NULL | → `cash_accounts`; required for `cash` and `transfer`, NULL for `cheque` (the cheques carry the money) |
+| `currency_id` | bigint unsigned | no | | → `currencies` |
 | `exchange_rate` | decimal(18,8) | no | 1 | |
 | `amount` | decimal(18,4) | no | | Greater than 0; for `cheque`, the sum of its cheques |
 | `description` | varchar(500) | yes | NULL | |
 | `status` | varchar(20) | no | `'draft'` | `draft`, `posted` |
-| `reversal_of_id` | bigint unsigned | yes | NULL | FK `vouchers`; the voucher this one reverses |
-| `journal_entry_id` | bigint unsigned | yes | NULL | FK `journal_entries`; set at posting |
-| `created_by` | bigint unsigned | no | | FK `users` |
-| `posted_by` | bigint unsigned | yes | NULL | FK `users` |
+| `reversal_of_id` | bigint unsigned | yes | NULL | → `vouchers`; the voucher this one reverses |
+| `journal_entry_id` | bigint unsigned | yes | NULL | → `journal_entries`; set at posting |
+| `created_by` | bigint unsigned | no | | → `users` |
+| `posted_by` | bigint unsigned | yes | NULL | → `users` |
 | `posted_at` | timestamp | yes | NULL | |
 | timestamps | | | | |
 
@@ -917,9 +917,9 @@ How much of a voucher settles each invoice. In version 1 a voucher is allocated 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `voucher_id` | bigint unsigned | no | | FK `vouchers` |
-| `invoice_id` | bigint unsigned | no | | FK `invoices`; same partner and same currency as the voucher |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `voucher_id` | bigint unsigned | no | | → `vouchers` |
+| `invoice_id` | bigint unsigned | no | | → `invoices`; same partner and same currency as the voucher |
 | `amount` | decimal(18,4) | no | | Greater than 0; the allocations of a voucher never exceed its amount, and those of an invoice never exceed its open balance. Never changed |
 | `released_at` | timestamp | yes | NULL | Set once, in the same transaction, when the voucher is reversed or its cheque bounces. A released allocation no longer counts: the invoice's open balance is `total` minus its returns minus its unreleased allocations, and its `status` is recomputed |
 | timestamps | | | | |
@@ -935,16 +935,16 @@ An incoming cheque (received from a customer) or an outgoing one (issued to a su
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
 | `direction` | varchar(10) | no | | `incoming`, `outgoing` |
-| `voucher_id` | bigint unsigned | no | | FK `vouchers`; the voucher that received or issued it |
-| `partner_id` | bigint unsigned | no | | FK `partners` |
+| `voucher_id` | bigint unsigned | no | | → `vouchers`; the voucher that received or issued it |
+| `partner_id` | bigint unsigned | no | | → `partners` |
 | `cheque_number` | varchar(30) | no | | |
 | `bank_name` | varchar(100) | no | | Drawee bank |
 | `due_date` | date | no | | |
-| `currency_id` | bigint unsigned | no | | FK `currencies`; the voucher's currency |
+| `currency_id` | bigint unsigned | no | | → `currencies`; the voucher's currency |
 | `amount` | decimal(18,4) | no | | Greater than 0 |
-| `cash_account_id` | bigint unsigned | yes | NULL | FK `cash_accounts`; incoming: the bank it was deposited to; outgoing: the bank it is drawn on (required) |
+| `cash_account_id` | bigint unsigned | yes | NULL | → `cash_accounts`; incoming: the bank it was deposited to; outgoing: the bank it is drawn on (required) |
 | `status` | varchar(20) | no | | Incoming: `in_hand`, `deposited`, `collected`, `bounced`. Outgoing: `issued`, `cleared`, `bounced` |
 | timestamps | | | | |
 
@@ -959,14 +959,14 @@ Every change of a cheque's state, each with the entry it posted. Append-only.
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `cheque_id` | bigint unsigned | no | | FK `cheques` |
+| `tenant_id` | bigint unsigned | no | | → `tenants` |
+| `cheque_id` | bigint unsigned | no | | → `cheques` |
 | `event` | varchar(20) | no | | `received`, `deposited`, `collected`, `bounced`, `issued`, `cleared` |
 | `event_date` | date | no | | |
-| `cash_account_id` | bigint unsigned | yes | NULL | FK `cash_accounts`; the bank for `deposited`, `collected`, `cleared` |
-| `journal_entry_id` | bigint unsigned | yes | NULL | FK `journal_entries`; NULL for `received` and `issued`, whose entry is the voucher's |
+| `cash_account_id` | bigint unsigned | yes | NULL | → `cash_accounts`; the bank for `deposited`, `collected`, `cleared` |
+| `journal_entry_id` | bigint unsigned | yes | NULL | → `journal_entries`; NULL for `received` and `issued`, whose entry is the voucher's |
 | `notes` | varchar(500) | yes | NULL | For example the reason a cheque bounced |
-| `created_by` | bigint unsigned | no | | FK `users` |
+| `created_by` | bigint unsigned | no | | → `users` |
 | `created_at` | timestamp | no | CURRENT_TIMESTAMP | |
 
 Unique: `journal_entry_id`. Index: `(tenant_id, cheque_id, event_date)`.
@@ -1009,3 +1009,12 @@ The plan does not state these. This file uses them; each can be changed before P
 10. **A reversed entry's row is not changed.** "Reversed" means a posted entry points to it with `reversal_of_id`. This keeps the rule "a posted entry is never edited" absolute.
 11. **Numbers restart each fiscal year** (`SI-2026-000001`), per document type.
 12. **The base currency is marked on `currencies` (`is_base`)**, not on `tenants`, so `tenants` does not depend on a company-owned table.
+
+**Deferred from version 1** (owner's decision, 29 November 2026)
+
+13. These are not in version 1 and have no columns here: discounts on invoice lines, tax-inclusive prices, a cost center on an invoice line, a credit limit and payment terms on a party, and a tree of cost centers. Each can come later as its own change.
+
+**Questions where this file may need a change to be correct**
+
+14. **System accounts differ from conventions C7.** This file lists `fx_difference`, `opening_balance` and `current_year_earnings`. C7 and the `ST-02` brief use `fx_gain_loss`, `opening_balances`, `rounding` and `cheques_under_collection`. Without `cheques_under_collection`, the entry for depositing a cheque and the invariant "deposited cheques equal `cheques_under_collection`" have no account. And `current_year_earnings` is used by no entry. Should `accounts.system_key` take the C7 list?
+15. **A voucher with several cheques where one bounces.** `voucher_allocations.released_at` releases a whole allocation. If one of two cheques on a voucher bounces, only part of the voucher's money is undone, and the file cannot record that. Either replace `released_at` with `released_amount` (the part undone), or allow only one cheque per voucher in version 1. Which?
