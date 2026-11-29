@@ -47,10 +47,10 @@ This one file holds the general plan (Part A) and the workflow to follow from th
 | Area | What it holds |
 | --- | --- |
 | SaaS foundation | Companies and their isolation, users and roles, account security, company settings, audit log, subscriptions, the platform-owner panel |
-| Accounting core | Chart of accounts, journal entries and the posting engine, cost centers, currencies and exchange rates, fiscal years and periods with locking |
+| Accounting core | Chart of accounts, journal entries and the posting engine, cost centers (as a tree), currencies and exchange rates, fiscal years and periods with locking |
 | Cash and banks | Receipt and payment vouchers, cash boxes and bank accounts, incoming and outgoing cheques |
-| Customers and suppliers | The party and its account, statement of account, debt aging |
-| Invoices (simplified) | Sales and purchase invoices and their returns. A line is a description, an account, a quantity, a price and a tax. No products and no stock. Each invoice generates its entry by itself |
+| Customers and suppliers | The party and its account, credit limit and payment terms, statement of account, debt aging |
+| Invoices (simplified) | Sales and purchase invoices and their returns. A line is a description, an account, a quantity, a price, a discount, a tax and an optional cost center; prices may be entered tax-inclusive. No products and no stock. Each invoice generates its entry by itself |
 | Taxes | Rates, their accounts, and the tax report |
 | Reports | General ledger, trial balance, income statement, balance sheet, account statement, dashboard |
 | Data | Import of opening balances from Excel, export of all of a company's data |
@@ -60,7 +60,7 @@ This one file holds the general plan (Part A) and the workflow to follow from th
 - All inventory: products, units, warehouses, stock movements, cost of goods sold, stock reports.
 - Point of sale, manufacturing, payroll, sales and purchase orders, price lists.
 
-**Later, as separate packages:** bank reconciliation, recurring entries, budgets, fixed assets, government e-invoicing, English interface. Also later, each as its own change to the plan: discounts on invoice lines, tax-inclusive prices, a cost center on an invoice line, a credit limit and payment terms on a party, and a tree of cost centers (decided 29 November 2026: version 1 keeps the invoice line as a description, an account, a quantity, a price and a tax). Inventory can return later as an optional module, because invoices are designed so that a product line can be added without changing the accounting.
+**Later, as separate packages:** bank reconciliation, recurring entries, budgets, fixed assets, government e-invoicing, English interface. Inventory can return later as an optional module, because invoices are designed so that a product line can be added without changing the accounting.
 
 ## A2. Size at a glance
 
@@ -163,6 +163,7 @@ The package numbers start again here, because this is a new plan. The earlier ER
 | Invoices | Simplified invoices are in version 1: 30 tables, 56 screens, about 16 weeks |
 | Roles | The four company roles in section A6 are confirmed and fixed. No custom roles in version 1 |
 | First market | Palestine. Base currency ILS, with USD and JOD seeded for every new company |
+| Database scope | The extended design of `docs/database.md` is version 1 (decided 29 November 2026): invoice-line discount, tax-inclusive prices, cost center on an invoice line, credit limit and payment terms on a party, a tree of cost centers, roles stored per company. Table, screen and package counts do not change; PK-06 and PK-07 carry the extra work |
 | Product name | Postponed. A temporary name is read from one configuration value; the real one is chosen before PK-12 |
 
 ---

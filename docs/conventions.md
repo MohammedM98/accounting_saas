@@ -4,7 +4,7 @@ How every session writes code and plan files, so that work done in separate sess
 
 ## C0. Which file wins
 
-The plan (`docs/accounting-saas.md`) wins over every other file. For the name and shape of a table, column or state, `docs/database.md` wins. For what is allowed, `docs/rules.md` wins. This file wins for how code is written. A brief only explains how to write a file; it never overrides a file that is already written and ticked.
+The plan (`docs/accounting-saas.md`) wins over every other file. For the name and shape of a table, column or state, `docs/database.md` wins. For what is allowed, `docs/rules.md` wins. This file wins for how code is written. A brief explains how to write a file; once that file is written and ticked, the file wins over its brief.
 
 ## C1. Language and wording
 
@@ -51,7 +51,6 @@ Modules: `Core`, `Accounting`, `Trade`, `Reports`, `Platform`.
 ### Company isolation
 
 - `TenantContext` holds the current company for the request. Middleware sets it from the signed-in user.
-- The four roles and their abilities are platform data, the same for every company (see `docs/database.md`).
 - Every company-owned model uses the trait `BelongsToTenant`: a global scope adds `where tenant_id = current`, and `creating` fills `tenant_id`. `tenant_id` is never accepted from input.
 - A record of another company answers `404`, never `403`, so its existence is not revealed.
 - `exists` and `unique` validation rules always include the company.
