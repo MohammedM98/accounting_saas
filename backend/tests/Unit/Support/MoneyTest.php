@@ -65,7 +65,7 @@ it('refuses a float, an exponent and five decimals', function (mixed $bad) {
 
 it('refuses a factor with more than eight decimals and places out of 0 to 4', function () {
     expect(fn () => Money::mul('1', '1.123456789'))->toThrow(InvalidAmount::class)
-        ->and(fn () => Money::div('1', 3.0))->toThrow(InvalidAmount::class)
+        ->and(fn () => Money::div('1', '1e3'))->toThrow(InvalidAmount::class)
         ->and(fn () => Money::round('1', 5))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Money::round('1', -1))->toThrow(InvalidArgumentException::class);
 });

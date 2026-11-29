@@ -13,9 +13,12 @@ it('R-09 accepts 14 digits and 4 decimals and refuses 1e3, 10.12345 and 15 digit
         expect(amountFails($good))->toBeFalse("accepts {$good}");
     }
 
-    foreach (['1e3', '10.12345', '123456789012345', 0.1, 10, '+1', '.5', '1.', ' 1', '1 ', "1\n", '١٢٣', '1,000', '', [], true] as $bad) {
+    foreach (['1e3', '10.12345', '123456789012345', 0.1, 10, '+1', '.5', '1.', ' 1', '1 ', "1\n", '١٢٣', '1,000', [], true] as $bad) {
         expect(amountFails($bad))->toBeTrue('refuses '.json_encode($bad));
     }
+
+    // An empty value is the job of `required`, as for every Laravel rule.
+    expect(Validator::make(['amount' => ''], ['amount' => ['required', new Amount]])->fails())->toBeTrue();
 });
 
 it('R-09 fails with the code invalid_amount and its Arabic message', function () {

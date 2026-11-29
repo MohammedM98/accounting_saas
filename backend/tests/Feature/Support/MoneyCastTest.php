@@ -36,13 +36,13 @@ function moneyProbe(): Model
 
 it('R-09 reads and writes a decimal(18,4) column as a four-decimal string', function () {
     $saved = moneyProbe()->newQuery()->create(['amount' => '1234.5']);
-    $read = moneyProbe()->newQuery()->findOrFail($saved->getKey());
+    $read = moneyProbe()->newQuery()->whereKey($saved->getKey())->firstOrFail();
 
-    expect($saved->amount)->toBe('1234.5000')
-        ->and($read->amount)->toBe('1234.5000')
+    expect($saved->getAttribute('amount'))->toBe('1234.5000')
+        ->and($read->getAttribute('amount'))->toBe('1234.5000')
         ->and($read->toArray()['amount'])->toBe('1234.5000')
-        ->and(moneyProbe()->newQuery()->create(['amount' => '-0.0001'])->fresh()?->amount)->toBe('-0.0001')
-        ->and(moneyProbe()->newQuery()->create(['amount' => null])->fresh()?->amount)->toBeNull();
+        ->and(moneyProbe()->newQuery()->create(['amount' => '-0.0001'])->fresh()?->getAttribute('amount'))->toBe('-0.0001')
+        ->and(moneyProbe()->newQuery()->create(['amount' => null])->fresh()?->getAttribute('amount'))->toBeNull();
 });
 
 it('R-09 refuses a float and five decimals on write', function (mixed $bad) {
