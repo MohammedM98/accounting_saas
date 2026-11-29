@@ -1,0 +1,33 @@
+// Dates are sent `YYYY-MM-DD` and shown `dd/mm/yyyy`; moments are stored in UTC and shown in Asia/Hebron (C1).
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** `2026-03-01` → `01/03/2026`, by string, so no time zone can move the day. */
+export function formatDate(date: string): string {
+  const m = ISO_DATE.exec(date);
+  if (!m) throw new Error(`Not a date: "${date}"`);
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+const hebron = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Hebron',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+// A UTC moment as Laravel sends it: `2026-07-01T10:00:00.000000Z`. Without the `Z` it would be read as local time.
+const UTC_MOMENT = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d{1,3})?\d*Z$/;
+
+/** A UTC moment from the API → `dd/mm/yyyy HH:mm` in Asia/Hebron. */
+export function formatMoment(moment: string): string {
+  const m = UTC_MOMENT.exec(moment);
+  if (!m) throw new Error(`Not a moment: "${moment}"`);
+  const time = new Date(`${m[1]}${m[2] ?? ''}Z`);
+  if (Number.isNaN(time.getTime())) throw new Error(`Not a moment: "${moment}"`);
+  const part = Object.fromEntries(hebron.formatToParts(time).map((p) => [p.type, p.value]));
+  return `${part.day}/${part.month}/${part.year} ${part.hour}:${part.minute}`;
+}
