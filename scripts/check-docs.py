@@ -467,14 +467,14 @@ def endpoint_key(method, path):
 
 def contract_endpoints(cell):
     """Endpoints of a contract row's first cell: `GET /api/v1/x`, `POST`, `PUT /api/v1/x/{id}`, and suffixes like `/bounce`."""
-    out, methods, last = [], [], None
+    out, methods, pending, last = [], [], [], None
     for tok in re.findall(r"`([^`]+)`", cell):
         m = re.fullmatch(rf"((?:(?:{METHODS}),?\s*)+)\s*(/\S*)?", tok)
-        if m:
-            methods = re.findall(METHODS, m.group(1))
-            if m.group(2):
-                last = m.group(2)
-                out += [endpoint_key(x, last) for x in methods]
+        if m and not m.group(2):
+            pending += re.findall(METHODS, m.group(1))  # `GET`, `POST`, `DELETE /x`: all three take the next path
+        elif m:
+            methods, pending, last = pending + re.findall(METHODS, m.group(1)), [], m.group(2)
+            out += [endpoint_key(x, last) for x in methods]
         elif tok.startswith("/api/"):
             last = tok
             out += [endpoint_key(x, tok) for x in methods]
@@ -488,12 +488,17 @@ if all(read(f"packages/{pk}.md") for pk in PACKAGES) and all(read(f"screens/{g}.
     contract, guarded = {}, set()
     for pk in PACKAGES:
         part = re.search(r"^### 1\. Contract(.*?)^### 2\.", read(f"packages/{pk}.md"), flags=re.M | re.S)
+        expect(part, f"packages/{pk}.md: no '### 1. Contract' part")
         for line in (part.group(1) if part else "").splitlines():
             if not re.match(rf"^\| `({METHODS})", line):
                 continue
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             again = bool(re.search(r"\((?:un)?changed", cells[0]))
-            for a in re.findall(r"`([a-z-]+\.[a-z]+)`", cells[1] if len(cells) > 1 else ""):
+            who = cells[1] if len(cells) > 1 else ""
+            named_abilities = re.findall(r"`([a-z-]+\.[a-z]+)`", who)
+            expect(named_abilities or re.search(r"public|signed in|platform owner|\bas PK-\d\d|of (?:the|its) document", who),
+                   f"packages/{pk}.md: contract row {cells[0][:50]} names no ability of C5, nor public, signed in or platform owner")
+            for a in named_abilities:
                 expect(a in screen_ctx["abilities"], f"packages/{pk}.md: contract ability `{a}` is not in conventions C5")
                 guarded.add(a)
             for e in contract_endpoints(cells[0]):
@@ -517,12 +522,13 @@ if all(read(f"packages/{pk}.md") for pk in PACKAGES) and all(read(f"screens/{g}.
     # conventions C6: an amount column is flush right; no screen file says "end-aligned" (or "align to the end") for it
     for g in SCREEN_GROUPS:
         for line in read(f"screens/{g}.md").splitlines():
-            if line.startswith(("|", "- ")):
+            if not re.search(r"[Ss]ettled in `ST-07`", line):
                 expect(not re.search(r"end-aligned|align(?:s|ed)? to the end", line, flags=re.I),
                        f"screens/{g}.md says end-aligned, conventions C6 says flush right: {line[:70]}")
 if tests is not None:
+    sb_rows = {r[0].split()[0] for h, rows in md_tables(tests) if h and h[0] == "Item" for r in rows if r and r[0]}
     for n in range(1, 13):
-        expect(re.search(rf"\bSB-{n:02d}\b", tests), f"tests.md: no test named for SB-{n:02d}")
+        expect(f"SB-{n:02d}" in sb_rows, f"tests.md: no row naming the test of SB-{n:02d} in the security baseline table")
 
 # links between the docs must point at files that exist
 for path in DOCS.rglob("*.md"):

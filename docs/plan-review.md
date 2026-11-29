@@ -28,7 +28,7 @@ Each fix is in the file that owns the truth; nothing was renumbered and nothing 
 2. **Contract paths** (check 4): PK-06 `PUT /api/v1/journal-entries/{id}` (was without `{id}`), PK-08 `DELETE /api/v1/attachments/{id}` (same).
 3. **The preview names the period** (`ui-prompts.md` point 13): `POST /api/v1/journal-entries/preview` (S2-06, PK-05) and `POST /api/v1/invoices/preview` (S3-06, PK-07), the two previews whose confirmation names a period, answer `period` {`id`, `name`}.
 4. **Files ST-06 added are named by their steps** (`tests.md` section 12, points 4 and 5): `PK-00-P3-03` builds `backend/tests/Arch/ControllerTest.php`, `PK-00-P3-01` writes `.github/workflows/nightly.yml`, `PK-01-P6-02` adds the `e2e` job to `ci.yml`.
-5. **The security baseline in `tests.md`** (check 5): a table of SB-01 to SB-12 with their files and test names, from the rules.
+5. **The security baseline in `tests.md`** (check 5): a table of SB-01 to SB-12 with their files and test names, from the rules and the packages. Where the two name the test differently it says so: SB-04's architecture test is `InputTest.php` (PK-00) and its endpoint test `MassAssignmentTest.php` grows from PK-02; SB-05's test in PK-01 covers the PK-01 limiters, and `PK-01-P1-01` updates SB-05's Test line with the registration limit.
 6. **`number_taken`** (check 5): PK-03's `Sequence` contract names it; S1's error rule says a `409` code no screen names still shows its message.
 7. **Glossary C9** (check 11): the outgoing cheque's صادر، مصروف، مرتجع; the invoice's مدفوعة جزئياً، مدفوعة، ملغاة بمرتجع; and متأخرة.
 8. **The statistics strip in C6** (packages.md section 5): the page foundations and `StatsStrip` sit with the shell pieces, outside the 14 shared components, as PK-00 already builds them.
@@ -40,9 +40,9 @@ So that these keep holding during the build:
 
 - every endpoint under `/api/v1` named in a screen file is in a package contract, and every contract endpoint is named by a screen file;
 - each endpoint is introduced by exactly one package; a later package writes "(changed)" or "(unchanged)";
-- every ability in a contract is in conventions C5, and every ability of C5 guards a contract endpoint;
+- every contract row names an ability of conventions C5 (or says public, signed in or platform owner), and every ability of C5 guards a contract endpoint;
 - every error code of rules section 6 is named in a screen file and in a package file;
-- no column table or rule line of a screen file says "end-aligned" for an amount;
+- no line of a screen file says "end-aligned" (or "align to the end") for an amount, except the one that records the history of the decision;
 - `tests.md` names a test for every SB item, as it already did for every R and V.
 
 Each was seen to fail on a planted error before the files were put back.

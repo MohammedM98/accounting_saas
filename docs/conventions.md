@@ -199,7 +199,7 @@ The chart of accounts seeded for a new company marks these accounts with a `syst
 | Cheque | شيك |
 | Incoming cheque: In hand / Deposited / Collected / Bounced | في الصندوق / مودَع / محصَّل / مرتجع |
 | Outgoing cheque: Issued / Cleared / Returned | صادر / مصروف / مرتجع |
-| Invoice: Partly paid / Paid / Cancelled by a return | مدفوعة جزئياً / مدفوعة / ملغاة بمرتجع |
+| Invoice: Partially paid / Paid / Cancelled (by a return) | مدفوعة جزئياً / مدفوعة / ملغاة بمرتجع |
 | Overdue (calculated, beside the state) | متأخرة |
 | Statement of account | كشف حساب |
 | Debt aging | أعمار الديون |
