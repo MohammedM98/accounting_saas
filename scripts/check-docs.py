@@ -318,7 +318,12 @@ STEP_FIELDS = ("Does", "Files", "Test first", "Needs", "Done when")
 ONE_STEP_STAGES = ("P1", "P5", "P7", "P8")
 STEP = re.compile(r"^- \[[ x]\] `(PK-\d\d-P\d-\d\d)`\s+(\S.*)$")
 table_owner = dict(re.findall(r"^###\s+`([a-z_]+)`\s*\n+Package:\s*(PK-\d\d)", db or "", flags=re.M))
-rule_owner = dict(re.findall(r"^###\s+((?:R|V|SB)-\d\d)\b.*?^Package:\s*(PK-\d\d)", rules or "", flags=re.M | re.S))
+rule_blocks = re.split(r"^#+\s+`?((?:R|V|SB)-\d\d)\b.*$", rules or "", flags=re.M)
+rule_owner = {}
+for code, body in zip(rule_blocks[1::2], rule_blocks[2::2]):
+    m = re.search(r"^Package:\s*(PK-\d\d)", re.split(r"^#{1,3}\s", body, flags=re.M)[0], flags=re.M)
+    if m:
+        rule_owner[code] = m.group(1)
 screen_owner = {}
 for group in SCREEN_GROUPS:
     screen_owner.update(dict(re.findall(rf"^###\s+`?({group}-\d\d)\b.*\n+Package:\s*(PK-\d\d)", read(f"screens/{group}.md") or "", flags=re.M)))
@@ -352,7 +357,7 @@ for pk in PACKAGES:
     expect(listed(fields["Rules first built here"]) == own_rules, f"{where}: Rules line differs from rules.md: {sorted(own_rules)}")
     parts = re.split(r"^###\s+(\d)\.\s+(.+?)\s*$", text, flags=re.M)
     titles = [t for t in parts[2::3]]
-    expect(titles[:6] == list(PACKAGE_PARTS), f"{where}: parts are {titles}, expected {list(PACKAGE_PARTS)} first, numbered 1 to 6")
+    expect(titles[:6] == list(PACKAGE_PARTS) and parts[1::3][:6] == [str(n) for n in range(1, 7)], f"{where}: parts are {titles}, expected {list(PACKAGE_PARTS)} first, numbered 1 to 6")
     body = dict(zip(titles, parts[3::3]))
     examples = [l for l in body.get("Acceptance examples", "").splitlines() if l.startswith("- ")]
     expect(10 <= len(examples) <= 20, f"{where}: {len(examples)} acceptance examples, expected 10 to 20")
@@ -369,7 +374,7 @@ for pk in PACKAGES:
             continue
         m = STEP.match(line)
         if not m:
-            expect(not re.match(r"^- \[", line), f"{where}: step line not in the format '- [ ] `{pk}-Pn-nn` title': {line[:60]}")
+            expect(not re.match(r"^\s*[-*]\s+\[", line), f"{where}: step line not in the format '- [ ] `{pk}-Pn-nn` title': {line[:60]}")
             continue
         code = m.group(1)
         got = []

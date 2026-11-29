@@ -39,7 +39,7 @@ Each step writes reference files in English in `docs/` and a short Arabic summar
 - [x] `ST-03a`
 - [x] `ST-03b`
 - [x] `ST-03c`
-- [ ] `ST-04a`
+- [x] `ST-04a`
 - [ ] `ST-04b`
 - [ ] `ST-04c`
 - [ ] `ST-04d`
