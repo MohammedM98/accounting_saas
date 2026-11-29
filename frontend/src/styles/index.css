@@ -1,2 +1,53 @@
-/* Tailwind v4. The tokens (colours, type, spacing, radius, shadows) are added here by PK-00-P4-03 and P4-04. */
+/* Tailwind v4 with the AlignUI tokens (tokens.css). UI-2 (PK-00-P4-04) sets the design style there. */
 @import 'tailwindcss';
+/* Tailwind v4 replacement of the starter's `tailwindcss-animate` plugin (animate-in, fade-in, zoom-in…). */
+@import 'tw-animate-css';
+@import './tokens.css';
+
+/* The lint fixtures and their test name physical classes on purpose; those classes are not the app's. */
+@source not '../../eslint-fixtures';
+@source not '../test';
+
+/* The starter's `darkMode: ['class']`: dark comes from the `dark` class on <html> (ThemeProvider). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Tailwind v4 draws a border in `currentcolor` by default; v3, which the components were written for,
+ * drew it in gray-200. Kept as `npx @tailwindcss/upgrade` wrote it for the starter.
+ */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/*
+ * An icon that shows a direction (chevron, back and next arrow, undo, reply) is mirrored when the
+ * page reads right to left (ui-prompts 1.5), and not inside a left-to-right part such as a code or an
+ * amount. `rtl:` is refused by the lint, so the mirror has its name. (`:dir()` is not used: the CSS
+ * minifier rewrites it into language checks.)
+ */
+@utility mirror-rtl {
+  &:where([dir='rtl'], [dir='rtl'] *):not(:where([dir='ltr'], [dir='ltr'] *)) {
+    /* transform, not scale: it composes with the scale-* and translate-* utilities on the same icon */
+    transform: scaleX(-1);
+  }
+}
+
+/* CSS has no logical transform-origin: the corner at the end edge, for a badge placed with `end-`. */
+@utility origin-top-end {
+  transform-origin: top right;
+  &:where([dir='rtl'], [dir='rtl'] *):not(:where([dir='ltr'], [dir='ltr'] *)) {
+    transform-origin: top left;
+  }
+}
+@utility origin-bottom-end {
+  transform-origin: bottom right;
+  &:where([dir='rtl'], [dir='rtl'] *):not(:where([dir='ltr'], [dir='ltr'] *)) {
+    transform-origin: bottom left;
+  }
+}

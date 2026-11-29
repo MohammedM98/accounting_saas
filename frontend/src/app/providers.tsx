@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18n from 'i18next';
 import { useState, type ReactNode } from 'react';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
+import * as Tooltip from '@/components/ui/tooltip';
+import { ThemeProvider } from '@/hooks/use-theme';
 import ar from '@/locales/ar.json';
 
 // Arabic is the only language (C1).
@@ -30,7 +32,12 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <DirectionProvider dir='rtl'>{children}</DirectionProvider>
+        <DirectionProvider dir='rtl'>
+          {/* What the starter's layout put around every page: the theme and the tooltips' provider. */}
+          <ThemeProvider>
+            <Tooltip.Provider>{children}</Tooltip.Provider>
+          </ThemeProvider>
+        </DirectionProvider>
       </QueryClientProvider>
     </I18nextProvider>
   );
