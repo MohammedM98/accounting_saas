@@ -36,4 +36,13 @@ describe('touch targets', () => {
       .map((el) => `${el.closest<HTMLElement>('[data-testid^="ui-"]')?.dataset.testid}: <${el.tagName.toLowerCase()} class="${el.className.slice(0, 50)}">`);
     expect([...new Set(missing)]).toEqual([]);
   });
+
+  it('each control with a touch target is the containing block of its extension', async () => {
+    render(<App router={createMemoryRouter(routes, { initialEntries: ['/dev/ui'] })} />);
+    await screen.findAllByTestId(/^ui-/, {}, { timeout: 10000 });
+    const unpositioned = [...document.querySelectorAll<HTMLElement>('.touch-target')]
+      .filter((el) => !['relative', 'absolute', 'fixed', 'sticky'].some((p) => el.classList.contains(p)))
+      .map((el) => el.closest<HTMLElement>('[data-testid^="ui-"]')?.dataset.testid);
+    expect([...new Set(unpositioned)]).toEqual([]);
+  });
 });

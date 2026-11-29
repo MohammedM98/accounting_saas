@@ -15,9 +15,9 @@ const PAGINATION_NAV_ICON_NAME = 'PaginationNavIcon';
 const paginationVariants = tv({
   slots: {
     root: 'flex flex-wrap items-center justify-center',
-    item: 'touch-target flex items-center justify-center text-center text-label-sm text-text-sub-600 transition duration-200 ease-out',
+    item: 'touch-target relative flex items-center justify-center text-center text-label-sm text-text-sub-600 transition duration-200 ease-out',
     navButton:
-      'touch-target flex items-center justify-center text-text-sub-600 transition duration-200 ease-out',
+      'touch-target relative flex items-center justify-center text-text-sub-600 transition duration-200 ease-out',
     navIcon: 'size-5',
   },
   variants: {

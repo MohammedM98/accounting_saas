@@ -104,7 +104,7 @@ const TabMenuHorizontalTrigger = React.forwardRef<
       ref={forwardedRef}
       className={cn(
         // base
-        'touch-target group/tab-item h-12 py-3.5 text-label-sm text-text-sub-600 outline-hidden',
+        'touch-target relative group/tab-item h-12 py-3.5 text-label-sm text-text-sub-600 outline-hidden',
         'flex items-center justify-center gap-1.5',
         'transition duration-200 ease-out',
         // focus

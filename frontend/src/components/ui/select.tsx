@@ -13,7 +13,7 @@ export const selectVariants = tv({
   slots: {
     triggerRoot: [
       // base
-      'touch-target group/trigger min-w-0 shrink-0 bg-bg-white-0 shadow-regular-xs outline-hidden ring-1 ring-inset ring-stroke-soft-200',
+      'touch-target relative group/trigger min-w-0 shrink-0 bg-bg-white-0 shadow-regular-xs outline-hidden ring-1 ring-inset ring-stroke-soft-200',
       'text-paragraph-sm text-text-strong-950',
       'flex items-center text-start',
       'transition duration-200 ease-out',

@@ -54,11 +54,11 @@
 /*
  * Touch targets (conventions C6): below the md breakpoint (768 px) a control drawn smaller than
  * 44 x 44 px gets a transparent extension of its hit area, centred on it, and keeps its look. Added
- * once in the component's own file. The control becomes the extension's containing block.
+ * once in the component's own file, with `relative` beside it (not set here, so a caller's
+ * `absolute`, such as the modal's close button, wins through tailwind-merge rather than CSS order).
  */
 @utility touch-target {
   @media (width < 48rem) {
-    position: relative;
     &::after {
       content: '';
       position: absolute;

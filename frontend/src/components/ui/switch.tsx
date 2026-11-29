@@ -9,7 +9,7 @@ const Switch = React.forwardRef<
   return (
     <SwitchPrimitives.Root
       className={cn(
-        'touch-target group/switch block h-5 w-8 shrink-0 p-0.5 outline-hidden focus:outline-hidden',
+        'touch-target relative group/switch block h-5 w-8 shrink-0 p-0.5 outline-hidden focus:outline-hidden',
         className,
       )}
       ref={forwardedRef}
