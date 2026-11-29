@@ -181,8 +181,11 @@ def check_screens(group, text, ctx):
                         cell = r[col] if col < len(r) else ""
                         names = re.findall(r"`([^`]+)`", cell)
                         expect(names, f"{where} part 2: row '{r[0]}' has no API field in backticks")
-                        marked = re.search(r"calculated|input only|setting key", " ".join(r))
+                        rules_cell = r[h.index("Rules")] if "Rules" in h and h.index("Rules") < len(r) else ""
+                        marked = re.search(r"calculated|input only|setting key", rules_cell)
                         for f in names:
+                            if marked:
+                                ctx["marked"].add(re.split(r"[.\[\]]+", f.strip("[]."))[-1])
                             last = re.split(r"[.\[\]]+", f.strip("[]."))[-1]
                             expect(last in ctx["columns"] or marked,
                                    f"{where}: API field `{f}` is not a column of database.md and not marked 'calculated', 'input only' or 'setting key'")
@@ -197,12 +200,21 @@ def check_screens(group, text, ctx):
                                 known = ctx["abilities"] if label == "Ability" else ctx["codes"]
                                 expect(tok in known, f"{where} part 3: {label.lower()} `{tok}` is not in "
                                        + ("conventions C5" if label == "Ability" else "rules.md section 6"))
+            if n == "5":
+                for line in part.splitlines():
+                    # a name before " {" is a nested object (a relation), known from then on; names inside "{…} (calculated" are calculated
+                    for group_ in re.findall(r"\{([^{}]*)\}\s*\(calculated", line):
+                        ctx["marked"] |= set(re.findall(r"`([a-z_]+)`", group_))
+                    ctx["marked"] |= set(re.findall(r"`([a-z_]+)`[^`]{0,40}\(calculated", line))
+                    ctx["marked"] |= set(re.findall(r"`([a-z_]+)`\s*\{", line))
+                    for tok in re.findall(r"`([a-z_]+)`(?!\s*\{)", line):
+                        ctx["p5"].append((tok, where, line))
             if n == "8":
                 lines = [l for l in part.splitlines() if l.startswith("- ")]
                 expect(3 <= len(lines) <= 6, f"{where} has {len(lines)} acceptance examples, expected 3 to 6")
                 expect(all(re.match(r"- Given .+ when .+ then .+", l) for l in lines),
                        f"{where}: every acceptance example reads 'Given … when … then …'")
-                expect(any(re.search(r"refus|`[a-z_]+`|\b4\d\d\b", l) for l in lines),
+                expect(any(re.search(r"refus|\b4\d\d\b", l) or set(re.findall(r"`([a-z_]+)`", l)) & ctx["codes"] for l in lines),
                        f"{where}: no acceptance example for a refused action")
         who = " ".join(re.findall(r"^- Who:(.+)$", body, flags=re.M))
         for tok in re.findall(r"`([a-z-]+\.[a-z]+)`", who):
@@ -262,11 +274,14 @@ conv = read("conventions.md") or ""
 c5 = re.search(r"^## C5\..*?(?=^## )", conv, flags=re.M | re.S)
 screen_ctx = {
     "columns": set(re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", db or "", flags=re.M)),
-    "abilities": set(re.findall(r"`([a-z-]+\.[a-z]+)`", c5.group(0))) if c5 else set(),
+    "abilities": {a for h, rows in md_tables(c5.group(0) if c5 else "") for r in rows for a in re.findall(r"`([a-z-]+\.[a-z]+)`", r[0])},
     "codes": {re.sub(r"`", "", r[0]) for h, rows in md_tables(section(rules or "", 6)) if h and h[0] == "Code" for r in rows},
     "rule_ids": set(re.findall(r"^#+\s+`?((?:R|V|SB)-\d\d)\b", rules or "", flags=re.M)),
-    "defined": [], "used": [],
+    "db_tokens": set(re.findall(r"`([a-z_]+)`", db or "")),
+    "defined": [], "used": [], "marked": set(), "p5": [],
 }
+# words of the API shape itself (conventions C4), not database fields
+API_WORDS = set("data meta page per_page total sort search format include xlsx pdf null file errors message".split())
 screen_owners = []
 for group, count in SCREEN_GROUPS.items():
     text = read(f"screens/{group}.md")
@@ -281,6 +296,10 @@ for group, count in SCREEN_GROUPS.items():
     expect([n for n, _ in owners] == [f"{n:02d}" for n in range(1, count + 1)],
            f"screens/{group}.md: {len(owners)} screens with a 'Package:' line, expected {count} numbered in order")
     screen_owners += [p for _, p in owners]
+# every field named in an API part exists in database.md, or is marked in a part 2, or says "(calculated" itself
+known = screen_ctx["db_tokens"] | screen_ctx["marked"] | screen_ctx["codes"] | API_WORDS
+for tok, where, line in screen_ctx["p5"]:
+    expect(tok in known, f"{where} part 5: `{tok}` is not in database.md, not marked in a Fields table, and not '(calculated …)' in an API part")
 # an endpoint is described once (in bold), and every other mention points at a description
 defined = [e for e, _, _ in screen_ctx["defined"]]
 expect(len(defined) == len(set(defined)), f"screens: endpoints described twice: {sorted({e for e in defined if defined.count(e) > 1})}")
