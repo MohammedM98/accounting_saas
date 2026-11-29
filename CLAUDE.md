@@ -10,10 +10,12 @@ The owner reads Arabic. Talk to the owner in Arabic. Write code, commit messages
 | --- | --- |
 | Scope, packages, workflow | `docs/accounting-saas.md` |
 | The ordered list of steps and which one is next | `docs/steps.md` |
+| How code and plan files are written (money, API, structure, abilities, glossary) | `docs/conventions.md` |
+| The full instructions of each planning step | `docs/briefs/ST-nn.md` |
 | Tables and columns | `docs/database.md` |
 | Fixed rules (R), validations (V), security baseline (SB), automatic entries | `docs/rules.md` |
-| The 56 screens | `docs/screens.md` |
-| The 13 packages and their coded steps | `docs/packages.md` |
+| The 56 screens | `docs/screens/S1.md` … `S5.md` |
+| The 13 packages and their coded steps | `docs/packages/PK-00.md` … `PK-12.md` |
 | UI prompts | `docs/ui-prompts.md` |
 | Tests and automation | `docs/tests.md` |
 
@@ -23,8 +25,9 @@ A file that does not exist yet has not been written yet; its step in `docs/steps
 
 1. Read `docs/steps.md`. Do the one step you were given, and nothing from the next step.
 2. If the step before it is not ticked, stop and say so.
-3. Read the plan files the step names before writing anything.
-4. When the plan and the task disagree, the plan wins, or the plan is changed first in its own commit.
+3. Read `docs/conventions.md`, the step's brief or package file, and the plan files it names, before writing anything. Follow the brief's format exactly; `scripts/check-docs.py` counts headings.
+4. Do not guess. If the plan files do not answer a question, take the safest reading, write it under "Points for the owner" in the step's Arabic summary, and say it in the report.
+5. When the plan and the task disagree, the plan wins, or the plan is changed first in its own commit.
 
 ## Closing a step: test, then review, then report
 

@@ -1,0 +1,184 @@
+# Conventions
+
+How every session writes code and plan files, so that work done in separate sessions fits together. Where a line says "default", PK-00 may change it once, in this file, before any package depends on it.
+
+## C1. Language and wording
+
+- Code, identifiers, commit messages, reference files in `docs/`: English.
+- Everything the user sees in the program: Arabic, from translation files. No Arabic text inside components or PHP classes.
+- Arabic terms are fixed in one glossary (section C9). Use the same word for the same thing on every screen.
+- Digits are Western (0–9). Dates are Gregorian, shown `dd/mm/yyyy`, sent and stored `YYYY-MM-DD`. Times are stored in UTC and shown in `Asia/Hebron`.
+
+## C2. Money
+
+- MySQL: `decimal(18,4)` for amounts, `decimal(18,8)` for exchange rates, `decimal(7,4)` for percentages.
+- PHP: amounts are numeric strings, calculated with `bcmath` at scale 4 through one helper class `Money` (add, sub, mul, div, compare, round). No `float`, no `(float)`, no `round()` on money, no `+` between amounts.
+- JSON: amounts are strings, always four decimals: `"1234.5000"`. The frontend shows them with the currency's decimal places (ILS 2, USD 2, JOD 3) and never calculates with them.
+- Rounding is half up. A document line is rounded to the currency's decimal places; totals are sums of rounded lines.
+- Base amount = `round(amount × exchange_rate, currency decimals of the base currency)`. The exchange rate means: one unit of the foreign currency equals this many units of the base currency. The base currency always has rate `1`.
+- When the base debit and base credit of a foreign-currency entry differ by rounding only, the difference goes to the system account `rounding`, as its own line. A difference of more than `0.05` in base currency is an error, not rounding.
+
+## C3. Backend structure (Laravel, PHP 8.3)
+
+```
+backend/app/Modules/<Module>/
+  Models/  Enums/  Services/  Policies/
+  Http/Controllers/  Http/Requests/  Http/Resources/
+  routes.php
+backend/app/Support/         Money, TenantContext, BelongsToTenant, AuditLogger, Sequence
+backend/database/migrations  one migration per table, named by package order
+backend/database/seeders
+backend/lang/ar              validation and message texts
+backend/tests/Feature/<Module>/   endpoint tests
+backend/tests/Unit/<Module>/      service tests
+backend/tests/Rules/              one file per fixed rule: R01Test.php … R12Test.php
+backend/tests/Arch/               architecture tests
+```
+
+Modules: `Core`, `Accounting`, `Trade`, `Reports`, `Platform`.
+
+- A controller does three things: authorize, call one service method, return a resource. No query building and no arithmetic in controllers.
+- Every write goes through a service method wrapped in one database transaction.
+- Input is validated in a Form Request. Models list `$fillable`; never `$guarded = []`.
+- Output goes through an API Resource that lists its fields. Never return a model directly.
+- States are PHP backed enums, stored as strings.
+- Tests: Pest. Every endpoint has at least: a success test, a validation test, a wrong-role test, and an other-company test.
+
+### Company isolation
+
+- `TenantContext` holds the current company for the request. Middleware sets it from the signed-in user.
+- Every company-owned model uses the trait `BelongsToTenant`: a global scope adds `where tenant_id = current`, and `creating` fills `tenant_id`. `tenant_id` is never accepted from input.
+- A record of another company answers `404`, never `403`, so its existence is not revealed.
+- `exists` and `unique` validation rules always include the company.
+- Queued jobs carry the company id and set `TenantContext` before they run.
+- The platform owner's routes live under `/api/v1/platform`, use their own middleware, and never set a company context.
+
+## C4. API
+
+- Base path `/api/v1`. JSON only. Sign-in by Sanctum cookie session; the frontend calls `/sanctum/csrf-cookie` first.
+- Resource names are plural and kebab-case: `/journal-entries`, `/cash-accounts`.
+- Standard actions: `GET /x` (list), `POST /x`, `GET /x/{id}`, `PUT /x/{id}`, `DELETE /x/{id}` (drafts and unused records only).
+- State changes are their own endpoints: `POST /journal-entries/{id}/post`, `/reverse`, `POST /invoices/{id}/approve`, `POST /periods/{id}/lock`.
+- List parameters: `page`, `per_page` (default 25, maximum 100), `sort=-date` (minus means descending), `filter[status]=posted`, `search=`.
+
+Response shapes:
+
+```json
+{ "data": { "id": 1 } }
+{ "data": [], "meta": { "page": 1, "per_page": 25, "total": 0 } }
+{ "message": "نص عربي للمستخدم", "code": "period_locked", "errors": { "entry_date": ["..."] } }
+```
+
+| Status | When |
+| --- | --- |
+| 200, 201 | Success |
+| 401 | Not signed in |
+| 403 | Signed in, but the role does not allow it |
+| 404 | Not found, or belongs to another company |
+| 409 | The state forbids it: already posted, period locked, number taken. Always with a `code` |
+| 422 | Validation failed. Always with `errors` by field |
+| 423 | Subscription expired or suspended: the company is read-only |
+| 429 | Too many attempts |
+
+Every error `code` is listed in `docs/rules.md` beside the rule that produces it.
+
+## C5. Abilities and roles
+
+Abilities are named `resource.action`. Policies check abilities, never role names.
+
+| Ability | Owner | Accountant | Data entry | Viewer |
+| --- | --- | --- | --- | --- |
+| `users.manage`, `roles.view`, `branches.manage`, `settings.manage`, `subscription.manage`, `data.export` | yes | | | |
+| `audit.view` | yes | yes | | |
+| `data.import` | yes | yes | | |
+| `accounts.manage`, `cost-centers.manage`, `currencies.manage`, `periods.manage`, `periods.lock`, `taxes.manage`, `cash-accounts.manage` | yes | yes | | |
+| `journal.create`, `journal.post`, `journal.reverse` | yes | yes | | |
+| `partners.manage` | yes | yes | | |
+| `invoices.create`, `invoices.approve`, `vouchers.create`, `vouchers.post`, `cheques.manage` | yes | yes | yes | |
+| `accounts.view`, `journal.view`, `partners.view`, `invoices.view`, `vouchers.view`, `cheques.view` | yes | yes | partners, invoices, vouchers, cheques only | yes |
+| `reports.view` | yes | yes | | yes |
+
+Data entry approves invoices and posts vouchers, because those documents build their own entries; it never touches manual journal entries or periods. This reading of section A6 is for the owner to confirm in `ST-02`.
+
+## C6. Frontend structure (React, TypeScript, Vite)
+
+```
+frontend/src/
+  app/               providers, router, layout shell
+  features/<area>/<screen>/   one folder per screen: Page.tsx, parts, api.ts, schema.ts
+  components/ui/     AlignUI components
+  components/shared/ the 14 shared components
+  lib/               api client, money and date formatting, permissions
+  locales/ar.json
+```
+
+Defaults: React Router, TanStack Query for server data, React Hook Form with Zod for forms, `react-i18next` for texts, Vitest for unit tests, Playwright for the critical screens.
+
+- `<html lang="ar" dir="rtl">`. Use logical CSS only: `ms-`, `me-`, `ps-`, `pe-`, `start`, `end`. Never `ml-`, `mr-`, `left`, `right`. Amounts, codes and numbers are shown left to right inside right-to-left text (`dir="ltr"` on the value) and aligned to the end in table columns, with tabular figures.
+- A screen contains no calculation. Totals come from the API. A form may show a running total only if it comes from a `POST …/preview` call to the server.
+- Every screen has four states: loading (skeleton), empty (with the next action), error (with retry), and the data.
+- A button for an action the role may not do is not shown.
+- Server validation errors are shown beside their field; a `409` or `423` is shown as a message at the top of the form.
+
+### The 14 shared components
+
+`PageHeader`, `DataTable`, `FilterBar`, `FormField`, `MoneyInput`, `DateInput`, `EntityPicker` (searchable picker for accounts, partners, cost centers, taxes), `LinesEditor` (rows of a document), `TotalsPanel`, `StatusBadge`, `ConfirmDialog`, `Toast`, `StateBlock` (loading, empty, error), `PrintLayout`.
+
+### The five pattern screens
+
+Each is the first of its kind in build order. The owner approves it before other screens copy it.
+
+| Kind | Pattern screen |
+| --- | --- |
+| List | S1-08 Users |
+| Simple form | S1-09 User form |
+| Document form with lines | S2-06 Journal entry form |
+| Document view and print | S2-07 Journal entry view |
+| Report | S2-09 General ledger |
+
+## C7. System accounts
+
+The chart of accounts seeded for a new company marks these accounts with a `system_key`. Services find them by key, never by code or name.
+
+`receivables`, `payables`, `notes_receivable` (cheques in hand), `cheques_under_collection`, `notes_payable` (cheques issued), `vat_output`, `vat_input`, `retained_earnings`, `opening_balances`, `fx_gain_loss`, `rounding`.
+
+## C8. Step codes
+
+`PK-nn-Ps-tt`: package, stage, step. Stages: `P1` define, `P2` database, `P3` backend, `P4` frontend, `P5` security, `P6` tests, `P7` verify, `P8` close. Example: `PK-05-P3-03` is the third backend step of the journal package.
+
+## C9. Glossary (Arabic terms on screen)
+
+| English | Arabic |
+| --- | --- |
+| Chart of accounts | شجرة الحسابات |
+| Account | حساب |
+| Group account / final account | حساب رئيسي / حساب فرعي |
+| Journal entry | قيد يومية |
+| Debit / Credit | مدين / دائن |
+| Post / Posted | ترحيل / مرحَّل |
+| Reverse / Reversed | عكس / معكوس |
+| Draft | مسودة |
+| Fiscal year / Period | سنة مالية / فترة |
+| Lock / Locked | إقفال / مقفلة |
+| Cost center | مركز تكلفة |
+| Customer / Supplier | عميل / مورد |
+| Sales invoice / Purchase invoice | فاتورة مبيعات / فاتورة مشتريات |
+| Sales return / Purchase return | مرتجع مبيعات / مرتجع مشتريات |
+| Approve / Approved | اعتماد / معتمدة |
+| Receipt voucher / Payment voucher | سند قبض / سند صرف |
+| Cash box / Bank account | صندوق / حساب بنكي |
+| Cheque | شيك |
+| In hand / Deposited / Collected / Bounced | في الصندوق / مودَع / محصَّل / مرتجع |
+| Statement of account | كشف حساب |
+| Debt aging | أعمار الديون |
+| General ledger | دفتر الأستاذ |
+| Trial balance | ميزان المراجعة |
+| Income statement | قائمة الدخل |
+| Balance sheet | الميزانية العمومية |
+| Tax (VAT) | ضريبة القيمة المضافة |
+| Exchange rate | سعر الصرف |
+| Branch | فرع |
+| Audit log | سجل التدقيق |
+| Subscription / Plan | اشتراك / باقة |
+
+The accountant reviews this glossary with the chart of accounts in week 4.
