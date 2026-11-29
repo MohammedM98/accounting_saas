@@ -2,6 +2,8 @@
 
 namespace Tests\Arch;
 
+use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Response;
 use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -208,6 +210,130 @@ final class Scan
         sort($found, SORT_NATURAL);
 
         return $found;
+    }
+
+    /**
+     * SB-04: under $root, no `$guarded = []` (Pint turns array() into []), no unguard(, and no read of the whole input
+     * ($request->all(), ->input(), ->post(), ->query(), ->collect(), ->json() without a key, and
+     * ->except( at all, on $request, request() or the Request facade); in the controllers under
+     * $modules, no plain request class (Illuminate\Http\Request under any alias, the bare
+     * FormRequest, the Request facade) and no request( helper, so input arrives only through a
+     * Form Request.
+     *
+     * @return list<string>
+     */
+    public static function input(string $root, string $modules): array
+    {
+        $found = self::scan($root, function (array $t, int $i): ?string {
+            $token = $t[$i];
+            if ($token->is(T_VARIABLE) && $token->text === '$guarded' && ($t[$i + 1] ?? null)?->text === '='
+                && ($t[$i + 2] ?? null)?->text === '[' && ($t[$i + 3] ?? null)?->text === ']') {
+                return '$guarded = []';
+            }
+            if (self::isName($token, ['unguard', 'unguarded']) && self::isCall($t, $i)) {
+                return "{$token->text}(";
+            }
+            if (! self::isName($token, ['all', 'input', 'post', 'query', 'collect', 'json', 'except']) || ! self::isCall($t, $i)
+                || ! ($t[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON])) {
+                return null;
+            }
+            $whole = $token->text === 'except' || ($t[$i + 2] ?? null)?->text === ')';
+            $receiver = match (true) {
+                ($t[$i - 2] ?? null)?->text === '$request' => '$request->',
+                ($t[$i - 2] ?? null)?->text === ')' && ($t[$i - 3] ?? null)?->text === '(' && self::isName($t[$i - 4] ?? null, ['request']) => 'request()->',
+                $t[$i - 1]->is(T_DOUBLE_COLON) && self::isName($t[$i - 2] ?? null, ['Request']) => 'Request::',
+                default => null,
+            };
+
+            return $whole && $receiver !== null ? $receiver.$token->text.($token->text === 'except' ? '(' : '()') : null;
+        });
+
+        $request = ['illuminate\\http\\request', 'illuminate\\foundation\\http\\formrequest',
+            'illuminate\\support\\facades\\request', 'symfony\\component\\httpfoundation\\request'];
+        foreach (glob($modules.'/*/Http/Controllers', GLOB_ONLYDIR) ?: [] as $folder) {
+            $found = [...$found, ...self::scan($folder, function (array $t, int $i) use ($request): ?string {
+                $token = $t[$i];
+                if ($token->is([T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED]) && in_array(strtolower(ltrim($token->text, '\\')), $request, true)) {
+                    return ltrim($token->text, '\\');
+                }
+                if (self::isName($token, ['Request']) && ! $token->is(T_NAME_QUALIFIED) && ($t[$i + 1] ?? null)?->is(T_DOUBLE_COLON)) {
+                    return 'Request::';
+                }
+
+                return self::isFunctionCall($t, $i, ['request']) ? 'request(' : null;
+            })];
+        }
+        sort($found, SORT_NATURAL);
+
+        return $found;
+    }
+
+    /**
+     * SB-08: every public method of a controller under $modules declares an API Resource as its
+     * return type (a JsonResource or a collection of one), or Illuminate\Http\Response for an
+     * empty 204; and no controller calls response( with a body or ->json(.
+     *
+     * @return list<string>
+     */
+    public static function responses(string $modules): array
+    {
+        $found = [];
+        foreach (glob($modules.'/*/Http/Controllers', GLOB_ONLYDIR) ?: [] as $folder) {
+            $found = [...$found, ...self::scan($folder, function (array $t, int $i): ?string {
+                if (self::isFunctionCall($t, $i, ['response']) && ($t[$i + 2] ?? null)?->text !== ')') {
+                    return 'response(…)';
+                }
+
+                return self::isMethodCall($t, $i, ['json']) ? '->json(' : null;
+            })];
+            foreach (self::classesIn($folder) as $class) {
+                foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+                    if ($method->class !== $class || $method->isStatic() || str_starts_with($method->name, '__')) {
+                        continue;
+                    }
+                    $type = $method->getReturnType();
+                    $name = $type instanceof \ReflectionNamedType && ! $type->allowsNull() ? $type->getName() : null;
+                    if ($name !== null && (is_a($name, JsonResource::class, true)
+                        || $name === Response::class)) {
+                        continue;
+                    }
+                    $file = self::relative((string) $method->getFileName(), self::backend());
+                    $found[] = "{$file}:{$method->getStartLine()}  {$method->name}(): ".($type === null ? 'no type' : (string) $type);
+                }
+            }
+        }
+        sort($found, SORT_NATURAL);
+
+        return $found;
+    }
+
+    /**
+     * The classes declared in the PHP files under $root, read from their tokens.
+     *
+     * @return list<class-string>
+     */
+    private static function classesIn(string $root): array
+    {
+        $classes = [];
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
+            if (! str_ends_with((string) $file, '.php')) {
+                continue;
+            }
+            $t = array_values(array_filter(PhpToken::tokenize((string) file_get_contents((string) $file)), fn (PhpToken $token): bool => ! $token->isIgnorable()));
+            $namespace = '';
+            foreach (array_keys($t) as $i) {
+                if ($t[$i]->is(T_NAMESPACE) && isset($t[$i + 1])) {
+                    $namespace = $t[$i + 1]->text.'\\';
+                }
+                if ($t[$i]->is(T_CLASS) && ($t[$i + 1] ?? null)?->is(T_STRING) && ! ($t[$i - 1] ?? null)?->is([T_DOUBLE_COLON, T_NEW])) {
+                    /** @var class-string $class */
+                    $class = $namespace.$t[$i + 1]->text;
+                    $classes[] = $class;
+                }
+            }
+        }
+
+        return $classes;
     }
 
     /**
