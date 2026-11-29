@@ -6,7 +6,7 @@ Exit code 0 = consistent, 1 = at least one difference.
 """
 import re
 import sys
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
@@ -71,15 +71,20 @@ def md_tables(text):
     return out
 
 
-def amount(cell):
+def amount(cell, where):
     cell = cell.replace("*", "").replace(",", "").strip()
-    return Decimal(cell) if cell else Decimal(0)
+    try:
+        return Decimal(cell) if cell else Decimal(0)
+    except InvalidOperation:
+        errors.append(f"{where}: '{cell}' is not an amount")
+        return Decimal(0)
 
 
 def check_rules(text, conventions):
     """Brief ST-02 test: fields of every rule, error codes both ways, system keys, worked examples."""
     fields = ("Statement:", "Enforced in:", "Error:", "Test:", "Package:")
-    blocks = re.split(r"^###\s+((?:R|V|SB)-\d\d)\b.*$", text, flags=re.M)
+    blocks = re.split(r"^#+\s+`?((?:R|V|SB)-\d\d)\b.*$", text, flags=re.M)
+    expect(len(blocks[1::2]) == 58, f"rules.md: {len(blocks[1::2])} rule blocks, expected 58")
     used = set()
     for code, body in zip(blocks[1::2], blocks[2::2]):
         body = re.split(r"^#{1,3}\s", body, flags=re.M)[0]
@@ -91,7 +96,9 @@ def check_rules(text, conventions):
         expect(any(re.match(r"Package:\s*PK-\d\d", l) for l in lines), f"rules.md: {code} 'Package:' does not name PK-nn")
         for l in lines:
             if l.startswith("Error:"):
-                used |= set(re.findall(r"`([a-z_]+)`", l))
+                # a code is a backticked token after an HTTP status: "409 `a`" or "422 `a`, `b` or `c`"
+                for group in re.findall(r"\b\d{3}\s+((?:`[a-z0-9_]+`(?:,\s*|\s+or\s+)?)+)", l):
+                    used |= set(re.findall(r"`([a-z0-9_]+)`", group))
     listed = set()
     for header, rows in md_tables(section(text, 6)):
         if header and header[0] == "Code":
@@ -102,6 +109,8 @@ def check_rules(text, conventions):
     c7 = re.search(r"^## C7\..*?(?=^## )", conventions, flags=re.M | re.S)
     keys = set(re.findall(r"`([a-z_]+)`", c7.group(0))) if c7 else set()
     expect(keys, "conventions.md: no system keys found in C7")
+    for key in re.findall(r"system_key\s*=\s*'([a-z_]+)'", text):
+        expect(key in keys, f"rules.md: system_key = '{key}' is not a system key of conventions C7")
     auto = section(text, 4)
     for header, rows in md_tables(auto):
         if "Account" in header:
@@ -112,15 +121,20 @@ def check_rules(text, conventions):
     examples = re.split(r"^####\s+(Example \d+)\b.*$", auto, flags=re.M)
     expect(len(examples) >= 5, "rules.md: section 4 needs the two worked examples ('#### Example 1', '#### Example 2')")
     for name, body in zip(examples[1::2], examples[2::2]):
-        for header, rows in md_tables(body):
-            if "Base debit" in header and "Base credit" in header:
-                d, c = header.index("Base debit"), header.index("Base credit")
-                lines = [r for r in rows if "Total" not in r[1]]
-                total = [r for r in rows if "Total" in r[1]]
-                dr, cr = sum(amount(r[d]) for r in lines), sum(amount(r[c]) for r in lines)
-                expect(dr == cr and dr > 0, f"rules.md: {name} does not balance ({dr} / {cr})")
-                expect(len(total) == 1 and amount(total[0][d]) == dr and amount(total[0][c]) == cr,
-                       f"rules.md: {name} total row differs from its lines")
+        found = [(h, rows) for h, rows in md_tables(body) if "Base debit" in h and "Base credit" in h]
+        expect(len(found) == 1, f"rules.md: {name} needs one table with 'Base debit' and 'Base credit' columns")
+        for header, rows in found:
+            d, c = header.index("Base debit"), header.index("Base credit")
+            short = [r for r in rows if len(r) != len(header)]
+            expect(not short, f"rules.md: {name} has rows with the wrong number of cells")
+            rows = [r for r in rows if len(r) == len(header)]
+            is_total = lambda r: any("Total" in cell for cell in r)
+            lines, total = [r for r in rows if not is_total(r)], [r for r in rows if is_total(r)]
+            dr = sum(amount(r[d], name) for r in lines)
+            cr = sum(amount(r[c], name) for r in lines)
+            expect(dr == cr and dr > 0, f"rules.md: {name} does not balance ({dr} / {cr})")
+            expect(len(total) == 1 and amount(total[0][d], name) == dr and amount(total[0][c], name) == cr,
+                   f"rules.md: {name} total row differs from its lines")
 
 
 assert len(TABLES) == 30 and sum(SCREEN_GROUPS.values()) == 56

@@ -38,7 +38,7 @@ These never bend. Each has a file in `backend/tests/Rules/` (conventions C3) who
 ### R-01 Entries balance
 
 Statement: A booked entry has at least two lines, and the sum of its base debits equals the sum of its base credits and is above zero.
-Enforced in: database constraint (`journal_entries` check `status = 'draft' OR (total_debit = total_credit AND total_debit > 0)`); PostingService (counts the lines, adds the `rounding` line of conventions C2, then compares the sums and refuses a difference above `0.05`; it writes `total_debit` and `total_credit` itself).
+Enforced in: database constraint (`journal_entries` check `status = 'draft' OR (total_debit = total_credit AND total_debit > 0)`); PostingService (counts the lines; when at least one line is not in the base currency and the base sides differ by `0.05` or less, adds the `rounding` line of conventions C2; then compares the sums and refuses any difference; it writes `total_debit` and `total_credit` itself). An entry whose lines are all in the base currency gets no rounding line: any difference is refused.
 Error: 422 `entry_unbalanced`, or 422 `entry_too_few_lines`, with the field lines.
 Test: `backend/tests/Rules/R01Test.php`: posts an entry with debit 100 and credit 99.99 through the API and through `PostingService::post()`; posts a one-line entry; posts a USD entry whose base sides differ by `0.06` (refused) and by `0.01` (accepted with a `rounding` line); updates `total_debit` of a posted entry by raw SQL and expects the database check to refuse it.
 Package: PK-05
@@ -219,7 +219,7 @@ Package: PK-05
 
 Statement: A draft journal entry may be saved with unequal sides or a single line, so work can be kept; only posting asks for balance (R-01).
 Enforced in: Form Request of the draft (does not compare the sides); PostingService (applies R-01 at posting).
-Error: None when saving a draft; posting it returns R-01's `entry_unbalanced`.
+Error: None when saving a draft; posting it returns 422 `entry_unbalanced` (R-01).
 Test: `JournalEntriesTest.php` › `V-11 saves an unbalanced draft and refuses to post it`: saves a draft with debit 100 and credit 90 (201), then posts it (422 from R-01).
 Package: PK-05
 
@@ -401,10 +401,10 @@ Package: PK-10
 
 ### V-34 Imported opening balances
 
-Statement: An opening-balance file is posted whole or not at all: every row names an existing, final, active account of the company (never a cheque account), control-account rows name a partner (V-15), the debits equal the credits, and the company has no opening entry yet in that fiscal year.
+Statement: An opening-balance file is posted whole or not at all: every row names an existing, final, active account of the company (never a cheque account), control-account rows name a partner (V-15), the debits equal the credits, and the fiscal year has no opening entry that is still live (an opening entry that was reversed does not count).
 Enforced in: the import service (validates every row first, collects every error by row number, then posts one `opening` entry through PostingService in one transaction); Policy (`data.import`).
 Error: 422 `import_invalid`, with errors keyed by row number.
-Test: `backend/tests/Feature/Platform/ImportTest.php` › `V-34 refuses the whole file when one row is wrong`: a file of 50 rows with one unknown account code, one with a group account, one that does not balance by 0.01, one with a row on `notes_receivable`; each leaves no entry and no row written; a correct file posts one entry.
+Test: `backend/tests/Feature/Platform/ImportTest.php` › `V-34 refuses the whole file when one row is wrong`: a file of 50 rows with one unknown account code, one with a group account, one that does not balance by 0.01, one with a row on `notes_receivable`; each leaves no entry and no row written; a correct file posts one entry; a second file is refused until that entry is reversed, and then accepted.
 Package: PK-11
 
 ---
@@ -746,11 +746,13 @@ A command `php artisan books:check` runs these ten checks for every company. It 
 ```sql
 SELECT je.tenant_id, je.id
 FROM journal_entries je
-JOIN journal_lines jl ON jl.tenant_id = je.tenant_id AND jl.journal_entry_id = je.id
+LEFT JOIN journal_lines jl ON jl.tenant_id = je.tenant_id AND jl.journal_entry_id = je.id
 WHERE je.status IN ('posted', 'reversed')
 GROUP BY je.tenant_id, je.id, je.total_debit, je.total_credit
-HAVING COUNT(*) < 2 OR SUM(jl.base_debit) <> SUM(jl.base_credit)
-    OR SUM(jl.base_debit) <> je.total_debit OR SUM(jl.base_credit) <> je.total_credit;
+HAVING COUNT(jl.id) < 2
+    OR COALESCE(SUM(jl.base_debit), 0) <> COALESCE(SUM(jl.base_credit), 0)
+    OR COALESCE(SUM(jl.base_debit), 0) <> je.total_debit
+    OR COALESCE(SUM(jl.base_credit), 0) <> je.total_credit;
 ```
 
 2. **The trial balance balances**, for the company and for each fiscal year.
@@ -809,7 +811,7 @@ HAVING SUM(amt) <> 0;
 
 6. **The balance of `notes_payable` equals the outgoing cheques issued**, per currency: query 4 with `system_key = 'notes_payable'`, `credit - debit`, `direction = 'outgoing'` and `status = 'issued'`.
 
-7. **Each cash account's balance equals its ledger account's balance**: the movement its vouchers and cheque events give equals the lines those documents put on its ledger account, and a cash box's ledger balance is never below zero.
+7. **Each cash account's balance equals its ledger account's balance**: the movement its vouchers and cheque events give equals the lines those documents put on its ledger account, and a cash box's ledger balance is not below zero at the end of any day.
 
 ```sql
 SELECT tenant_id, cash_account_id, SUM(amt) AS difference FROM (
@@ -826,13 +828,17 @@ SELECT tenant_id, cash_account_id, SUM(amt) AS difference FROM (
 ) x
 GROUP BY tenant_id, cash_account_id
 HAVING SUM(amt) <> 0;
--- and: cash boxes below zero
-SELECT ca.tenant_id, ca.id FROM cash_accounts ca
-JOIN journal_lines jl ON jl.tenant_id = ca.tenant_id AND jl.account_id = ca.account_id
-JOIN journal_entries je ON je.tenant_id = jl.tenant_id AND je.id = jl.journal_entry_id
-WHERE ca.type = 'cash' AND je.status IN ('posted', 'reversed')
-GROUP BY ca.tenant_id, ca.id
-HAVING SUM(jl.debit - jl.credit) < 0;
+-- and: cash boxes below zero at the end of any day
+SELECT DISTINCT tenant_id, id FROM (
+  SELECT ca.tenant_id, ca.id,
+         SUM(SUM(jl.debit - jl.credit)) OVER (PARTITION BY ca.tenant_id, ca.id ORDER BY je.entry_date) AS running
+  FROM cash_accounts ca
+  JOIN journal_lines jl ON jl.tenant_id = ca.tenant_id AND jl.account_id = ca.account_id
+  JOIN journal_entries je ON je.tenant_id = jl.tenant_id AND je.id = jl.journal_entry_id
+  WHERE ca.type = 'cash' AND je.status IN ('posted', 'reversed')
+  GROUP BY ca.tenant_id, ca.id, je.entry_date
+) r
+WHERE running < 0;
 ```
 
 8. **Every approved invoice and every posted voucher has exactly one booked entry, and `paid_amount` equals its live allocations.**
@@ -848,8 +854,9 @@ HAVING COUNT(je.id) <> 1 OR MAX(je.id) <> i.journal_entry_id
                          FROM voucher_allocations va
                          JOIN vouchers v ON v.tenant_id = va.tenant_id AND v.id = va.voucher_id
                          WHERE va.tenant_id = i.tenant_id AND va.invoice_id = i.id AND v.status <> 'draft');
--- The voucher query is the same on vouchers with status <> 'draft', counting entries whose
--- source is the voucher and whose type is not 'reversal' on the original.
+-- The voucher query is the same on vouchers with status <> 'draft' (originals and reversing
+-- vouchers alike): exactly one booked entry has the voucher as its source, and it is
+-- vouchers.journal_entry_id. A voucher has no paid_amount, so that part is left out.
 ```
 
 9. **Numbers of each document type and fiscal year run 1 … n with no gap**: the count and the highest number both equal `next_number − 1`, and the unique keys rule out repeats.
