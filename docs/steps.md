@@ -35,7 +35,7 @@ Each step writes reference files in English in `docs/` and a short Arabic summar
 | `ST-08` | Plan page for the owner | [ST-08](briefs/ST-08.md) | ST-07 |
 
 - [x] `ST-01`
-- [ ] `ST-02`
+- [x] `ST-02`
 - [ ] `ST-03a`
 - [ ] `ST-03b`
 - [ ] `ST-03c`

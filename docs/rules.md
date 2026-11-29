@@ -72,7 +72,7 @@ Package: PK-07 (PK-08 adds vouchers and cheques, PK-05 the year close, PK-11 the
 Statement: A booked line is always on an account that is a final account (`is_group = 0`), active, and of the entry's company; never on a group account.
 Enforced in: PostingService (checks every line's account when posting); database constraint (the composite foreign key `(tenant_id, account_id)` refuses another company's account).
 Error: 422 `account_not_postable`, with the field lines.n.account_id.
-Test: `backend/tests/Rules/R05Test.php`: posts a line on a group account, on a switched-off account, and on an account id of another company (expects `404`-style refusal through the composite key, never a posted line); approves an invoice whose line account became a group after the draft was saved.
+Test: `backend/tests/Rules/R05Test.php`: posts a line on a group account, on a switched-off account, and on an account id of another company (the API answers 422 from the company-scoped `exists` rule, and a raw insert is refused by the composite foreign key; no line is ever posted); approves an invoice whose line account became a group after the draft was saved.
 Package: PK-05
 
 ### R-06 A line keeps its currency, rate and base amount
@@ -110,9 +110,9 @@ Package: PK-00 (the helper and the scan; every package keeps it green)
 ### R-10 One gateway to the journal
 
 Statement: Only `PostingService` creates, changes or deletes rows of `journal_entries` and `journal_lines`; every other piece of code asks it.
-Enforced in: PostingService (the only class with write methods for entries); model (the journal entry and journal line models refuse `create`, `update` and `delete` unless a flag set only by PostingService is on).
+Enforced in: PostingService (the only class with write methods for entries); model (the journal entry and journal line models refuse `create`, `update` and `delete` unless a flag set only by PostingService is on; each service method sets it and clears it in `try/finally`, so a failed post never leaves it on in a long-running queue worker).
 Error: None at run time for a user; the build fails.
-Test: `backend/tests/Rules/R10Test.php`: calls `JournalEntry::create()` and `JournalLine::create()` from a test outside the service and expects an exception. Architecture test `backend/tests/Arch/PostingGatewayTest.php`: a Pest `arch()` rule that only `App\Modules\Accounting\Services\PostingService` uses the journal models' write methods, plus a static scan that fails on `journal_entries` or `journal_lines` inside `DB::table(`, `insert`, `update` or `delete` strings anywhere else in `app/`.
+Test: `backend/tests/Rules/R10Test.php`: calls `JournalEntry::create()` and `JournalLine::create()` from a test outside the service and expects an exception; makes a post throw half-way, then calls `JournalEntry::create()` again in the same process and expects it still refused. Architecture test `backend/tests/Arch/PostingGatewayTest.php`: a Pest `arch()` rule that only `App\Modules\Accounting\Services\PostingService` uses the journal models' write methods, plus a static scan that fails on `journal_entries` or `journal_lines` inside `DB::table(`, `insert`, `update` or `delete` strings anywhere else in `app/`.
 Package: PK-05
 
 ### R-11 Everything is audit-logged, and the log never changes
@@ -849,7 +849,7 @@ LEFT JOIN journal_entries je ON je.tenant_id = i.tenant_id
   AND je.source_type = 'invoices' AND je.source_id = i.id AND je.status IN ('posted', 'reversed')
 WHERE i.status <> 'draft'
 GROUP BY i.tenant_id, i.id, i.journal_entry_id, i.paid_amount
-HAVING COUNT(je.id) <> 1 OR MAX(je.id) <> i.journal_entry_id
+HAVING COUNT(je.id) <> 1 OR NOT (MAX(je.id) <=> i.journal_entry_id)
     OR i.paid_amount <> (SELECT COALESCE(SUM(va.amount - va.released_amount), 0)
                          FROM voucher_allocations va
                          JOIN vouchers v ON v.tenant_id = va.tenant_id AND v.id = va.voucher_id
