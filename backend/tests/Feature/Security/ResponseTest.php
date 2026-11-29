@@ -10,6 +10,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 
@@ -209,7 +210,8 @@ it('answers the other client errors in the shapes of conventions C4', function (
     Route::post('api/v1/test/abort-422', fn () => abort(422, 'internal text'));
     Route::post('api/v1/test/abort-400', fn () => abort(400, 'internal text'));
 
-    postJson('api/v1/test/only-get')->assertStatus(404)->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
+    postJson('api/v1/test/only-get')->assertStatus(404)->assertHeaderMissing('Allow')
+        ->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
     postJson('api/v1/test/too-large')->assertStatus(422)->assertExactJson([
         'message' => rulesErrorCodes()['file_invalid'], 'code' => 'file_invalid', 'errors' => [],
     ]);
@@ -224,4 +226,13 @@ it('answers in Arabic whatever the locale', function () {
 
     getJson('api/v1/test/404')->assertStatus(404)->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
     getJson('api/v1/test/boom')->assertStatus(500)->assertExactJson(['message' => UNEXPECTED]);
+});
+
+it('does not log an ApiException as an error', function () {
+    $log = Log::spy();
+
+    getJson('api/v1/test/409')->assertStatus(409);
+    getJson('api/v1/test/boom')->assertStatus(500);
+
+    $log->shouldHaveReceived('error')->once(); // the 500 only
 });

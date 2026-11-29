@@ -22,9 +22,6 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontReport(ApiException::class);
-        $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
-        );
 
         // Every API error in the shapes of conventions C4 (SB-08). Laravel has already turned a
         // missing model into a 404, a denied policy into a 403 and a CSRF mismatch into a 419. Any
@@ -46,7 +43,7 @@ return Application::configure(basePath: dirname(__DIR__))
             };
             // A wrong method answers as a missing route; a body past the size limit as a refused
             // file (SB-09); a bare 422 as validation_failed. Any other status has no code of its own.
-            [$status, $code] = match ($status) {
+            [$answer, $code] = match ($status) {
                 401 => [401, 'unauthenticated'],
                 403 => [403, 'forbidden'],
                 404, 405 => [404, 'not_found'],
@@ -57,9 +54,11 @@ return Application::configure(basePath: dirname(__DIR__))
                 default => [$status, null],
             };
             $response = $code !== null
-                ? (new ApiException($code, $status))->render()
-                : new JsonResponse(['message' => __('errors.unexpected', [], 'ar')], $status);
-            $response->headers->add($e instanceof HttpExceptionInterface ? $e->getHeaders() : []);
+                ? (new ApiException($code, $answer))->render()
+                : new JsonResponse(['message' => __('errors.unexpected', [], 'ar')], $answer);
+            if ($answer === $status && $e instanceof HttpExceptionInterface) {
+                $response->headers->add($e->getHeaders()); // Retry-After of a 429; not the Allow of a 405
+            }
 
             return $response;
         });
