@@ -9,3 +9,6 @@ parameters:
         - database
         - routes
         - tests
+    excludePaths:
+        # Deliberately wrong code that the architecture tests must refuse.
+        - tests/Arch/fixtures
