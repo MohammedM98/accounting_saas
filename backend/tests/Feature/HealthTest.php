@@ -1,0 +1,32 @@
+<?php
+
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Schema;
+
+use function Pest\Laravel\get;
+
+it('answers 200 on /up', function () {
+    get('/up')->assertOk();
+});
+
+it('answers 500 on /up when Redis is down', function () {
+    config(['app.debug' => false, 'database.redis.default.port' => 1]);
+    Redis::purge('default');
+
+    get('/up')->assertStatus(500);
+});
+
+it('answers 500 on /up when MySQL is down', function () {
+    config(['app.debug' => false, 'database.connections.mysql.port' => 1]);
+    DB::purge('mysql');
+
+    get('/up')->assertStatus(500);
+});
+
+it('runs migrate:fresh on an empty database', function () {
+    expect(Artisan::call('migrate:fresh'))->toBe(0)
+        ->and(DB::connection()->getDriverName())->toBe('mysql')
+        ->and(Schema::getTableListing(DB::connection()->getDatabaseName(), false))->toBe(['migrations']);
+});
