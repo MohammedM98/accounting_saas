@@ -1,1011 +1,1071 @@
 # Database
 
-Version 1.0 · step `ST-01` · reference for stage 2 (database) of every package.
+Version 1.1 · step `ST-01` · the reference for stage 2 (database) of every package.
 
-The 30 tables of section A4 of [the plan](accounting-saas.md), with their columns, keys and indexes, the package that creates each one (section A7), the order of creation, and three ER diagrams. MySQL 8, InnoDB, `utf8mb4_unicode_ci`.
+This file holds the 30 tables of section A4 of [the plan](accounting-saas.md), with every column, key and index, and the package that creates each table (section A7). It also gives the order of creation and three ER diagrams. The money and isolation rules come from [the conventions](conventions.md) (C2, C3, C5, C7). A developer writing the migrations of a package should find nothing here left to decide.
 
 ## Contents
 
 1. Conventions
-2. Order of creation
-3. ER diagrams
-4. Tables — System (13)
-5. Tables — Accounting (9)
-6. Tables — Trade (8)
+2. Creation order
+3. Tables: System (13)
+4. Tables: Accounting (9)
+5. Tables: Trade (8)
+6. ER diagrams
 7. Seeded for every new company
 8. Decisions for the owner to confirm
+9. Points for the owner
 
 ---
 
 ## 1. Conventions
 
-These apply to every table unless the table says otherwise. They are not repeated in the tables.
+### Type shorthand
 
-| Convention | Rule |
-| --- | --- |
-| Primary key | `id bigint unsigned` auto-increment. Exceptions: `sessions` (string id) and `password_reset_tokens` (email). |
-| Company | Every company-owned table has `tenant_id bigint unsigned NOT NULL`, a foreign key to `tenants`, and is the first column of every index used to find a company's rows. Indexes that serve a lookup by parent (lines of an entry, items of an invoice) start with the parent key instead. Every model on it carries the automatic company filter (a global scope that adds `tenant_id = current company`). |
-| Tables with no `tenant_id` | `tenants` (it is the company), the platform tables `roles`, `permissions`, `plans`, and the sign-in tables `sessions`, `password_reset_tokens`. `users.tenant_id` is NULL only for the platform owner; `audit_logs.tenant_id` is NULL only for platform events. |
-| References across companies | A row may only reference rows of its own company. The database does not check this; request validation does (every `exists` rule is scoped to the company), and the company-isolation test tries to break it. |
-| Amounts | `decimal(18,4)`. Read and written as strings through PHP (`bcmath`) and JSON. Never `float` or `double`. A computed amount is rounded half up to the `decimal_places` of its currency (2 for ILS and USD, 3 for JOD), so what is printed is what is posted. |
-| Exchange rates | `decimal(18,8)`: units of the company's base currency for one unit of the foreign currency. The base currency has rate `1`. |
-| Percentages | `decimal(7,4)`, for example `16.0000` for 16%. |
-| Quantities | `decimal(18,4)`. |
-| Timestamps | `created_at`, `updated_at` as `timestamp NULL`, written "timestamps" in the tables. Append-only tables have `created_at` only. |
-| Dates of documents | `date` (no time). Business dates follow the company's time zone; timestamps are stored in UTC. |
-| States and types | `varchar(20)` holding one of the values listed in the notes, checked by request validation and by the model. No MySQL `enum`, so a value can be added without altering the table. |
-| No soft deletes | There is no `deleted_at`. A record that is no longer used is switched off with `is_active boolean NOT NULL DEFAULT 1`. Nothing with history is deleted. |
-| Foreign keys | `ON DELETE RESTRICT ON UPDATE RESTRICT`, always. No cascade. MySQL creates an index for every foreign key whose column is not already the first column of a listed index; the tables below list only the indexes chosen for queries. |
-| Users on documents | `created_by`, `approved_by`, `posted_by` and the like are `bigint unsigned`, foreign keys to `users`. |
-| Document numbers | `number varchar(30) NULL`. NULL while the document is a draft; given from `document_sequences` when it is posted or approved, inside the same transaction. Unique per company and type; MySQL allows many NULLs in a unique index, so drafts do not collide. |
-| One-of-a-kind flags | "Only one main branch", "only one base currency" and the like are enforced by a stored generated column `..._marker tinyint AS (IF(flag, 1, NULL))` with a unique index on `(tenant_id, ..._marker)`. |
-| Posted rows | Rows of `journal_entries` and `journal_lines` are written only by `PostingService`. A posted entry, its lines, an approved invoice and its lines, a posted voucher and its allocations are never updated or deleted. The only exceptions are state columns named in the tables (`invoices.status`, `cheques.status`, `voucher_allocations.released_at`). |
+| Shorthand | MySQL type | Used for |
+| --- | --- | --- |
+| `id` | bigint unsigned | Primary keys (auto-increment) and every reference to one |
+| `money` | decimal(18,4) | Amounts. A string in PHP (`bcmath`, the `Money` helper) and in JSON, always with four decimals |
+| `rate` | decimal(18,8) | Exchange rates: one unit of the foreign currency = this many units of the base currency |
+| `percent` | decimal(7,4) | Percentages: `16.0000` is 16% |
+| `qty` | decimal(18,4) | Quantities |
+| `bool` | boolean (tinyint(1)) | Flags, always `NOT NULL` with a default |
+| `state` | varchar(20) | A state or kind, stored as the string value of a PHP backed enum. The allowed values are listed in Notes |
+| `ts` | timestamp | Moments, stored in UTC |
 
-## 2. Order of creation
+Other types are written in full: `varchar(n)`, `char(n)`, `date`, `text`, `json`, `int unsigned`, `smallint unsigned`, `tinyint unsigned`. No column is ever `float` or `double`.
 
-Tables are created package by package, in this order. Each package creates only its own tables; where a column of an earlier table points at a later one, that column is added by the later package's migration (marked "added by PK-nn" in the table).
+### Rules for every table
 
-| Order | Package | Tables created | Count | Also alters |
+- **Engine.** InnoDB, `utf8mb4`, `utf8mb4_unicode_ci`.
+- **Primary key.** `id` is an auto-increment `id`. The exceptions are `sessions` and `password_reset_tokens`, which keep Laravel's own shape.
+- **Company.** Every company-owned table has `tenant_id id NOT NULL`, a foreign key to `tenants` with restrict. `tenant_id` is the first column of every unique key and every index on that table.
+  - Global tables have no `tenant_id`: `tenants`, `plans`, `sessions`, `password_reset_tokens`.
+  - `users.tenant_id` and `audit_logs.tenant_id` are nullable, for the platform owner and platform events.
+  - The model of every company-owned table uses `BelongsToTenant` (conventions C3).
+- **Company-safe references.** Every company-owned table also has a unique key `(tenant_id, id)`. A reference from one company-owned table to another is a composite foreign key: `(tenant_id, x_id)` → `x(tenant_id, id)`. The database therefore refuses a row that points at another company's row, and the foreign key's index starts with `tenant_id`. A reference to a global table (`tenants`, `plans`) is a plain foreign key. A nullable reference is checked only when it is set.
+- **Timestamps.** `created_at` and `updated_at` (`ts`, nullable, set by Laravel) are on every table. The append-only tables `audit_logs` and `cheque_events` have only `created_at`, which defaults to `CURRENT_TIMESTAMP`.
+- **No soft deletes.** There is no `deleted_at`. A record with history is switched off with `is_active` and never deleted.
+- **On delete.** Every foreign key is `ON DELETE RESTRICT ON UPDATE RESTRICT`. The exception is the child rows of a draft document, which use `ON DELETE CASCADE` from their parent: `journal_lines` from `journal_entries`, `invoice_items` from `invoices`, `voucher_allocations` from `vouchers`. Only a draft may be deleted (conventions C4), so the cascade runs only for drafts.
+- **States.** A `state` column holds one of the values listed in its Notes. Request validation and the model's enum check it; there is no MySQL `enum`.
+- **Checks.** MySQL `CHECK` constraints are written under each table. MySQL 8.0.16 or later enforces them.
+- **One of a kind.** "One base currency" and "one default branch" use a stored generated column, `x_marker tinyint AS (IF(flag, 1, NULL)) STORED`, and a unique key `(tenant_id, x_marker)`. MySQL allows many NULLs in a unique key, so only one row can hold `1`.
+- **Document numbers.** `number varchar(30)` is NULL while the document is a draft. It is taken from `document_sequences` when the document is posted or approved, in the same transaction. A unique key on a nullable column allows many NULLs, which is what drafts need.
+- **References in Notes.** A Notes cell written `→ \`table\`` names the table that the column points at. A polymorphic pair (`x_type`, `x_id`) names its tables in the `x_type` row.
+- **Rules lines.** The **Rules** line under each table names the R and V rules it carries, using the names of the brief for `ST-02`. `docs/rules.md` gives them their numbers.
+
+## 2. Creation order
+
+Each package creates only its own tables, in the order given. A table always comes after the tables it points at. A column that points at a table from a later package is added by that later package's migration, and its Notes say so.
+
+| Order | Package | Tables, in order | Count | Why this order |
 | --- | --- | --- | --- | --- |
-| 1 | PK-00 Foundation | — | 0 | — |
-| 2 | PK-01 Companies and sign-in | `tenants`, `currencies`, `branches`, `users`, `sessions`, `password_reset_tokens` | 6 | — |
-| 3 | PK-02 Users, roles and account security | `roles`, `permissions` | 2 | `users`: adds `role_id` and the two-factor columns |
-| 4 | PK-03 Settings, numbering and audit log | `tenant_settings`, `document_sequences`, `audit_logs` | 3 | — |
-| 5 | PK-04 Chart of accounts, currencies and fiscal periods | `exchange_rates`, `fiscal_years`, `periods`, `accounts` | 4 | — |
-| 6 | PK-05 Journal and posting engine | `cost_centers`, `journal_entries`, `journal_lines` | 3 | — |
-| 7 | PK-06 Parties, taxes and cash accounts | `partners`, `taxes`, `cash_accounts` | 3 | `journal_lines`: adds `partner_id` |
-| 8 | PK-07 Invoices and returns | `invoices`, `invoice_items`, `attachments` | 3 | — |
-| 9 | PK-08 Vouchers and cheques | `vouchers`, `voucher_allocations`, `cheques`, `cheque_events` | 4 | — |
-| 10 | PK-09 Reports and dashboard | — | 0 | — |
-| 11 | PK-10 Subscriptions and platform owner | `plans`, `subscriptions` | 2 | — |
-| 12 | PK-11 Data import and export | — | 0 | — |
-| 13 | PK-12 Production launch | — | 0 | — |
+| 1 | PK-00 Foundation | — | 0 | Laravel's own `migrations` table only |
+| 2 | PK-01 Companies and sign-in | `tenants`, `currencies`, `branches`, `users`, `sessions`, `password_reset_tokens` | 6 | `tenants` first, because everything points at it. `currencies` and `branches` come before `users` (`users.branch_id`). `users.role_id` waits for PK-02 |
+| 3 | PK-02 Users, roles and account security | `roles`, `permissions` | 2 | `permissions` points at `roles`. This package also adds `users.role_id` |
+| 4 | PK-03 Settings, numbering and audit log | `tenant_settings`, `document_sequences`, `audit_logs` | 3 | They point only at `tenants` and `users` |
+| 5 | PK-04 Chart of accounts, currencies and fiscal periods | `fiscal_years`, `periods`, `accounts`, `exchange_rates` | 4 | `periods` points at `fiscal_years`; `accounts` at `currencies`; `exchange_rates` at `currencies` and `users`. `fiscal_years.closing_entry_id` waits for PK-05 |
+| 6 | PK-05 Journal and posting engine | `cost_centers`, `journal_entries`, `journal_lines` | 3 | Lines point at entries, accounts and cost centers. This package also adds `fiscal_years.closing_entry_id`. `journal_lines.partner_id` waits for PK-06 |
+| 7 | PK-06 Parties, taxes and cash accounts | `taxes`, `partners`, `cash_accounts` | 3 | All three point at `accounts`. This package also adds `journal_lines.partner_id` |
+| 8 | PK-07 Invoices and returns | `invoices`, `invoice_items`, `attachments` | 3 | Items point at invoices, taxes and accounts. `attachments` is used first by invoices |
+| 9 | PK-08 Vouchers and cheques | `vouchers`, `voucher_allocations`, `cheques`, `cheque_events` | 4 | Allocations point at vouchers and invoices; cheques at vouchers; events at cheques |
+| 10 | PK-09 Reports and dashboard | — | 0 | |
+| 11 | PK-10 Subscriptions and platform owner | `plans`, `subscriptions` | 2 | `subscriptions` points at `plans` |
+| 12 | PK-11 Data import and export | — | 0 | |
+| 13 | PK-12 Production launch | — | 0 | |
 | | **Total** | | **30** | |
 
-Within a package the order of the list is the order of the migrations: a table is created after every table it references.
+Laravel's own tables (`migrations`, and `failed_jobs` if kept) are not counted in the 30. Cache and queues use Redis.
 
-## 3. ER diagrams
+---
 
-Every company-owned table references `tenants`; that line is drawn only in the system diagram. Tables from another group are drawn with only their key, as a pointer.
+## 3. Tables: System (13)
 
-### 3.1 System
+### `tenants`
+
+Package: PK-01
+
+A row is one company, the root of isolation.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `name` | varchar(150) | no | | Trading name shown in the app |
+| `legal_name` | varchar(200) | yes | NULL | Printed on invoices |
+| `tax_number` | varchar(30) | yes | NULL | |
+| `country_code` | char(2) | no | `'PS'` | ISO 3166-1 |
+| `base_currency_code` | char(3) | no | `'ILS'` | The code of the company's `currencies` row with `is_base = 1`. The two are set together at registration and never change after the first posted entry |
+| `locale` | varchar(10) | no | `'ar'` | |
+| `timezone` | varchar(40) | no | `'Asia/Hebron'` | |
+| `status` | state | no | `'active'` | `active`, `suspended`. `suspended` means the platform owner has blocked the company and nobody in it can sign in. Payment state is kept separately in `subscriptions.status` |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`. No foreign keys.
+
+Rules: companies are isolated; nothing with history is deleted; every change is audit-logged; base currency fixed after the first posted entry.
+
+### `users`
+
+Package: PK-01
+
+A row is one person who signs in. A user belongs to one company; the platform owner belongs to none.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | yes | NULL | → `tenants`. NULL only for the platform owner |
+| `branch_id` | id | yes | NULL | → `branches`. Default branch for the user's new documents |
+| `role_id` | id | yes | NULL | → `roles`. Added by PK-02's migration, which also gives every existing company user the role `owner` and then adds the check below. NULL only for the platform owner |
+| `name` | varchar(150) | no | | |
+| `email` | varchar(191) | no | | Unique across the platform, stored lower-case |
+| `phone` | varchar(30) | yes | NULL | |
+| `password` | varchar(255) | no | | Hash (bcrypt) |
+| `is_owner` | bool | no | 0 | 1 for the user who registered the company. This user cannot be switched off or given another role |
+| `is_platform_owner` | bool | no | 0 | |
+| `is_active` | bool | no | 1 | A user is switched off, never deleted |
+| `two_factor_secret` | text | yes | NULL | Encrypted (Laravel `encrypted` cast) |
+| `two_factor_recovery_codes` | text | yes | NULL | Encrypted |
+| `two_factor_confirmed_at` | ts | yes | NULL | Two-factor is on when this is set |
+| `email_verified_at` | ts | yes | NULL | |
+| `last_login_at` | ts | yes | NULL | |
+| `failed_login_count` | smallint unsigned | no | 0 | Reset on a successful sign-in |
+| `locked_until` | ts | yes | NULL | Set after too many failed sign-ins |
+| `remember_token` | varchar(100) | yes | NULL | |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `email`. This is the one unique key that does not start with `tenant_id`, because email is unique across the platform.
+- Unique `(tenant_id, id)`.
+- Foreign keys: `tenant_id` → `tenants` restrict; `(tenant_id, branch_id)` → `branches` restrict; `(tenant_id, role_id)` → `roles` restrict (PK-02).
+- Index `(tenant_id, is_active)`.
+
+Checks:
+- PK-01: `(is_platform_owner = 1 AND tenant_id IS NULL) OR (is_platform_owner = 0 AND tenant_id IS NOT NULL)`.
+- PK-02 replaces it with: `(is_platform_owner = 1 AND tenant_id IS NULL AND role_id IS NULL) OR (is_platform_owner = 0 AND tenant_id IS NOT NULL AND role_id IS NOT NULL)`.
+
+Rules: companies are isolated; email unique; the last owner of a company cannot be removed, switched off or given another role; the plan's user limit holds; nothing with history is deleted; every sign-in is audit-logged.
+
+### `branches`
+
+Package: PK-01
+
+A row is one branch of a company. Registration creates the default branch.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `code` | varchar(20) | no | | |
+| `name` | varchar(150) | no | | |
+| `address` | text | yes | NULL | |
+| `phone` | varchar(30) | yes | NULL | |
+| `is_default` | bool | no | 0 | |
+| `default_marker` | tinyint | yes | generated | `IF(is_default, 1, NULL)` stored. Allows only one default branch |
+| `is_active` | bool | no | 1 | The default branch cannot be switched off |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, code)`, `(tenant_id, default_marker)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict.
+
+Rules: companies are isolated; nothing with history is deleted; the plan's branch limit holds.
+
+### `roles`
+
+Package: PK-02
+
+A row is one of a company's four fixed roles (section A6). Four rows are seeded for every company. There are no custom roles in version 1.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `key` | varchar(30) | no | | `owner`, `accountant`, `data_entry`, `viewer`. `key` is a reserved word in MySQL; Laravel quotes it, and raw SQL must use backticks |
+| `name_ar` | varchar(50) | no | | Display name |
+| `is_system` | bool | no | 1 | 1 for the four seeded roles, which cannot be renamed or deleted. Always 1 in version 1 |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, key)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict.
+
+Rules: companies are isolated; roles are fixed (no custom roles); every change is audit-logged.
+
+### `permissions`
+
+Package: PK-02
+
+A row is one ability granted to one role, for example `journal.post` for the accountant. There is no pivot table. The seed follows conventions C5.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `role_id` | id | no | | → `roles` |
+| `ability` | varchar(100) | no | | An ability name from conventions C5, `resource.action` |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, role_id, ability)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict, `(tenant_id, role_id)` → `roles` restrict.
+
+Rules: companies are isolated; policies check abilities, never role names.
+
+### `sessions`
+
+Package: PK-01
+
+A row is one signed-in browser session (Sanctum cookie session). This is Laravel's own shape. It has no `tenant_id`, because the company comes from the user.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | varchar(255) | no | | Primary key, the session id |
+| `user_id` | id | yes | NULL | → `users`, with no foreign key (Laravel's shape). NULL before sign-in |
+| `ip_address` | varchar(45) | yes | NULL | |
+| `user_agent` | text | yes | NULL | |
+| `payload` | longtext | no | | |
+| `last_activity` | int | no | | Unix time |
+
+Keys and indexes: primary `id`; index `user_id`; index `last_activity`.
+
+Rules: sign-in sessions expire; a user switched off loses their sessions.
+
+### `password_reset_tokens`
+
+Package: PK-01
+
+A row is one pending password reset. This is Laravel's own shape. It has no `tenant_id`, because email is unique across the platform.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `email` | varchar(191) | no | | Primary key |
+| `token` | varchar(255) | no | | Hashed |
+| `created_at` | ts | yes | NULL | A token expires 60 minutes after this |
+
+Keys and indexes: primary `email`.
+
+Rules: a reset token is single-use and expires.
+
+### `audit_logs`
+
+Package: PK-03
+
+A row is one recorded action: who did what, when, and the values before and after. Append-only: a row is never changed or deleted.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | yes | NULL | → `tenants`. NULL only for platform events (plans, suspending a company) |
+| `user_id` | id | yes | NULL | → `users`. NULL for system jobs and for a failed sign-in with an unknown email |
+| `event` | varchar(30) | no | | `created`, `updated`, `deleted`, `posted`, `reversed`, `approved`, `locked`, `unlocked`, `closed`, `login`, `login_failed`, `logout`, `exported`, `imported` |
+| `auditable_type` | varchar(100) | yes | NULL | Polymorphic: the table of the record, any of the 30 |
+| `auditable_id` | id | yes | NULL | The record's id |
+| `old_values` | json | yes | NULL | |
+| `new_values` | json | yes | NULL | Passwords and two-factor secrets are never written |
+| `ip_address` | varchar(45) | yes | NULL | |
+| `user_agent` | varchar(255) | yes | NULL | |
+| `created_at` | ts | no | CURRENT_TIMESTAMP | |
+
+Keys and indexes:
+- Primary `id`.
+- Foreign keys: `tenant_id` → `tenants` restrict; `(tenant_id, user_id)` → `users` restrict. When `tenant_id` is NULL (a platform event), the user reference is not checked.
+- Indexes `(tenant_id, auditable_type, auditable_id)`, `(tenant_id, created_at)`, `(tenant_id, user_id)`.
+
+Rules: every create, change, state change and sign-in is audit-logged; the audit log is never changed; companies are isolated.
+
+### `tenant_settings`
+
+Package: PK-03
+
+A row is one company setting, stored as a key and a value.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `key` | varchar(100) | no | | Known keys only: `company_address`, `company_phone`, `company_email`, `logo_path`, `invoice_footer`, `default_sales_tax_id`, `default_purchase_tax_id`, `default_branch_id`, `fiscal_year_start_month`, `require_two_factor`. A reserved word; quote it in raw SQL |
+| `value` | json | yes | NULL | Validated per key. An id inside it is checked against the company's rows |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, key)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict.
+
+Rules: companies are isolated; every change is audit-logged.
+
+### `document_sequences`
+
+Package: PK-03
+
+A row is the next number for one document type in one series (one fiscal year) of a company.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `document_type` | varchar(30) | no | | `journal_entry`, `sales_invoice`, `purchase_invoice`, `sales_return`, `purchase_return`, `receipt_voucher`, `payment_voucher` |
+| `series` | varchar(20) | no | `''` | The fiscal year's `name`, for example `2026`. Not a foreign key, so this table can come before `fiscal_years` |
+| `prefix` | varchar(10) | no | | `JV`, `SI`, `PI`, `SR`, `PR`, `RV`, `PV` |
+| `next_number` | int unsigned | no | 1 | |
+| `padding` | tinyint unsigned | no | 5 | `SI-2026-00001` |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, document_type, series)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict.
+
+How numbers have no gaps:
+1. Creating a fiscal year creates its seven rows in the same transaction, so a row exists before it is needed.
+2. A number is taken only when a document is posted or approved, inside that transaction. The `Sequence` helper reads the row with `SELECT … FOR UPDATE`, uses `next_number`, and adds one.
+3. A transaction that fails rolls the number back with it.
+4. Drafts have no number.
+
+Rules: numbers run with no gap and no repeat, per company, type and fiscal year; companies are isolated.
+
+### `attachments`
+
+Package: PK-07
+
+A row is one file attached to a document. The file is on private storage under a folder per company; this row points to it.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `attachable_type` | varchar(50) | no | | Polymorphic: `invoices`, `vouchers`, `journal_entries` |
+| `attachable_id` | id | no | | The document's id |
+| `disk` | varchar(20) | no | `'private'` | |
+| `path` | varchar(255) | no | | Random file name, never the original |
+| `original_name` | varchar(255) | no | | |
+| `mime_type` | varchar(100) | no | | PDF, JPEG or PNG, detected from the content |
+| `size` | int unsigned | no | | Bytes. The limit is in `docs/rules.md` |
+| `uploaded_by` | id | no | | → `users` |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict, `(tenant_id, uploaded_by)` → `users` restrict; index `(tenant_id, attachable_type, attachable_id)`.
+
+Rules: companies are isolated; files are private and served only to the company; nothing with history is deleted.
+
+### `plans`
+
+Package: PK-10
+
+A row is one subscription plan that the platform sells. This is a global table.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `code` | varchar(30) | no | | |
+| `name_ar` | varchar(100) | no | | |
+| `price_monthly` | money | no | 0 | |
+| `price_yearly` | money | no | 0 | |
+| `currency_code` | char(3) | no | `'USD'` | The platform's billing currency. Not a foreign key, because `currencies` belongs to companies |
+| `max_users` | smallint unsigned | yes | NULL | NULL = no limit |
+| `max_branches` | smallint unsigned | yes | NULL | NULL = no limit |
+| `features` | json | yes | NULL | Feature flags, for example `{"import": true}` |
+| `trial_days` | smallint unsigned | no | 14 | |
+| `is_active` | bool | no | 1 | A plan in use is switched off, never deleted |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `code`.
+
+Rules: nothing with history is deleted; every change is audit-logged (as a platform event).
+
+### `subscriptions`
+
+Package: PK-10
+
+A row is one period of a company's subscription to a plan. A renewal or a plan change adds a row; old rows are kept.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `plan_id` | id | no | | → `plans` |
+| `status` | state | no | `'trial'` | `trial`, `active`, `expired` (the company is read-only), `suspended` (unpaid: read-only until paid). Blocking a company completely is `tenants.status` |
+| `billing_cycle` | varchar(10) | yes | NULL | `monthly`, `yearly`. NULL during the trial |
+| `starts_at` | ts | no | | |
+| `trial_ends_at` | ts | yes | NULL | |
+| `current_period_ends_at` | ts | yes | NULL | End of the paid period |
+| `suspended_at` | ts | yes | NULL | |
+| `notes` | varchar(500) | yes | NULL | For example, how the fee was collected |
+| `is_current` | bool | no | 1 | Added to mark the one current row. The service switches the old row off and adds the new one in one transaction |
+| `current_marker` | tinyint | yes | generated | `IF(is_current, 1, NULL)` stored. Allows only one current row per company |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, current_marker)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict, `plan_id` → `plans` restrict; index `(tenant_id, status)`.
+
+Rules: an expired or suspended company is read-only; nothing with history is deleted; every change is audit-logged. The platform owner reads every company's row through the platform routes, which never set a company context (conventions C3).
+
+## 4. Tables: Accounting (9)
+
+### `currencies`
+
+Package: PK-01
+
+A row is one currency a company uses. Registration seeds ILS (the base currency, 2 decimals), USD (2) and JOD (3).
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `code` | char(3) | no | | ISO 4217 |
+| `name_ar` | varchar(50) | no | | |
+| `name_en` | varchar(50) | no | | |
+| `symbol` | varchar(10) | no | | |
+| `decimal_places` | tinyint unsigned | no | 2 | A document line in this currency is rounded to it (conventions C2). Storage always has 4 places |
+| `is_base` | bool | no | 0 | |
+| `base_marker` | tinyint | yes | generated | `IF(is_base, 1, NULL)` stored. Allows only one base currency |
+| `is_active` | bool | no | 1 | The base currency cannot be switched off |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, code)`, `(tenant_id, base_marker)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict.
+
+Rules: the base currency cannot change after the first posted entry; companies are isolated; nothing with history is deleted.
+
+### `exchange_rates`
+
+Package: PK-04
+
+A row is the rate of one foreign currency on one date. A document takes the latest rate on or before its date, keeps a copy, and the user may change that copy before posting.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `currency_id` | id | no | | → `currencies`. Never the base currency |
+| `rate_date` | date | no | | |
+| `rate` | rate | no | | |
+| `created_by` | id | no | | → `users` |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, currency_id, rate_date)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict, `(tenant_id, currency_id)` → `currencies` restrict, `(tenant_id, created_by)` → `users` restrict.
+
+Checks: `rate > 0`.
+
+Rules: a rate is above zero, one per currency and date; the base currency's rate is always 1; companies are isolated.
+
+### `fiscal_years`
+
+Package: PK-04
+
+A row is one fiscal year of a company.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `name` | varchar(50) | no | | For example `2026`. Also the `series` of its document numbers |
+| `start_date` | date | no | | |
+| `end_date` | date | no | | |
+| `status` | state | no | `'open'` | `open`, `closed` |
+| `closed_at` | ts | yes | NULL | |
+| `closed_by` | id | yes | NULL | → `users` |
+| `closing_entry_id` | id | yes | NULL | → `journal_entries`. Added by PK-05's migration. The entry that closes revenue and expense into retained earnings |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, start_date)`, `(tenant_id, name)`, `(tenant_id, id)`.
+- Foreign keys: `tenant_id` → `tenants` restrict; `(tenant_id, closed_by)` → `users` restrict; `(tenant_id, closing_entry_id)` → `journal_entries` restrict (PK-05).
+
+Checks: `end_date > start_date`.
+
+Rules: fiscal years do not overlap; a year closes only when all its periods are locked and the trial balance balances; companies are isolated.
+
+### `periods`
+
+Package: PK-04
+
+A row is one month of a fiscal year. A locked period accepts nothing.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `fiscal_year_id` | id | no | | → `fiscal_years` |
+| `number` | tinyint unsigned | no | | 1 to 12 |
+| `name` | varchar(50) | no | | |
+| `start_date` | date | no | | |
+| `end_date` | date | no | | |
+| `status` | state | no | `'open'` | `open`, `locked` |
+| `locked_at` | ts | yes | NULL | |
+| `locked_by` | id | yes | NULL | → `users` |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, fiscal_year_id, number)`, `(tenant_id, id)`.
+- Foreign keys: `tenant_id` → `tenants` restrict; `(tenant_id, fiscal_year_id)` → `fiscal_years` restrict; `(tenant_id, locked_by)` → `users` restrict.
+- Index `(tenant_id, start_date, end_date)`.
+
+Checks: `number BETWEEN 1 AND 12`, `end_date >= start_date`.
+
+Rules: a locked period accepts nothing; periods lock in order, and only the last locked period of an open year can be unlocked; a year's periods cover it with no gap and no overlap; companies are isolated.
+
+### `accounts`
+
+Package: PK-04
+
+A row is one account in a company's chart of accounts, a tree. Only final accounts (`is_group = 0`) take lines.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `parent_id` | id | yes | NULL | → `accounts`. A group account of the same type |
+| `code` | varchar(20) | no | | |
+| `name_ar` | varchar(150) | no | | |
+| `name_en` | varchar(150) | yes | NULL | |
+| `type` | state | no | | `asset`, `liability`, `equity`, `revenue`, `expense` |
+| `normal_balance` | varchar(6) | no | | `debit`, `credit` |
+| `is_group` | bool | no | 0 | |
+| `level` | tinyint unsigned | no | 1 | Depth in the tree, 1 at the top. Set by the service |
+| `currency_id` | id | yes | NULL | → `currencies`. NULL means any currency; when set, the account takes lines only in that currency |
+| `system_key` | varchar(40) | yes | NULL | One of conventions C7: `receivables`, `payables`, `notes_receivable`, `cheques_under_collection`, `notes_payable`, `vat_output`, `vat_input`, `retained_earnings`, `opening_balances`, `fx_gain_loss`, `rounding` |
+| `is_active` | bool | no | 1 | A system account cannot be switched off |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, code)`, `(tenant_id, system_key)`, `(tenant_id, id)`.
+- Foreign keys: `tenant_id` → `tenants` restrict; `(tenant_id, parent_id)` → `accounts` restrict; `(tenant_id, currency_id)` → `currencies` restrict.
+
+Checks: `system_key IS NULL OR is_group = 0`.
+
+Rules: account code unique in the company; a parent is a group account of the same type; an account with posted lines cannot become a group, change type or change currency; an inactive account accepts no new line; posting only to final, active accounts; companies are isolated; nothing with history is deleted.
+
+### `cost_centers`
+
+Package: PK-05
+
+A row is one cost center, an optional tag on a line for reporting by department or project. It is a tree like the accounts.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `parent_id` | id | yes | NULL | → `cost_centers`. A group cost center |
+| `code` | varchar(20) | no | | |
+| `name` | varchar(150) | no | | |
+| `is_group` | bool | no | 0 | Lines name only final cost centers |
+| `is_active` | bool | no | 1 | |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, code)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict, `(tenant_id, parent_id)` → `cost_centers` restrict.
+
+Rules: a line's cost center is final, active and of this company; nothing with history is deleted.
+
+### `journal_entries`
+
+Package: PK-05
+
+A row is the head of one journal entry. Only `PostingService` writes it. After posting, the only changes allowed are `status` to `reversed` and `reversed_by_id`, both made by the service when the reversing entry is posted.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `branch_id` | id | yes | NULL | → `branches` |
+| `fiscal_year_id` | id | yes | NULL | → `fiscal_years`. Set at posting from `entry_date`; NULL while a draft |
+| `period_id` | id | yes | NULL | → `periods`. Set at posting to the open period that contains `entry_date`; NULL while a draft, so a draft does not depend on a period |
+| `number` | varchar(30) | yes | NULL | Taken at posting, series `JV` |
+| `entry_date` | date | no | | |
+| `type` | state | no | `'manual'` | `manual`, `opening`, `sales_invoice`, `purchase_invoice`, `sales_return`, `purchase_return`, `receipt`, `payment`, `cheque`, `closing`, `reversal` |
+| `status` | state | no | `'draft'` | `draft`, `posted`, `reversed`. Documents create their entries already `posted` |
+| `description` | varchar(500) | no | | |
+| `reference` | varchar(50) | yes | NULL | Free reference typed by the user |
+| `source_type` | varchar(30) | yes | NULL | Polymorphic: `invoices`, `vouchers`, `cheque_events`, `fiscal_years` (Laravel morph map names). NULL for `manual` and `opening`. A reversing entry has `type = 'reversal'` and `reversal_of_id` set; its source is the document that caused it (the reversing voucher), or NULL for a manual reversal |
+| `source_id` | id | yes | NULL | The source document's id |
+| `reversal_of_id` | id | yes | NULL | → `journal_entries`. On a reversing entry: the entry it reverses |
+| `reversed_by_id` | id | yes | NULL | → `journal_entries`. On a reversed entry: the entry that reversed it |
+| `total_debit` | money | no | 0 | Sum of `base_debit` of the lines, kept by `PostingService` |
+| `total_credit` | money | no | 0 | Sum of `base_credit` of the lines |
+| `created_by` | id | no | | → `users` |
+| `posted_by` | id | yes | NULL | → `users` |
+| `posted_at` | ts | yes | NULL | |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, number)`, `(tenant_id, reversal_of_id)` (an entry is reversed at most once), `(tenant_id, id)`.
+- Foreign keys, all restrict: `tenant_id` → `tenants`; `(tenant_id, branch_id)` → `branches`; `(tenant_id, fiscal_year_id)` → `fiscal_years`; `(tenant_id, period_id)` → `periods`; `(tenant_id, reversal_of_id)` and `(tenant_id, reversed_by_id)` → `journal_entries`; `(tenant_id, created_by)` and `(tenant_id, posted_by)` → `users`.
+- Indexes `(tenant_id, entry_date)`, `(tenant_id, status)`, `(tenant_id, source_type, source_id)`, `(tenant_id, period_id)`.
+
+Checks:
+- `status = 'draft' OR (total_debit = total_credit AND total_debit > 0)`. A year with nothing to close gets no closing entry; its `closing_entry_id` stays NULL.
+- `status = 'draft' OR (number IS NOT NULL AND period_id IS NOT NULL AND fiscal_year_id IS NOT NULL)`.
+
+Rules: entries balance; a posted entry is never edited or deleted; a locked period accepts nothing; the date falls in an open period of an open fiscal year; a draft may be unbalanced; an entry is reversed once, in an open period, and an entry made by a document only through its document; one gateway (`PostingService`); every document posts its entry in the same transaction; numbers have no gaps; companies are isolated.
+
+### `journal_lines`
+
+Package: PK-05
+
+A row is one line of a journal entry. Each line keeps its currency, its rate and its amount in the base currency, and they never change after posting.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `journal_entry_id` | id | no | | → `journal_entries`. Cascade on delete (a draft only) |
+| `line_no` | smallint unsigned | no | | |
+| `account_id` | id | no | | → `accounts`. A final, active account |
+| `partner_id` | id | yes | NULL | → `partners`. Added by PK-06's migration. Required on a line to an account a partner uses as its receivable or payable account |
+| `cost_center_id` | id | yes | NULL | → `cost_centers` |
+| `description` | varchar(255) | yes | NULL | |
+| `currency_id` | id | no | | → `currencies` |
+| `exchange_rate` | rate | no | 1 | 1 for the base currency |
+| `debit` | money | no | 0 | In the line's currency |
+| `credit` | money | no | 0 | In the line's currency |
+| `base_debit` | money | no | 0 | `round(debit × exchange_rate)` to the base currency's places (conventions C2) |
+| `base_credit` | money | no | 0 | The same for `credit` |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, journal_entry_id, line_no)`, `(tenant_id, id)`.
+- Foreign keys: `tenant_id` → `tenants` restrict; `(tenant_id, journal_entry_id)` → `journal_entries` **cascade**; `(tenant_id, account_id)` → `accounts` restrict; `(tenant_id, partner_id)` → `partners` restrict (PK-06); `(tenant_id, cost_center_id)` → `cost_centers` restrict; `(tenant_id, currency_id)` → `currencies` restrict.
+- Indexes `(tenant_id, account_id, journal_entry_id)`, `(tenant_id, partner_id, journal_entry_id)`.
+
+Checks: `debit >= 0 AND credit >= 0 AND NOT (debit > 0 AND credit > 0)`, `exchange_rate > 0`.
+
+Rounding (conventions C2): when the base debits and base credits of a foreign-currency entry differ by rounding only, `PostingService` adds one base-currency line on the `rounding` account for the difference, then checks the balance. A difference above `0.05` is refused.
+
+Rules: entries balance; a line has a debit or a credit above zero, never both, never neither; every line keeps its currency, rate and base amount; the line's currency matches a single-currency account, and a rate is required when the currency is not the base; a line on a receivables or payables account names a partner; posting only to final, active accounts; one gateway (`PostingService`); amounts are decimal; companies are isolated.
+
+### `taxes`
+
+Package: PK-06
+
+A row is one tax rate with its two accounts. Registration seeds VAT 16% (`VAT16`), for the accountant to confirm. An invoice line keeps a copy of the rate, so editing a rate changes only new invoices.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `code` | varchar(20) | no | | |
+| `name` | varchar(100) | no | | |
+| `rate` | percent | no | | |
+| `sales_account_id` | id | no | | → `accounts`. Output tax, a final liability account (`vat_output` in the seed) |
+| `purchase_account_id` | id | no | | → `accounts`. Input tax, a final asset account (`vat_input` in the seed) |
+| `is_active` | bool | no | 1 | |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, code)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict, `(tenant_id, sales_account_id)` and `(tenant_id, purchase_account_id)` → `accounts` restrict.
+
+Checks: `rate >= 0 AND rate <= 100`.
+
+Rules: a rate is from 0 to 100, and its two accounts are final accounts; companies are isolated; nothing with history is deleted.
+
+## 5. Tables: Trade (8)
+
+### `partners`
+
+Package: PK-06
+
+A row is one customer, one supplier, or one party that is both. Its balance is the sum of the lines that carry its `partner_id`.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `code` | varchar(20) | no | | |
+| `name` | varchar(150) | no | | |
+| `is_customer` | bool | no | 0 | |
+| `is_supplier` | bool | no | 0 | |
+| `tax_number` | varchar(30) | yes | NULL | |
+| `phone` | varchar(30) | yes | NULL | |
+| `email` | varchar(191) | yes | NULL | |
+| `address` | text | yes | NULL | |
+| `currency_id` | id | yes | NULL | → `currencies`. Proposed currency for its documents |
+| `receivable_account_id` | id | yes | NULL | → `accounts`. The control account its customer lines go to. Set to the `receivables` system account unless the user picks another final asset account |
+| `payable_account_id` | id | yes | NULL | → `accounts`. The control account its supplier lines go to. Set to `payables` by default |
+| `credit_limit` | money | yes | NULL | NULL = no limit. A warning in version 1, not a block |
+| `payment_terms_days` | smallint unsigned | yes | NULL | Proposes the due date |
+| `notes` | text | yes | NULL | |
+| `is_active` | bool | no | 1 | |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, code)`, `(tenant_id, id)`.
+- Foreign keys: `tenant_id` → `tenants` restrict; `(tenant_id, currency_id)` → `currencies` restrict; `(tenant_id, receivable_account_id)` and `(tenant_id, payable_account_id)` → `accounts` restrict.
+- Index `(tenant_id, name)`.
+
+Checks: `is_customer = 1 OR is_supplier = 1`, `is_customer = 0 OR receivable_account_id IS NOT NULL`, `is_supplier = 0 OR payable_account_id IS NOT NULL`.
+
+Rules: partner code unique; a partner is a customer, a supplier or both; customer balances equal the receivables account (invariant); companies are isolated; nothing with history is deleted.
+
+### `cash_accounts`
+
+Package: PK-06
+
+A row is one cash box or bank account, tied to one final account of the chart.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `branch_id` | id | yes | NULL | → `branches` |
+| `type` | state | no | | `cash`, `bank` |
+| `name` | varchar(150) | no | | |
+| `account_id` | id | no | | → `accounts`. A final asset account in the same currency |
+| `currency_id` | id | no | | → `currencies` |
+| `bank_name` | varchar(100) | yes | NULL | Bank only |
+| `bank_branch` | varchar(100) | yes | NULL | Bank only |
+| `account_number` | varchar(50) | yes | NULL | Bank only |
+| `iban` | varchar(34) | yes | NULL | Bank only |
+| `is_active` | bool | no | 1 | |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, account_id)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict, `(tenant_id, branch_id)` → `branches`, `(tenant_id, account_id)` → `accounts`, `(tenant_id, currency_id)` → `currencies`, all restrict.
+
+Rules: a cash account's ledger account is a final asset account, used by one cash account only, in the same currency; a cash box cannot go below zero; companies are isolated.
+
+### `invoices`
+
+Package: PK-07
+
+A row is one sales invoice, purchase invoice or return. Approving it posts its entry through `PostingService` in the same transaction. The server calculates every total from the lines.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `branch_id` | id | yes | NULL | → `branches` |
+| `type` | state | no | | `sales`, `purchase`, `sales_return`, `purchase_return` |
+| `number` | varchar(30) | yes | NULL | Taken at approval, series `SI`, `PI`, `SR` or `PR` |
+| `status` | state | no | `'draft'` | `draft`, `approved`, `partially_paid`, `paid`, `cancelled` (fully returned). After approval only the voucher, return and cheque services change it |
+| `partner_id` | id | no | | → `partners` |
+| `invoice_date` | date | no | | |
+| `due_date` | date | yes | NULL | |
+| `currency_id` | id | no | | → `currencies` |
+| `exchange_rate` | rate | no | 1 | |
+| `prices_include_tax` | bool | no | 0 | When 1, `unit_price` includes tax and the line is split by the server |
+| `original_invoice_id` | id | yes | NULL | → `invoices`. Returns only: the approved invoice returned |
+| `reference` | varchar(50) | yes | NULL | Purchases and purchase returns: the supplier's own number. NULL on sales |
+| `notes` | text | yes | NULL | |
+| `subtotal` | money | no | 0 | Sum of `line_subtotal` |
+| `discount_total` | money | no | 0 | Sum of `discount_amount` |
+| `tax_total` | money | no | 0 | Sum of `tax_amount` |
+| `total` | money | no | 0 | Sum of `line_total` |
+| `paid_amount` | money | no | 0 | Sum over its allocations of `amount − released_amount`. Kept by the voucher and cheque services in the same transaction |
+| `returned_total` | money | no | 0 | Added so returns are not mixed with payments: the sum of `total` of its approved returns. Kept by the return service. The open balance is `total − paid_amount − returned_total`; below zero, it is a credit owed to the partner |
+| `base_total` | money | no | 0 | `round(total × exchange_rate)` in the base currency |
+| `journal_entry_id` | id | yes | NULL | → `journal_entries`. Set at approval |
+| `created_by` | id | no | | → `users` |
+| `approved_by` | id | yes | NULL | → `users` |
+| `approved_at` | ts | yes | NULL | |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique: `(tenant_id, type, number)`; `(tenant_id, journal_entry_id)`; `(tenant_id, type, partner_id, reference)` (a supplier's number is not entered twice); `(tenant_id, id)`.
+- Foreign keys, all restrict: `tenant_id` → `tenants`; `(tenant_id, branch_id)` → `branches`; `(tenant_id, partner_id)` → `partners`; `(tenant_id, currency_id)` → `currencies`; `(tenant_id, original_invoice_id)` → `invoices`; `(tenant_id, journal_entry_id)` → `journal_entries`; `(tenant_id, created_by)` and `(tenant_id, approved_by)` → `users`.
+- Indexes `(tenant_id, partner_id, status)`, `(tenant_id, invoice_date)`, `(tenant_id, due_date)`, `(tenant_id, original_invoice_id)`.
+
+Checks:
+- `(type IN ('sales_return', 'purchase_return')) = (original_invoice_id IS NOT NULL)`.
+- `due_date IS NULL OR due_date >= invoice_date`.
+- `exchange_rate > 0`.
+- `paid_amount >= 0 AND returned_total >= 0`.
+
+Rules: at least one line; the partner is an active customer for sales and an active supplier for purchases; the due date is not before the invoice date; totals are calculated by the server; only a draft is edited or deleted; a return names an approved invoice of the same partner and currency and returns no more than was sold; a supplier's number is not entered twice; every document posts its entry in the same transaction; a locked period accepts nothing; numbers have no gaps; companies are isolated.
+
+### `invoice_items`
+
+Package: PK-07
+
+A row is one invoice line: a description, an account, a quantity, a price and a tax. There is no product. A nullable `product_id` can be added later without changing the accounting.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `invoice_id` | id | no | | → `invoices`. Cascade on delete (a draft only) |
+| `line_no` | smallint unsigned | no | | |
+| `description` | varchar(255) | no | | |
+| `account_id` | id | no | | → `accounts`. A final revenue account on sales; an expense or asset account on purchases |
+| `cost_center_id` | id | yes | NULL | → `cost_centers` |
+| `original_item_id` | id | yes | NULL | → `invoice_items`. Added because the returned quantity is checked per line. On a return line: the line of the original invoice |
+| `quantity` | qty | no | 1 | |
+| `unit_price` | money | no | | |
+| `discount_amount` | money | no | 0 | Not above `quantity × unit_price` |
+| `tax_id` | id | yes | NULL | → `taxes` |
+| `tax_rate` | percent | no | 0 | Copied from the tax when the line is saved and again at approval. Frozen after approval |
+| `line_subtotal` | money | no | | `round(quantity × unit_price − discount_amount)`, net of tax, in the invoice currency's places |
+| `tax_amount` | money | no | 0 | `round(line_subtotal × tax_rate / 100)` |
+| `line_total` | money | no | | `line_subtotal + tax_amount` |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, invoice_id, line_no)`, `(tenant_id, id)`.
+- Foreign keys: `tenant_id` → `tenants` restrict; `(tenant_id, invoice_id)` → `invoices` **cascade**; `(tenant_id, account_id)` → `accounts` restrict; `(tenant_id, cost_center_id)` → `cost_centers` restrict; `(tenant_id, original_item_id)` → `invoice_items` restrict; `(tenant_id, tax_id)` → `taxes` restrict.
+
+Checks: `quantity > 0`, `unit_price >= 0`, `discount_amount >= 0`.
+
+Rules: quantity above zero, price zero or more, discount not above the line amount; totals are calculated by the server; returned quantity per line, over all returns, is not above the original; posting only to final accounts; amounts are decimal; companies are isolated.
+
+### `vouchers`
+
+Package: PK-08
+
+A row is one receipt voucher or payment voucher. Posting it posts its entry. A posted voucher is undone only by a reversing voucher.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `branch_id` | id | yes | NULL | → `branches` |
+| `type` | state | no | | `receipt`, `payment` |
+| `number` | varchar(30) | yes | NULL | Taken at posting, series `RV` or `PV` |
+| `status` | state | no | `'draft'` | `draft`, `posted`, `reversed` |
+| `voucher_date` | date | no | | |
+| `partner_id` | id | yes | NULL | → `partners` |
+| `counter_account_id` | id | yes | NULL | → `accounts`. A final account, used when there is no partner (for example an expense paid in cash) |
+| `cash_account_id` | id | yes | NULL | → `cash_accounts`. NULL when paid by cheque (the cheques carry the money) |
+| `payment_method` | state | no | | `cash`, `bank_transfer`, `cheque` |
+| `currency_id` | id | no | | → `currencies` |
+| `exchange_rate` | rate | no | 1 | |
+| `amount` | money | no | | For `cheque`, the sum of its cheques |
+| `base_amount` | money | no | | `round(amount × exchange_rate)` in the base currency |
+| `description` | varchar(500) | yes | NULL | |
+| `reference` | varchar(50) | yes | NULL | Free reference, for example a transfer number |
+| `journal_entry_id` | id | yes | NULL | → `journal_entries`. Set at posting |
+| `reversal_of_id` | id | yes | NULL | → `vouchers`. On a reversing voucher: the voucher it reverses |
+| `created_by` | id | no | | → `users` |
+| `posted_by` | id | yes | NULL | → `users` |
+| `posted_at` | ts | yes | NULL | |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, type, number)`, `(tenant_id, journal_entry_id)`, `(tenant_id, reversal_of_id)`, `(tenant_id, id)`.
+- Foreign keys, all restrict: `tenant_id` → `tenants`; `(tenant_id, branch_id)` → `branches`; `(tenant_id, partner_id)` → `partners`; `(tenant_id, counter_account_id)` → `accounts`; `(tenant_id, cash_account_id)` → `cash_accounts`; `(tenant_id, currency_id)` → `currencies`; `(tenant_id, journal_entry_id)` → `journal_entries`; `(tenant_id, reversal_of_id)` → `vouchers`; `(tenant_id, created_by)` and `(tenant_id, posted_by)` → `users`.
+- Indexes `(tenant_id, partner_id, voucher_date)`, `(tenant_id, cash_account_id, voucher_date)`.
+
+Checks:
+- `(partner_id IS NULL) <> (counter_account_id IS NULL)`: exactly one is set.
+- `amount > 0`, `exchange_rate > 0`.
+- `(payment_method = 'cheque') = (cash_account_id IS NULL)`.
+
+Rules: the amount is above zero and allocations together are not above it; the cash account's currency equals the voucher's; a cash box cannot go below zero; the cheques of a voucher add up to its amount; every document posts its entry in the same transaction; a locked period accepts nothing; numbers have no gaps; companies are isolated.
+
+### `voucher_allocations`
+
+Package: PK-08
+
+A row is the part of one voucher that settles one invoice. In version 1 the invoice is in the voucher's currency, so the amount needs no conversion.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `voucher_id` | id | no | | → `vouchers`. Cascade on delete (a draft only) |
+| `invoice_id` | id | no | | → `invoices`. Approved, of the same partner and currency, and of the matching kind |
+| `amount` | money | no | | |
+| `released_amount` | money | no | 0 | Added so that money undone stops counting. Raised, in the same transaction, when the voucher is reversed (to the full `amount`) or one of its cheques bounces (by that cheque's amount, spread over the voucher's allocations in the order `docs/rules.md` sets). The invoice's `paid_amount` and `status` are then recalculated |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes: primary `id`; unique `(tenant_id, voucher_id, invoice_id)`, `(tenant_id, id)`; foreign `tenant_id` → `tenants` restrict, `(tenant_id, voucher_id)` → `vouchers` **cascade**, `(tenant_id, invoice_id)` → `invoices` restrict; index `(tenant_id, invoice_id)`.
+
+Checks: `amount > 0`, `released_amount >= 0 AND released_amount <= amount`.
+
+Rules: an allocation is not above the invoice's remaining balance; the invoice is approved, of the same partner and currency, and of the matching kind (receipt with sales, payment with purchases); allocations together are not above the voucher's amount; companies are isolated.
+
+### `cheques`
+
+Package: PK-08
+
+A row is one cheque: incoming (received from a customer) or outgoing (issued to a supplier). `status` is where the cheque is now; `cheque_events` is how it got there.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `direction` | state | no | | `incoming`, `outgoing` |
+| `voucher_id` | id | no | | → `vouchers`. The receipt or payment voucher that carries it |
+| `partner_id` | id | no | | → `partners` |
+| `cheque_number` | varchar(30) | no | | |
+| `bank_name` | varchar(100) | no | | The bank the cheque is drawn on |
+| `drawer_name` | varchar(150) | yes | NULL | Who signed it, when not the partner |
+| `due_date` | date | no | | |
+| `amount` | money | no | | |
+| `currency_id` | id | no | | → `currencies`. The voucher's currency |
+| `status` | state | no | | Incoming: `in_hand`, `deposited`, `collected`, `bounced`. Outgoing: `issued`, `cleared`, `returned` |
+| `cash_account_id` | id | yes | NULL | → `cash_accounts`. The bank it is deposited in (incoming), or drawn on (outgoing, required). NULL while an incoming cheque is in hand |
+| `created_at` | ts | yes | NULL | |
+| `updated_at` | ts | yes | NULL | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, id)`.
+- Foreign keys, all restrict: `tenant_id` → `tenants`; `(tenant_id, voucher_id)` → `vouchers`; `(tenant_id, partner_id)` → `partners`; `(tenant_id, currency_id)` → `currencies`; `(tenant_id, cash_account_id)` → `cash_accounts`.
+- Indexes `(tenant_id, status, due_date)`, `(tenant_id, partner_id)`, `(tenant_id, voucher_id)`.
+
+Checks: `amount > 0`, `direction = 'incoming' OR cash_account_id IS NOT NULL`.
+
+Rules: number, bank and due date are required; a cheque moves only along its allowed path; cheques in hand equal the notes-receivable account (invariant); companies are isolated.
+
+### `cheque_events`
+
+Package: PK-08
+
+A row is one change of a cheque's state, with the entry that change posted. Append-only.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | id | no | auto | |
+| `tenant_id` | id | no | | → `tenants` |
+| `cheque_id` | id | no | | → `cheques` |
+| `event` | state | no | | `received`, `deposited`, `collected`, `bounced`, `issued`, `cleared`, `returned` |
+| `event_date` | date | no | | Not before the cheque's previous event |
+| `cash_account_id` | id | yes | NULL | → `cash_accounts`. The bank for `deposited`, `collected` and `cleared` |
+| `journal_entry_id` | id | yes | NULL | → `journal_entries`. NULL for `received` and `issued`, whose entry is the voucher's |
+| `notes` | varchar(500) | yes | NULL | For example why a cheque bounced |
+| `created_by` | id | no | | → `users` |
+| `created_at` | ts | no | CURRENT_TIMESTAMP | |
+
+Keys and indexes:
+- Primary `id`.
+- Unique `(tenant_id, journal_entry_id)`, `(tenant_id, id)`.
+- Foreign keys, all restrict: `tenant_id` → `tenants`; `(tenant_id, cheque_id)` → `cheques`; `(tenant_id, cash_account_id)` → `cash_accounts`; `(tenant_id, journal_entry_id)` → `journal_entries`; `(tenant_id, created_by)` → `users`.
+- Index `(tenant_id, cheque_id, event_date)`.
+
+Rules: a cheque moves only along its allowed path, and an event is not dated before the one before it; every document posts its entry in the same transaction; a locked period accepts nothing; companies are isolated.
+
+---
+
+## 6. ER diagrams
+
+The diagrams show relations only. Every company-owned table points at `tenants`; that line is drawn only in the system diagram. A table that belongs to another group appears where it is needed.
+
+### 6.1 System
 
 ```mermaid
 erDiagram
-  tenants ||--o{ branches : has
-  tenants ||--o{ currencies : has
   tenants ||--o{ users : employs
-  tenants ||--o{ tenant_settings : has
+  tenants ||--o{ branches : has
+  tenants ||--o{ currencies : uses
+  tenants ||--o{ roles : has
+  tenants ||--o{ tenant_settings : configures
   tenants ||--o{ document_sequences : numbers
   tenants ||--o{ audit_logs : records
   tenants ||--o{ attachments : stores
-  tenants ||--o{ subscriptions : pays
+  tenants ||--o{ subscriptions : subscribes
   plans ||--o{ subscriptions : priced_by
   roles ||--o{ permissions : grants
-  roles ||--o{ users : given_to
+  roles |o--o{ users : given_to
   branches |o--o{ users : default_branch
-  users ||--o{ sessions : signs_in
+  users |o--o{ sessions : signs_in
   users |o--o{ audit_logs : acts
   users ||--o{ attachments : uploads
-
-  tenants {
-    bigint id PK
-    varchar name
-    boolean is_active
-  }
-  users {
-    bigint id PK
-    bigint tenant_id FK "NULL for platform owner"
-    bigint role_id FK
-    bigint branch_id FK
-    varchar email UK
-  }
-  roles {
-    bigint id PK
-    varchar code UK
-  }
-  permissions {
-    bigint id PK
-    bigint role_id FK
-    varchar ability
-  }
-  subscriptions {
-    bigint id PK
-    bigint tenant_id FK
-    bigint plan_id FK
-    varchar status
-  }
-  plans {
-    bigint id PK
-    varchar code UK
-  }
-  audit_logs {
-    bigint id PK
-    bigint tenant_id FK
-    bigint user_id FK
-    varchar auditable_type
-    bigint auditable_id
-  }
-  sessions {
-    varchar id PK
-    bigint user_id
-  }
-  password_reset_tokens {
-    varchar email PK
-  }
+  password_reset_tokens }o..o| users : resets_by_email
 ```
 
-### 3.2 Accounting
+### 6.2 Accounting
 
 ```mermaid
 erDiagram
-  currencies ||--o{ exchange_rates : rated
+  currencies ||--o{ exchange_rates : rated_by
+  currencies |o--o{ accounts : limits
   fiscal_years ||--|{ periods : divided_into
-  accounts |o--o{ accounts : parent_of
+  fiscal_years |o--o| journal_entries : closed_by
+  fiscal_years |o--o{ journal_entries : contains
   periods |o--o{ journal_entries : contains
+  accounts |o--o{ accounts : parent_of
+  cost_centers |o--o{ cost_centers : parent_of
   journal_entries ||--|{ journal_lines : has
   journal_entries |o--o| journal_entries : reverses
   accounts ||--o{ journal_lines : posted_to
   currencies ||--o{ journal_lines : in
   cost_centers |o--o{ journal_lines : tags
   partners |o--o{ journal_lines : subledger
-  accounts ||--o{ taxes : output_and_input
-
-  currencies {
-    bigint id PK
-    char code
-    boolean is_base
-  }
-  exchange_rates {
-    bigint id PK
-    bigint currency_id FK
-    date rate_date
-    decimal rate "18,8"
-  }
-  fiscal_years {
-    bigint id PK
-    date start_date
-    date end_date
-    varchar status
-  }
-  periods {
-    bigint id PK
-    bigint fiscal_year_id FK
-    date start_date
-    date end_date
-    varchar status
-  }
-  accounts {
-    bigint id PK
-    bigint parent_id FK
-    varchar code
-    varchar type
-    boolean is_group
-    varchar system_key
-  }
-  cost_centers {
-    bigint id PK
-    varchar code
-  }
-  journal_entries {
-    bigint id PK
-    bigint period_id FK
-    varchar number
-    date entry_date
-    varchar status
-    varchar source_type
-    bigint source_id
-    bigint reversal_of_id FK
-  }
-  journal_lines {
-    bigint id PK
-    bigint journal_entry_id FK
-    bigint account_id FK
-    bigint currency_id FK
-    bigint partner_id FK
-    decimal exchange_rate "18,8"
-    decimal debit "18,4"
-    decimal credit "18,4"
-    decimal base_debit "18,4"
-    decimal base_credit "18,4"
-  }
-  taxes {
-    bigint id PK
-    decimal rate "7,4"
-    bigint sales_account_id FK
-    bigint purchase_account_id FK
-  }
-  partners {
-    bigint id PK
-  }
+  accounts ||--o{ taxes : output_tax
+  accounts ||--o{ taxes : input_tax
 ```
 
-### 3.3 Trade
+### 6.3 Trade
 
 ```mermaid
 erDiagram
   partners ||--o{ invoices : billed
+  accounts |o--o{ partners : control_account
   invoices ||--|{ invoice_items : has
   invoices |o--o{ invoices : returned_by
   invoice_items |o--o{ invoice_items : returned_by
   accounts ||--o{ invoice_items : revenue_or_expense
   taxes |o--o{ invoice_items : taxed_by
+  cost_centers |o--o{ invoice_items : tags
   accounts ||--o| cash_accounts : ledger_of
   partners |o--o{ vouchers : pays_or_receives
+  accounts |o--o{ vouchers : counter_account
   cash_accounts |o--o{ vouchers : through
   vouchers |o--o| vouchers : reverses
-  accounts |o--o{ vouchers : counter_account
   vouchers ||--o{ voucher_allocations : allocated
   invoices ||--o{ voucher_allocations : settled_by
   vouchers ||--o{ cheques : carries
   partners ||--o{ cheques : drawn_by_or_to
+  cash_accounts |o--o{ cheques : bank
   cheques ||--|{ cheque_events : history
   cash_accounts |o--o{ cheque_events : bank
-  cash_accounts |o--o{ cheques : bank
   journal_entries |o--o| invoices : posts
   journal_entries |o--o| vouchers : posts
   journal_entries |o--o| cheque_events : posts
-
-  partners {
-    bigint id PK
-    varchar type
-    varchar code
-    varchar name
-  }
-  invoices {
-    bigint id PK
-    varchar type
-    varchar number
-    bigint partner_id FK
-    bigint currency_id FK
-    bigint return_of_id FK
-    bigint journal_entry_id FK
-    decimal total "18,4"
-    varchar status
-  }
-  invoice_items {
-    bigint id PK
-    bigint invoice_id FK
-    bigint account_id FK
-    bigint tax_id FK
-    decimal quantity "18,4"
-    decimal unit_price "18,4"
-  }
-  cash_accounts {
-    bigint id PK
-    varchar type
-    bigint account_id FK
-    bigint currency_id FK
-  }
-  vouchers {
-    bigint id PK
-    varchar type
-    varchar number
-    bigint partner_id FK
-    bigint cash_account_id FK
-    decimal amount "18,4"
-    bigint journal_entry_id FK
-  }
-  voucher_allocations {
-    bigint id PK
-    bigint voucher_id FK
-    bigint invoice_id FK
-    decimal amount "18,4"
-  }
-  cheques {
-    bigint id PK
-    varchar direction
-    bigint voucher_id FK
-    varchar cheque_number
-    date due_date
-    varchar status
-  }
-  cheque_events {
-    bigint id PK
-    bigint cheque_id FK
-    varchar event
-    bigint journal_entry_id FK
-  }
-  accounts {
-    bigint id PK
-  }
-  taxes {
-    bigint id PK
-  }
-  journal_entries {
-    bigint id PK
-  }
 ```
-
----
-
-## 4. Tables — System (13)
-
-### `tenants`
-
-Package: PK-01
-
-A company. The root of isolation; it has no `tenant_id` of its own and no company filter.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `name` | varchar(150) | no | | Trading name shown in the app |
-| `legal_name` | varchar(200) | yes | NULL | Printed on invoices |
-| `tax_number` | varchar(30) | yes | NULL | |
-| `phone` | varchar(30) | yes | NULL | |
-| `email` | varchar(191) | yes | NULL | Company contact, not a sign-in |
-| `address` | text | yes | NULL | |
-| `country_code` | char(2) | no | `'PS'` | ISO 3166-1 |
-| `timezone` | varchar(40) | no | `'Asia/Hebron'` | |
-| `is_active` | boolean | no | 1 | The hard switch: 0 when the company is closed or blocked by the platform owner, and nobody of it can sign in. Payment state is not here; it is `subscriptions.status` |
-| timestamps | | | | |
-
-Indexes: primary key only.
-
-### `users`
-
-Package: PK-01
-
-A person who signs in. Belongs to one company, except the platform owner, who belongs to none.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | yes | NULL | FK `tenants`. NULL only when `is_platform_owner = 1` |
-| `is_platform_owner` | boolean | no | 0 | |
-| `role_id` | bigint unsigned | yes | NULL | FK `roles`. Added by PK-02. NULL only for the platform owner |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches`. Default branch for new documents |
-| `name` | varchar(150) | no | | |
-| `email` | varchar(191) | no | | Unique across the platform, stored lower-case |
-| `email_verified_at` | timestamp | yes | NULL | |
-| `password` | varchar(255) | no | | Hash (bcrypt or argon2id) |
-| `remember_token` | varchar(100) | yes | NULL | |
-| `two_factor_secret` | text | yes | NULL | Added by PK-02. Encrypted |
-| `two_factor_recovery_codes` | text | yes | NULL | Added by PK-02. Encrypted |
-| `two_factor_confirmed_at` | timestamp | yes | NULL | Added by PK-02. Two-factor is on when not NULL |
-| `last_login_at` | timestamp | yes | NULL | |
-| `is_active` | boolean | no | 1 | A user is switched off, never deleted |
-| timestamps | | | | |
-
-Unique: `email`. Indexes: `(tenant_id, is_active)`, `role_id`, `branch_id`.
-Check: `(is_platform_owner = 1 AND tenant_id IS NULL) OR (is_platform_owner = 0 AND tenant_id IS NOT NULL)`; PK-02 extends it so a company user has a `role_id` and the platform owner has none; its migration first gives every existing company user the role `owner` (in PK-01 only the registering user exists), then adds the stricter check.
-
-### `branches`
-
-Package: PK-01
-
-A branch of a company. Registration creates the main branch.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `code` | varchar(20) | no | | |
-| `name` | varchar(150) | no | | |
-| `phone` | varchar(30) | yes | NULL | |
-| `address` | text | yes | NULL | |
-| `is_main` | boolean | no | 0 | |
-| `main_marker` | tinyint | yes | generated | `IF(is_main, 1, NULL)`, stored |
-| `is_active` | boolean | no | 1 | The main branch cannot be switched off |
-| timestamps | | | | |
-
-Unique: `(tenant_id, code)`, `(tenant_id, main_marker)`.
-
-### `roles`
-
-Package: PK-02
-
-The four fixed company roles of section A6. A platform table: seeded once, the same for every company, no `tenant_id`. No custom roles in version 1.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `code` | varchar(30) | no | | `owner`, `accountant`, `data_entry`, `viewer` |
-| `name` | varchar(50) | no | | Arabic display name |
-| timestamps | | | | |
-
-Unique: `code`.
-
-### `permissions`
-
-Package: PK-02
-
-One row per role and ability. No pivot table. A platform table, seeded with the roles.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `role_id` | bigint unsigned | no | | FK `roles` |
-| `ability` | varchar(100) | no | | For example `journal.post`, `period.lock`, `users.manage` |
-| timestamps | | | | |
-
-Unique: `(role_id, ability)`.
-
-### `sessions`
-
-Package: PK-01
-
-Laravel's database session store, used by Sanctum's cookie sessions for the single-page app. Layout fixed by Laravel. No `tenant_id`: a session belongs to a user, and the company comes from the user.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | varchar(255) | no | | Primary key, the session id |
-| `user_id` | bigint unsigned | yes | NULL | No foreign key (Laravel default); NULL before sign-in |
-| `ip_address` | varchar(45) | yes | NULL | |
-| `user_agent` | text | yes | NULL | |
-| `payload` | longtext | no | | |
-| `last_activity` | int | no | | Unix time |
-
-Indexes: `user_id`, `last_activity`.
-
-### `password_reset_tokens`
-
-Package: PK-01
-
-Laravel's password reset store. Layout fixed by Laravel. No `tenant_id`, because email is unique across the platform.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `email` | varchar(191) | no | | Primary key |
-| `token` | varchar(255) | no | | Hashed |
-| `created_at` | timestamp | yes | NULL | Token expires after 60 minutes |
-
-### `audit_logs`
-
-Package: PK-03
-
-Who did what, when, with the values before and after. Append-only: never updated or deleted.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | yes | NULL | FK `tenants`. NULL only for platform events (plans, suspending a company) |
-| `user_id` | bigint unsigned | yes | NULL | FK `users`. NULL for system jobs and failed sign-ins |
-| `event` | varchar(30) | no | | `created`, `updated`, `deleted`, `posted`, `approved`, `reversed`, `locked`, `closed`, `login`, `login_failed`, `logout`, `exported`, `imported` |
-| `auditable_type` | varchar(100) | yes | NULL | Model name |
-| `auditable_id` | bigint unsigned | yes | NULL | |
-| `old_values` | json | yes | NULL | |
-| `new_values` | json | yes | NULL | Secrets (passwords, two-factor) never written |
-| `ip_address` | varchar(45) | yes | NULL | |
-| `user_agent` | varchar(255) | yes | NULL | |
-| `created_at` | timestamp | no | CURRENT_TIMESTAMP | |
-
-Indexes: `(tenant_id, auditable_type, auditable_id)`, `(tenant_id, created_at)`, `(tenant_id, user_id)`.
-
-### `tenant_settings`
-
-Package: PK-03
-
-Company settings as key and value, one row per setting.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `setting_key` | varchar(100) | no | | Known keys only, for example `fiscal_year_start_month`, `date_format`, `invoice_footer`, `logo_path`, `default_sales_tax_id`, `default_purchase_tax_id` |
-| `value` | json | yes | NULL | |
-| timestamps | | | | |
-
-Unique: `(tenant_id, setting_key)`.
-
-### `document_sequences`
-
-Package: PK-03
-
-The next number of each document type, per company and fiscal year. Creating a fiscal year creates its rows for every document type, in the same transaction, so a row always exists before it is needed. The row is read with `SELECT … FOR UPDATE` inside the posting or approving transaction, so numbers have no gaps and no duplicates.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `document_type` | varchar(30) | no | | `journal_entry`, `sales_invoice`, `purchase_invoice`, `sales_return`, `purchase_return`, `receipt_voucher`, `payment_voucher` |
-| `year` | smallint unsigned | no | | Year in which the fiscal year starts. Not a foreign key, so this table can come before `fiscal_years` |
-| `prefix` | varchar(10) | no | | For example `JV`, `SI`, `PI`, `SR`, `PR`, `RV`, `PV` |
-| `next_number` | int unsigned | no | 1 | |
-| `padding` | tinyint unsigned | no | 6 | `SI-2026-000001` |
-| timestamps | | | | |
-
-Unique: `(tenant_id, document_type, year)`.
-
-### `attachments`
-
-Package: PK-07
-
-A file attached to a document (invoice, voucher, journal entry). The file itself is on private storage; this row points to it.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `attachable_type` | varchar(50) | no | | `invoice`, `voucher`, `journal_entry` |
-| `attachable_id` | bigint unsigned | no | | |
-| `disk` | varchar(20) | no | `'private'` | |
-| `path` | varchar(255) | no | | Under a folder per company |
-| `original_name` | varchar(255) | no | | |
-| `mime_type` | varchar(100) | no | | Allowed: PDF, JPEG, PNG |
-| `size_bytes` | int unsigned | no | | Limit set in rules |
-| `uploaded_by` | bigint unsigned | no | | FK `users` |
-| `created_at` | timestamp | no | CURRENT_TIMESTAMP | |
-
-Indexes: `(tenant_id, attachable_type, attachable_id)`, `uploaded_by`.
-
-### `plans`
-
-Package: PK-10
-
-A subscription plan. A platform table, no `tenant_id`.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `code` | varchar(30) | no | | |
-| `name` | varchar(100) | no | | |
-| `price_monthly` | decimal(18,4) | no | 0 | |
-| `price_yearly` | decimal(18,4) | no | 0 | |
-| `currency_code` | char(3) | no | `'USD'` | The platform's billing currency; not a foreign key, since `currencies` belongs to companies |
-| `max_users` | smallint unsigned | yes | NULL | NULL = no limit |
-| `max_branches` | smallint unsigned | yes | NULL | NULL = no limit |
-| `trial_days` | smallint unsigned | no | 14 | |
-| `is_active` | boolean | no | 1 | |
-| timestamps | | | | |
-
-Unique: `code`.
-
-### `subscriptions`
-
-Package: PK-10
-
-A company's subscription to a plan. A new row for every renewal or plan change; the current one is the latest with `starts_at <= now()`. The platform owner reads across companies through a policy that lifts the company filter for this table only.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `plan_id` | bigint unsigned | no | | FK `plans` |
-| `status` | varchar(20) | no | `'trial'` | `trial`, `active`, `expired` (read-only), `suspended` (no access until paid). Payment only; closing a company is `tenants.is_active` |
-| `billing_cycle` | varchar(10) | yes | NULL | `monthly`, `yearly`; NULL during trial |
-| `price` | decimal(18,4) | no | 0 | Price agreed for this period |
-| `starts_at` | timestamp | no | | |
-| `ends_at` | timestamp | no | | End of trial or of the paid period |
-| `notes` | varchar(500) | yes | NULL | For example how the fee was collected |
-| timestamps | | | | |
-
-Indexes: `(tenant_id, starts_at)`, `(status, ends_at)` for the nightly expiry job, `plan_id`.
-
-## 5. Tables — Accounting (9)
-
-### `currencies`
-
-Package: PK-01
-
-The currencies a company uses. Registration creates ILS as the base currency, and USD and JOD (decision A9). Exactly one base currency per company; it cannot change once an entry is posted.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `code` | char(3) | no | | ISO 4217, for example `ILS` |
-| `name` | varchar(50) | no | | Arabic name |
-| `symbol` | varchar(10) | no | | |
-| `decimal_places` | tinyint unsigned | no | 2 | Computed amounts in this currency are rounded to it (JOD: 3). Storage always has 4 places |
-| `is_base` | boolean | no | 0 | |
-| `base_marker` | tinyint | yes | generated | `IF(is_base, 1, NULL)`, stored |
-| `is_active` | boolean | no | 1 | The base currency cannot be switched off |
-| timestamps | | | | |
-
-Unique: `(tenant_id, code)`, `(tenant_id, base_marker)`.
-
-### `exchange_rates`
-
-Package: PK-04
-
-The rate of a foreign currency on a date. A document takes the latest rate on or before its date, and keeps a copy of it.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `currency_id` | bigint unsigned | no | | FK `currencies`; never the base currency |
-| `rate_date` | date | no | | |
-| `rate` | decimal(18,8) | no | | Base units per one unit; greater than 0 |
-| `created_by` | bigint unsigned | no | | FK `users` |
-| timestamps | | | | |
-
-Unique: `(tenant_id, currency_id, rate_date)`.
-
-### `fiscal_years`
-
-Package: PK-04
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `name` | varchar(50) | no | | For example `2026` |
-| `start_date` | date | no | | |
-| `end_date` | date | no | | Years of one company never overlap |
-| `status` | varchar(20) | no | `'open'` | `open`, `closed` |
-| `closed_at` | timestamp | yes | NULL | |
-| `closed_by` | bigint unsigned | yes | NULL | FK `users` |
-| timestamps | | | | |
-
-Unique: `(tenant_id, start_date)`. The closing entry points back to its year through `journal_entries.source_type = 'fiscal_year'`.
-
-### `periods`
-
-Package: PK-04
-
-The months of a fiscal year. A locked period accepts nothing.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `fiscal_year_id` | bigint unsigned | no | | FK `fiscal_years` |
-| `number` | tinyint unsigned | no | | 1 to 12 |
-| `name` | varchar(50) | no | | |
-| `start_date` | date | no | | |
-| `end_date` | date | no | | |
-| `status` | varchar(20) | no | `'open'` | `open`, `locked`. One way only in version 1 |
-| `locked_at` | timestamp | yes | NULL | |
-| `locked_by` | bigint unsigned | yes | NULL | FK `users` |
-| timestamps | | | | |
-
-Unique: `(fiscal_year_id, number)`. Index: `(tenant_id, start_date, end_date)`.
-
-### `accounts`
-
-Package: PK-04
-
-The chart of accounts, a tree. Only final accounts (`is_group = 0`) take postings.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `parent_id` | bigint unsigned | yes | NULL | FK `accounts`; must be a group account of the same company |
-| `code` | varchar(20) | no | | |
-| `name` | varchar(150) | no | | |
-| `type` | varchar(20) | no | | `asset`, `liability`, `equity`, `revenue`, `expense`; same as the parent |
-| `normal_balance` | varchar(6) | no | | `debit`, `credit` |
-| `is_group` | boolean | no | 0 | A group account with postings or children cannot become final, and the reverse |
-| `level` | tinyint unsigned | no | 1 | Depth in the tree, for reports |
-| `system_key` | varchar(40) | yes | NULL | The accounts the automatic entries use: `receivables`, `payables`, `vat_output`, `vat_input`, `notes_receivable`, `notes_payable`, `retained_earnings`, `current_year_earnings`, `opening_balance`, `fx_difference` |
-| `is_active` | boolean | no | 1 | |
-| timestamps | | | | |
-
-Unique: `(tenant_id, code)`, `(tenant_id, system_key)`. Index: `(tenant_id, parent_id)`.
-
-### `cost_centers`
-
-Package: PK-05
-
-An optional tag on a journal line, for reporting by department or project. A flat list in version 1.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `code` | varchar(20) | no | | |
-| `name` | varchar(150) | no | | |
-| `is_active` | boolean | no | 1 | |
-| timestamps | | | | |
-
-Unique: `(tenant_id, code)`.
-
-### `journal_entries`
-
-Package: PK-05
-
-The head of an entry. Written only by `PostingService`. A posted entry is never edited or deleted; it is reversed by a new entry that points to it.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches` |
-| `period_id` | bigint unsigned | yes | NULL | FK `periods`. Set at posting to the open period that contains `entry_date`; NULL while a draft, so a draft does not depend on a period |
-| `number` | varchar(30) | yes | NULL | Given at posting |
-| `entry_date` | date | no | | |
-| `description` | varchar(500) | no | | |
-| `status` | varchar(20) | no | `'draft'` | `draft`, `posted`. An entry is "reversed" when a posted entry has `reversal_of_id` pointing to it; its own row does not change |
-| `source_type` | varchar(30) | yes | NULL | NULL for a manual entry, else `invoice`, `voucher`, `cheque_event`, `fiscal_year`, `opening_balance` |
-| `source_id` | bigint unsigned | yes | NULL | The id of the source document |
-| `reversal_of_id` | bigint unsigned | yes | NULL | FK `journal_entries` |
-| `created_by` | bigint unsigned | no | | FK `users` |
-| `posted_by` | bigint unsigned | yes | NULL | FK `users` |
-| `posted_at` | timestamp | yes | NULL | |
-| timestamps | | | | |
-
-Unique: `(tenant_id, number)`, `reversal_of_id` (an entry is reversed at most once). Indexes: `(tenant_id, entry_date)`, `(tenant_id, source_type, source_id)`, `period_id`.
-
-### `journal_lines`
-
-Package: PK-05
-
-The lines of an entry. Each line keeps its currency and rate, and its amount in the base currency. Debits equal credits in the base currency for every posted entry.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `journal_entry_id` | bigint unsigned | no | | FK `journal_entries` |
-| `line_no` | smallint unsigned | no | | |
-| `account_id` | bigint unsigned | no | | FK `accounts`; a final account |
-| `partner_id` | bigint unsigned | yes | NULL | FK `partners`. Added by PK-06. Required on lines to the receivables and payables accounts |
-| `cost_center_id` | bigint unsigned | yes | NULL | FK `cost_centers` |
-| `description` | varchar(255) | yes | NULL | |
-| `currency_id` | bigint unsigned | no | | FK `currencies` |
-| `exchange_rate` | decimal(18,8) | no | 1 | |
-| `debit` | decimal(18,4) | no | 0 | In the line's currency |
-| `credit` | decimal(18,4) | no | 0 | In the line's currency |
-| `base_debit` | decimal(18,4) | no | 0 | `debit × exchange_rate`, rounded half up to the base currency's places, by `PostingService` |
-| `base_credit` | decimal(18,4) | no | 0 | `credit × exchange_rate`, the same |
-| timestamps | | | | |
-
-Unique: `(journal_entry_id, line_no)`. Indexes: `(tenant_id, account_id)`, `(tenant_id, partner_id)`, `cost_center_id`, `currency_id`.
-Check: `debit >= 0 AND credit >= 0 AND (debit = 0) <> (credit = 0)` — one side only, and not zero.
-
-Rounding: lines in one currency balance in that currency. Converting each line to the base currency can leave a difference of a few smallest units between base debits and base credits; `PostingService` then adds one line on the `fx_difference` account for that difference before it checks the balance. A larger difference is refused (the limit is set in `docs/rules.md`).
-
-### `taxes`
-
-Package: PK-06
-
-A tax rate and its accounts. Registration seeds VAT at 16% (to be confirmed by the accountant). An invoice line keeps a copy of the rate, so editing a rate changes only new invoices.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `code` | varchar(20) | no | | For example `VAT16` |
-| `name` | varchar(100) | no | | |
-| `rate` | decimal(7,4) | no | | `16.0000`; 0 to 100 |
-| `sales_account_id` | bigint unsigned | no | | FK `accounts`; output tax |
-| `purchase_account_id` | bigint unsigned | no | | FK `accounts`; input tax |
-| `is_active` | boolean | no | 1 | |
-| timestamps | | | | |
-
-Unique: `(tenant_id, code)`. The default tax is a company setting (`default_sales_tax_id`, `default_purchase_tax_id`).
-
-## 6. Tables — Trade (8)
-
-### `partners`
-
-Package: PK-06
-
-A customer, a supplier, or both. A party has no account of its own: its balance is the sum of the receivables and payables lines that carry its `partner_id`.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `type` | varchar(20) | no | | `customer`, `supplier`, `both` |
-| `code` | varchar(20) | no | | |
-| `name` | varchar(150) | no | | |
-| `tax_number` | varchar(30) | yes | NULL | |
-| `phone` | varchar(30) | yes | NULL | |
-| `email` | varchar(191) | yes | NULL | |
-| `address` | text | yes | NULL | |
-| `currency_id` | bigint unsigned | no | | FK `currencies`; proposed currency for its documents |
-| `is_active` | boolean | no | 1 | |
-| timestamps | | | | |
-
-Unique: `(tenant_id, code)`. Index: `(tenant_id, name)`.
-
-### `cash_accounts`
-
-Package: PK-06
-
-A cash box or a bank account, tied to one final account of the chart.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `type` | varchar(10) | no | | `cash`, `bank` |
-| `name` | varchar(150) | no | | |
-| `account_id` | bigint unsigned | no | | FK `accounts`; a final asset account |
-| `currency_id` | bigint unsigned | no | | FK `currencies` |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches` |
-| `bank_name` | varchar(100) | yes | NULL | Bank only |
-| `account_number` | varchar(50) | yes | NULL | Bank only |
-| `iban` | varchar(34) | yes | NULL | Bank only |
-| `is_active` | boolean | no | 1 | |
-| timestamps | | | | |
-
-Unique: `(tenant_id, account_id)`.
-
-### `invoices`
-
-Package: PK-07
-
-Sales and purchase invoices and their returns, in one table. Approving it posts its entry through `PostingService` in the same transaction. The totals are computed by the backend from the lines.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches` |
-| `type` | varchar(20) | no | | `sales`, `purchase`, `sales_return`, `purchase_return` |
-| `number` | varchar(30) | yes | NULL | Given at approval |
-| `reference` | varchar(50) | yes | NULL | The supplier's own invoice number |
-| `partner_id` | bigint unsigned | no | | FK `partners` |
-| `invoice_date` | date | no | | |
-| `due_date` | date | yes | NULL | |
-| `currency_id` | bigint unsigned | no | | FK `currencies` |
-| `exchange_rate` | decimal(18,8) | no | 1 | Copied at approval |
-| `return_of_id` | bigint unsigned | yes | NULL | FK `invoices`; required for a return, the approved invoice it returns |
-| `subtotal` | decimal(18,4) | no | 0 | Sum of line subtotals |
-| `tax_total` | decimal(18,4) | no | 0 | Sum of line taxes |
-| `total` | decimal(18,4) | no | 0 | `subtotal + tax_total` |
-| `status` | varchar(20) | no | `'draft'` | `draft`, `approved`, `partially_paid`, `paid`, `cancelled` (fully returned) |
-| `journal_entry_id` | bigint unsigned | yes | NULL | FK `journal_entries`; set at approval |
-| `notes` | text | yes | NULL | |
-| `created_by` | bigint unsigned | no | | FK `users` |
-| `approved_by` | bigint unsigned | yes | NULL | FK `users` |
-| `approved_at` | timestamp | yes | NULL | |
-| timestamps | | | | |
-
-Unique: `(tenant_id, type, number)`, `journal_entry_id`. Indexes: `(tenant_id, partner_id, invoice_date)`, `(tenant_id, status, due_date)`, `return_of_id`.
-
-### `invoice_items`
-
-Package: PK-07
-
-A line: a description, an account, a quantity, a price and a tax. No product. A product line can be added later as a nullable `product_id` without changing the accounting.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `invoice_id` | bigint unsigned | no | | FK `invoices` |
-| `line_no` | smallint unsigned | no | | |
-| `description` | varchar(255) | no | | |
-| `account_id` | bigint unsigned | no | | FK `accounts`; a final revenue account on sales, expense or asset on purchases |
-| `quantity` | decimal(18,4) | no | 1 | Greater than 0 |
-| `unit_price` | decimal(18,4) | no | | 0 or more |
-| `tax_id` | bigint unsigned | yes | NULL | FK `taxes` |
-| `tax_rate` | decimal(7,4) | no | 0 | Copy of the rate when saved |
-| `line_subtotal` | decimal(18,4) | no | | `quantity × unit_price`, rounded to the invoice currency's places |
-| `tax_amount` | decimal(18,4) | no | 0 | `line_subtotal × tax_rate / 100`, rounded the same way |
-| `line_total` | decimal(18,4) | no | | `line_subtotal + tax_amount` |
-| `return_of_item_id` | bigint unsigned | yes | NULL | FK `invoice_items`; on a return, the line it returns. Returned quantity never exceeds the original |
-| timestamps | | | | |
-
-Unique: `(invoice_id, line_no)`. Indexes: `(tenant_id, account_id)`, `tax_id`, `return_of_item_id`.
-
-### `vouchers`
-
-Package: PK-08
-
-Receipt and payment vouchers. Posting it posts its entry. A posted voucher is undone only by a reversing voucher.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `branch_id` | bigint unsigned | yes | NULL | FK `branches` |
-| `type` | varchar(10) | no | | `receipt`, `payment` |
-| `number` | varchar(30) | yes | NULL | Given at posting |
-| `voucher_date` | date | no | | |
-| `method` | varchar(10) | no | | `cash`, `transfer`, `cheque` |
-| `partner_id` | bigint unsigned | yes | NULL | FK `partners`. Exactly one of `partner_id` and `counter_account_id` is set |
-| `counter_account_id` | bigint unsigned | yes | NULL | FK `accounts`; a final account, for money not from or to a party (an expense paid in cash) |
-| `cash_account_id` | bigint unsigned | yes | NULL | FK `cash_accounts`; required for `cash` and `transfer`, NULL for `cheque` (the cheques carry the money) |
-| `currency_id` | bigint unsigned | no | | FK `currencies` |
-| `exchange_rate` | decimal(18,8) | no | 1 | |
-| `amount` | decimal(18,4) | no | | Greater than 0; for `cheque`, the sum of its cheques |
-| `description` | varchar(500) | yes | NULL | |
-| `status` | varchar(20) | no | `'draft'` | `draft`, `posted` |
-| `reversal_of_id` | bigint unsigned | yes | NULL | FK `vouchers`; the voucher this one reverses |
-| `journal_entry_id` | bigint unsigned | yes | NULL | FK `journal_entries`; set at posting |
-| `created_by` | bigint unsigned | no | | FK `users` |
-| `posted_by` | bigint unsigned | yes | NULL | FK `users` |
-| `posted_at` | timestamp | yes | NULL | |
-| timestamps | | | | |
-
-Unique: `(tenant_id, type, number)`, `journal_entry_id`, `reversal_of_id`. Indexes: `(tenant_id, partner_id, voucher_date)`, `(tenant_id, cash_account_id, voucher_date)`.
-
-### `voucher_allocations`
-
-Package: PK-08
-
-How much of a voucher settles each invoice. In version 1 a voucher is allocated only to invoices in its own currency, so the amount needs no conversion.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `voucher_id` | bigint unsigned | no | | FK `vouchers` |
-| `invoice_id` | bigint unsigned | no | | FK `invoices`; same partner and same currency as the voucher |
-| `amount` | decimal(18,4) | no | | Greater than 0; the allocations of a voucher never exceed its amount, and those of an invoice never exceed its open balance. Never changed |
-| `released_at` | timestamp | yes | NULL | Set once, in the same transaction, when the voucher is reversed or its cheque bounces. A released allocation no longer counts: the invoice's open balance is `total` minus its returns minus its unreleased allocations, and its `status` is recomputed |
-| timestamps | | | | |
-
-Unique: `(voucher_id, invoice_id)`. Index: `(tenant_id, invoice_id)`.
-
-### `cheques`
-
-Package: PK-08
-
-An incoming cheque (received from a customer) or an outgoing one (issued to a supplier). Its current state is `status`; its history is `cheque_events`.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `direction` | varchar(10) | no | | `incoming`, `outgoing` |
-| `voucher_id` | bigint unsigned | no | | FK `vouchers`; the voucher that received or issued it |
-| `partner_id` | bigint unsigned | no | | FK `partners` |
-| `cheque_number` | varchar(30) | no | | |
-| `bank_name` | varchar(100) | no | | Drawee bank |
-| `due_date` | date | no | | |
-| `currency_id` | bigint unsigned | no | | FK `currencies`; the voucher's currency |
-| `amount` | decimal(18,4) | no | | Greater than 0 |
-| `cash_account_id` | bigint unsigned | yes | NULL | FK `cash_accounts`; incoming: the bank it was deposited to; outgoing: the bank it is drawn on (required) |
-| `status` | varchar(20) | no | | Incoming: `in_hand`, `deposited`, `collected`, `bounced`. Outgoing: `issued`, `cleared`, `bounced` |
-| timestamps | | | | |
-
-Indexes: `(tenant_id, status, due_date)`, `(tenant_id, partner_id)`, `(tenant_id, cheque_number)`, `voucher_id`.
-
-### `cheque_events`
-
-Package: PK-08
-
-Every change of a cheque's state, each with the entry it posted. Append-only.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint unsigned | no | auto | |
-| `tenant_id` | bigint unsigned | no | | FK `tenants` |
-| `cheque_id` | bigint unsigned | no | | FK `cheques` |
-| `event` | varchar(20) | no | | `received`, `deposited`, `collected`, `bounced`, `issued`, `cleared` |
-| `event_date` | date | no | | |
-| `cash_account_id` | bigint unsigned | yes | NULL | FK `cash_accounts`; the bank for `deposited`, `collected`, `cleared` |
-| `journal_entry_id` | bigint unsigned | yes | NULL | FK `journal_entries`; NULL for `received` and `issued`, whose entry is the voucher's |
-| `notes` | varchar(500) | yes | NULL | For example the reason a cheque bounced |
-| `created_by` | bigint unsigned | no | | FK `users` |
-| `created_at` | timestamp | no | CURRENT_TIMESTAMP | |
-
-Unique: `journal_entry_id`. Index: `(tenant_id, cheque_id, event_date)`.
-
----
 
 ## 7. Seeded for every new company
 
-Registration creates, in one transaction, what each package has added by then:
+Registration creates these rows in one transaction. Each package adds its part to the registration service.
 
 | Package | Rows |
 | --- | --- |
-| PK-01 | The `tenants` row, the main branch, the owner user, the currencies ILS (base, 2 places), USD (2) and JOD (3) |
-| PK-02 | The owner gets the role `owner` (roles and permissions themselves are platform seeds, created once) |
-| PK-03 | Default settings. (The `document_sequences` rows are created with each fiscal year, not at registration) |
-| PK-04 | The default chart of accounts with its `system_key` accounts (reviewed by the accountant in week 4) |
-| PK-06 | The tax VAT 16% on the output and input VAT accounts, set as the default tax |
+| PK-01 | The `tenants` row; the default branch; the owner user (`is_owner = 1`); currencies ILS (base, 2 places), USD (2) and JOD (3) |
+| PK-02 | The four roles and their permissions (conventions C5); the owner gets the role `owner` |
+| PK-03 | Default settings |
+| PK-04 | The default chart of accounts with the system accounts of conventions C7 (reviewed by the accountant in week 4) |
+| PK-06 | The tax `VAT16` at 16% on `vat_output` and `vat_input`, set as `default_sales_tax_id` and `default_purchase_tax_id` |
 | PK-10 | A `trial` subscription on the default plan |
 
-The fiscal year is created by the owner in flow F2, not seeded.
+The owner creates the first fiscal year in flow F2; it is not seeded. Creating it creates its 12 periods and its `document_sequences` rows.
 
 ## 8. Decisions for the owner to confirm
 
-The plan does not state these. This file uses them; each can be changed before PK-01 starts, in its own commit to this file.
+1. `currencies` is created in PK-01 and `attachments` in PK-07, so the counts per package match section A7.
+2. A user belongs to one company; email is unique across the platform; one role per user.
+3. Sign-in is by Sanctum cookie sessions; the two-factor fields are columns on `users`.
+4. A document gets its number only when it is posted or approved; a draft has none.
+5. A voucher is allocated only to invoices in its own currency in version 1.
+6. Default VAT is 16%, editable; the accountant confirms the rate.
+7. Laravel's own tables (`migrations`, and a failed-jobs store if kept) are not counted in the 30. Cache and queues use Redis.
 
-**The six points given by step ST-01**
+## 9. Points for the owner
 
-1. **`currencies` is created in PK-01, `attachments` in PK-07.** A company needs a base currency when it registers, and attachments are first used on invoices. With this, the table counts per package match section A7.
-2. **A user belongs to one company.** Email is unique across the platform. The role is `users.role_id`. `permissions` holds one row per role and ability, with no pivot table.
-3. **Sign-in uses Sanctum cookie sessions**, so the only sign-in tables are `sessions` and `password_reset_tokens` (no `personal_access_tokens`). Two-factor fields are columns on `users`.
-4. **A document gets its number only when it is posted or approved**, inside the same transaction, from `document_sequences` locked for update, so numbers have no gaps.
-5. **A voucher is allocated only to invoices in its own currency** in version 1.
-6. **Default VAT is 16%**, editable per company, to be confirmed by the accountant.
+The brief did not settle these, so this file took the safest reading. Each one can be changed before PK-01 starts.
 
-**Further points this file had to settle**
-
-7. **Roles and permissions are platform tables with no `tenant_id`**, because the four roles are fixed and the same for every company (decision A9). If custom roles come later, `roles` gets a nullable `tenant_id`.
-8. **Columns that point at a later package are added by that package**: `users.role_id` and the two-factor columns by PK-02, `journal_lines.partner_id` by PK-06. This keeps every migration pointing only backwards.
-9. **A party has no ledger account of its own.** Its balance is the receivables or payables lines that carry its `partner_id`; this is what the invariant "customer balances equal the receivables account" checks.
-10. **A reversed entry's row is not changed.** "Reversed" means a posted entry points to it with `reversal_of_id`. This keeps the rule "a posted entry is never edited" absolute.
-11. **Numbers restart each fiscal year** (`SI-2026-000001`), per document type.
-12. **The base currency is marked on `currencies` (`is_base`)**, not on `tenants`, so `tenants` does not depend on a company-owned table.
+1. **Company-safe foreign keys.** References between company tables are composite, `(tenant_id, x_id)`. The database then refuses a link to another company's row, which backs up the company filter. The cost is one extra unique key `(tenant_id, id)` per table.
+2. **Suspension has two meanings.** `tenants.status = suspended` blocks the company completely, an action of the platform owner. `subscriptions.status = suspended` means unpaid, and the company becomes read-only.
+3. **One current subscription.** `subscriptions` has `is_current`, so "the current row" is never a guess.
+4. **Released allocations.** When a voucher is reversed, or one of its cheques bounces, `released_amount` on its allocations rises by the money undone, which stops counting toward the invoice. Returns are kept apart in `invoices.returned_total`.
+5. **Return lines point at their original line.** `invoice_items.original_item_id` was added, so the returned quantity can be checked line by line.
+6. **A draft entry has no period.** `journal_entries.period_id` and `fiscal_year_id` are set at posting, so locking a period never leaves a draft pointing at it.
+7. **A reversed entry changes only its state.** The original entry's `status` becomes `reversed` and gets `reversed_by_id`; its lines and amounts never change.
+8. **The `key` columns.** `roles.key` and `tenant_settings.key` keep the brief's name. `key` is reserved in MySQL, so raw SQL must quote it.
