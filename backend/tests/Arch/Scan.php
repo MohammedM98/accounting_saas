@@ -35,15 +35,21 @@ final class Scan
 
     /** Raw SQL through the DB facade; refused in Modules/, where the company-owned code lives. */
     private const RAW_SQL = ['select', 'selectOne', 'scalar', 'cursor', 'insert', 'update', 'delete',
-        'statement', 'unprepared', 'affectingStatement', 'connection', 'getPdo', 'getReadPdo'];
+        'statement', 'unprepared', 'affectingStatement', 'selectFromWriteConnection', 'selectResultSets',
+        'connection', 'getPdo', 'getReadPdo', 'getRawPdo', 'getRawReadPdo'];
 
     /**
-     * Method calls refused in Modules/: a raw connection or the unscoped base query (both run SQL
-     * past TenantBuilder), and pivot relations (attach, sync and detach write the pivot table
-     * without a model, so without tenant_id).
+     * Method and static calls refused in Modules/: a raw connection, or the base query under a
+     * model query (both run SQL past the guards of TenantBuilder).
      */
-    private const RAW_METHODS = ['getConnection', 'getPdo', 'getReadPdo', 'getQuery',
-        'belongsToMany', 'morphToMany', 'morphedByMany'];
+    private const RAW_METHODS = ['getConnection', 'resolveConnection', 'getPdo', 'getReadPdo', 'getRawPdo',
+        'getRawReadPdo', 'getQuery', 'toBase'];
+
+    /** Pivot relations, refused everywhere: attach, sync and detach write the pivot table without tenant_id. */
+    private const PIVOTS = ['belongsToMany', 'morphToMany', 'morphedByMany'];
+
+    /** Names that drop the company scope, refused everywhere. */
+    private const UNSCOPED = ['withoutGlobalScope', 'withoutGlobalScopes', 'newQueryWithoutScopes', 'newModelQuery'];
 
     /** Functions that calculate; a controller calls none of them (conventions C3). */
     private const MATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',
@@ -80,8 +86,8 @@ final class Scan
     }
 
     /**
-     * R-08: withoutGlobalScope, withoutGlobalScopes, DB::table(, DB::query( and ->table( anywhere
-     * under $root, and raw SQL (DB::select( and the rest of RAW_SQL) and the RAW_METHODS under its
+     * R-08: the UNSCOPED names, DB::table(, DB::query(, ->table( and the PIVOTS anywhere under
+     * $root, and raw SQL (DB::select( and the rest of RAW_SQL) and the RAW_METHODS under its
      * Modules folder.
      *
      * @return list<string>
@@ -89,7 +95,7 @@ final class Scan
     public static function tenancy(string $root): array
     {
         return self::scan($root, function (array $t, int $i, string $path): ?string {
-            if (self::isName($t[$i], ['withoutGlobalScope', 'withoutGlobalScopes'])) {
+            if (self::isName($t[$i], self::UNSCOPED)) {
                 return $t[$i]->text;
             }
             $modules = str_starts_with($path, 'Modules/');
@@ -97,8 +103,13 @@ final class Scan
                 return "DB::{$t[$i + 2]->text}(";
             }
 
-            if (self::isMethodCall($t, $i, $modules ? ['table', ...self::RAW_METHODS] : ['table'])) {
+            $methods = $modules ? ['table', ...self::PIVOTS, ...self::RAW_METHODS] : ['table', ...self::PIVOTS];
+            if (self::isMethodCall($t, $i, $methods)) {
                 return "->{$t[$i]->text}(";
+            }
+            if ($modules && self::isName($t[$i], ['resolveConnection']) && self::isCall($t, $i)
+                && ($t[$i - 1] ?? null)?->is(T_DOUBLE_COLON)) {
+                return '::resolveConnection(';
             }
 
             return null;

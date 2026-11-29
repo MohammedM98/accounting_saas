@@ -166,6 +166,12 @@ it('R-08 refuses the bulk writes that bypass the company filter', function () {
         ->and(fn () => TenancyRow::query()->update(['`tenancy_rows`.`TENANT_ID`' => 9]))->toThrow(LogicException::class)
         ->and(fn () => TenancyRow::query()->touch('tenant_id'))->toThrow(LogicException::class)
         ->and(fn () => TenancyRow::query()->truncate())->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->update(['name' => DB::raw("'x', tenant_id = 9")]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->increment('id', 0, ['name' => DB::raw("'x', tenant_id = 9")]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->join('tenancy_rows as other', 'other.name', '=', 'tenancy_rows.name')
+            ->update(['other.name' => 'joined']))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::insert(['name' => 'D', 'TENANT_ID' => 9]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::insert(['name' => DB::raw("'D'), (9, 'E'")]))->toThrow(LogicException::class)
         ->and(DB::table('tenancy_rows')->orderBy('id')->pluck('tenant_id', 'name')->all())->toBe(['B' => 9, 'A' => 7]);
 
     // The same writes without tenant_id still work, on company 7's row only.

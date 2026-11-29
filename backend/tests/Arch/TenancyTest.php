@@ -35,6 +35,12 @@ it('fails on its fixture', function () {
             "{$file}:21  DB::getReadPdo(",
             "{$file}:22  ->getConnection(",
             "{$file}:23  ->getQuery(",
+            "{$file}:24  ->toBase(",
+            "{$file}:25  DB::getRawPdo(",
+            "{$file}:26  DB::selectFromWriteConnection(",
+            "{$file}:27  ::resolveConnection(",
+            "{$file}:28  newQueryWithoutScopes",
+            "{$file}:29  newModelQuery",
         ]);
 });
 

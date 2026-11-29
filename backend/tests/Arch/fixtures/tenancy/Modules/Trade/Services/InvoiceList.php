@@ -21,6 +21,12 @@ class InvoiceList
         DB::getReadPdo()->query('select * from invoices');
         Invoice::query()->getConnection()->statement('delete from invoices');
         Invoice::query()->getQuery()->delete();
+        Invoice::query()->toBase()->truncate();
+        DB::getRawPdo()->exec('delete from invoices');
+        DB::selectFromWriteConnection('select * from invoices');
+        Invoice::resolveConnection()->statement('delete from invoices');
+        (new Invoice)->newQueryWithoutScopes()->get();
+        (new Invoice)->newModelQuery()->update(['status' => 'void']);
     }
 
     /** Allowed: a transaction, and the scoped model query. */

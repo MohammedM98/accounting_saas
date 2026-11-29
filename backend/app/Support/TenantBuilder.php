@@ -5,6 +5,7 @@ namespace App\Support;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use LogicException;
@@ -28,7 +29,7 @@ class TenantBuilder extends Builder
     /** @param  array<mixed>  $values */
     public function update(array $values): int
     {
-        self::keepTenant(array_keys($values));
+        $this->keepTenant(array_keys($values), $values);
 
         return parent::update($values);
     }
@@ -40,7 +41,7 @@ class TenantBuilder extends Builder
      */
     public function increment($column, $amount = 1, array $extra = []): int
     {
-        self::keepTenant([$column, ...array_keys($extra)]);
+        $this->keepTenant([$column, ...array_keys($extra)], $extra);
 
         return parent::increment($column, $amount, $extra);
     }
@@ -52,7 +53,7 @@ class TenantBuilder extends Builder
      */
     public function decrement($column, $amount = 1, array $extra = []): int
     {
-        self::keepTenant([$column, ...array_keys($extra)]);
+        $this->keepTenant([$column, ...array_keys($extra)], $extra);
 
         return parent::decrement($column, $amount, $extra);
     }
@@ -63,7 +64,7 @@ class TenantBuilder extends Builder
      */
     public function incrementEach(array $columns, array $extra = []): int
     {
-        self::keepTenant([...array_keys($columns), ...array_keys($extra)]);
+        $this->keepTenant([...array_keys($columns), ...array_keys($extra)], $extra);
 
         return parent::incrementEach($columns, $extra);
     }
@@ -74,7 +75,7 @@ class TenantBuilder extends Builder
      */
     public function decrementEach(array $columns, array $extra = []): int
     {
-        self::keepTenant([...array_keys($columns), ...array_keys($extra)]);
+        $this->keepTenant([...array_keys($columns), ...array_keys($extra)], $extra);
 
         return parent::decrementEach($columns, $extra);
     }
@@ -82,7 +83,7 @@ class TenantBuilder extends Builder
     /** @param  array<mixed>|string|null  $column */
     public function touch($column = null)
     {
-        self::keepTenant(Arr::wrap($column));
+        $this->keepTenant(Arr::wrap($column));
 
         return parent::touch($column);
     }
@@ -147,17 +148,33 @@ class TenantBuilder extends Builder
     }
 
     /**
-     * Refuses tenant_id among the columns, however it is written: invoices.tenant_id, `tenant_id`.
+     * A bulk write sets no tenant_id, however it is written (invoices.tenant_id, `tenant_id`), no raw
+     * SQL value (DB::raw can hold "x', tenant_id = 9"), and joins no table (on MySQL an update with
+     * a join also writes the joined table, whose rows the company scope does not filter).
      *
      * @param  array<mixed>  $columns
+     * @param  array<mixed>  $values
      */
-    private static function keepTenant(array $columns): void
+    private function keepTenant(array $columns, array $values = []): void
     {
+        if ($this->query->joins) {
+            throw new LogicException('A bulk write on a company model joins no other table.');
+        }
+        foreach ($values as $value) {
+            if ($value instanceof Expression) {
+                throw new LogicException('A bulk write on a company model takes no raw SQL value.');
+            }
+        }
         foreach ($columns as $column) {
-            if (is_string($column) && strtolower(trim(Str::afterLast($column, '.'), '`" ')) === 'tenant_id') {
+            if (is_string($column) && self::isTenantColumn($column)) {
                 throw new LogicException('A bulk write never changes tenant_id.');
             }
         }
+    }
+
+    private static function isTenantColumn(string $column): bool
+    {
+        return strtolower(trim(Str::afterLast($column, '.'), '`" ')) === 'tenant_id';
     }
 
     private static function refused(string $method): LogicException
@@ -166,7 +183,8 @@ class TenantBuilder extends Builder
     }
 
     /**
-     * One row or a list of rows, each with tenant_id set to the current company.
+     * One row or a list of rows, each with tenant_id set to the current company and no raw SQL
+     * value (DB::raw can close the row and open one of another company).
      *
      * @param  array<mixed>  $values
      * @return list<array<mixed>>
@@ -180,6 +198,14 @@ class TenantBuilder extends Builder
         $rows = is_array(reset($values)) ? array_values($values) : [$values];
 
         return array_map(function (array $row) use ($current): array {
+            foreach ($row as $key => $value) {
+                if ($key !== 'tenant_id' && is_string($key) && self::isTenantColumn($key)) {
+                    throw new LogicException("An insert names tenant_id only as tenant_id, not {$key}.");
+                }
+                if ($value instanceof Expression) {
+                    throw new LogicException('An insert on a company model takes no raw SQL value.');
+                }
+            }
             if (isset($row['tenant_id']) && (int) $row['tenant_id'] !== $current) {
                 throw new LogicException("A row of company {$row['tenant_id']} cannot be written as company {$current}.");
             }
