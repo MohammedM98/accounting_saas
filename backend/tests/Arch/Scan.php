@@ -4,6 +4,7 @@ namespace Tests\Arch;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Lang;
 use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -73,6 +74,25 @@ final class Scan
             fn (string $folder): string => $namespace.'\\'.basename(dirname($folder)).'\\Models',
             glob($modules.'/*/Models', GLOB_ONLYDIR) ?: [],
         );
+    }
+
+    /**
+     * Every rule CODE constant under $root whose code has no line in lang/ar/errors.php: such a
+     * rule turns its 422 into a 500 (ApiException refuses an unknown code). Needs the app booted.
+     *
+     * @return list<string>
+     */
+    public static function codesWithoutArabic(string $root): array
+    {
+        return self::scan($root, function (array $t, int $i): ?string {
+            if (! $t[$i]->is(T_CONST) || ! self::isName($t[$i + 1] ?? null, ['CODE']) || ($t[$i + 2] ?? null)?->text !== '='
+                || ! ($t[$i + 3] ?? null)?->is(T_CONSTANT_ENCAPSED_STRING)) {
+                return null;
+            }
+            $code = trim($t[$i + 3]->text, '\'"');
+
+            return Lang::has('errors.'.$code, 'ar') ? null : $code;
+        });
     }
 
     public static function backend(): string
@@ -182,10 +202,13 @@ final class Scan
                     return "{$model}::…{$write}(";
                 }
             }
-            if ($token->is(T_STRING) && preg_match('/^journal/i', $token->text) === 1 && self::isCall($t, $i)
+            // A journal relation, called ($x->journalEntry()) or read as a property ($x->journalEntry).
+            if ($token->is(T_STRING) && preg_match('/^journal/i', $token->text) === 1
                 && ($t[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR])
                 && ($write = self::writeInStatement($t, $i + 1)) !== null) {
-                return "->{$token->text}()…{$write}(";
+                $call = self::isCall($t, $i) ? '()' : '';
+
+                return "->{$token->text}{$call}…{$write}(";
             }
             if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE])
                 && preg_match('/journal_(entries|lines)/i', $token->text, $table) === 1) {
