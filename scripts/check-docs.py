@@ -311,19 +311,106 @@ if all((DOCS / "screens" / f"{g}.md").exists() for g in SCREEN_GROUPS):
         got = screen_owners.count(pk)
         expect(got == count, f"screens: {pk} owns {got} screens, section A7 says {count}")
 
-# packages: one file per package, docs/packages/PK-nn.md
+# packages: one file per package, docs/packages/PK-nn.md (brief ST-04)
+PACKAGE_FIELDS = ("Weeks", "Needs", "Tables", "Screens", "Rules first built here", "Delivers", "Out of this package")
+PACKAGE_PARTS = ("Contract", "Acceptance examples", "Steps", "Gates", "Record", "Claims")
+STEP_FIELDS = ("Does", "Files", "Test first", "Needs", "Done when")
+ONE_STEP_STAGES = ("P1", "P5", "P7", "P8")
+STEP = re.compile(r"^- \[[ x]\] `(PK-\d\d-P\d-\d\d)`\s+(\S.*)$")
+table_owner = dict(re.findall(r"^###\s+`([a-z_]+)`\s*\n+Package:\s*(PK-\d\d)", db or "", flags=re.M))
+rule_owner = dict(re.findall(r"^###\s+((?:R|V|SB)-\d\d)\b.*?^Package:\s*(PK-\d\d)", rules or "", flags=re.M | re.S))
+screen_owner = {}
+for group in SCREEN_GROUPS:
+    screen_owner.update(dict(re.findall(rf"^###\s+`?({group}-\d\d)\b.*\n+Package:\s*(PK-\d\d)", read(f"screens/{group}.md") or "", flags=re.M)))
+
+
+def listed(cell):
+    """Codes, screens and tables named in a header field; '—' is none."""
+    return set(re.findall(r"`([a-z_]+)`", cell)) | set(re.findall(r"\b((?:R|V|SB)-\d\d|S\d-\d\d)\b", cell))
+
+
 all_steps = []
 for pk in PACKAGES:
     text = read(f"packages/{pk}.md")
     if text is None:
         continue
-    expect(headings(text, r"^##\s+(PK-\d\d)\b") == [pk], f"packages/{pk}.md: must have exactly one heading '## {pk} ...'")
-    steps = headings(text, r"^-\s+\[[ x]\]\s+`(PK-\d\d-P\d-\d\d)`")
-    expect(steps, f"packages/{pk}.md: no steps written as '- [ ] `{pk}-P1-01` ...'")
-    expect(all(s.startswith(pk) for s in steps), f"packages/{pk}.md: a step code belongs to another package")
-    stages = {s[6:8] for s in steps}
-    expect(stages >= {f"P{n}" for n in range(1, 9)} or not steps,
-           f"packages/{pk}.md: stages without a step: {sorted({f'P{n}' for n in range(1, 9)} - stages)}")
+    where = f"packages/{pk}.md"
+    expect(headings(text, r"^##\s+(PK-\d\d)\b") == [pk], f"{where}: must have exactly one heading '## {pk} ...'")
+    head = re.split(r"^###\s", text, maxsplit=1, flags=re.M)[0]
+    fields = {}
+    for f in PACKAGE_FIELDS:
+        hits = re.findall(rf"^- {re.escape(f)}:\s*(.+)$", head, flags=re.M)
+        expect(len(hits) == 1 and hits[0].strip(), f"{where}: needs one non-empty '- {f}:' line under the heading")
+        fields[f] = hits[0] if hits else ""
+    for n in re.findall(r"PK-\d\d", fields["Needs"]):
+        expect(n < pk, f"{where}: Needs {n}, which is not an earlier package")
+    own_tables = {t for t, p in table_owner.items() if p == pk}
+    own_screens = {s for s, p in screen_owner.items() if p == pk}
+    own_rules = {r for r, p in rule_owner.items() if p == pk}
+    expect(listed(fields["Tables"]) == own_tables, f"{where}: Tables line differs from database.md: {sorted(own_tables)}")
+    expect(listed(fields["Screens"]) == own_screens, f"{where}: Screens line differs from the screen files: {sorted(own_screens)}")
+    expect(listed(fields["Rules first built here"]) == own_rules, f"{where}: Rules line differs from rules.md: {sorted(own_rules)}")
+    parts = re.split(r"^###\s+(\d)\.\s+(.+?)\s*$", text, flags=re.M)
+    titles = [t for t in parts[2::3]]
+    expect(titles[:6] == list(PACKAGE_PARTS), f"{where}: parts are {titles}, expected {list(PACKAGE_PARTS)} first, numbered 1 to 6")
+    body = dict(zip(titles, parts[3::3]))
+    examples = [l for l in body.get("Acceptance examples", "").splitlines() if l.startswith("- ")]
+    expect(10 <= len(examples) <= 20, f"{where}: {len(examples)} acceptance examples, expected 10 to 20")
+    expect(all(re.match(r"- Given .+ when .+ then .+", l) for l in examples), f"{where}: every acceptance example reads 'Given … when … then …'")
+    gates = headings(body.get("Gates", ""), r"^####\s+(G\d)\b")
+    expect(gates == [f"G{n}" for n in range(1, 8)], f"{where}: gates are {gates}, expected G1 to G7 once each, in order")
+    # steps: under '#### Pn ...' stage headings, each with the five fields in order
+    steps, stage = [], None
+    lines = body.get("Steps", "").splitlines()
+    for i, line in enumerate(lines):
+        m = re.match(r"^####\s+(P\d)\b", line)
+        if m:
+            stage = m.group(1)
+            continue
+        m = STEP.match(line)
+        if not m:
+            expect(not re.match(r"^- \[", line), f"{where}: step line not in the format '- [ ] `{pk}-Pn-nn` title': {line[:60]}")
+            continue
+        code = m.group(1)
+        got = []
+        for sub in lines[i + 1:]:
+            if not sub.startswith("  - "):
+                break
+            got.append(re.match(r"  - ([A-Za-z ]+):\s*(.*)$", sub).groups() if re.match(r"  - ([A-Za-z ]+):", sub) else ("?", ""))
+        expect([k for k, _ in got] == list(STEP_FIELDS) and all(v.strip() for _, v in got),
+               f"{where}: {code} needs the five non-empty fields {list(STEP_FIELDS)} in order, has {[k for k, _ in got]}")
+        expect(code.startswith(pk + "-"), f"{where}: {code} belongs to another package")
+        expect(code[6:8] == stage, f"{where}: {code} sits under stage {stage}")
+        needs = dict(got).get("Needs", "")
+        named = re.findall(r"PK-\d\d-P\d-\d\d", needs)
+        expect(named or needs.strip() == "—", f"{where}: {code} Needs names no step (write '—' for none)")
+        for n in named:
+            expect(n in all_steps or n in steps, f"{where}: {code} needs {n}, which is not a step written before it")
+        steps.append(code)
+    for s in ONE_STEP_STAGES:
+        n = sum(1 for c in steps if c[6:8] == s)
+        expect(n == 1, f"{where}: stage {s} has {n} steps, expected exactly one")
+    missing = {f"P{n}" for n in range(1, 9)} - {c[6:8] for c in steps}
+    expect(not missing, f"{where}: stages without a step: {sorted(missing)}")
+    for s in {c[6:8] for c in steps}:
+        nums = [c for c in steps if c[6:8] == s]
+        expect(nums == sorted(nums), f"{where}: steps of {s} are not in number order")
+    # claims: every table, screen and rule of the package claimed by exactly one step of it
+    claims = []
+    for h, rows in md_tables(body.get("Claims", "")):
+        if h[:2] == ["Claimed", "Step"]:
+            claims += [(r[0].replace("`", "").strip(), r[1].replace("`", "").strip()) for r in rows if len(r) >= 2]
+    items = [c for c, _ in claims]
+    expect(len(items) == len(set(items)), f"{where}: claimed twice: {sorted({c for c in items if items.count(c) > 1})}")
+    expect(set(items) == own_tables | own_screens | own_rules,
+           f"{where}: claims differ: unclaimed {sorted((own_tables | own_screens | own_rules) - set(items))}, "
+           f"not of this package {sorted(set(items) - own_tables - own_screens - own_rules)}")
+    for item, step in claims:
+        expect(step in steps, f"{where}: {item} is claimed by {step}, which is not a step of this file")
+    summary = read(f"ar/packages-{pk}.md")
+    expect(summary is not None, f"ar/packages-{pk}.md: the Arabic summary of {where} is missing")
+    absent = [c for c in steps if summary and c not in summary]
+    expect(not absent, f"ar/packages-{pk}.md: steps missing from the summary: {absent}")
     all_steps += steps
 expect(len(all_steps) == len(set(all_steps)), "packages: a step code is used twice")
 
