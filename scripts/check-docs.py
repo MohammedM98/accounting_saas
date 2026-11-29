@@ -484,7 +484,10 @@ def contract_endpoints(cell):
     return [e for e in out if " /api/v1/" in e]
 
 
-if all(read(f"packages/{pk}.md") for pk in PACKAGES) and all(read(f"screens/{g}.md") for g in SCREEN_GROUPS):
+missing_plan = [f"packages/{pk}.md" for pk in PACKAGES if read(f"packages/{pk}.md") is None] + \
+    [f"screens/{g}.md" for g in SCREEN_GROUPS if read(f"screens/{g}.md") is None]
+expect(not missing_plan, f"plan files missing, so the plan-review checks cannot run: {missing_plan}")
+if not missing_plan:
     contract, guarded = {}, set()
     for pk in PACKAGES:
         part = re.search(r"^### 1\. Contract(.*?)^### 2\.", read(f"packages/{pk}.md"), flags=re.M | re.S)
