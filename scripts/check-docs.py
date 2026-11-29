@@ -73,25 +73,36 @@ if rules is not None:
         found, wanted = ids(rules, prefix, count)
         expect(found == wanted, f"rules.md: {prefix} ids are {len(found)}, expected {prefix}-01..{prefix}-{count:02d} once each, in order")
 
-screens = read("screens.md")
-if screens is not None:
-    owners = re.findall(r"^###\s+`?(S[1-5])-(\d\d)\b.*\n+Package:\s*(PK-\d\d)", screens, flags=re.M)
-    for group, count in SCREEN_GROUPS.items():
-        got = [n for g, n, _ in owners if g == group]
-        expect(got == [f"{n:02d}" for n in range(1, count + 1)],
-               f"screens.md: group {group} has {len(got)} screens with a 'Package:' line, expected {count} numbered in order")
+# screens: one file per group, docs/screens/S1.md ... S5.md
+screen_owners = []
+for group, count in SCREEN_GROUPS.items():
+    text = read(f"screens/{group}.md")
+    if text is None:
+        continue
+    owners = re.findall(rf"^###\s+`?{group}-(\d\d)\b.*\n+Package:\s*(PK-\d\d)", text, flags=re.M)
+    expect([n for n, _ in owners] == [f"{n:02d}" for n in range(1, count + 1)],
+           f"screens/{group}.md: {len(owners)} screens with a 'Package:' line, expected {count} numbered in order")
+    screen_owners += [p for _, p in owners]
+if all((DOCS / "screens" / f"{g}.md").exists() for g in SCREEN_GROUPS):
     for pk, (_, count) in PACKAGE_SIZES.items():
-        got = sum(1 for _, _, p in owners if p == pk)
-        expect(got == count, f"screens.md: {pk} owns {got} screens, section A7 says {count}")
+        got = screen_owners.count(pk)
+        expect(got == count, f"screens: {pk} owns {got} screens, section A7 says {count}")
 
-packages = read("packages.md")
-if packages is not None:
-    found = headings(packages, r"^##\s+(PK-\d\d)\b")
-    expect(found == PACKAGES, f"packages.md: package headings are {found}, expected PK-00..PK-12 in order")
-    steps = headings(packages, r"^-\s+\[[ x]\]\s+`(PK-\d\d-P\d-\d\d)`")
-    expect(len(steps) == len(set(steps)), "packages.md: a step code is used twice")
-    for pk in PACKAGES:
-        expect(any(s.startswith(pk) for s in steps), f"packages.md: {pk} has no steps written as '- [ ] `{pk}-P1-01` ...'")
+# packages: one file per package, docs/packages/PK-nn.md
+all_steps = []
+for pk in PACKAGES:
+    text = read(f"packages/{pk}.md")
+    if text is None:
+        continue
+    expect(headings(text, r"^##\s+(PK-\d\d)\b") == [pk], f"packages/{pk}.md: must have exactly one heading '## {pk} ...'")
+    steps = headings(text, r"^-\s+\[[ x]\]\s+`(PK-\d\d-P\d-\d\d)`")
+    expect(steps, f"packages/{pk}.md: no steps written as '- [ ] `{pk}-P1-01` ...'")
+    expect(all(s.startswith(pk) for s in steps), f"packages/{pk}.md: a step code belongs to another package")
+    stages = {s[6:8] for s in steps}
+    expect(stages >= {f"P{n}" for n in range(1, 9)} or not steps,
+           f"packages/{pk}.md: stages without a step: {sorted({f'P{n}' for n in range(1, 9)} - stages)}")
+    all_steps += steps
+expect(len(all_steps) == len(set(all_steps)), "packages: a step code is used twice")
 
 tests = read("tests.md")
 if tests is not None and rules is not None:
@@ -105,7 +116,8 @@ for path in DOCS.rglob("*.md"):
     for target in re.findall(r"\]\((?!https?:|#|mailto:)([^)#\s]+)", path.read_text(encoding="utf-8")):
         expect((path.parent / target).exists(), f"{path.relative_to(DOCS.parent)}: broken link to {target}")
 
-checked = [n for n in ("database.md", "rules.md", "screens.md", "packages.md", "tests.md") if (DOCS / n).exists()]
+checked = [str(p.relative_to(DOCS)) for p in sorted(DOCS.rglob("*.md")) if p.parent.name in ("screens", "packages") or p.name in ("database.md", "rules.md", "tests.md")]
+checked = [c for c in checked if not c.startswith(("ar/", "briefs/"))]
 if errors:
     print("\n".join(f"FAIL  {e}" for e in errors))
     sys.exit(1)

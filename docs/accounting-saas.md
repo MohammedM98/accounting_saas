@@ -228,7 +228,7 @@ Nothing here is code. Skipping it is the most common reason a project like this 
 | Rule | Value |
 | --- | --- |
 | Environments | Local (your computer), staging (deployed automatically from the main branch), production (from PK-12) |
-| Branch name | The package and step code, for example `PK-05-P2-03-posting-service` |
+| Branch name | The package and step code, for example `PK-05-P3-03-posting-service` |
 | Commit message | Starts with the step code |
 | Merging | Only through a pull request with green checks, even working alone |
 | Reference language | English files are the reference; Arabic files are for understanding |
