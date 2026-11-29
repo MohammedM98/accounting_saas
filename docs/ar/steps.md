@@ -34,7 +34,7 @@
 | `ST-04a` | الحزم PK-00 إلى PK-03 بخطواتها المرقمة | `docs/packages/` | ST-03c |
 | `ST-04b` | الحزمتان PK-04 و PK-05 | `docs/packages/` | ST-04a |
 | `ST-04c` | الحزم PK-06 إلى PK-08 | `docs/packages/` | ST-04b |
-| `ST-04d` | الحزم PK-09 إلى PK-12 | `docs/packages/` | ST-04c |
+| `ST-04d` | الحزم PK-09 إلى PK-12، وفهرس الحزم | `docs/packages/`، `docs/packages.md` | ST-04c |
 | `ST-05` | أوامر الواجهة | `docs/ui-prompts.md` | ST-04d |
 | `ST-06` | الاختبارات والسيناريو المحسوب في Excel | `docs/tests.md`، `docs/scenario.xlsx` | ST-04d |
 | `ST-07` | مراجعة اتساق الخطة كلها وجمع النقاط المفتوحة لك | `docs/plan-review.md` | ST-05، ST-06 |
@@ -48,7 +48,7 @@
 - [x] `ST-04a`
 - [x] `ST-04b`
 - [x] `ST-04c`
-- [ ] `ST-04d`
+- [x] `ST-04d`
 - [ ] `ST-05`
 - [ ] `ST-06`
 - [ ] `ST-07`
