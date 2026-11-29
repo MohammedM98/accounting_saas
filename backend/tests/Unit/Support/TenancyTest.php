@@ -8,6 +8,7 @@ use App\Support\MissingTenant;
 use App\Support\TenantContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,12 @@ class TenancyRow extends Model
 
     /** tenant_id is listed on purpose: the trait must take it out (tenant_id is never fillable). */
     protected $fillable = ['name', 'tenant_id'];
+}
+
+/** The same table with soft deletes, for forceDelete. */
+class SoftTenancyRow extends TenancyRow
+{
+    use SoftDeletes;
 }
 
 class TenancyJob implements ShouldQueue
@@ -69,6 +76,7 @@ beforeEach(function () {
         $table->unsignedBigInteger('tenant_id');
         $table->string('name');
         $table->timestamps();
+        $table->softDeletes();
     });
 });
 
@@ -141,6 +149,47 @@ it('refuses to save a row of another company', function () {
     TenancyRow::insert([['name' => 'bulk']]);
     TenancyRow::query()->insertOrIgnore(['name' => 'ignored']);
     expect(DB::table('tenancy_rows')->whereIn('name', ['quiet', 'bulk', 'ignored'])->pluck('tenant_id')->all())->toBe([7, 7, 7]);
+});
+
+it('R-08 refuses the bulk writes that bypass the company filter', function () {
+    tenancy()->run(9, fn () => TenancyRow::create(['name' => 'B']));
+    tenancy()->set(7);
+    TenancyRow::create(['name' => 'A']);
+
+    // No bulk write puts another company into tenant_id, however the column is written.
+    expect(fn () => TenancyRow::query()->increment('id', 0, ['tenant_id' => 9]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->decrement('id', 0, ['tenancy_rows.tenant_id' => 9]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->increment('tenant_id', 2))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->incrementEach(['tenant_id' => 2]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->decrementEach(['id' => 0], ['tenant_id' => 9]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->update(['tenancy_rows.tenant_id' => 9]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->update(['`tenancy_rows`.`TENANT_ID`' => 9]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->touch('tenant_id'))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->truncate())->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->update(['name' => DB::raw("'x', tenant_id = 9")]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->increment('id', 0, ['name' => DB::raw("'x', tenant_id = 9")]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::query()->join('tenancy_rows as other', 'other.name', '=', 'tenancy_rows.name')
+            ->update(['other.name' => 'joined']))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::insert(['name' => 'D', 'TENANT_ID' => 9]))->toThrow(LogicException::class)
+        ->and(fn () => TenancyRow::insert(['name' => DB::raw("'D'), (9, 'E'")]))->toThrow(LogicException::class)
+        ->and(DB::table('tenancy_rows')->orderBy('id')->pluck('tenant_id', 'name')->all())->toBe(['B' => 9, 'A' => 7]);
+
+    // The same writes without tenant_id still work, on company 7's row only.
+    expect(TenancyRow::query()->increment('id', 0, ['name' => 'A2']))->toBe(1)
+        ->and(TenancyRow::query()->update(['tenancy_rows.name' => 'A3']))->toBe(1)
+        ->and(DB::table('tenancy_rows')->orderBy('id')->pluck('name')->all())->toBe(['B', 'A3']);
+
+    // An empty insert writes nothing.
+    expect(TenancyRow::insert([]))->toBeTrue()
+        ->and(TenancyRow::query()->insertOrIgnore([]))->toBe(0)
+        ->and(DB::table('tenancy_rows')->count())->toBe(2);
+
+    // forceDelete keeps the company filter and still reaches the soft-deleted rows.
+    tenancy()->run(9, fn () => SoftTenancyRow::query()->delete());
+    SoftTenancyRow::query()->delete();
+    expect(SoftTenancyRow::query()->forceDelete())->toBe(1)
+        ->and(DB::table('tenancy_rows')->pluck('tenant_id')->all())->toBe([9])
+        ->and(TenancyRow::query()->forceDelete())->toBe(0);
 });
 
 it('throws when no company is set', function () {
