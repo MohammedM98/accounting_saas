@@ -1,7 +1,8 @@
 import { RiAddLine, RiDeleteBinLine, RiDownloadLine, RiEyeLine, RiHistoryLine, RiPrinterLine, RiArrowGoBackLine } from '@remixicon/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import i18n from 'i18next';
+import { FormProvider, useForm } from 'react-hook-form';
 import { Trans, useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
@@ -10,6 +11,7 @@ import { DateInput } from '@/components/shared/date-input';
 import { EntityPicker } from '@/components/shared/entity-picker';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { FormField, type FieldControl } from '@/components/shared/form-field';
+import { LinesEditor, type LineColumn } from '@/components/shared/lines-editor';
 import { MoneyInput } from '@/components/shared/money-input';
 import { PageHeader } from '@/components/shared/page-header';
 import { STATUS_STATES, StatusBadge, type StatusKind } from '@/components/shared/status-badge';
@@ -18,7 +20,7 @@ import * as Button from '@/components/ui/button';
 import * as Input from '@/components/ui/input';
 import type { Money } from '@/lib/money';
 import { meQueryKey } from '@/lib/permissions';
-import type { PickerAccount, PickerPartner } from '@/test/mocks/pickers';
+import { pickerAccounts, pickerPartners, type PickerAccount, type PickerPartner } from '@/test/mocks/pickers';
 import type { SalesInvoice } from '@/test/mocks/tables';
 
 // /dev/components (ui-prompts UI-4): each shared component in every state, with Arabic data. Each
@@ -200,6 +202,103 @@ function Pickers() {
         ))}
       </div>
     </Section>
+  );
+}
+
+/** A journal line as the S2-06 form holds it: ids for the API, the picked records for the boxes. */
+type DevLine = {
+  account_id: number | null;
+  account: PickerAccount | null;
+  partner_id: number | null;
+  partner: PickerPartner | null;
+  description: string;
+  currency: string;
+  exchange_rate: string;
+  debit: Money;
+  credit: Money;
+};
+
+const CURRENCIES: Record<string, { code: string; decimal_places: number }> = { ILS: { code: 'ILS', decimal_places: 2 }, USD: { code: 'USD', decimal_places: 2 }, JOD: { code: 'JOD', decimal_places: 3 } };
+const lineCurrency = (line: DevLine) => CURRENCIES[line.currency] ?? CURRENCIES.ILS!;
+const account = (code: string) => pickerAccounts.find((a) => a.code === code)!;
+const devLine = (code: string | null, fields: Partial<DevLine> = {}): DevLine => ({
+  account_id: code ? Number(code) : null,
+  account: code ? account(code) : null,
+  partner_id: null,
+  partner: null,
+  description: '',
+  currency: 'ILS',
+  exchange_rate: '1',
+  debit: '',
+  credit: '',
+  ...fields,
+});
+const emptyDevLine = () => devLine(null);
+
+// A cash sale in two currencies, paid partly by a customer: the base cells are the preview's strings.
+const manyLines = (say: (key: string) => string): DevLine[] => [
+  devLine('1101', { description: say('cash'), debit: '1500.00' }),
+  devLine('1111', { description: say('usd'), currency: 'USD', exchange_rate: '3.7000', debit: '400.00' }),
+  devLine('1102', { partner_id: pickerPartners[0]!.id, partner: pickerPartners[0]!, description: say('onAccount'), debit: '620.00' }),
+  devLine('4101', { description: say('sales'), credit: '3600.00' }),
+];
+const manyPreview = [
+  { base_debit: '1500.0000', base_credit: null },
+  { base_debit: '1480.0000', base_credit: null },
+  { base_debit: '620.0000', base_credit: null },
+  { base_debit: null, base_credit: '3600.0000' },
+];
+
+const LINE_STATES = ['empty', 'many', 'error', 'readOnly'] as const;
+
+/** The error example's third line has no partner yet and its fourth no amount: what the server names. */
+function devLines(state: (typeof LINE_STATES)[number], say: (key: string) => string): DevLine[] {
+  if (state === 'empty') return [emptyDevLine(), emptyDevLine()];
+  const lines = manyLines(say);
+  if (state !== 'error') return lines;
+  return lines.map((line, i) => (i === 2 ? { ...line, partner_id: null, partner: null } : i === 3 ? { ...line, credit: '' } : line));
+}
+
+/** LinesEditor (PK-00-P4-18): a new entry's two empty lines, many lines with the preview's base cells, a line in error, a booked entry. */
+function Lines() {
+  const { t } = useTranslation();
+  const l = (key: string) => t(`dev.components.lines.${key}`);
+  return (
+    <Section name='LinesEditor'>
+      <p className='text-paragraph-sm text-text-sub-600'>{l('note')}</p>
+      {LINE_STATES.map((state) => (
+        <Example key={state}>
+          <div className='flex flex-col gap-3'>
+            <h3 className='text-label-sm text-text-strong-950'>{l(`states.${state}`)}</h3>
+            <LinesExample state={state} />
+          </div>
+        </Example>
+      ))}
+    </Section>
+  );
+}
+
+function LinesExample({ state }: { state: (typeof LINE_STATES)[number] }) {
+  const { t } = useTranslation();
+  const form = useForm<{ lines: DevLine[] }>({ defaultValues: { lines: devLines(state, (key) => t(`dev.components.lines.sample.${key}`)) } });
+  const preview = state === 'empty' ? [] : manyPreview;
+  const columns: LineColumn<DevLine>[] = [
+    { key: 'account_id', header: 'dev.components.lines.account', width: 'lg', control: { type: 'picker', endpoint: '/api/v1/dev/accounts', params: { 'filter[postable]': '1' }, display: { code: 'code', name: 'name_ar' }, entity: 'account' } },
+    { key: 'partner_id', header: 'dev.components.lines.partner', width: 'md', visible: (line) => line.account?.is_control === true, control: { type: 'picker', endpoint: '/api/v1/dev/partners', display: { code: 'code', name: 'name' }, entity: 'partner' } },
+    { key: 'description', header: 'dev.components.lines.description', width: 'fill', control: { type: 'text' } },
+    { key: 'currency', header: 'dev.components.lines.currency', width: 'xs', control: { type: 'select', options: Object.keys(CURRENCIES).map((code) => ({ value: code, label: code })) } },
+    { key: 'exchange_rate', header: 'dev.components.lines.rate', width: 'xs', visible: (line) => line.currency !== 'ILS', control: { type: 'text', ltr: true } },
+    { key: 'debit', header: 'dev.components.lines.debit', width: 'sm', control: { type: 'money', currency: lineCurrency } },
+    { key: 'credit', header: 'dev.components.lines.credit', width: 'sm', control: { type: 'money', currency: lineCurrency } },
+    { key: 'base_debit', header: 'dev.components.lines.baseDebit', width: 'sm', readOnly: true, control: { type: 'money', currency: () => CURRENCIES.ILS! }, value: (_line, i) => preview[i]?.base_debit },
+    { key: 'base_credit', header: 'dev.components.lines.baseCredit', width: 'sm', readOnly: true, control: { type: 'money', currency: () => CURRENCIES.ILS! }, value: (_line, i) => preview[i]?.base_credit },
+  ];
+  // One object per answer, as a screen keeps its mutation's errors.
+  const errors = useMemo(() => (state === 'error' ? { 'lines.2.partner_id': [t('dev.components.lines.partnerRequired')], 'lines.3.credit': [t('dev.components.lines.amountRequired')] } : undefined), [state, t]);
+  return (
+    <FormProvider {...form}>
+      <LinesEditor<DevLine> name='lines' caption='dev.components.lines.caption' columns={columns} newLine={emptyDevLine} errors={errors} readOnly={state === 'readOnly'} />
+    </FormProvider>
   );
 }
 
@@ -408,6 +507,8 @@ export function SharedComponents() {
         <Inputs />
 
         <Pickers />
+
+        <Lines />
 
         <Tables />
 
