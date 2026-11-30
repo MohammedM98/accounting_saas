@@ -213,7 +213,7 @@ The critical screens are the five pattern screens of conventions C6 (S1-08, S1-0
 
 ### 9.1 `.github/workflows/ci.yml`
 
-Written in `PK-00-P3-01`; the `e2e` job is added in `PK-01-P6-02`, when the first Playwright test against the backend exists. Until `frontend/e2e/` holds a spec against the backend, the job is not in the file (it is never present and allowed to fail). Until then the `checks` job runs the one spec that needs no backend, `flows.spec.ts` (`PK-00-P4-11`), as its last step; `PK-01-P6-02` moves it into the `e2e` job.
+Written in `PK-00-P3-01`; the `e2e` job is added in `PK-01-P6-02`, when the first Playwright test against the backend exists. Until `frontend/e2e/` holds a spec against the backend, the job is not in the file (it is never present and allowed to fail). Until then the `checks` job runs the specs that need no backend, `flows.spec.ts` (`PK-00-P4-11`) and `print.spec.ts` (`PK-00-P4-19`), as its last step; `PK-01-P6-02` moves them into the `e2e` job.
 
 ```yaml
 name: CI
@@ -287,10 +287,10 @@ jobs:
       # composer audit, ESLint, tsc, Vitest, the build, npm audit, the secret scan.
       - name: All checks
         run: ./scripts/check.sh
-      # Until PK-01-P6-02: the flow wireframes, which need no backend (PK-00-P4-11).
-      - name: Playwright, flow wireframes
+      # Until PK-01-P6-02: the flow wireframes and the print layout, which need no backend (PK-00-P4-11, PK-00-P4-19).
+      - name: Playwright, flow wireframes and print layout
         working-directory: frontend
-        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts --trace off
+        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts --trace off
 
   e2e:
     needs: checks

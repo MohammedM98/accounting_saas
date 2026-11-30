@@ -4,6 +4,7 @@
 @import 'tw-animate-css';
 @import './fonts.css';
 @import './tokens.css';
+@import './print.css';
 
 /* The lint fixtures and their test name physical classes on purpose; those classes are not the app's. */
 @source not '../../eslint-fixtures';

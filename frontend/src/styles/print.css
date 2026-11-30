@@ -1,0 +1,76 @@
+/*
+ * Print (ui-prompts 1.5; PK-00-P4-19): A4, right to left, through `PrintLayout`
+ * (src/components/shared/print-layout.tsx), whose sheet carries `data-print-sheet`.
+ */
+
+@page {
+  size: A4;
+  margin: 16mm 14mm 18mm;
+
+  /* "صفحة n من m" at the foot of every page. A page margin box is outside the document, so the
+     words are written here; the program has one language (conventions C1). */
+  @bottom-center {
+    content: 'صفحة ' counter(page) ' من ' counter(pages);
+    direction: rtl;
+    font-family: var(--font-sans);
+    font-size: 9pt;
+    color: #525252;
+  }
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  /* A page that holds a sheet prints the sheet alone: everything beside it is left out (the dialogs
+     and menus that open outside #root too), and the
+     boxes around it lose their own layout, so the sheet starts at the top of the first page. */
+  body:has([data-print-sheet]) *:not([data-print-sheet], [data-print-sheet] *, :has([data-print-sheet])) {
+    display: none !important;
+  }
+  body:has([data-print-sheet]) *:has([data-print-sheet]) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: none !important;
+    overflow: visible !important;
+  }
+
+  [data-print-sheet] {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* The table header on every page; a line never cut across two pages. */
+  [data-print-sheet] thead {
+    display: table-header-group;
+  }
+  [data-print-sheet] tr {
+    break-inside: avoid;
+  }
+
+  /* The totals after the last line, never split from it, and never split themselves. */
+  [data-print-sheet] [data-print='totals'] {
+    break-inside: avoid;
+    break-before: avoid;
+  }
+
+  /* Signature lines and the like stay whole. */
+  [data-print-sheet] footer {
+    break-inside: avoid;
+  }
+
+  /* Nothing that acts is printed (S2-07). */
+  [data-print-sheet] :is(button, [role='button']) {
+    display: none !important;
+  }
+}
