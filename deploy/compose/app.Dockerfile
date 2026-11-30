@@ -5,7 +5,7 @@
 
 FROM php:8.3-fpm-alpine AS base
 COPY --from=mlocati/php-extension-installer:2.9 /usr/bin/install-php-extensions /usr/local/bin/
-# A logo of up to 5 MB (SB-09) must reach Laravel, which refuses it with its own code past 5 MB.
+# The upload limits let a logo of up to 5 MB (SB-09) reach Laravel, which refuses it past 5 MB.
 RUN install-php-extensions bcmath intl opcache pcntl pdo_mysql redis zip \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && printf 'expose_php=Off\nopcache.validate_timestamps=0\nupload_max_filesize=6M\npost_max_size=8M\n' > "$PHP_INI_DIR/conf.d/zz-production.ini"
