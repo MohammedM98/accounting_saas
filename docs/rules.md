@@ -480,7 +480,7 @@ Check: A new place that sets a password uses the shared password rule, and a new
 
 Statement: Every response goes through an API Resource that lists its fields; no password, hash, token, two-factor secret, recovery code or internal error text leaves the server; production errors show only the Arabic message and the `code`.
 Enforced in: API Resource (conventions C3); the exception handler (maps exceptions to the shapes of conventions C4 and hides the rest); configuration (`APP_DEBUG=false`); architecture test (no controller returns a model or array directly).
-Error: None of its own; an unexpected error is 500 with a generic Arabic message and no detail.
+Error: 409 `state_conflict` for a 409 raised without a rule's own code (a real conflict is raised with its rule's code); a 423 raised without a code answers `company_read_only`; an unexpected error is 500 with a generic Arabic message and no detail.
 Test: `backend/tests/Feature/Security/ResponseTest.php` › `SB-08 leaks no secret and no internal error`: reads every resource of a seeded company and searches the JSON for the names `password`, `two_factor_secret`, `remember_token`, `token`; forces an exception and checks the body has no stack trace, class or SQL.
 Package: PK-00
 Check: The response is an API Resource whose `toArray()` lists its fields by hand, and none of them is a secret.
@@ -960,6 +960,7 @@ Every `code` the API returns with 409, 422 or 423, the rule behind it, and the A
 | `two_factor_invalid` | 422 | SB-05 | رمز التحقق غير صحيح |
 | `password_weak` | 422 | SB-07 | كلمة المرور 10 أحرف على الأقل وفيها حروف وأرقام |
 | `invalid_credentials` | 422 | SB-07 | البريد أو كلمة المرور غير صحيحة |
+| `state_conflict` | 409 | SB-08 | حالة السجل لا تسمح بهذا الإجراء، حدّث الصفحة وأعد المحاولة |
 | `file_invalid` | 422 | SB-09 | الملف يجب أن يكون PDF أو صورة JPEG أو PNG بحجم 5 ميغابايت أو أقل |
 
 Codes returned with other statuses, listed so that every code of this file is in one place:
