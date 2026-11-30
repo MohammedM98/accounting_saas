@@ -262,7 +262,7 @@ jobs:
           coverage: none
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: "22" # the web image builds on node:22 (deploy/compose/web.Dockerfile)
           # The npm cache needs the lock file, which exists from the frontend step on.
           cache: ${{ hashFiles('frontend/package-lock.json') != '' && 'npm' || '' }}
           cache-dependency-path: frontend/package-lock.json
@@ -326,7 +326,7 @@ jobs:
           extensions: bcmath, intl, mbstring, pdo_mysql, redis, zip
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: "22" # the web image builds on node:22 (deploy/compose/web.Dockerfile)
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Backend
