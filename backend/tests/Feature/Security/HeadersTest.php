@@ -57,7 +57,8 @@ it('SB-10 both web servers send the same five headers on every answer', function
     $conf = (string) file_get_contents(base_path("../{$file}"));
     preg_match_all('/^\s*add_header\s+(\S+)\s+"([^"]*)"\s+always;/m', $conf, $sent, PREG_SET_ORDER);
 
-    expect(array_column($sent, 2, 1))->toBe(HEADERS);
+    expect($sent)->toHaveCount(5) // each once: a second policy line would add a second policy
+        ->and(array_column($sent, 2, 1))->toBe(HEADERS);
 })->with(['deploy/compose/nginx.conf', 'deploy/staging/nginx.conf']);
 
 /*
