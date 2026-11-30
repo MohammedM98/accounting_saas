@@ -3,10 +3,15 @@ import { useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
+import { DateInput } from '@/components/shared/date-input';
+import { FormField, type FieldControl } from '@/components/shared/form-field';
+import { MoneyInput } from '@/components/shared/money-input';
 import { PageHeader } from '@/components/shared/page-header';
 import { STATUS_STATES, StatusBadge, type StatusKind } from '@/components/shared/status-badge';
 import { toast, type ToastTone } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
+import * as Input from '@/components/ui/input';
+import type { Money } from '@/lib/money';
 
 // /dev/components (ui-prompts UI-4): each shared component in every state, with Arabic data. Each
 // step of PK-00-P4-13 to P4-19 adds its components here; after P4-19 it shows all 14.
@@ -34,7 +39,99 @@ function Example({ children }: { children: ReactNode }) {
 type DialogKey = 'post' | 'deactivate' | 'block' | 'failed';
 const DIALOGS: DialogKey[] = ['post', 'deactivate', 'block', 'failed'];
 const TONES: ToastTone[] = ['success', 'information', 'warning'];
+const ILS = { code: 'ILS', decimal_places: 2 };
+const JOD = { code: 'JOD', decimal_places: 3 };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** FormField, MoneyInput and DateInput (PK-00-P4-14), each in every state. */
+function Inputs() {
+  const { t } = useTranslation();
+  const f = (key: string) => t(`dev.components.inputs.field.${key}`);
+  const m = (key: string) => t(`dev.components.inputs.money.${key}`);
+  const dt = (key: string) => t(`dev.components.inputs.date.${key}`);
+  const [amounts, setAmounts] = useState<Record<string, Money>>({ empty: '', typed: '1250.5', jod: '7.250', negative: '-30.25', error: '10.12' });
+  const amount = (key: string) => ({ value: amounts[key] ?? '', onChange: (value: Money) => setAmounts((a) => ({ ...a, [key]: value })) });
+  const [dates, setDates] = useState<Record<string, string>>({ empty: '', typed: '2026-03-01', error: '2026-03-15', disabled: '2026-03-31' });
+  const date = (key: string) => ({ value: dates[key] ?? '', onChange: (value: string) => setDates((d) => ({ ...d, [key]: value })) });
+  const grid = 'grid gap-4 sm:grid-cols-2';
+  const text = (control: FieldControl, props: { ltr?: boolean; defaultValue?: string } = {}) => (
+    <Input.Root hasError={control['aria-invalid']}>
+      <Input.Wrapper>
+        <Input.Input {...control} dir={props.ltr ? 'ltr' : undefined} className={props.ltr ? 'text-end' : undefined} defaultValue={props.defaultValue} />
+      </Input.Wrapper>
+    </Input.Root>
+  );
+
+  return (
+    <>
+      <Section name='FormField'>
+        <div className={grid}>
+          <FormField name='name' label={f('name')} hint={f('nameHint')} required>
+            {(control) => text(control, { defaultValue: f('nameValue') })}
+          </FormField>
+          <FormField name='email' label={f('email')} hint={f('emailHint')} required errors={{ email: [f('emailTaken')] }}>
+            {(control) => text(control, { ltr: true, defaultValue: 'salma.khatib@alrayan.ps' })}
+          </FormField>
+          <FormField name='code' label={f('code')} hint={f('codeHint')} disabled>
+            {(control) => text(control, { ltr: true, defaultValue: '1101' })}
+          </FormField>
+        </div>
+      </Section>
+
+      <Section name='MoneyInput'>
+        <div className={grid}>
+          <FormField name='empty' label={m('empty')}>
+            {(control) => <MoneyInput {...control} {...amount('empty')} currency={ILS} />}
+          </FormField>
+          <FormField name='typed' label={m('typed')} hint={m('typedHint')} required>
+            {(control) => <MoneyInput {...control} {...amount('typed')} currency={ILS} />}
+          </FormField>
+          <FormField name='jod' label={m('jod')}>
+            {(control) => <MoneyInput {...control} {...amount('jod')} currency={JOD} />}
+          </FormField>
+          <FormField name='negative' label={m('negative')} hint={m('negativeHint')}>
+            {(control) => <MoneyInput {...control} {...amount('negative')} currency={ILS} negative />}
+          </FormField>
+          <FormField name='lines.2.debit' label={m('error')} errors={{ 'lines.2.debit': [m('invalid')] }}>
+            {(control) => <MoneyInput {...control} {...amount('error')} currency={ILS} />}
+          </FormField>
+          <FormField name='total' label={m('readOnly')}>
+            {(control) => <MoneyInput {...control} value='12500.7500' onChange={() => {}} currency={ILS} readOnly />}
+          </FormField>
+        </div>
+      </Section>
+
+      <Section name='DateInput'>
+        <div className={grid}>
+          <FormField name='due' label={dt('empty')}>
+            {(control) => <DateInput {...control} {...date('empty')} />}
+          </FormField>
+          <FormField
+            name='entry_date'
+            label={dt('typed')}
+            required
+            hint={
+              <>
+                {dt('gives')}{' '}
+                <bdi dir='ltr' className='num'>
+                  {dates.typed || '—'}
+                </bdi>
+              </>
+            }
+          >
+            {(control) => <DateInput {...control} {...date('typed')} />}
+          </FormField>
+          <FormField name='invoice_date' label={dt('error')} errors={{ invoice_date: [dt('locked')] }}>
+            {(control) => <DateInput {...control} {...date('error')} />}
+          </FormField>
+          <FormField name='posted_at' label={dt('disabled')} disabled>
+            {(control) => <DateInput {...control} {...date('disabled')} />}
+          </FormField>
+        </div>
+      </Section>
+    </>
+  );
+}
 
 export function SharedComponents() {
   const { t } = useTranslation();
@@ -125,6 +222,8 @@ export function SharedComponents() {
             </dd>
           </dl>
         </Section>
+
+        <Inputs />
 
         <Section name='ConfirmDialog'>
           <p className='text-paragraph-sm text-text-sub-600'>{d('note')}</p>

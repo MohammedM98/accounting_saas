@@ -2,7 +2,7 @@
 
 The screenshots shown for the design approval (plan B1, B3 step 5). Approved on 30 November 2026 by the parent session under the owner's delegation: accent A, ink teal `#1a7569`, and typeface A, IBM Plex Sans Arabic with IBM Plex Sans and IBM Plex Mono (conventions C6). The owner may change it at any time; it is a token change only.
 
-- `approved/1440/` and `approved/390/`: every dev page of the approved version, desktop and phone: the style guide (`style`), the base components (`ui`), the nine page foundations (`foundation-*`), the shared components (`dev-components`, added by `PK-00-P4-13` and taken with `SCREENSHOT_ROUTES=/dev/components`) and every step of the six flows (`flow-fN-<number>-<step>`, numbered in the order of the flow).
+- `approved/1440/` and `approved/390/`: every dev page of the approved version, desktop and phone: the style guide (`style`), the base components (`ui`), the nine page foundations (`foundation-*`), the shared components (`dev-components`, added by `PK-00-P4-13`, grown by each later shared-component step, and taken with `SCREENSHOT_ROUTES=/dev/components`) and every step of the six flows (`flow-fN-<number>-<step>`, numbered in the order of the flow).
 - `compare/1440/` and `compare/390/`: the style guide, the list page and the document form with each of the four pairs, `accent-{a|b}-type-{a|b}-*`. Accent A is ink teal `#1a7569`, B ink blue `#2e589f`; typeface A is IBM Plex, B Noto.
 
 ## Taking them again
