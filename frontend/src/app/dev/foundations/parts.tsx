@@ -143,7 +143,24 @@ export function PlaceholderTable<Row extends { id: number }>({ caption, columns,
   );
 }
 
-const STATUS_COLOR = { draft: 'gray', approved: 'blue', partially_paid: 'orange', paid: 'green', cancelled: 'red', posted: 'green', reversed: 'orange', active: 'green', inactive: 'gray' } as const;
+const STATUS_COLOR = {
+  draft: 'gray',
+  approved: 'blue',
+  partially_paid: 'orange',
+  paid: 'green',
+  cancelled: 'red',
+  posted: 'green',
+  reversed: 'orange',
+  active: 'green',
+  inactive: 'gray',
+  // PK-00-P4-11: the incoming cheque (S3-17) and the fiscal period (S2-04).
+  in_hand: 'blue',
+  deposited: 'orange',
+  collected: 'green',
+  bounced: 'red',
+  open: 'green',
+  locked: 'gray',
+} as const;
 
 /** The document state with its word, never colour alone. */
 export function StatusWord({ status, label }: { status: keyof typeof STATUS_COLOR; label: string }) {

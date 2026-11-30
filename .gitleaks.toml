@@ -16,4 +16,5 @@ paths = [
   '''^backend/storage/''',
   '''^backend/bootstrap/cache/''',
   '''^frontend/dist/''',
+  '''^frontend/dist-e2e/''',
 ]
