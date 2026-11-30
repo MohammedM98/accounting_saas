@@ -796,7 +796,7 @@ final class Scan
     }
 
     /**
-     * Whether a string between the parenthesis at $open and its match contains $needle.
+     * Whether a string between the parenthesis at $open and its match names $needle whole.
      *
      * @param  list<PhpToken>  $t
      */
@@ -806,7 +806,8 @@ final class Scan
             $depth += match ($t[$j]->text) {
                 '(' => 1, ')' => -1, default => 0
             };
-            if ($t[$j]->is(T_CONSTANT_ENCAPSED_STRING) && str_contains($t[$j]->text, $needle)) {
+            // Whole name only: 's.tenant_id' is not found inside 'invoices.tenant_id'.
+            if ($t[$j]->is(T_CONSTANT_ENCAPSED_STRING) && preg_match('/(?<![\w.])'.preg_quote($needle, '/').'/', $t[$j]->text) === 1) {
                 return true;
             }
             if ($depth === 0) {

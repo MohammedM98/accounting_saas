@@ -21,6 +21,7 @@ class PartnerReport
         Invoice::join('partners', 'partners.code', '=', 'invoices.partner_code')->get();
         Invoice::query()->join('partners', fn (JoinClause $join) => $join->on('partners.code', '=', 'invoices.partner_code')->where('invoices.tenant_id', 7))->get();
         app()->make('db.connection')->select('select 1');
+        Invoice::query()->join('partners as s', fn (JoinClause $join) => $join->on('s.code', '=', 'invoices.partner_code')->where('invoices.tenant_id', 7))->get();
     }
 
     public function injected(Connection $connection): void {}

@@ -56,7 +56,8 @@ it('fails on its fixture', function () {
             "{$report}:21  ::join( without partners.tenant_id",
             "{$report}:22  ->join( without partners.tenant_id",
             "{$report}:23  'db.connection'",
-            "{$report}:26  Connection",
+            "{$report}:24  ->join( without s.tenant_id",
+            "{$report}:27  Connection",
         ]);
 });
 
