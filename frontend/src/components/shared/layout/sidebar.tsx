@@ -110,7 +110,8 @@ function Frame({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   );
 }
 
-// Up and Down walk the stops in order; Left opens and Right closes the section the focus is in.
+// Up and Down walk the stops in order. On a heading Left opens and Right closes its section; on an
+// item Right closes its section and moves to the heading, and Left does nothing (it is open already).
 function onNavKey(event: KeyboardEvent<HTMLElement>, setOpen: (key: string, open: boolean) => void) {
   const target = event.target as HTMLElement;
   const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-nav-stop]')].filter((stop) => !stop.closest('[hidden]'));
@@ -121,6 +122,8 @@ function onNavKey(event: KeyboardEvent<HTMLElement>, setOpen: (key: string, open
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     stops[event.key === 'ArrowDown' ? Math.min(at + 1, stops.length - 1) : Math.max(at - 1, 0)]?.focus();
   } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && section && heading) {
+    const onHeading = target === heading;
+    if (!onHeading && event.key === 'ArrowLeft') return;
     setOpen(section.dataset.navSection ?? '', event.key === 'ArrowLeft');
     heading.focus();
   } else {
@@ -164,7 +167,8 @@ export function Sidebar({ sections, subscription, subscriptionTo, header, classN
       >
         {shown.map((section) => {
           const id = `${idPrefix}-section-${section.key}`;
-          const open = !section.label || !closed.has(section.key);
+          // The section of the current page stays open, so the current item is always marked.
+          const open = !section.label || !closed.has(section.key) || section.items.some((item) => item.to === currentTo);
           return (
             <div key={section.key} data-nav-section={section.label ? section.key : undefined}>
               {section.label && (

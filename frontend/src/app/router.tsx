@@ -9,9 +9,11 @@ import { companyNavigation, platformNavigation } from './layout/navigation';
 function Pending({ titleKey }: { titleKey?: string }) {
   const { t } = useTranslation();
   const location = useLocation();
-  const item = [...companyNavigation, ...platformNavigation]
-    .filter((entry) => isCurrent(location, entry.to))
-    .sort((a, b) => b.to.length - a.to.length)[0];
+  const entries = [...companyNavigation, ...platformNavigation];
+  // `/returns` without its `type` still names its screen: the first item on that path.
+  const item =
+    entries.filter((entry) => isCurrent(location, entry.to)).sort((a, b) => b.to.length - a.to.length)[0] ??
+    entries.find((entry) => isCurrent({ pathname: location.pathname, search: '' }, entry.to.split('?')[0] ?? entry.to));
   return (
     <div className='flex flex-col gap-1'>
       <h1 className='text-title-h6 text-text-strong-950'>{t(titleKey ?? `shell.nav.items.${item?.key ?? 'dashboard'}`)}</h1>

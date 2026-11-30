@@ -1,6 +1,6 @@
 import { RiCloseLine, RiErrorWarningLine, RiLockLine, RiMailLine, RiTimeLine, type RemixiconComponentType } from '@remixicon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { BranchYearSwitch, readBranchYear, type BranchYear, type SwitchOption } from '@/components/shared/layout/branch-year-switch';
@@ -35,9 +35,14 @@ export function useShellDefaults(): ShellDefaults {
   return useContext(ShellDefaultsContext);
 }
 
+// One value per choice, so a page reading it re-renders only when the branch or year changes.
 // The year's date range joins `filters` when the year list carries its dates (PK-04).
-function toDefaults(choice: BranchYear): ShellDefaults {
-  return { ...choice, filters: choice.branchId === null ? {} : { 'filter[branch_id]': String(choice.branchId) } };
+function DefaultsProvider({ branchId, yearId, children }: BranchYear & { children: ReactNode }) {
+  const value = useMemo<ShellDefaults>(
+    () => ({ branchId, yearId, filters: branchId === null ? {} : ({ 'filter[branch_id]': String(branchId) } as Record<string, string>) }),
+    [branchId, yearId],
+  );
+  return <ShellDefaultsContext.Provider value={value}>{children}</ShellDefaultsContext.Provider>;
 }
 
 // `/` focuses the current page's search field (S1-06 part 7), unless the user is typing.
@@ -45,8 +50,7 @@ function useSearchKey() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       const search = document.querySelector<HTMLElement>('#content [data-page-search]');
       if (!search) return;
       event.preventDefault();
@@ -65,6 +69,7 @@ function useSignOut() {
       queryClient.clear();
       fullPage.go('/login');
     },
+    // A 401 means the session had already ended; lib/api sends that to /login itself.
   });
 }
 
@@ -123,10 +128,11 @@ export function RequireAbility({ ability, platform = false, write = false, child
   return children;
 }
 
-/** `/`: the user's home page (screens S1, point 12). */
+/** `/`: the user's home page (screens S1, point 12), keeping the query (`/?verified=1` from the email link). */
 export function GoHome() {
   const { data: me } = useMe();
-  return me ? <Navigate to={homeOf(me)} replace /> : null;
+  const { search } = useLocation();
+  return me ? <Navigate to={`${homeOf(me)}${search}`} replace /> : null;
 }
 
 function Banner({ label, icon, status, children }: { label: string; icon: RemixiconComponentType; status: 'error' | 'warning' | 'information'; children?: ReactNode }) {
@@ -155,12 +161,24 @@ function ResendLink() {
   );
 }
 
+function SignOutFailed() {
+  const { t } = useTranslation();
+  return (
+    <Alert.Root role='alert' variant='lighter' status='error' size='small' className='rounded-none px-4 sm:px-5'>
+      <Alert.Icon as={RiErrorWarningLine} />
+      {t('shell.signOutFailed')}
+    </Alert.Root>
+  );
+}
+
 // At most one of each, in this order (S1-06 part 1): read-only, trial days left, email not verified.
-function Banners({ me }: { me: Me }) {
+// A failed sign-out shows above them: the session is still open, and the user must know it.
+function Banners({ me, signOutFailed }: { me: Me; signOutFailed: boolean }) {
   const { t } = useTranslation();
   const trialDays = me.subscription?.status === 'trial' ? me.subscription.trial_days_left : null;
   return (
     <>
+      {signOutFailed && <SignOutFailed />}
       {me.read_only && (
         <Banner label={t('shell.banner.readOnly')} icon={RiLockLine} status='error'>
           {can(me, 'subscription.manage') && (
@@ -278,6 +296,7 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
       <Ground>
         <Panel>
           <TopBar companyName={me.company?.name ?? null} userMenu={userMenu} />
+          {signOut.isError && <SignOutFailed />}
           <main id='content' tabIndex={-1} className='flex-1 px-4 py-5 outline-none sm:px-5'>
             <Outlet />
           </main>
@@ -347,11 +366,11 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
           switches={hasSwitches && <BranchYearSwitch key={switchKey} {...switchProps} onChange={onSwitch} />}
           userMenu={userMenu}
         />
-        <Banners me={me} />
+        <Banners me={me} signOutFailed={signOut.isError} />
         <main id='content' tabIndex={-1} className='flex-1 px-4 py-5 outline-none sm:px-5'>
-          <ShellDefaultsContext.Provider value={toDefaults(choice)}>
+          <DefaultsProvider branchId={choice.branchId} yearId={choice.yearId}>
             <Outlet />
-          </ShellDefaultsContext.Provider>
+          </DefaultsProvider>
         </main>
       </Panel>
     </Ground>

@@ -253,6 +253,10 @@ describe('the app shell', () => {
     expect(invoices).toHaveFocus();
     fireEvent.keyDown(invoices, { key: 'ArrowUp' });
     expect(sales).toHaveFocus();
+    // Left on an item of an open section leaves the focus where it is.
+    invoices.focus();
+    fireEvent.keyDown(invoices, { key: 'ArrowLeft' });
+    expect(invoices).toHaveFocus();
 
     // Right closes a section (from an item it closes the item's section), Left opens it: mirrored for RTL.
     fireEvent.keyDown(invoices, { key: 'ArrowRight' });
@@ -274,6 +278,35 @@ describe('the app shell', () => {
     fireEvent.keyDown(drawer, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(toggle).toHaveFocus();
+  });
+
+  it('the section of the current page stays open', async () => {
+    as('owner');
+    open('/vouchers');
+    const nav = await sidebar();
+    const cash = within(nav).getByRole('button', { name: 'النقد والشيكات' });
+    fireEvent.keyDown(within(nav).getByRole('link', { name: 'السندات' }), { key: 'ArrowRight' });
+    expect(cash).toHaveAttribute('aria-expanded', 'true');
+    expect(within(nav).getByRole('link', { name: 'السندات' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('/ keeps its query on the way home, and a screen on a shared path keeps its title', async () => {
+    as('owner');
+    const router = open('/?verified=1');
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/dashboard?verified=1'));
+    act(() => void router.navigate('/returns'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'مرتجعات المبيعات' })).toBeInTheDocument();
+  });
+
+  it('a failed sign-out says the session is still open', async () => {
+    as('owner');
+    const go = vi.spyOn(fullPage, 'go').mockImplementation(() => {});
+    server.use(http.post('*/api/v1/logout', () => HttpResponse.json({ message: '' }, { status: 500 })));
+    open('/dashboard');
+    fireEvent.keyDown(await screen.findByRole('button', { name: /سامر خليل/ }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'تسجيل الخروج' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('تعذّر تسجيل الخروج');
+    expect(go).not.toHaveBeenCalled();
   });
 
   it('/ focuses the search field of the current page', async () => {
