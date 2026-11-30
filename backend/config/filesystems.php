@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // No GET or PUT /storage/{path} routes (SB-01, SB-09): a file is served only by an
+            // endpoint that authorizes its document.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

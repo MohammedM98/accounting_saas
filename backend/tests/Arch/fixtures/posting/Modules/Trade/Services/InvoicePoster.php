@@ -20,6 +20,9 @@ class InvoicePoster
         $this->invoice()->journalEntry()->update(['state' => 'reversed']);
         $this->invoice()->journalEntry->delete();
         Line::create([]);
+        JournalLine::query()->whereKey(1)->incrementEach(['debit' => 1]);
+        JournalEntry::query()->whereKey(1)->first()?->forceDeleteQuietly();
+        JournalEntry::query()->firstOrFail()->pushQuietly();
     }
 
     public function invoice(): mixed

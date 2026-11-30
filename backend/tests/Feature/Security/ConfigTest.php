@@ -3,28 +3,47 @@
 use Symfony\Component\Process\Process;
 
 /*
-| SB-12: secrets live only in the environment, and production never runs in debug.
+| SB-12: secrets live only in the environment, and production never runs in debug. SB-06, the part
+| PK-00's config holds: on a server the session cookie is Secure even if its .env forgets to say so.
 */
 
-it('SB-12 runs with debug off in production', function (string $env) {
-    // A fresh PHP process boots the app as a server would, with APP_DEBUG left on by mistake,
-    // and never reads a cached config.
+/**
+ * The config a server would boot with: a fresh PHP process with $env, never a cached config.
+ *
+ * @param  array<string, string|false>  $env  false leaves a variable unset
+ * @param  list<string>  $keys
+ * @return array<string, mixed>
+ */
+function bootedConfig(array $env, array $keys): array
+{
     $boot = <<<'PHP'
         require 'vendor/autoload.php';
         $app = require 'bootstrap/app.php';
         $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-        echo json_encode(['env' => app()->environment(), 'debug' => config('app.debug')]);
+        $keys = explode(',', $argv[1]);
+        echo json_encode(['env' => app()->environment()] + array_combine($keys, array_map(config(...), $keys)));
         PHP;
 
-    $process = new Process([PHP_BINARY, '-r', $boot], base_path(), [
-        'APP_ENV' => $env,
-        'APP_DEBUG' => 'true',
-        'APP_CONFIG_CACHE' => sys_get_temp_dir().'/no-such-config-cache.php',
-    ]);
+    $process = new Process([PHP_BINARY, '-r', $boot, implode(',', $keys)], base_path(),
+        $env + ['APP_CONFIG_CACHE' => sys_get_temp_dir().'/no-such-config-cache.php']);
     $process->mustRun();
 
-    expect(json_decode($process->getOutput(), true))->toBe(['env' => $env, 'debug' => false]);
+    return json_decode($process->getOutput(), true);
+}
+
+it('SB-12 runs with debug off in production', function (string $env) {
+    // APP_DEBUG left on by mistake.
+    expect(bootedConfig(['APP_ENV' => $env, 'APP_DEBUG' => 'true'], ['app.debug']))
+        ->toBe(['env' => $env, 'app.debug' => false]);
 })->with(['production', 'Production', 'staging']);
+
+it('SB-06 the session cookie is HttpOnly, Secure and SameSite=Lax on a server', function (string $env) {
+    // SESSION_SECURE_COOKIE forgotten in the server's .env: the cookie is still Secure.
+    expect(bootedConfig(
+        ['APP_ENV' => $env, 'SESSION_SECURE_COOKIE' => false, 'SESSION_HTTP_ONLY' => false, 'SESSION_SAME_SITE' => false],
+        ['session.secure', 'session.http_only', 'session.same_site'],
+    ))->toBe(['env' => $env, 'session.secure' => true, 'session.http_only' => true, 'session.same_site' => 'lax']);
+})->with(['production', 'staging']);
 
 it('SB-12 .env.example holds no secret value', function () {
     $lines = file(base_path('.env.example'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];

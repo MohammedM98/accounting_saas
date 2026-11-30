@@ -7,11 +7,22 @@ use function Pest\Laravel\call;
 
 /*
 | SB-10: every response carries the five security headers, a success and an error alike. The policy
-| allows only the app's own origin; no font host is allowed until PK-00-P4-04 chooses one.
+| allows only the app's own origin (the fonts are the app's own files, PK-00-P4-04). The one
+| exception is <style> elements written by the UI libraries (Radix Select and ScrollArea, the scroll
+| lock of every modal, react-aria): style-src-elem allows them inline; style attributes in markup
+| and every script stay 'self' only (PK-00-P5-01, frontend/e2e/csp.spec.ts).
 */
 
-const POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
-    ."object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; "
+    ."font-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+const HEADERS = [
+    'Content-Security-Policy' => POLICY,
+    'Strict-Transport-Security' => 'max-age=31536000; includeSubDomains',
+    'X-Content-Type-Options' => 'nosniff',
+    'X-Frame-Options' => 'DENY',
+    'Referrer-Policy' => 'same-origin',
+];
 
 it('SB-10 sets every security header', function (string $method, string $uri, array $server, int $status) {
     Route::get('api/v1/test/boom', fn () => throw new RuntimeException('boom'));
@@ -41,6 +52,13 @@ it('SB-10 sets every security header', function (string $method, string $uri, ar
     'an unexpected error' => ['GET', '/api/v1/test/boom', ['HTTP_ACCEPT' => 'application/json'], 500],
     'maintenance mode' => ['GET', '/api/v1/no-such-route', ['HTTP_ACCEPT' => 'application/json'], 503],
 ]);
+
+it('SB-10 both web servers send the same five headers on every answer', function (string $file) {
+    $conf = (string) file_get_contents(base_path("../{$file}"));
+    preg_match_all('/^\s*add_header\s+(\S+)\s+"([^"]*)"\s+always;/m', $conf, $sent, PREG_SET_ORDER);
+
+    expect(array_column($sent, 2, 1))->toBe(HEADERS);
+})->with(['deploy/compose/nginx.conf', 'deploy/staging/nginx.conf']);
 
 /*
 | The frontend half: nginx serves the built index.html, so the web server must send the same five
