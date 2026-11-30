@@ -349,7 +349,7 @@ jobs:
           path: frontend/playwright-report/
 ```
 
-The job `stack` is added by `PK-00-P4-20` (owner's decision 2): after `checks`, on `ubuntu-24.04`, it runs `./scripts/stack.sh up`, `./scripts/stack.sh smoke` and `./scripts/stack.sh down`, so the production-like Docker Compose stack that stands in for staging during PK-00 and PK-01 is proven on every push. `smoke` runs the Pest group `stack` (`HeadersTest` › `SB-10 the frontend index.html carries the headers`, against the stack's address); `backend/phpunit.xml` leaves that group out of the ordinary `php artisan test`, which has no web server to ask, so it is never a skipped test.
+The job `stack` is added by `PK-00-P4-20` (owner's decision 2): after `checks`, on `ubuntu-24.04`, it runs `./scripts/stack.sh up`, `./scripts/stack.sh smoke` and `./scripts/stack.sh down`, so the production-like Docker Compose stack that stands in for staging during PK-00 and PK-01 is proven on every push. `smoke` prints `migrate:status` and the tables of the stack's database (gate G2 reads them there), and runs the Pest group `stack` (`HeadersTest` › `SB-10 the frontend index.html carries the headers`, against the stack's address); `backend/phpunit.xml` leaves that group out of the ordinary `php artisan test`, which has no web server to ask, so it is never a skipped test.
 
 ### 9.2 `.github/workflows/nightly.yml`
 
