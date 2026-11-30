@@ -120,7 +120,7 @@ const project = {
 };
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'eslint-fixtures'] },
+  { ignores: ['dist', 'dist-e2e', 'playwright-report', 'test-results', 'node_modules', 'eslint-fixtures'] },
   {
     files: ['**/*.{ts,tsx,js}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

@@ -80,6 +80,11 @@ const devRoutes: RouteObject[] = showDevPages
         lazy: async () => ({ Component: (await import('./dev/foundations/Auth')).AuthFoundation }),
       },
       {
+        path: '/dev/flows/:flow/:step?',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/flows/Flows')).FlowPage }),
+      },
+      {
         path: '/dev/style',
         HydrateFallback: () => null,
         lazy: async () => ({ Component: (await import('./dev/StyleGuide')).StyleGuide }),

@@ -69,3 +69,7 @@ jobs:
       # once frontend/ exists, and the secret scan.
       - name: All checks
         run: ./scripts/check.sh
+      # Until PK-01-P6-02: the flow wireframes, which need no backend (PK-00-P4-11, docs/tests.md 9.1).
+      - name: Playwright, flow wireframes
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts --trace off
