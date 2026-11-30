@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import i18n from 'i18next';
 import { FormProvider, useForm } from 'react-hook-form';
 import { Trans, useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { DataTable, type BulkAction, type Column } from '@/components/shared/data-table/data-table';
 import { DateInput } from '@/components/shared/date-input';
@@ -14,17 +14,26 @@ import { FormField, type FieldControl } from '@/components/shared/form-field';
 import { LinesEditor, type LineColumn } from '@/components/shared/lines-editor';
 import { MoneyInput } from '@/components/shared/money-input';
 import { PageHeader } from '@/components/shared/page-header';
+import { PrintLayout } from '@/components/shared/print-layout';
+import { StateBlock, type SkeletonShape } from '@/components/shared/state-block';
 import { STATUS_STATES, StatusBadge, type StatusKind } from '@/components/shared/status-badge';
 import { toast, type ToastTone } from '@/components/shared/toast';
+import { TotalsPanel, type TotalsRow } from '@/components/shared/totals-panel';
 import * as Button from '@/components/ui/button';
 import * as Input from '@/components/ui/input';
-import type { Money } from '@/lib/money';
+import * as Table from '@/components/ui/table';
+import { formatDate } from '@/lib/date';
+import { formatMoney, type Money } from '@/lib/money';
 import { meQueryKey } from '@/lib/permissions';
 import { pickerAccounts, pickerPartners, type PickerAccount, type PickerPartner } from '@/test/mocks/pickers';
+import { journalEntry } from '@/test/mocks/foundations';
+import { settingsAnswer } from '@/test/mocks/settings';
 import type { SalesInvoice } from '@/test/mocks/tables';
+import { cn } from '@/utils/cn';
 
 // /dev/components (ui-prompts UI-4): each shared component in every state, with Arabic data. Each
 // step of PK-00-P4-13 to P4-19 adds its components here; after P4-19 it shows all 14.
+// `?print=one` or `?print=three` shows one PrintLayout alone, as a document's print route will.
 
 function Section({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -411,6 +420,309 @@ function Inputs() {
   );
 }
 
+const SHAPES: SkeletonShape[] = ['list', 'form', 'document', 'report', 'tree', 'cards'];
+
+/** StateBlock (PK-00-P4-08): loading in each page's shape, empty with its next action, error with retry. */
+function States() {
+  const { t } = useTranslation();
+  const b = (key: string) => t(`dev.components.stateBlock.${key}`);
+  const label = (text: string) => <h3 className='mb-3 text-label-sm text-text-strong-950'>{text}</h3>;
+  return (
+    <Section name='StateBlock'>
+      <p className='text-paragraph-sm text-text-sub-600'>{b('note')}</p>
+      <div className='grid gap-x-6 gap-y-8 lg:grid-cols-2'>
+        {SHAPES.map((shape) => (
+          <div key={shape} className='min-w-0'>
+            {label(b(`shapes.${shape}`))}
+            <StateBlock state='loading' shape={shape} />
+          </div>
+        ))}
+        <div className='min-w-0'>
+          {label(b('empty'))}
+          <StateBlock
+            state='empty'
+            text={b('emptyText')}
+            action={
+              <Button.Root variant='primary' mode='filled' size='small'>
+                <Button.Icon as={RiAddLine} />
+                {b('emptyAction')}
+              </Button.Root>
+            }
+          />
+        </div>
+        <div className='min-w-0'>
+          {label(b('error'))}
+          <StateBlock state='error' message={b('errorText')} onRetry={() => {}} />
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+const USD = { code: 'USD', decimal_places: 2 };
+
+/** TotalsPanel (PK-00-P4-19): the API's figures as given; the difference row follows the API's `balanced`. */
+function Totals() {
+  const { t } = useTranslation();
+  const k = (key: string) => `dev.components.totals.${key}`;
+  const entry = (credit: Money, difference: Money): TotalsRow[] => [
+    { label: k('debit'), amount: '2500.0000', currency: ILS, emphasis: 'total' },
+    { label: k('credit'), amount: credit, currency: ILS, emphasis: 'total' },
+    { label: k('difference'), amount: difference, currency: ILS, emphasis: 'difference' },
+  ];
+  const examples: [state: string, panel: ReactNode][] = [
+    ['balanced', <TotalsPanel caption={k('entry')} rows={entry('2500.0000', '0.0000')} balanced />],
+    ['unbalanced', <TotalsPanel caption={k('entry')} rows={entry('2350.0000', '150.0000')} balanced={false} />],
+    [
+      'invoice',
+      <TotalsPanel
+        caption={k('invoice')}
+        rows={[
+          { label: k('subtotal'), amount: '1450.0000', currency: ILS },
+          { label: k('discount'), amount: null, currency: ILS },
+          { label: k('tax'), amount: '232.0000', currency: ILS },
+          { label: k('total'), amount: '1682.0000', currency: ILS, emphasis: 'total' },
+        ]}
+      />,
+    ],
+    [
+      'currencies',
+      <TotalsPanel
+        caption={k('both')}
+        rows={[
+          { label: k('usd'), amount: '400.0000', currency: USD },
+          { label: k('ils'), amount: '1480.0000', currency: ILS, emphasis: 'total' },
+        ]}
+      />,
+    ],
+  ];
+  return (
+    <Section name='TotalsPanel'>
+      <p className='text-paragraph-sm text-text-sub-600'>{t(k('note'))}</p>
+      <div className='grid gap-6 sm:grid-cols-2 lg:grid-cols-4'>
+        {examples.map(([state, panel]) => (
+          <div key={state} className='flex min-w-0 flex-col gap-3'>
+            <h3 className='text-label-sm text-text-strong-950'>{t(k(`states.${state}`))}</h3>
+            {panel}
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+type PrintExample = 'one' | 'three';
+const PRINT_EXAMPLES: PrintExample[] = ['one', 'three'];
+
+/** A printed table: the header on every page, amounts flush right in `dir="ltr"`. */
+function PrintTable({ caption, columns, rows }: { caption: string; columns: { header: string; money?: boolean }[]; rows: ReactNode[][] }) {
+  return (
+    <Table.Root aria-label={caption}>
+      <Table.Header>
+        <Table.Row>
+          {columns.map((column) => (
+            <Table.Head key={column.header} scope='col' className='whitespace-nowrap'>
+              {column.header}
+            </Table.Head>
+          ))}
+        </Table.Row>
+      </Table.Header>
+      <Table.Body spacing={0}>
+        {rows.map((cells, i) => (
+          <Table.Row key={i} className='border-b border-stroke-soft-200 last:border-b-0'>
+            {cells.map((cell, j) => (
+              <Table.Cell key={j} className={cn('h-auto px-3 py-1.5 text-paragraph-sm whitespace-nowrap', !columns[j]!.money && 'text-text-strong-950')}>
+                {columns[j]!.money ? (
+                  <span dir='ltr' className='num text-text-strong-950'>
+                    {cell}
+                  </span>
+                ) : (
+                  cell
+                )}
+              </Table.Cell>
+            ))}
+          </Table.Row>
+        ))}
+      </Table.Body>
+    </Table.Root>
+  );
+}
+
+/** Label and value pairs of a printed document's head. */
+function PrintInfo({ items }: { items: [label: string, value: ReactNode][] }) {
+  return (
+    <dl className='grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3'>
+      {items.map(([label, value]) => (
+        <div key={label} className='flex min-w-0 flex-col gap-0.5'>
+          <dt className='text-paragraph-xs text-text-sub-600'>{label}</dt>
+          <dd className='text-paragraph-sm text-text-strong-950'>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Signatures({ names }: { names: string[] }) {
+  return (
+    <div className='grid grid-cols-3 gap-6'>
+      {names.map((name) => (
+        <p key={name} className='border-t border-stroke-sub-300 pt-2 mt-10 text-center text-paragraph-sm text-text-sub-600'>
+          {name}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+const amount = (value: Money) => formatMoney(value, 2);
+const code = (value: string) => (
+  <bdi dir='ltr' className='num'>
+    {value}
+  </bdi>
+);
+
+// Forty-eight lines of a sales invoice, six items over again, with the API's line figures and totals.
+const INVOICE_ITEMS: [quantity: string, price: Money, net: Money, tax: Money, total: Money][] = [
+  ['4', '95.0000', '380.0000', '60.8000', '440.8000'],
+  ['2', '210.0000', '420.0000', '67.2000', '487.2000'],
+  ['20', '6.5000', '130.0000', '20.8000', '150.8000'],
+  ['3', '32.0000', '96.0000', '15.3600', '111.3600'],
+  ['10', '18.0000', '180.0000', '28.8000', '208.8000'],
+  ['5', '12.0000', '60.0000', '9.6000', '69.6000'],
+];
+const INVOICE_LINES = Array.from({ length: 48 }, (_, i) => i % INVOICE_ITEMS.length);
+
+function PrintSheet({ example }: { example: PrintExample }) {
+  const { t } = useTranslation();
+  const e = (key: string) => t(`dev.components.print.entry.${key}`);
+  const v = (key: string) => t(`dev.components.print.invoice.${key}`);
+  const tk = (key: string) => `dev.components.totals.${key}`;
+
+  if (example === 'one') {
+    const j = journalEntry;
+    return (
+      <PrintLayout
+        title={e('title')}
+        number={j.number}
+        status={<StatusBadge kind='entry' state='posted' />}
+        footer={<Signatures names={[`${e('prepared')}: ${j.created.by}`, `${e('posted')}: ${j.posted.by}`, e('approved')]} />}
+      >
+        <PrintInfo
+          items={[
+            [e('date'), <span className='num'>{formatDate(j.entry_date)}</span>],
+            [e('period'), j.period],
+            [e('branch'), j.branch],
+            [e('reference'), code(j.reference)],
+            [e('description'), j.description],
+          ]}
+        />
+        <PrintTable
+          caption={e('title')}
+          columns={[{ header: '#' }, { header: e('account') }, { header: e('lineDescription') }, { header: e('debit'), money: true }, { header: e('credit'), money: true }]}
+          rows={j.lines.map((line) => [
+            code(String(line.id)),
+            <>
+              {code(line.account.code)} {line.account.name}
+            </>,
+            line.description,
+            line.base_debit ? amount(line.base_debit) : '—',
+            line.base_credit ? amount(line.base_credit) : '—',
+          ])}
+        />
+        <div className='flex justify-end'>
+          <div className='w-full max-w-xs'>
+            <TotalsPanel
+              caption={tk('entry')}
+              balanced
+              rows={[
+                { label: tk('debit'), amount: j.total_debit, currency: ILS, emphasis: 'total' },
+                { label: tk('credit'), amount: j.total_credit, currency: ILS, emphasis: 'total' },
+                { label: tk('difference'), amount: '0.0000', currency: ILS, emphasis: 'difference' },
+              ]}
+            />
+          </div>
+        </div>
+      </PrintLayout>
+    );
+  }
+
+  const items = t('dev.components.print.invoice.items', { returnObjects: true }) as string[];
+  return (
+    <PrintLayout
+      title={v('title')}
+      number='SI-2026-00001'
+      status={<StatusBadge kind='invoice' state='approved' />}
+      footer={
+        <div className='flex flex-col gap-2'>
+          <p className='text-paragraph-sm text-text-sub-600'>{settingsAnswer.data.settings.invoice_footer}</p>
+          <Signatures names={[v('receiver'), v('accountant')]} />
+        </div>
+      }
+    >
+      <PrintInfo
+        items={[
+          [v('customer'), <bdi>{v('customerName')}</bdi>],
+          [t('print.taxNumber'), code('401556789')],
+          [v('date'), <span className='num'>{formatDate('2026-11-18')}</span>],
+          [v('due'), <span className='num'>{formatDate('2026-12-18')}</span>],
+          [v('address'), v('customerAddress')],
+        ]}
+      />
+      <PrintTable
+        caption={v('title')}
+        columns={[{ header: '#' }, { header: v('item') }, { header: v('quantity'), money: true }, { header: v('price'), money: true }, { header: v('net'), money: true }, { header: v('tax'), money: true }, { header: v('lineTotal'), money: true }]}
+        rows={INVOICE_LINES.map((item, i) => {
+          const [quantity, price, net, tax, total] = INVOICE_ITEMS[item]!;
+          return [code(String(i + 1)), items[item], quantity, amount(price), amount(net), amount(tax), amount(total)];
+        })}
+      />
+      {/* The totals and `total_in_words` from the API (decision 41) under them, kept together at the end side. */}
+      <div data-print='totals' className='ms-auto w-full max-w-xs space-y-2'>
+        <TotalsPanel
+          caption={tk('invoice')}
+          rows={[
+            { label: tk('subtotal'), amount: '10128.0000', currency: ILS },
+            { label: tk('discount'), amount: '0.0000', currency: ILS },
+            { label: tk('tax'), amount: '1620.4800', currency: ILS },
+            { label: tk('total'), amount: '11748.4800', currency: ILS, emphasis: 'total' },
+          ]}
+        />
+        <p className='text-paragraph-sm text-text-strong-950'>{v('inWords')}</p>
+      </div>
+      <PrintInfo items={[[v('notes'), v('notesValue')]]} />
+    </PrintLayout>
+  );
+}
+
+/** PrintLayout (PK-00-P4-19): a one-page journal entry and a three-page tax invoice, each with its print preview. */
+function Prints() {
+  const { t } = useTranslation();
+  const r = (key: string) => t(`dev.components.print.${key}`);
+  return (
+    <Section name='PrintLayout'>
+      <p className='text-paragraph-sm text-text-sub-600'>{r('note')}</p>
+      {PRINT_EXAMPLES.map((example) => (
+        <Example key={example}>
+          <div className='flex flex-col gap-4'>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <h3 className='text-label-sm text-text-strong-950'>{r(example)}</h3>
+              <Button.Root asChild variant='neutral' mode='stroke' size='small'>
+                <Link to={`/dev/components?print=${example}`}>
+                  <Button.Icon as={RiPrinterLine} />
+                  {r('open')}
+                </Link>
+              </Button.Root>
+            </div>
+            <div className='rounded-xl bg-bg-weak-50 p-3 sm:p-6'>
+              <PrintSheet example={example} />
+            </div>
+          </div>
+        </Example>
+      ))}
+    </Section>
+  );
+}
+
 export function SharedComponents() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -423,11 +735,20 @@ export function SharedComponents() {
   const d = (key: string) => t(`dev.components.dialog.${key}`);
   const h = (key: string) => t(`dev.components.header.${key}`);
   const body = (key: DialogKey) => <Trans i18nKey={`dev.components.dialog.${key}.body`} components={{ num: <bdi dir='ltr' className='num' /> }} />;
+  const print = params.get('print') as PrintExample | null;
 
   const confirm = async (key: DialogKey) => {
     await wait(2000);
     if (key === 'failed') throw new Error('period_locked');
   };
+
+  if (print && PRINT_EXAMPLES.includes(print)) {
+    return (
+      <main className='min-h-screen bg-bg-weak-50 px-4 py-8 md:px-8'>
+        <PrintSheet example={print} />
+      </main>
+    );
+  }
 
   return (
     <main className='min-h-screen bg-bg-weak-50 px-4 py-8 text-text-strong-950 md:px-8'>
@@ -504,6 +825,8 @@ export function SharedComponents() {
           </dl>
         </Section>
 
+        <States />
+
         <Inputs />
 
         <Pickers />
@@ -513,6 +836,10 @@ export function SharedComponents() {
         <Tables />
 
         <Filters />
+
+        <Totals />
+
+        <Prints />
 
         <Section name='ConfirmDialog'>
           <p className='text-paragraph-sm text-text-sub-600'>{d('note')}</p>

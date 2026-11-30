@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { meAnswers, type MeAnswer } from './me';
 import { pickerHandlers } from './pickers';
+import { settingsHandlers } from './settings';
 import { tableHandlers } from './tables';
 
 // The mocked API, for tests and the dev pages only (C6). A test picks a role with `server.use(meHandler('viewer'))`.
@@ -12,4 +13,5 @@ export const handlers = [
   meHandler('owner'),
   ...tableHandlers,
   ...pickerHandlers,
+  ...settingsHandlers,
 ];
