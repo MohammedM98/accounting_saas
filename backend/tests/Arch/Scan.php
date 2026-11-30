@@ -72,6 +72,14 @@ final class Scan
     public const RAW_METHODS = ['getConnection', 'resolveConnection', 'getPdo', 'getReadPdo', 'getRawPdo',
         'getRawReadPdo', 'getQuery', 'getBaseQuery', 'toBase'];
 
+    /** Join methods of the query builder; in Modules/ each must name tenant_id in its arguments. */
+    private const JOINS = ['join', 'leftJoin', 'rightJoin', 'crossJoin', 'joinWhere', 'leftJoinWhere', 'rightJoinWhere',
+        'joinSub', 'leftJoinSub', 'rightJoinSub', 'crossJoinSub', 'joinLateral', 'leftJoinLateral', 'straightJoin',
+        'straightJoinWhere', 'straightJoinSub'];
+
+    /** Database connections a class can be handed by the container; refused in Modules/. */
+    private const CONNECTIONS = ['ConnectionInterface', 'ConnectionResolverInterface', 'DatabaseManager'];
+
     /** Pivot relations, refused everywhere: attach, sync and detach write the pivot table without tenant_id. */
     private const PIVOTS = ['belongsToMany', 'morphToMany', 'morphedByMany'];
 
@@ -182,8 +190,8 @@ final class Scan
 
     /**
      * R-08: the UNSCOPED names, DB::table(, DB::query(, ->table( and the PIVOTS anywhere under
-     * $root, and raw SQL (DB::select( and the rest of RAW_SQL) and the RAW_METHODS under its
-     * Modules folder.
+     * $root, and raw SQL (DB::select( and the rest of RAW_SQL), the RAW_METHODS, a join that names
+     * no tenant_id and an injected connection (CONNECTIONS, app('db')) under its Modules folder.
      *
      * @return list<string>
      */
@@ -205,6 +213,18 @@ final class Scan
             if ($modules && self::isName($t[$i], ['resolveConnection']) && self::isCall($t, $i)
                 && ($t[$i - 1] ?? null)?->is(T_DOUBLE_COLON)) {
                 return '::resolveConnection(';
+            }
+            // A join filters only the model's own table: the other side must match tenant_id too.
+            if ($modules && self::isMethodCall($t, $i, self::JOINS) && ! self::argumentsName($t, $i + 1, 'tenant_id')) {
+                return "->{$t[$i]->text}( without tenant_id";
+            }
+            // A connection taken by injection runs raw SQL as DB:: does.
+            if ($modules && self::isName($t[$i], self::CONNECTIONS)) {
+                return self::last($t[$i]->text);
+            }
+            if ($modules && self::isFunctionCall($t, $i, ['app', 'resolve'])
+                && in_array(trim($t[$i + 2]->text ?? '', '\'"'), ['db', 'db.connection'], true)) {
+                return "{$t[$i]->text}({$t[$i + 2]->text})";
             }
 
             return null;
@@ -720,6 +740,28 @@ final class Scan
         }
 
         return [$j, $names];
+    }
+
+    /**
+     * Whether a string between the parenthesis at $open and its match contains $needle.
+     *
+     * @param  list<PhpToken>  $t
+     */
+    private static function argumentsName(array $t, int $open, string $needle): bool
+    {
+        for ($j = $open, $depth = 0; isset($t[$j]); $j++) {
+            $depth += match ($t[$j]->text) {
+                '(' => 1, ')' => -1, default => 0
+            };
+            if ($t[$j]->is(T_CONSTANT_ENCAPSED_STRING) && str_contains($t[$j]->text, $needle)) {
+                return true;
+            }
+            if ($depth === 0) {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     private static function isOperandPart(PhpToken $token): bool

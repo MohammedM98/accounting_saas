@@ -17,6 +17,7 @@ it('fails on its fixture', function () {
         ->ignoring(["{$fixture}\\Core\\Models\\Tenant", "{$fixture}\\Platform\\Models\\Plan"]);
     $file = 'tests/Arch/fixtures/tenancy/Modules/Trade/Services/InvoiceList.php';
     $tag = 'tests/Arch/fixtures/tenancy/Modules/Trade/Models/Tag.php';
+    $report = 'tests/Arch/fixtures/tenancy/Modules/Trade/Services/PartnerReport.php';
 
     expect($models)->toThrow(ArchExpectationFailedException::class, 'tenancy/Modules/Trade/Models/Invoice.php')
         ->and(Scan::tenancy(Scan::fixture('tenancy')))->toBe([
@@ -49,6 +50,11 @@ it('fails on its fixture', function () {
             "{$file}:35  fromQuery",
             "{$file}:36  setAllGlobalScopes",
             "{$file}:37  ->getBaseQuery(",
+            "{$report}:5  ConnectionInterface",
+            "{$report}:12  ConnectionInterface",
+            "{$report}:16  ->join( without tenant_id",
+            "{$report}:17  ->leftJoin( without tenant_id",
+            "{$report}:19  app('db')",
         ]);
 });
 
