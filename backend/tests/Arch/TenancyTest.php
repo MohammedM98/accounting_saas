@@ -1,25 +1,22 @@
 <?php
 
-use Pest\Arch\Exceptions\ArchExpectationFailedException;
 use Tests\Arch\Scan;
 
 /*
-| R-08: every model in app/Modules/<Module>/Models except Tenant and Plan uses BelongsToTenant (a
-| Pest arch() rule), and withoutGlobalScope, withoutGlobalScopes, DB::table( and the other raw
-| queries, raw connections and pivot relations of Scan::tenancy appear only in allow-list.php (a
+| R-08: every Eloquent model anywhere in app/ except Tenant and Plan uses BelongsToTenant, and
+| withoutGlobalScope, withoutGlobalScopes, DB::table( and the other raw queries, raw connections,
+| joins without tenant_id and pivot relations of Scan::tenancy appear only in allow-list.php (a
 | file scan).
 */
 
 it('fails on its fixture', function () {
     $fixture = 'Tests\Arch\fixtures\tenancy\Modules';
-    $models = fn () => expect(Scan::modelNamespaces(Scan::fixture('tenancy/Modules'), $fixture))
-        ->classes()->toUseTrait(Scan::TENANT_TRAIT)
-        ->ignoring(["{$fixture}\\Core\\Models\\Tenant", "{$fixture}\\Platform\\Models\\Plan"]);
     $file = 'tests/Arch/fixtures/tenancy/Modules/Trade/Services/InvoiceList.php';
     $tag = 'tests/Arch/fixtures/tenancy/Modules/Trade/Models/Tag.php';
     $report = 'tests/Arch/fixtures/tenancy/Modules/Trade/Services/PartnerReport.php';
 
-    expect($models)->toThrow(ArchExpectationFailedException::class, 'tenancy/Modules/Trade/Models/Invoice.php')
+    expect(Scan::modelsWithoutTenant(Scan::fixture('tenancy'), ["{$fixture}\\Core\\Models\\Tenant", "{$fixture}\\Platform\\Models\\Plan"]))
+        ->toBe(["{$fixture}\\Trade\\Models\\Invoice", "{$fixture}\\Trade\\Services\\Draft"])
         ->and(Scan::tenancy(Scan::fixture('tenancy')))->toBe([
             "{$tag}:18  ->belongsToMany(",
             "{$tag}:24  ->morphToMany(",
@@ -58,10 +55,9 @@ it('fails on its fixture', function () {
         ]);
 });
 
-arch('passes on app/: every model uses BelongsToTenant', function () {
-    expect(Scan::modelNamespaces(Scan::backend().'/app/Modules', 'App\Modules'))
-        ->classes()->toUseTrait(Scan::TENANT_TRAIT)
-        ->ignoring(['App\Modules\Core\Models\Tenant', 'App\Modules\Platform\Models\Plan']);
+it('passes on app/: every model uses BelongsToTenant', function () {
+    expect(Scan::modelsWithoutTenant(Scan::backend().'/app', ['App\Modules\Core\Models\Tenant', 'App\Modules\Platform\Models\Plan']))
+        ->toBe([]);
 });
 
 it('passes on app/: no query skips the company scope', function () {

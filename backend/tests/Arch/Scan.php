@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Lang;
 use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use ReflectionClass;
 
 /**
  * The static scans of the architecture tests (docs/tests.md section 5). Each scan reads the
@@ -122,17 +123,20 @@ final class Scan
     public const TENANT_TRAIT = 'App\\Support\\BelongsToTenant';
 
     /**
-     * The Models namespace of every module folder under $modules, read from the disk, so a new
-     * module is checked without editing the test.
+     * R-08: every Eloquent model declared under $root, in any folder, that does not use
+     * BelongsToTenant, except the $ignoring classes (the global Tenant and Plan).
      *
+     * @param  list<string>  $ignoring
      * @return list<string>
      */
-    public static function modelNamespaces(string $modules, string $namespace): array
+    public static function modelsWithoutTenant(string $root, array $ignoring): array
     {
-        return array_map(
-            fn (string $folder): string => $namespace.'\\'.basename(dirname($folder)).'\\Models',
-            glob($modules.'/*/Models', GLOB_ONLYDIR) ?: [],
-        );
+        $found = array_values(array_filter(self::classesIn($root), fn (string $class): bool => ! in_array($class, $ignoring, true)
+            && is_subclass_of($class, Eloquent\Model::class) && ! (new ReflectionClass($class))->isAbstract()
+            && ! in_array(self::TENANT_TRAIT, class_uses_recursive($class), true)));
+        sort($found);
+
+        return $found;
     }
 
     /**
@@ -167,7 +171,7 @@ final class Scan
             Relations\Relation::class, Relations\HasOneOrMany::class, Relations\HasOneOrManyThrough::class,
             Relations\BelongsTo::class, Relations\BelongsToMany::class, Relations\MorphTo::class,
             Eloquent\SoftDeletes::class, Eloquent\Prunable::class, Eloquent\MassPrunable::class] as $class) {
-            foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+            foreach ((new ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if (preg_match($pattern, $method->name) === 1) {
                     $names[$method->name] = $method->name;
                 }
@@ -474,7 +478,7 @@ final class Scan
     {
         $actions = [];
         foreach (self::classesIn($folder) as $class) {
-            foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+            foreach ((new ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if ($method->class === $class && ! $method->isStatic()
                     && ($method->name === '__invoke' || ! str_starts_with($method->name, '__'))) {
                     $actions[] = [self::relative((string) $method->getFileName(), self::backend()), $method];
