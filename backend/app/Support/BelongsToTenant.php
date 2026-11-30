@@ -8,7 +8,7 @@ use LogicException;
 /**
  * Company isolation for a company-owned model (R-08, conventions C3): every query adds
  * `where tenant_id = current`, a new row takes the current company, a row of another company is
- * never saved or deleted (saveQuietly and deleteQuietly included, since the guards sit in save and
+ * never saved, deleted or incremented (saveQuietly and deleteQuietly included, since the guards sit in save and
  * delete, not in model events), bulk writes go through TenantBuilder, and tenant_id is never
  * fillable. With no company set, all of it throws MissingTenant.
  */
@@ -54,6 +54,37 @@ trait BelongsToTenant
         }
 
         return parent::delete();
+    }
+
+    /**
+     * A loaded row's increment and decrement (quiet and Each forms too) write through a query
+     * without the company scope and skip save(), so they are guarded here.
+     *
+     * @param  string  $column
+     * @param  float|int  $amount
+     * @param  array<string, mixed>  $extra
+     * @param  string  $method
+     */
+    protected function incrementOrDecrement($column, $amount, $extra, $method): mixed
+    {
+        if ($this->exists) {
+            $this->refuseOtherCompany(app(TenantContext::class)->id());
+        }
+
+        return parent::incrementOrDecrement($column, $amount, $extra, $method);
+    }
+
+    /**
+     * @param  array<string, float|int>  $columns
+     * @param  array<string, mixed>  $extra
+     */
+    protected function incrementOrDecrementEach(array $columns, array $extra, string $method): mixed
+    {
+        if ($this->exists) {
+            $this->refuseOtherCompany(app(TenantContext::class)->id());
+        }
+
+        return parent::incrementOrDecrementEach($columns, $extra, $method);
     }
 
     /**
