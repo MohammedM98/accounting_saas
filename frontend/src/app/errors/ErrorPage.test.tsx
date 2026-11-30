@@ -270,4 +270,35 @@ describe('the error pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
     await waitFor(() => expect(go).toHaveBeenCalledWith('/login'));
   });
+  it('on a plain page every variant offers the retry and no link back into the failed shell', async () => {
+    server.use(http.get('*/api/v1/me', () => HttpResponse.json({ code: 'not_found', message: 'غير موجود' }, { status: 404 })));
+    open('/dashboard');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'الصفحة غير موجودة' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'الصفحة الرئيسية' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'العودة' })).not.toBeInTheDocument();
+  });
+
+  it('a failed sign-out of a blocked company says the session is still open', async () => {
+    server.use(
+      http.get('*/api/v1/me', () => HttpResponse.json({ code: 'company_blocked', message: 'حساب الشركة موقوف، تواصل مع الدعم' }, { status: 403 })),
+      http.post('*/api/v1/logout', () => HttpResponse.json({ message: 'حدث خطأ غير متوقع' }, { status: 500 })),
+    );
+    open('/dashboard');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'تسجيل الخروج' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('تعذّر تسجيل الخروج');
+  });
+
+  it('a trial that ended shows its end date', async () => {
+    as('data_entry', (me) => ({
+      ...me,
+      read_only: true,
+      subscription: { status: 'expired', trial_ends_at: '2026-10-15T00:00:00.000000Z', current_period_ends_at: null, trial_days_left: 0 },
+    }));
+    open('/sales-invoices/new');
+
+    expect(await screen.findByText('انتهى في 15/10/2026')).toBeInTheDocument();
+  });
 });

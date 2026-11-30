@@ -6,7 +6,7 @@ import { StateBlock } from '@/components/shared/state-block';
 import * as Alert from '@/components/ui/alert';
 import * as Button from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
-import { formatMoment } from '@/lib/date';
+import { formatDate, formatMoment } from '@/lib/date';
 import { can, meQueryKey, type Me } from '@/lib/permissions';
 import { homeOf } from '../layout/home';
 import { PlainPage, useSignOut } from '../layout/frame';
@@ -18,16 +18,16 @@ export type ErrorVariant = 'forbidden' | 'not_found' | 'server' | 'offline' | 'r
 
 /** Which variant a failed load shows (S1-14 part 1). */
 export function variantOf(error: unknown): ErrorVariant {
-  if (error instanceof ApiError) {
-    if (error.status === 0) return 'offline';
-    if (error.status === 403) return 'forbidden';
-    if (error.status === 404) return 'not_found';
-    if (error.status === 423) return 'read_only';
-    return 'server';
+  const status = error instanceof ApiError ? error.status : isRouteErrorResponse(error) ? error.status : null;
+  if (status === null) {
+    // A page whose code could not be fetched: offline when the browser says so, else unexpected.
+    return typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'server';
   }
-  if (isRouteErrorResponse(error) && error.status === 404) return 'not_found';
-  // A page whose code could not be fetched: offline when the browser says so, else unexpected.
-  return typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'server';
+  if (status === 0) return 'offline';
+  if (status === 403) return 'forbidden';
+  if (status === 404) return 'not_found';
+  if (status === 423) return 'read_only';
+  return 'server';
 }
 
 const icons: Record<ErrorVariant, RemixiconComponentType> = {
@@ -38,10 +38,16 @@ const icons: Record<ErrorVariant, RemixiconComponentType> = {
   read_only: RiTimeLine,
 };
 
-// The date the subscription ended: the paid period's end, else the trial's (S1-14 part 2).
+// The date the subscription ended: the paid period's end, else the trial's (S1-14 part 2). A value
+// in neither form leaves the variant's own text, so the page never fails on it.
 function endedOn(me: Me | undefined): string | null {
   const ended = me?.subscription?.current_period_ends_at ?? me?.subscription?.trial_ends_at;
-  return ended ? formatMoment(ended).slice(0, 10) : null;
+  if (!ended) return null;
+  try {
+    return /^\d{4}-\d{2}-\d{2}$/.test(ended) ? formatDate(ended) : formatMoment(ended).slice(0, 10);
+  } catch {
+    return null;
+  }
 }
 
 type ErrorPageProps = {
@@ -70,7 +76,7 @@ export function ErrorPage({ variant, error, onRetry, retrying = false, plain = f
   if (apiError?.status === 401) return null;
 
   const code = apiError?.code ?? '';
-  const blocked = code === 'company_blocked';
+  const blocked = kind === 'forbidden' && code === 'company_blocked';
   const home = me ? homeOf(me) : '/';
   // The first button is the main one (S1-14 part 7); the others are outlined.
   const mode = (main: boolean) => (main ? ({ variant: 'primary', mode: 'filled' } as const) : ({ variant: 'neutral', mode: 'stroke' } as const));
@@ -87,7 +93,10 @@ export function ErrorPage({ variant, error, onRetry, retrying = false, plain = f
   );
   const renew = me && can(me, 'subscription.manage');
 
-  const actions = {
+  // On a plain page the shell itself failed: its links lead back to the same failure, so the way on
+  // is the retry (or, for a blocked company, signing out).
+  const retryable = plain ? !blocked : kind === 'server' || kind === 'offline';
+  const actions = plain && !blocked ? [] : {
     forbidden: blocked
       ? [
           <Button.Root key='sign-out' {...mode(true)} size='medium' disabled={signOut.isPending} aria-busy={signOut.isPending} onClick={() => signOut.mutate()}>
@@ -117,13 +126,24 @@ export function ErrorPage({ variant, error, onRetry, retrying = false, plain = f
       message={ended ? t('errors.read_only.ended', { date: ended }) : t(blocked ? 'errors.blocked.text' : `errors.${kind}.text`)}
       // A 500 and a failed connection carry no code of their own (rules section 6).
       code={kind === 'server' || kind === 'offline' ? undefined : code || undefined}
-      onRetry={kind === 'server' || kind === 'offline' ? onRetry : undefined}
+      onRetry={retryable ? onRetry : undefined}
       retrying={retrying}
       actions={actions.length > 0 ? actions : undefined}
       focusTitle
     />
   );
-  return plain ? <PlainPage>{block}</PlainPage> : block;
+  const page = (
+    <>
+      {signOut.isError && (
+        <Alert.Root role='alert' variant='lighter' status='error' size='small'>
+          <Alert.Icon as={RiErrorWarningLine} />
+          {t('shell.signOutFailed')}
+        </Alert.Root>
+      )}
+      {block}
+    </>
+  );
+  return plain ? <PlainPage>{page}</PlainPage> : page;
 }
 
 /**
