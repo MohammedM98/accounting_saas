@@ -44,19 +44,24 @@ return Application::configure(basePath: dirname(__DIR__))
                 default => 500,
             };
             // A wrong method answers as a missing route; a body past the size limit as a refused
-            // file (SB-09); a bare 422 as validation_failed. Any other status has no code of its own.
+            // file on the field file (SB-09); a bare 422 as validation_failed; a 409 or 423 raised
+            // without a code as state_conflict or company_read_only, since C4 gives both a code
+            // (SB-08). Any other status has no code of its own.
             [$answer, $code] = match ($status) {
                 401 => [401, 'unauthenticated'],
                 403 => [403, 'forbidden'],
                 404, 405 => [404, 'not_found'],
+                409 => [409, 'state_conflict'],
                 413 => [422, 'file_invalid'],
                 419 => [419, 'csrf_mismatch'],
                 422 => [422, 'validation_failed'],
+                423 => [423, 'company_read_only'],
                 429 => [429, 'too_many_attempts'],
                 default => [$status, null],
             };
+            $errors = $status === 413 ? ['file' => [__('errors.file_invalid', [], 'ar')]] : [];
             $response = $code !== null
-                ? (new ApiException($code, $answer))->render()
+                ? (new ApiException($code, $answer, $errors))->render()
                 : new JsonResponse(['message' => __('errors.unexpected', [], 'ar')], $answer);
             if ($answer === $status && $e instanceof HttpExceptionInterface) {
                 $response->headers->add($e->getHeaders()); // Retry-After of a 429; not the Allow of a 405

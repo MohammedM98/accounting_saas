@@ -13,8 +13,10 @@ use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\Arch\Scan;
 
+use function Pest\Laravel\call;
 use function Pest\Laravel\getJson;
 use function Pest\Laravel\postJson;
 
@@ -134,7 +136,7 @@ it('SB-08 no GET route of the API returns a secret-named field', function () {
     expect(secretFields('GET api/v1/test/resource', getJson('api/v1/test/resource')->json()))->toBe([]);
 });
 
-it('each status of conventions C4 has its shape', function (string $status, string $code) {
+it('SB-08 each status of conventions C4 has its shape', function (string $status, string $code) {
     $response = getJson("api/v1/test/{$status}")->assertStatus((int) $status);
 
     expect($response->json())->toBe(['message' => __('errors.'.$code), 'code' => $code])
@@ -149,19 +151,19 @@ it('each status of conventions C4 has its shape', function (string $status, stri
     ['429', 'too_many_attempts'],
 ]);
 
-it('keeps the Retry-After header of a 429', function () {
+it('SB-08 keeps the Retry-After header of a 429', function () {
     getJson('api/v1/test/429')->assertStatus(429)->assertHeader('Retry-After', '60');
 });
 
-it('answers an unknown API route with 404 not_found', function () {
+it('SB-08 answers an unknown API route with 404 not_found', function () {
     getJson('api/v1/no-such-route')->assertStatus(404)->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
 });
 
-it('answers success as data', function () {
+it('SB-08 answers success as data', function () {
     getJson('api/v1/test/resource')->assertOk()->assertExactJson(['data' => ['id' => 1]]);
 });
 
-it('answers 422 with validation_failed and the errors by field', function () {
+it('SB-08 answers 422 with validation_failed and the errors by field', function () {
     $response = postJson('api/v1/test/validate', ['amount' => '10.12345'])->assertStatus(422);
 
     expect($response->json('message'))->toBe('راجع الحقول المظللة')
@@ -170,7 +172,7 @@ it('answers 422 with validation_failed and the errors by field', function () {
         ->and($response->json('errors.amount'))->toBe([__('errors.invalid_amount')]);
 });
 
-it('answers 422 with the rule\'s own code when only that rule failed', function () {
+it('SB-08 answers 422 with the rule\'s own code when only that rule failed', function () {
     postJson('api/v1/test/validate', ['amount' => '1e3', 'name' => 'x'])->assertStatus(422)->assertExactJson([
         'message' => 'المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية',
         'code' => Amount::CODE,
@@ -178,7 +180,7 @@ it('answers 422 with the rule\'s own code when only that rule failed', function 
     ]);
 });
 
-it('answers an ApiException with its errors by field', function () {
+it('SB-08 answers an ApiException with its errors by field', function () {
     Route::post('api/v1/test/unbalanced', function () {
         throw new ApiException('entry_unbalanced', 422, ['lines' => ['القيد غير متوازن']]);
     });
@@ -190,25 +192,25 @@ it('answers an ApiException with its errors by field', function () {
     ]);
 });
 
-it('refuses an ApiException with an unknown code or a status outside 4xx', function (string $code, int $status) {
+it('SB-08 refuses an ApiException with an unknown code or a status outside 4xx', function (string $code, int $status) {
     expect(fn () => new ApiException($code, $status))->toThrow(LogicException::class);
 })->with([['no_such_code', 409], ['period_locked', 500], ['period_locked', 200]]);
 
-it('every code of rules section 6 has its Arabic line in lang/ar/errors.php', function () {
+it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.php', function () {
     $lines = require lang_path('ar/errors.php');
     unset($lines['unexpected']); // the generic 500 message, not a code (owner's decision 8)
 
-    expect(rulesErrorCodes())->toHaveCount(73)
+    expect(rulesErrorCodes())->toHaveCount(74)
         ->and($lines)->toBe(rulesErrorCodes())
         ->and(__('errors.unexpected'))->toBe(UNEXPECTED);
 });
 
-it('every rule CODE in app/ has its Arabic line, so its 422 never turns into a 500', function () {
+it('SB-08 every rule CODE in app/ has its Arabic line, so its 422 never turns into a 500', function () {
     expect(Scan::codesWithoutArabic(Scan::fixture('codes')))->toBe(['tests/Arch/fixtures/codes/Rules/Unknown.php:8  no_such_code'])
         ->and(Scan::codesWithoutArabic(Scan::backend().'/app'))->toBe([]);
 });
 
-it('answers the other client errors in the shapes of conventions C4', function () {
+it('SB-08 answers the other client errors in the shapes of conventions C4', function () {
     Route::get('api/v1/test/only-get', fn () => new JsonResource([]));
     Route::post('api/v1/test/too-large', function () {
         throw new PostTooLargeException;
@@ -219,7 +221,8 @@ it('answers the other client errors in the shapes of conventions C4', function (
     postJson('api/v1/test/only-get')->assertStatus(404)->assertHeaderMissing('Allow')
         ->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
     postJson('api/v1/test/too-large')->assertStatus(422)->assertExactJson([
-        'message' => rulesErrorCodes()['file_invalid'], 'code' => 'file_invalid', 'errors' => [],
+        'message' => rulesErrorCodes()['file_invalid'], 'code' => 'file_invalid',
+        'errors' => ['file' => [rulesErrorCodes()['file_invalid']]],
     ]);
     postJson('api/v1/test/abort-422')->assertStatus(422)->assertExactJson([
         'message' => 'راجع الحقول المظللة', 'code' => 'validation_failed', 'errors' => [],
@@ -227,14 +230,41 @@ it('answers the other client errors in the shapes of conventions C4', function (
     postJson('api/v1/test/abort-400')->assertStatus(400)->assertExactJson(['message' => UNEXPECTED]);
 });
 
-it('answers in Arabic whatever the locale', function () {
+it('SB-08 a 409 or 423 raised without a code answers with a code and its Arabic message', function () {
+    Route::post('api/v1/test/abort-409', fn () => abort(409, 'Invoice 7 is already approved'));
+    Route::post('api/v1/test/conflict', function () {
+        throw new ConflictHttpException('internal text');
+    });
+    Route::post('api/v1/test/abort-423', fn () => abort(423, 'internal text'));
+
+    foreach (['abort-409', 'conflict'] as $route) {
+        postJson("api/v1/test/{$route}")->assertStatus(409)->assertExactJson([
+            'message' => rulesErrorCodes()['state_conflict'], 'code' => 'state_conflict',
+        ]);
+    }
+    postJson('api/v1/test/abort-423')->assertStatus(423)->assertExactJson([
+        'message' => rulesErrorCodes()['company_read_only'], 'code' => 'company_read_only',
+    ]);
+});
+
+it('SB-08 a body past the size limit answers file_invalid on the field file', function () {
+    Route::post('api/v1/test/upload', fn () => new JsonResource([]));
+    $tooLarge = ['CONTENT_LENGTH' => (string) (PHP_INT_MAX >> 1), 'HTTP_ACCEPT' => 'application/json'];
+
+    call('POST', 'api/v1/test/upload', [], [], [], $tooLarge)->assertStatus(422)->assertExactJson([
+        'message' => rulesErrorCodes()['file_invalid'], 'code' => 'file_invalid',
+        'errors' => ['file' => [rulesErrorCodes()['file_invalid']]],
+    ]);
+});
+
+it('SB-08 answers in Arabic whatever the locale', function () {
     app()->setLocale('en');
 
     getJson('api/v1/test/404')->assertStatus(404)->assertExactJson(['message' => 'غير موجود', 'code' => 'not_found']);
     getJson('api/v1/test/boom')->assertStatus(500)->assertExactJson(['message' => UNEXPECTED]);
 });
 
-it('does not log an ApiException as an error', function () {
+it('SB-08 does not log an ApiException as an error', function () {
     $log = Log::spy();
 
     getJson('api/v1/test/409')->assertStatus(409);
