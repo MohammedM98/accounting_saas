@@ -9,7 +9,7 @@ import { ApiError } from '@/lib/api';
 import { formatDate, formatMoment } from '@/lib/date';
 import { can, meQueryKey, type Me } from '@/lib/permissions';
 import { homeOf } from '../layout/home';
-import { PlainPage, useSignOut } from '../layout/frame';
+import { PlainPage, SignOutFailed, useSignOut } from '../layout/frame';
 
 // The error pages (S1-14): one centred block in place of the page that failed, inside the shell, or
 // on a plain page when the shell itself could not load. They have no URL of their own.
@@ -134,12 +134,7 @@ export function ErrorPage({ variant, error, onRetry, retrying = false, plain = f
   );
   const page = (
     <>
-      {signOut.isError && (
-        <Alert.Root role='alert' variant='lighter' status='error' size='small'>
-          <Alert.Icon as={RiErrorWarningLine} />
-          {t('shell.signOutFailed')}
-        </Alert.Root>
-      )}
+      {signOut.isError && <SignOutFailed />}
       {block}
     </>
   );

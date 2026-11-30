@@ -1,6 +1,8 @@
+import { RiErrorWarningLine } from '@remixicon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import * as Alert from '@/components/ui/alert';
 import { api, navigation as fullPage } from '@/lib/api';
 import { cn } from '@/utils/cn';
 
@@ -63,4 +65,15 @@ export function useSignOut() {
       fullPage.go('/login');
     },
   });
+}
+
+/** A failed sign-out: the session is still open, and the user must know it. */
+export function SignOutFailed({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <Alert.Root role='alert' variant='lighter' status='error' size='small' className={className}>
+      <Alert.Icon as={RiErrorWarningLine} />
+      {t('shell.signOutFailed')}
+    </Alert.Root>
+  );
 }

@@ -1,4 +1,4 @@
-import { RiCloseLine, RiErrorWarningLine, RiLockLine, RiMailLine, RiTimeLine, type RemixiconComponentType } from '@remixicon/react';
+import { RiCloseLine, RiLockLine, RiMailLine, RiTimeLine, type RemixiconComponentType } from '@remixicon/react';
 import { useMutation } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +14,7 @@ import * as LinkButton from '@/components/ui/link-button';
 import { api, ApiError } from '@/lib/api';
 import { can, holds, useMe, type Ability, type Me } from '@/lib/permissions';
 import { ErrorPage } from '../errors/ErrorPage';
-import { Content, Ground, Panel, useSignOut } from './frame';
+import { Content, Ground, Panel, SignOutFailed, useSignOut } from './frame';
 import { homeOf } from './home';
 import { navigationFor } from './navigation';
 
@@ -111,16 +111,6 @@ function ResendLink() {
   );
 }
 
-function SignOutFailed() {
-  const { t } = useTranslation();
-  return (
-    <Alert.Root role='alert' variant='lighter' status='error' size='small' className='rounded-none px-4 sm:px-5'>
-      <Alert.Icon as={RiErrorWarningLine} />
-      {t('shell.signOutFailed')}
-    </Alert.Root>
-  );
-}
-
 // At most one of each, in this order (S1-06 part 1): read-only, trial days left, email not verified.
 // A failed sign-out shows above them: the session is still open, and the user must know it.
 function Banners({ me, signOutFailed }: { me: Me; signOutFailed: boolean }) {
@@ -128,7 +118,7 @@ function Banners({ me, signOutFailed }: { me: Me; signOutFailed: boolean }) {
   const trialDays = me.subscription?.status === 'trial' ? me.subscription.trial_days_left : null;
   return (
     <>
-      {signOutFailed && <SignOutFailed />}
+      {signOutFailed && <SignOutFailed className='rounded-none px-4 sm:px-5' />}
       {me.read_only && (
         <Banner label={t('shell.banner.readOnly')} icon={RiLockLine} status='error'>
           {can(me, 'subscription.manage') && (
@@ -204,7 +194,7 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
       <Ground>
         <Panel alone>
           <TopBar companyName={me.company?.name ?? null} userMenu={userMenu} />
-          {signOut.isError && <SignOutFailed />}
+          {signOut.isError && <SignOutFailed className='rounded-none px-4 sm:px-5' />}
           <Content>
             <Outlet />
           </Content>
