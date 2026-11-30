@@ -195,7 +195,7 @@ The company of [scenario.json](scenario.json) is built and every report is compa
 
 ## 8. Playwright
 
-`frontend/playwright.config.ts` has two projects, `desktop` (1440 × 900) and `phone` (390 × 844, touch), both Chromium, locale `ar`, time zone `Asia/Hebron`; every spec runs in both. The page is checked to be `lang="ar" dir="rtl"`. Its `webServer` entry starts the built frontend with `npm run preview -- --port 4173 --strictPort` and `baseURL` is `http://127.0.0.1:4173`, so `npx playwright test` needs only the backend to be running already. The backend runs on a fresh database with `php artisan migrate:fresh --seed` (the demo company of section 10), and `frontend/e2e/support/backend.ts` resets it before each file. Traces are off unless a failing test is run again with `--trace on`.
+`frontend/playwright.config.ts` has two projects, `desktop` (1440 × 900) and `phone` (390 × 844, touch), both Chromium, locale `ar`, time zone `Asia/Hebron`; every spec runs in both. The page is checked to be `lang="ar" dir="rtl"`. Its `webServer` entry builds the frontend with `VITE_SHOW_DEV_PAGES=1` (so the dev pages and the flow wireframes of `PK-00-P4-11` can be opened) and starts it with `npm run preview -- --port 4173 --strictPort`; `baseURL` is `http://127.0.0.1:4173`, so `npx playwright test` needs only the backend to be running already. The backend runs on a fresh database with `php artisan migrate:fresh --seed` (the demo company of section 10), and `frontend/e2e/support/backend.ts` resets it before each file. Traces are off unless a failing test is run again with `--trace on`.
 
 | Flow (plan B11) | Spec files and tests (from the packages) |
 | --- | --- |
@@ -213,7 +213,7 @@ The critical screens are the five pattern screens of conventions C6 (S1-08, S1-0
 
 ### 9.1 `.github/workflows/ci.yml`
 
-Written in `PK-00-P3-01`; the `e2e` job is added in `PK-01-P6-02`, when the first Playwright test against the backend exists. Until `frontend/e2e/` holds a spec against the backend, the job is not in the file (it is never present and allowed to fail).
+Written in `PK-00-P3-01`; the `e2e` job is added in `PK-01-P6-02`, when the first Playwright test against the backend exists. Until `frontend/e2e/` holds a spec against the backend, the job is not in the file (it is never present and allowed to fail). Until then the `checks` job runs the one spec that needs no backend, `flows.spec.ts` (`PK-00-P4-11`), as its last step; `PK-01-P6-02` moves it into the `e2e` job.
 
 ```yaml
 name: CI
@@ -287,6 +287,10 @@ jobs:
       # composer audit, ESLint, tsc, Vitest, the build, npm audit, the secret scan.
       - name: All checks
         run: ./scripts/check.sh
+      # Until PK-01-P6-02: the flow wireframes, which need no backend (PK-00-P4-11).
+      - name: Playwright, flow wireframes
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts --trace off
 
   e2e:
     needs: checks
