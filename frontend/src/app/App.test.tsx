@@ -15,8 +15,10 @@ describe('App', () => {
   it('renders in Arabic, right to left', async () => {
     expect(indexHtml).toMatch(/<html lang="ar" dir="rtl">/);
 
+    // `/` goes through the shell to the home page: the owner of the default mock gets the dashboard.
     render(<App router={createAppRouter('memory')} />);
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(ar.app.name);
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(ar.shell.nav.items.dashboard);
+    expect(screen.getByText(ar.app.name)).toBeInTheDocument();
 
     render(
       <Providers>

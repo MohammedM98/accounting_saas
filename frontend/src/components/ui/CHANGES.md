@@ -44,7 +44,7 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `digit-input.tsx` | v4, type | Set left to right: a code reads that way, and the library's arrow keys expect it. Each box had the library's English label (`Please enter OTP character 1`); now `ui.digit` from `ar.json` |
 | `divider.tsx` | rtl | — |
 | `dot-stepper.tsx` | v4 | — |
-| `drawer.tsx` | client, rtl | Slides in from its end edge (`slide-in-from-end-full`); the close button gets the Arabic label `ui.close` (it had none) |
+| `drawer.tsx` | client, rtl | Slides in from its end edge (`slide-in-from-end-full`); the close button gets the Arabic label `ui.close` (it had none); `PK-00-P4-07` adds `side` (`end` by default, `start` for the app shell's navigation drawer, S1-06), which picks the overlay's placement, the border edge and the slide |
 | `dropdown.tsx` | v4, client, type, rtl | The four physical `data-[side]:origin-*` classes replaced by Radix's own `--radix-dropdown-menu-content-transform-origin`; the sub-menu chevron mirrored |
 | `fancy-button.tsx` | v4, type | — |
 | `file-format-icon.tsx` | v4, rtl | The drawing's `foreignObject` is set left to right, so the format badge stays on the left edge the shape was drawn for |

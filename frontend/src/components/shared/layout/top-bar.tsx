@@ -11,9 +11,9 @@ import { cn } from '@/utils/cn';
 type TopBarProps = {
   /** `company.name`; null for the platform owner. */
   companyName: string | null;
-  /** Opens the drawer; the toggle is drawn below the lg breakpoint only. */
-  onMenu: () => void;
-  menuOpen: boolean;
+  /** Opens the drawer; the toggle is drawn below the lg breakpoint only, and not at all without it. */
+  onMenu?: () => void;
+  menuOpen?: boolean;
   /** `BranchYearSwitch`, hidden below md (it is at the top of the drawer there). */
   switches?: ReactNode;
   /** `UserMenu`. */
@@ -27,16 +27,18 @@ export function TopBar({ companyName, onMenu, menuOpen, switches, userMenu, clas
   const { t } = useTranslation();
   return (
     <header className={cn(frame, className)}>
-      <CompactButton.Root
-        variant='ghost'
-        size='large'
-        className='lg:hidden'
-        onClick={onMenu}
-        aria-label={t('shell.topBar.openMenu')}
-        aria-expanded={menuOpen}
-      >
-        <CompactButton.Icon as={RiMenuLine} />
-      </CompactButton.Root>
+      {onMenu && (
+        <CompactButton.Root
+          variant='ghost'
+          size='large'
+          className='lg:hidden'
+          onClick={onMenu}
+          aria-label={t('shell.topBar.openMenu')}
+          aria-expanded={menuOpen}
+        >
+          <CompactButton.Icon as={RiMenuLine} />
+        </CompactButton.Root>
+      )}
       <p className='min-w-0 flex-1 truncate text-label-md text-text-strong-950'>{companyName && <bdi>{companyName}</bdi>}</p>
       {switches && <div className='max-md:hidden'>{switches}</div>}
       {userMenu}

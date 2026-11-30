@@ -81,9 +81,22 @@ export function useMe() {
   });
 }
 
-/** True when the signed-in user's role holds the ability. The server still checks every call (SB-02). */
-export function can(me: Me | undefined, ability: Ability): boolean {
+/** True when the signed-in user's role holds the ability: what opens a screen. */
+export function holds(me: Me | undefined, ability: Ability): boolean {
   return me?.abilities.includes(ability) ?? false;
+}
+
+// What a read-only company keeps beyond reading (V-33): the subscription routes and export.
+const OPEN_WHEN_READ_ONLY: readonly Ability[] = ['subscription.manage', 'data.export'];
+
+/**
+ * True when the user may do the action: the role holds the ability and, for a read-only company,
+ * the ability only reads. Every write button asks this, so a read-only company hides them in one
+ * place. The server still checks every call (SB-02).
+ */
+export function can(me: Me | undefined, ability: Ability): boolean {
+  if (!me || !holds(me, ability)) return false;
+  return !me.read_only || ability.endsWith('.view') || OPEN_WHEN_READ_ONLY.includes(ability);
 }
 
 /** `can(ability)` for the signed-in user: false until `GET /api/v1/me` has answered. */

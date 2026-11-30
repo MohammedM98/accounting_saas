@@ -1,5 +1,5 @@
-import { RiArrowLeftSLine, type RemixiconComponentType } from '@remixicon/react';
-import { useId, type HTMLAttributes, type ReactNode } from 'react';
+import { RiArrowDownSLine, RiArrowRightSLine, type RemixiconComponentType } from '@remixicon/react';
+import { useId, useState, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, type Location } from 'react-router';
 import * as Badge from '@/components/ui/badge';
@@ -9,6 +9,8 @@ import { cn } from '@/utils/cn';
 // The sidebar of the app shell (S1-06 part 1, R1 mirrored): the product name, the navigation in
 // sections with muted labels, and the subscription card at the bottom. It draws what it is given:
 // the shell (PK-00-P4-07) filters the navigation by ability and passes the labels already translated.
+// Keys (S1-06 part 7): Up and Down move between items and section headings, Enter opens one, and a
+// labelled section opens with Left and closes with Right (mirrored for right to left).
 
 export type SidebarItem = {
   key: string;
@@ -56,6 +58,7 @@ function NavItem({ item, current }: { item: SidebarItem; current: boolean }) {
     <li>
       <Link
         to={item.to}
+        data-nav-stop
         aria-current={current ? 'page' : undefined}
         className={cn(
           'touch-target relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-label-sm text-text-sub-600',
@@ -93,7 +96,7 @@ function SubscriptionCard({ subscription, to }: { subscription: SidebarSubscript
         <LinkButton.Root asChild variant='black' size='small' underline className='mt-2'>
           <Link to={to}>
             {t(trial ? 'shell.subscription.view' : 'shell.subscription.renew')}
-            <LinkButton.Icon as={RiArrowLeftSLine} className='mirror-rtl' />
+            <LinkButton.Icon as={RiArrowRightSLine} className='mirror-rtl' />
           </Link>
         </LinkButton.Root>
       )}
@@ -107,11 +110,39 @@ function Frame({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   );
 }
 
+// Up and Down walk the stops in order; Left opens and Right closes the section the focus is in.
+function onNavKey(event: KeyboardEvent<HTMLElement>, setOpen: (key: string, open: boolean) => void) {
+  const target = event.target as HTMLElement;
+  const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-nav-stop]')].filter((stop) => !stop.closest('[hidden]'));
+  const at = stops.indexOf(target);
+  if (at === -1) return;
+  const section = target.closest<HTMLElement>('[data-nav-section]');
+  const heading = section?.querySelector<HTMLElement>('[data-nav-heading]');
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    stops[event.key === 'ArrowDown' ? Math.min(at + 1, stops.length - 1) : Math.max(at - 1, 0)]?.focus();
+  } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && section && heading) {
+    setOpen(section.dataset.navSection ?? '', event.key === 'ArrowLeft');
+    heading.focus();
+  } else {
+    return;
+  }
+  event.preventDefault();
+}
+
 export function Sidebar({ sections, subscription, subscriptionTo, header, className }: SidebarProps) {
   const { t } = useTranslation();
   const location = useLocation();
   // The drawer draws a second sidebar on a phone; each copy needs its own heading ids.
   const idPrefix = useId();
+  // Every section starts open; closing one lasts while the sidebar is shown.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const setOpen = (key: string, open: boolean) =>
+    setClosed((now) => {
+      const next = new Set(now);
+      if (open) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const shown = sections.filter((section) => section.items.length > 0);
   // One current item: the longest match, so `/accounts` and `/accounts/12` never mark two items.
   const currentTo = shown
@@ -126,17 +157,40 @@ export function Sidebar({ sections, subscription, subscriptionTo, header, classN
         {header}
       </div>
 
-      <nav aria-label={t('shell.sidebar.label')} className='-mx-1 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-1'>
+      <nav
+        aria-label={t('shell.sidebar.label')}
+        className='-mx-1 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-1'
+        onKeyDown={(event) => onNavKey(event, setOpen)}
+      >
         {shown.map((section) => {
           const id = `${idPrefix}-section-${section.key}`;
+          const open = !section.label || !closed.has(section.key);
           return (
-            <div key={section.key}>
+            <div key={section.key} data-nav-section={section.label ? section.key : undefined}>
               {section.label && (
-                <h2 id={id} className='mb-2 px-3 text-paragraph-xs text-text-soft-400'>
-                  {section.label}
+                <h2 className='mb-1'>
+                  <button
+                    type='button'
+                    id={id}
+                    data-nav-stop
+                    data-nav-heading
+                    aria-expanded={open}
+                    aria-controls={`${id}-items`}
+                    onClick={() => setOpen(section.key, !open)}
+                    className={cn(
+                      'touch-target relative flex h-7 w-full items-center gap-1 rounded-md px-3 text-start text-paragraph-xs text-text-soft-400',
+                      'transition-colors duration-200 ease-out hover:text-text-sub-600',
+                    )}
+                  >
+                    <span className='flex-1'>{section.label}</span>
+                    <RiArrowDownSLine
+                      className={cn('size-4 shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none', !open && 'rotate-90')}
+                      aria-hidden
+                    />
+                  </button>
                 </h2>
               )}
-              <ul aria-labelledby={section.label ? id : undefined} className='flex flex-col gap-0.5'>
+              <ul id={`${id}-items`} hidden={!open} aria-labelledby={section.label ? id : undefined} className='flex flex-col gap-0.5'>
                 {section.items.map((item) => (
                   <NavItem key={item.key} item={item} current={item.to === currentTo} />
                 ))}
