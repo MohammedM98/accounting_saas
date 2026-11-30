@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 
 use function Pest\Laravel\call;
@@ -40,3 +41,29 @@ it('SB-10 sets every security header', function (string $method, string $uri, ar
     'an unexpected error' => ['GET', '/api/v1/test/boom', ['HTTP_ACCEPT' => 'application/json'], 500],
     'maintenance mode' => ['GET', '/api/v1/no-such-route', ['HTTP_ACCEPT' => 'application/json'], 503],
 ]);
+
+/*
+| The frontend half: nginx serves the built index.html, so the web server must send the same five
+| headers, once each. Group `stack`: phpunit.xml leaves it out of the ordinary run, which has no web
+| server to ask; `./scripts/stack.sh smoke` runs it against the stack, and the staging workflow
+| against the staging address, through FRONTEND_URL.
+*/
+it('SB-10 the frontend index.html carries the headers', function (string $path) {
+    $base = rtrim((string) getenv('FRONTEND_URL'), '/');
+    expect($base)->not->toBe('', 'FRONTEND_URL names the web server to check');
+
+    $response = Http::withoutRedirecting()->timeout(10)->get($base.$path);
+
+    expect($response->status())->toBe(200)
+        ->and($response->body())->toContain('<div id="root"></div>') // the app's page, not an error page
+        ->and($response->headers())->toMatchArray([
+            'Strict-Transport-Security' => ['max-age=31536000; includeSubDomains'],
+            'X-Content-Type-Options' => ['nosniff'],
+            'X-Frame-Options' => ['DENY'],
+            'Referrer-Policy' => ['same-origin'],
+            'Content-Security-Policy' => [POLICY],
+        ]);
+})->with([
+    'the first page' => '/',
+    'a deep link the app routes itself' => '/journal-entries/1',
+])->group('stack');

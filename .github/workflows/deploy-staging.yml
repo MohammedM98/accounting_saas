@@ -1,0 +1,103 @@
+# Deploys every push to the main branch to staging once CI is green (plan B2, decision 22).
+# Until the owner rents the server and adds the secrets below, it ends with a notice and deploys
+# nothing (owner's decision 2); the production-like stack of ./scripts/stack.sh stands in for it.
+#
+# Repository secrets (Settings > Secrets and variables > Actions), set by the owner, never in a file:
+#   STAGING_HOST         the server's host name; the site answers on https://STAGING_HOST
+#   STAGING_USER         the deploy user on the server (deploy/staging/README.md)
+#   STAGING_SSH_KEY      that user's private key, used only by this workflow
+#   STAGING_KNOWN_HOSTS  the server's line for ~/.ssh/known_hosts (ssh-keyscan, checked by hand)
+name: Deploy staging
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [claude/epic-goodall-vxb26a]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only a green CI run of a push to the main branch, or a run started by hand.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      STAGING_HOST: ${{ secrets.STAGING_HOST }}
+    steps:
+      - name: Staging server
+        id: server
+        run: |
+          if [ -z "$STAGING_HOST" ]; then
+            echo "::notice title=Staging not deployed::The repository has no STAGING_HOST secret yet, so nothing was deployed. Until the owner rents the staging server, ./scripts/stack.sh stands in for it (owner's decision 2); deploy/staging/README.md lists what to set up."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.server.outputs.ready == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - if: steps.server.outputs.ready == 'true'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, intl, mbstring, pdo_mysql, redis, zip
+          coverage: none
+      - if: steps.server.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build
+        if: steps.server.outputs.ready == 'true'
+        run: |
+          (cd backend && composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader)
+          # The dev pages and the flow wireframes open on staging (conventions C6).
+          (cd frontend && npm ci && VITE_SHOW_DEV_PAGES=1 npm run build)
+
+      - name: SSH key
+        if: steps.server.outputs.ready == 'true'
+        env:
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+        run: |
+          test -n "$STAGING_SSH_KEY" && test -n "$STAGING_KNOWN_HOSTS" && test -n "$STAGING_USER" \
+            || { echo "::error::STAGING_HOST is set, but STAGING_USER, STAGING_SSH_KEY or STAGING_KNOWN_HOSTS is not"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$STAGING_SSH_KEY" > ~/.ssh/staging && chmod 600 ~/.ssh/staging
+          printf '%s\n' "$STAGING_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host staging\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/staging\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n' \
+            "$STAGING_HOST" "$STAGING_USER" > ~/.ssh/config
+      - name: Copy backend and frontend
+        if: steps.server.outputs.ready == 'true'
+        run: |
+          # The server's .env and storage/ are its own: never sent, never deleted.
+          rsync -az --delete --exclude .env --exclude /storage/ --exclude /tests/ --exclude /node_modules/ \
+            backend/ staging:/var/www/accounting/backend/
+          rsync -az --delete frontend/dist/ staging:/var/www/accounting/frontend/
+      - name: Migrate and restart the queue worker
+        if: steps.server.outputs.ready == 'true'
+        run: ssh staging 'cd /var/www/accounting/backend && php artisan migrate --force && php artisan optimize && php artisan queue:restart'
+
+      - name: GET /up
+        if: steps.server.outputs.ready == 'true'
+        run: curl -fsS -o /dev/null "https://$STAGING_HOST/up" && echo "GET /up answers 200"
+      - name: The SB-10 headers on index.html
+        if: steps.server.outputs.ready == 'true'
+        working-directory: backend
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env && php artisan key:generate
+          FRONTEND_URL="https://$STAGING_HOST" php artisan test --group=stack
