@@ -37,13 +37,22 @@ it('SB-12 runs with debug off in production', function (string $env) {
         ->toBe(['env' => $env, 'app.debug' => false]);
 })->with(['production', 'Production', 'staging']);
 
-it('SB-06 the session cookie is HttpOnly, Secure and SameSite=Lax on a server', function (string $env) {
-    // SESSION_SECURE_COOKIE forgotten in the server's .env: the cookie is still Secure.
+it('SB-06 the session cookie is HttpOnly, Secure and SameSite=Lax on a server', function (string $env, string|false $secure) {
+    // SESSION_SECURE_COOKIE forgotten in the server's .env, or left blank: the cookie is still Secure.
     expect(bootedConfig(
-        ['APP_ENV' => $env, 'SESSION_SECURE_COOKIE' => false, 'SESSION_HTTP_ONLY' => false, 'SESSION_SAME_SITE' => false],
+        ['APP_ENV' => $env, 'SESSION_SECURE_COOKIE' => $secure, 'SESSION_HTTP_ONLY' => false, 'SESSION_SAME_SITE' => false],
         ['session.secure', 'session.http_only', 'session.same_site'],
     ))->toBe(['env' => $env, 'session.secure' => true, 'session.http_only' => true, 'session.same_site' => 'lax']);
-})->with(['production', 'staging']);
+})->with([
+    'production, unset' => ['production', false],
+    'production, blank' => ['production', ''],
+    'staging, unset' => ['staging', false],
+]);
+
+it('SB-06 a server over plain http, the stack, turns Secure off only by saying so', function () {
+    expect(bootedConfig(['APP_ENV' => 'production', 'SESSION_SECURE_COOKIE' => 'false'], ['session.secure']))
+        ->toBe(['env' => 'production', 'session.secure' => false]);
+});
 
 it('SB-12 .env.example holds no secret value', function () {
     $lines = file(base_path('.env.example'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];

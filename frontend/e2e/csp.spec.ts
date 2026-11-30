@@ -32,8 +32,10 @@ const refused = (page: Page) => page.evaluate(() => (window as unknown as { refu
 test.beforeEach(async ({ page }) => underPolicy(page));
 
 test('SB-10 the pages run under the policy and nothing is refused', async ({ page }) => {
-  for (const path of ['/dev/ui', '/dev/components', '/dev/foundations/list', '/dev/foundations/document-form', '/dev/foundations/settings']) {
-    await page.goto(path);
+  // /dev/components last: it starts the MSW worker, and a page the worker serves skips page.route.
+  for (const path of ['/dev/ui', '/dev/foundations/list', '/dev/foundations/document-form', '/dev/foundations/settings', '/dev/components']) {
+    const response = await page.goto(path);
+    expect(response?.headers()['content-security-policy'], path).toBe(POLICY);
     await expect(page.locator('h1').first()).toBeVisible();
     // Opening a select mounts its viewport style and the scroll lock's.
     const select = page.locator('[role=combobox]:not([disabled])').first();

@@ -23,12 +23,14 @@ it('fails on its fixture', function () {
         "{$file}:23  JournalLine::…incrementEach(",
         "{$file}:24  JournalEntry::…forceDeleteQuietly(",
         "{$file}:25  JournalEntry::…pushQuietly(",
+        "{$file}:26  JournalLine::…fillAndInsert(",
     ]);
 });
 
 it('names every write method of Eloquent', function () {
-    $writes = '/^(create|forceCreate|insert|update|upsert|save|push|increment|decrement|delete|forceDelete|destroy'
-        .'|forceDestroy|truncate|restore|touch|firstOrCreate|attach|detach|sync|toggle|prune)/i';
+    // A write verb anywhere in the name (fillAndInsert, rawUpdate): a write, or listed as not one.
+    $writes = '/create|insert|update|upsert|save|push|increment|decrement|delete|destroy|truncate|restore|touch'
+        .'|attach|detach|sync|toggle|prune/i';
 
     expect(array_diff(Scan::eloquentMethods($writes), Scan::WRITES, Scan::NOT_WRITES))->toBe([]);
 });

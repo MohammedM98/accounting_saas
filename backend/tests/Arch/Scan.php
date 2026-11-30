@@ -28,7 +28,8 @@ final class Scan
         'create', 'createQuietly', 'createMany', 'createManyQuietly', 'createOrFirst', 'createOrRestore',
         'forceCreate', 'forceCreateQuietly', 'forceCreateMany', 'forceCreateManyQuietly', 'firstOrCreate',
         'insert', 'insertOrIgnore', 'insertGetId', 'insertUsing', 'insertOrIgnoreUsing', 'insertOrIgnoreReturning',
-        'update', 'updateQuietly', 'updateOrFail', 'updateOrCreate', 'updateOrInsert', 'updateFrom', 'upsert',
+        'fillAndInsert', 'fillAndInsertGetId', 'fillAndInsertOrIgnore',
+        'update', 'updateQuietly', 'updateOrFail', 'updateOrCreate', 'updateOrInsert', 'updateFrom', 'rawUpdate', 'upsert',
         'save', 'saveQuietly', 'saveOrFail', 'saveOrIgnore', 'saveMany', 'saveManyQuietly', 'push', 'pushQuietly',
         'increment', 'incrementEach', 'incrementOrCreate', 'decrement', 'decrementEach',
         'delete', 'deleteQuietly', 'deleteOrFail', 'forceDelete', 'forceDeleteQuietly', 'destroy', 'forceDestroy',
@@ -39,10 +40,16 @@ final class Scan
         'updateExistingPivot', 'updateExistingPivotOrFail',
     ];
 
-    /** Named like a write, but only an event hook, a column name or bookkeeping in memory. */
-    public const NOT_WRITES = ['created', 'saved', 'updated', 'deleted', 'restored', 'forceDeleted', 'createdAt',
-        'updatedAt', 'touches', 'updateTimestamps', 'syncChanges', 'syncOriginal', 'syncOriginalAttribute',
-        'syncOriginalAttributes', 'createModelByType'];
+    /** Named like a write, but only an event hook, a column name, a lock or bookkeeping in memory. */
+    public const NOT_WRITES = ['created', 'saved', 'updated', 'deleted', 'restored', 'forceDeleted', 'softDeleted',
+        'createdAt', 'updatedAt', 'relatedUpdatedAt', 'touches', 'updateTimestamps', 'syncChanges', 'syncOriginal',
+        'syncOriginalAttribute', 'syncOriginalAttributes', 'createModelByType', 'fillForInsert', 'bootSoftDeletes',
+        'initializeSoftDeletes', 'throughParentSoftDeletes', 'getCreatedAtColumn', 'getUpdatedAtColumn',
+        'getDeletedAtColumn', 'getQualifiedCreatedAtColumn', 'getQualifiedUpdatedAtColumn', 'getQualifiedDeletedAtColumn',
+        'setCreatedAt', 'setUpdatedAt', 'getIncrementing', 'setIncrementing', 'getTouchedRelations',
+        'setTouchedRelations', 'isIgnoringTouch', 'withoutTouching', 'withoutTouchingOn', 'lockForUpdate',
+        'lockForNoKeyUpdate', 'refreshForUpdate', 'onDelete', 'whereAttachedTo', 'orWhereAttachedTo',
+        'withSavepointIfNeeded'];
 
     /** Arithmetic operators (R-09, conventions C3): + - * / and also % and **, with their short forms. */
     private const ARITHMETIC = ['+', '-', '*', '/', '%', T_POW, T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL,
@@ -62,8 +69,8 @@ final class Scan
      * Method and static calls refused in Modules/: a raw connection, or the base query under a
      * model query (both run SQL past the guards of TenantBuilder).
      */
-    private const RAW_METHODS = ['getConnection', 'resolveConnection', 'getPdo', 'getReadPdo', 'getRawPdo',
-        'getRawReadPdo', 'getQuery', 'toBase'];
+    public const RAW_METHODS = ['getConnection', 'resolveConnection', 'getPdo', 'getReadPdo', 'getRawPdo',
+        'getRawReadPdo', 'getQuery', 'getBaseQuery', 'toBase'];
 
     /** Pivot relations, refused everywhere: attach, sync and detach write the pivot table without tenant_id. */
     private const PIVOTS = ['belongsToMany', 'morphToMany', 'morphedByMany'];
@@ -73,7 +80,25 @@ final class Scan
      * Eloquent that drops the company scope" holds this list against the framework's own methods.
      */
     public const UNSCOPED = ['withoutGlobalScope', 'withoutGlobalScopes', 'withoutGlobalScopesExcept',
-        'newQueryWithoutScope', 'newQueryWithoutScopes', 'newQueryForRestoration', 'newModelQuery'];
+        'newQueryWithoutScope', 'newQueryWithoutScopes', 'newQueryForRestoration', 'newModelQuery', 'toQuery',
+        'rawUpdate', 'fromQuery', 'setAllGlobalScopes'];
+
+    /**
+     * The other methods of Eloquent named after scopes, queries or raw SQL: each keeps the company
+     * scope (it adds to a scoped query, reads, or describes the model), or is refused another way
+     * (newPivotQuery: pivot relations, PIVOTS).
+     */
+    public const KEEPS_SCOPE = ['addGlobalScope', 'addGlobalScopes', 'addNestedHavingQuery', 'addNestedWhereQuery',
+        'addWhereExistsQuery', 'afterQuery', 'applyAfterQueryCallbacks', 'applyBeforeQueryCallbacks', 'applyScopes',
+        'baseSole', 'beforeQuery', 'bootHasGlobalScopes', 'callNamedScope', 'ddRawSql', 'dumpRawSql', 'fromRaw',
+        'getAllGlobalScopes', 'getGlobalScope', 'getGlobalScopes', 'getRawBindings', 'getRawOriginal',
+        'getRelationExistenceCountQuery', 'getRelationExistenceQuery', 'getRelationExistenceQueryForSelfJoin',
+        'getRelationExistenceQueryForSelfRelation', 'getRelationExistenceQueryForThroughSelfRelation', 'groupByRaw',
+        'hasGlobalScope', 'hasNamedScope', 'havingRaw', 'newPivotQuery', 'newQuery', 'newQueryWithoutRelationships',
+        'orHavingRaw', 'orWhereIntegerInRaw', 'orWhereIntegerNotInRaw', 'orWhereRaw', 'orderByRaw', 'query', 'raw',
+        'rawValue', 'registerGlobalScopes', 'removedScopes', 'resolveGlobalScopeAttributes', 'resolveRouteBindingQuery',
+        'scopes', 'selectRaw', 'setQuery', 'setRawAttributes', 'toRawSql', 'whereIntegerInRaw', 'whereIntegerNotInRaw',
+        'whereRaw', 'withGlobalScope'];
 
     /** Functions that calculate; a controller calls none of them (conventions C3). */
     private const MATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',

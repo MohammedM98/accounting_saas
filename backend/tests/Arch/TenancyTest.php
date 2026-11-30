@@ -44,6 +44,11 @@ it('fails on its fixture', function () {
             "{$file}:30  withoutGlobalScopesExcept",
             "{$file}:31  newQueryWithoutScope",
             "{$file}:32  newQueryForRestoration",
+            "{$file}:33  toQuery",
+            "{$file}:34  rawUpdate",
+            "{$file}:35  fromQuery",
+            "{$file}:36  setAllGlobalScopes",
+            "{$file}:37  ->getBaseQuery(",
         ]);
 });
 
@@ -58,7 +63,8 @@ it('passes on app/: no query skips the company scope', function () {
 });
 
 it('names every method of Eloquent that drops the company scope', function () {
-    expect(array_diff(Scan::eloquentMethods('/withoutGlobalScope|WithoutScope|newModelQuery|ForRestoration/i'), Scan::UNSCOPED))
+    // Every method named after a scope, a query or raw SQL is refused, or listed as keeping the scope.
+    expect(array_diff(Scan::eloquentMethods('/scope|query|base|raw/i'), Scan::UNSCOPED, Scan::RAW_METHODS, Scan::KEEPS_SCOPE))
         ->toBe([]);
 });
 
