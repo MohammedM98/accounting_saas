@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, createMemoryRouter, useLocation, type RouteObject } from 'react-router';
 import { isCurrent } from '@/components/shared/layout/sidebar';
+import { ErrorBoundary } from './errors/ErrorBoundary';
+import { ErrorPage } from './errors/ErrorPage';
 import { AppShell, GoHome, RequireAbility, type SwitchLists } from './layout/AppShell';
 import { companyNavigation, platformNavigation } from './layout/navigation';
 
@@ -62,27 +64,44 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
     { path: '/login', element: <Pending titleKey='shell.page.signIn' /> },
     {
       element: <AppShell lists={lists} />,
+      // The shell itself failed: the variant on a plain page (S1-14).
+      errorElement: <ErrorBoundary plain />,
       children: [
-        { index: true, element: <GoHome /> },
-        ...companyRoutes,
         {
-          path: '/journal-entries/new',
-          element: (
-            <RequireAbility ability='journal.create' write>
-              <Pending />
-            </RequireAbility>
-          ),
+          // A page failed to load: the variant in its place, inside the shell.
+          id: 'pages',
+          errorElement: <ErrorBoundary />,
+          children: [
+            { index: true, element: <GoHome /> },
+            ...companyRoutes,
+            // The form routes open so far; each is the subscription page of S1-14 for a read-only company.
+            ...(
+              [
+                ['/journal-entries/new', 'journal.create'],
+                ['/sales-invoices/new', 'invoices.create'],
+              ] as const
+            ).map(([path, ability]) => ({
+              path,
+              element: (
+                <RequireAbility ability={ability} write>
+                  <Pending />
+                </RequireAbility>
+              ),
+            })),
+            ...platformNavigation.map((entry) => ({
+              path: entry.to,
+              element: (
+                <RequireAbility platform>
+                  <Pending />
+                </RequireAbility>
+              ),
+            })),
+            // S1-07, open to every signed-in user; its two-factor tab is where require_two_factor sends.
+            { path: '/account/*', element: <Pending titleKey='shell.page.account' /> },
+            // An unknown route: the 404 variant (S1-14).
+            { path: '*', element: <ErrorPage variant='not_found' /> },
+          ],
         },
-        ...platformNavigation.map((entry) => ({
-          path: entry.to,
-          element: (
-            <RequireAbility platform>
-              <Pending />
-            </RequireAbility>
-          ),
-        })),
-        // S1-07, open to every signed-in user; its two-factor tab is where require_two_factor sends.
-        { path: '/account/*', element: <Pending titleKey='shell.page.account' /> },
       ],
     },
     ...devRoutes,

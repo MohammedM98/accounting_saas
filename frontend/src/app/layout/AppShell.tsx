@@ -1,5 +1,5 @@
 import { RiCloseLine, RiErrorWarningLine, RiLockLine, RiMailLine, RiTimeLine, type RemixiconComponentType } from '@remixicon/react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
@@ -8,12 +8,13 @@ import { Sidebar, SidebarSkeleton, type SidebarSubscription } from '@/components
 import { TopBar, TopBarSkeleton } from '@/components/shared/layout/top-bar';
 import { UserMenu } from '@/components/shared/layout/user-menu';
 import * as Alert from '@/components/ui/alert';
-import * as Button from '@/components/ui/button';
 import * as CompactButton from '@/components/ui/compact-button';
 import * as Drawer from '@/components/ui/drawer';
 import * as LinkButton from '@/components/ui/link-button';
-import { api, ApiError, navigation as fullPage } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { can, holds, useMe, type Ability, type Me } from '@/lib/permissions';
+import { ErrorPage } from '../errors/ErrorPage';
+import { Content, Ground, Panel, useSignOut } from './frame';
 import { homeOf } from './home';
 import { navigationFor } from './navigation';
 
@@ -61,39 +62,6 @@ function useSearchKey() {
   }, []);
 }
 
-function useSignOut() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.post('/api/v1/logout'),
-    onSuccess: () => {
-      queryClient.clear();
-      fullPage.go('/login');
-    },
-    // A 401 means the session had already ended; lib/api sends that to /login itself.
-  });
-}
-
-/** A centred block in the content area. PK-00-P4-08 replaces it with the S1-14 variants on `StateBlock`. */
-function Notice({ icon: Icon, title, text, children }: { icon: RemixiconComponentType; title: string; text: string; children?: ReactNode }) {
-  return (
-    <div className='mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center'>
-      <Icon className='size-8 text-text-soft-400' aria-hidden />
-      <h1 className='text-title-h6 text-text-strong-950'>{title}</h1>
-      <p className='text-pretty text-paragraph-sm text-text-sub-600'>{text}</p>
-      {children && <div className='mt-2 flex flex-wrap justify-center gap-2'>{children}</div>}
-    </div>
-  );
-}
-
-function HomeButton({ me, label }: { me: Me; label?: string }) {
-  const { t } = useTranslation();
-  return (
-    <Button.Root asChild variant='neutral' mode='stroke' size='small'>
-      <Link to={homeOf(me)}>{label ?? t('shell.page.home')}</Link>
-    </Button.Root>
-  );
-}
-
 type Guard = { ability?: Ability; platform?: boolean; write?: boolean };
 
 /**
@@ -102,29 +70,11 @@ type Guard = { ability?: Ability; platform?: boolean; write?: boolean };
  * platform's routes, and a company user never those (SB-01).
  */
 export function RequireAbility({ ability, platform = false, write = false, children }: Guard & { children: ReactNode }) {
-  const { t } = useTranslation();
   const { data: me } = useMe();
   if (!me) return null;
   const allowed = platform ? me.user.is_platform_owner : !me.user.is_platform_owner && (!ability || holds(me, ability));
-  if (!allowed) {
-    return (
-      <Notice icon={RiLockLine} title={t('shell.page.forbidden')} text={t('shell.page.forbiddenText')}>
-        <HomeButton me={me} />
-      </Notice>
-    );
-  }
-  if (write && ability && !can(me, ability)) {
-    return (
-      <Notice icon={RiTimeLine} title={t('shell.page.readOnly')} text={t('shell.page.readOnlyText')}>
-        {can(me, 'subscription.manage') && (
-          <Button.Root asChild variant='primary' mode='filled' size='small'>
-            <Link to='/subscription'>{t('shell.banner.renew')}</Link>
-          </Button.Root>
-        )}
-        <HomeButton me={me} label={t('shell.page.continue')} />
-      </Notice>
-    );
-  }
+  if (!allowed) return <ErrorPage variant='forbidden' />;
+  if (write && ability && !can(me, ability)) return <ErrorPage variant='read_only' />;
   return children;
 }
 
@@ -206,32 +156,6 @@ function subscriptionCard(me: Me): SidebarSubscription | null {
   return null;
 }
 
-function Ground({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
-  return (
-    <div className='flex min-h-dvh bg-bg-weak-50'>
-      <a
-        href='#content'
-        className='sr-only rounded-lg bg-bg-white-0 px-4 py-2 text-label-sm text-text-strong-950 shadow-regular-md focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50'
-      >
-        {t('shell.skipLink')}
-      </a>
-      {children}
-    </div>
-  );
-}
-
-// The raised white panel the page sits in, drawn once here (ui-prompts UI-3).
-function Panel({ children }: { children: ReactNode }) {
-  return (
-    <div className='flex min-w-0 flex-1 flex-col p-2 lg:ps-0'>
-      <div className='flex min-h-[calc(100dvh-1rem)] min-w-0 flex-col rounded-2xl bg-bg-white-0 shadow-regular-sm ring-1 ring-stroke-soft-200 ring-inset'>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function ShellSkeleton() {
   return (
     <Ground>
@@ -243,27 +167,9 @@ function ShellSkeleton() {
   );
 }
 
-function ShellFailure({ error, retry }: { error: unknown; retry: () => void }) {
-  const { t } = useTranslation();
-  const offline = error instanceof ApiError && error.status === 0;
-  return (
-    <Ground>
-      <Panel>
-        <main id='content' tabIndex={-1} className='flex-1 px-4 outline-none sm:px-5'>
-          <Notice icon={RiErrorWarningLine} title={t(offline ? 'shell.page.offline' : 'shell.page.failed')} text={t('shell.page.failedText')}>
-            <Button.Root variant='primary' mode='filled' size='small' onClick={retry}>
-              {t('shell.page.retry')}
-            </Button.Root>
-          </Notice>
-        </main>
-      </Panel>
-    </Ground>
-  );
-}
-
 export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
   const { t } = useTranslation();
-  const { data: me, error, refetch } = useMe();
+  const { data: me, error, refetch, isFetching } = useMe();
   const location = useLocation();
   const signOut = useSignOut();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -282,7 +188,9 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
 
   if (!me) {
     // A 401 is on its way to /login (lib/api); anything else shows the failure with retry.
-    if (error && !(error instanceof ApiError && error.status === 401)) return <ShellFailure error={error} retry={() => void refetch()} />;
+    if (error && !(error instanceof ApiError && error.status === 401)) {
+      return <ErrorPage error={error} plain onRetry={() => void refetch()} retrying={isFetching} />;
+    }
     return <ShellSkeleton />;
   }
 
@@ -294,12 +202,12 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
     if (location.pathname !== TWO_FACTOR) return <Navigate to={TWO_FACTOR} replace />;
     return (
       <Ground>
-        <Panel>
+        <Panel alone>
           <TopBar companyName={me.company?.name ?? null} userMenu={userMenu} />
           {signOut.isError && <SignOutFailed />}
-          <main id='content' tabIndex={-1} className='flex-1 px-4 py-5 outline-none sm:px-5'>
+          <Content>
             <Outlet />
-          </main>
+          </Content>
         </Panel>
       </Ground>
     );
@@ -367,11 +275,11 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
           userMenu={userMenu}
         />
         <Banners me={me} signOutFailed={signOut.isError} />
-        <main id='content' tabIndex={-1} className='flex-1 px-4 py-5 outline-none sm:px-5'>
+        <Content>
           <DefaultsProvider branchId={choice.branchId} yearId={choice.yearId}>
             <Outlet />
           </DefaultsProvider>
-        </main>
+        </Content>
       </Panel>
     </Ground>
   );
