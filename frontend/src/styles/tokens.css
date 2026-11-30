@@ -8,8 +8,12 @@
  * changes: the grey ramp the prototype showed the owner, with the muted text darkened to 4.5 to 1;
  * the page ground; two accent candidates (A ink teal, B ledger ink blue) behind `primary-*`; the
  * meaning colours with `locked`; Arabic sizes with no letter spacing; two typeface candidates;
- * neutral shadows; one focus ring; table density; the chart colours. The owner picks the accent
- * and the typeface in PK-00-P4-12 by changing the `primary-*` and `--font-*` mappings below.
+ * neutral shadows; one focus ring; table density; the chart colours.
+ *
+ * PK-00-P4-12 set the approved choice (conventions C6, 30 November 2026): accent A, ink teal, and
+ * typeface A, IBM Plex. Candidate B of each is kept as a documented alternative, selectable with
+ * `data-accent` / `data-typeface` (below); changing the choice is a change to the `primary-*` and
+ * `--font-*` mappings here and nothing else.
  * tokens.test.ts holds the contrast rules.
  */
 @theme {
@@ -229,7 +233,7 @@
   --color-accent-b-alpha-16: #2e589f29;
   --color-accent-b-alpha-10: #2e589f1a;
 
-  /* The accent in use: candidate A until the owner chooses (PK-00-P4-12); B is `[data-accent='b']`. */
+  /* The accent in use: A, ink teal, approved in PK-00-P4-12 (C6). B stays as `[data-accent='b']`. */
   --color-primary-dark: var(--color-accent-a-dark);
   --color-primary-darker: var(--color-accent-a-darker);
   --color-primary-base: var(--color-accent-a-base);
@@ -357,6 +361,7 @@
    * The two typeface candidates (UI-2), self-hosted in fonts.css: an Arabic face drawn for
    * interfaces, its matching Latin, and a mono for codes and figures.
    * A: IBM Plex Sans Arabic, IBM Plex Sans, IBM Plex Mono (the prototype's); B: the Noto family.
+   * In use: A, approved in PK-00-P4-12 (C6). B stays as `[data-typeface='b']`.
    */
   --font-sans: 'IBM Plex Sans Arabic', 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -883,9 +888,22 @@
 }
 
 /*
- * The candidates, side by side on /dev/style; the owner's choice in PK-00-P4-12 moves one of them
- * into the mappings above and deletes these two blocks.
+ * Each candidate by name, so /dev/style shows A and B side by side and the design review
+ * (e2e/design-review.spec.ts) can show every page with each pair. No screen sets these: the program
+ * uses the mappings above. A names the values in force, so a sample of A inside a page set to B
+ * still shows A.
  */
+[data-accent='a'] {
+  --color-primary-dark: var(--color-accent-a-dark);
+  --color-primary-darker: var(--color-accent-a-darker);
+  --color-primary-base: var(--color-accent-a-base);
+  --color-primary-light: var(--color-accent-a-alpha-16);
+  --color-primary-lighter: var(--color-accent-a-alpha-10);
+  --color-primary-alpha-24: var(--color-accent-a-alpha-24);
+  --color-primary-alpha-16: var(--color-accent-a-alpha-16);
+  --color-primary-alpha-10: var(--color-accent-a-alpha-10);
+  --color-focus-ring: var(--color-accent-a-base);
+}
 [data-accent='b'] {
   --color-primary-dark: var(--color-accent-b-dark);
   --color-primary-darker: var(--color-accent-b-darker);
@@ -896,6 +914,10 @@
   --color-primary-alpha-16: var(--color-accent-b-alpha-16);
   --color-primary-alpha-10: var(--color-accent-b-alpha-10);
   --color-focus-ring: var(--color-accent-b-base);
+}
+[data-typeface='a'] {
+  --font-sans: 'IBM Plex Sans Arabic', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
 [data-typeface='b'] {
   --font-sans: 'Noto Sans Arabic', 'Noto Sans', system-ui, sans-serif;

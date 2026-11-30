@@ -1,0 +1,21 @@
+# Design review screenshots (`PK-00-P4-12`)
+
+The screenshots shown for the design approval (plan B1, B3 step 5). Approved on 30 November 2026 by the parent session under the owner's delegation: accent A, ink teal `#1a7569`, and typeface A, IBM Plex Sans Arabic with IBM Plex Sans and IBM Plex Mono (conventions C6). The owner may change it at any time; it is a token change only.
+
+- `approved/1440/` and `approved/390/`: every dev page of the approved version, desktop and phone: the style guide (`style`), the base components (`ui`), the nine page foundations (`foundation-*`) and every step of the six flows (`flow-fN-<number>-<step>`, numbered in the order of the flow).
+- `compare/1440/` and `compare/390/`: the style guide, the list page and the document form with each of the four pairs, `accent-{a|b}-type-{a|b}-*`. Accent A is ink teal `#1a7569`, B ink blue `#2e589f`; typeface A is IBM Plex, B Noto.
+
+## Taking them again
+
+`frontend/e2e/design-review.spec.ts` writes them to `frontend/test-results/design-review/` at device scale 1 (`npx playwright test e2e/design-review.spec.ts --trace off` in `frontend/`). They are then reduced to 64 colours and copied here, from the repository root:
+
+```sh
+python3 -c "
+from pathlib import Path
+from PIL import Image
+src, dst = Path('frontend/test-results/design-review'), Path('docs/design-review')
+for p in sorted(src.rglob('*.png')):
+    out = dst / p.relative_to(src); out.parent.mkdir(parents=True, exist_ok=True)
+    Image.open(p).convert('RGB').quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(out, optimize=True)
+"
+```

@@ -308,7 +308,7 @@ Build the nine foundations of section 1.3 with placeholder data, link them into 
 - **`PK-00-P4-09`.** `ListPage`, `ReportPage`, `DashboardPage` and `StatsStrip` (the prototype's inset tray with up to four raised tiles; each tile a label, a figure, a unit, and the comparison "عن الفترة السابقة" with the change in `<bdi dir="ltr">`; figures from props; two a row on a phone). `ReportPage`'s report bar is the one every report copies: date range with three quick choices, branch, cost center, the currency view (disabled "عملة الأساس"), the subject (account or party) when the report has one, and "عرض". Shown on `/dev/foundations/list`, `/report`, `/dashboard`; the list page also shows one dialog form (section 1.3).
 - **`PK-00-P4-10`.** `AuthPage`, `FormPage`, `DocumentFormPage`, `DocumentViewPage`, `TreePage`, `SettingsPage`, each on `/dev/foundations/*`. Each region is a named slot (`header`, `toolbar`, `strip`, `table`, `lines`, `totals`, `aside`, `actions`), and the foundation owns its spacing and its phone behaviour (the bottom bar of the forms, the totals fixed above it on a document form, tabs that scroll sideways).
 - **`PK-00-P4-11`.** `/dev/flows/f1` … `/f6`: each page of a flow is a foundation filled with placeholder data from MSW, names the screen code it stands for, and links to the next page as plan B11 lists it. No real screen is built.
-- **`PK-00-P4-12`.** `frontend/e2e/design-review.spec.ts` takes the screenshots of every dev page at 1440 and 390 wide, with each accent and each typeface candidate. The owner sees them, chooses, and asks for changes; the choice is set in the tokens, changes are made in tokens or foundations only, and the screenshots are taken again until the owner approves. The date, the accent and the typeface go into conventions C6 under "Decided by the owner".
+- **`PK-00-P4-12`.** `frontend/e2e/design-review.spec.ts` takes the screenshots of every dev page at 1440 and 390 wide with the chosen accent and typeface, and of the style guide, one list page and one document form with each of the four accent and typeface pairs, into `docs/design-review/`. The owner sees them, chooses, and asks for changes; the choice is set in the tokens, changes are made in tokens or foundations only, and the screenshots are taken again until the owner approves. The date, the accent and the typeface go into conventions C6 under "Decided by the owner".
 
 Placeholder data looks real: Arabic company and party names, invoice numbers like `SI-2026-00042`, amounts of different lengths with a negative and a zero, a draft, a posted and a reversed state, a locked period.
 
@@ -318,7 +318,7 @@ Placeholder data looks real: Arabic company and party names, invoice numbers lik
 - Every region of R1 that our program uses has its place (R1, "How we use it"); what R1 marks "not used" is not built.
 - One primary action per page, in the `PageHeader` or the toolbar, never both.
 - Placeholder figures are typed as the API's strings and are never computed in the page.
-- The approval is the owner's: nothing after `PK-00-P4-12` starts before it is recorded.
+- The approval is the owner's, or is given under the owner's delegation and recorded as such: nothing after `PK-00-P4-12` starts before it is recorded.
 
 #### States
 
@@ -789,7 +789,7 @@ The check covers, for the screen: loading, empty, error, data, read-only, and ea
 #### Check
 
 1. **Real API.** The screen works on the real backend with seeded data (`php artisan migrate:fresh --seed`, the demo company) and with none (a newly registered company): every endpoint of part 5 answers, the empty state shows its next action.
-2. **Screenshots** at 1440 and 390 wide, with the shared screenshot helper of `frontend/e2e/design-review.spec.ts` given the screen's route, in light; read each one and compare it with part 1 of the screen file, region by region, and with the pattern screen it copies.
+2. **Screenshots** at 1440 and 390 wide, with `frontend/e2e/design-review.spec.ts` given the screen's route (`SCREENSHOT_ROUTES=/the/route`), in light; read each one and compare it with part 1 of the screen file, region by region, and with the pattern screen it copies.
 3. **The `ui-ux-pro-max` pre-delivery checklist**, every line.
 4. **An `unslop` audit**: read `rtl.md`, list every sign of `signs.md` found, one line each with where it lives, and fix them; on a screen with no signs, say so and change nothing.
 5. **Keyboard only**: reach and use every action of part 3, in the order of part 7, with the focus always visible.
@@ -815,7 +815,7 @@ The same points are in the [Arabic summary](ar/ui-prompts.md).
 6. **Cheque history as table rows.** S3-17 says "a timeline"; the prompts build it as `DataTable` rows in date order, which becomes a vertical list on a phone, so no new component is needed. A drawn timeline would be a new shared piece.
 7. **Two small widgets beyond PK-09's six.** The reports index's link cards are drawn in `DashboardPage`'s grid, and the usage meters of S5-01 and S5-06 become one widget file built by the first screen that needs it.
 8. **A read-only company in one place.** `can()` answers false for every ability that writes when the company is read-only, except `subscription.manage` and `data.export`, so every other write button disappears without each screen checking it; the subscription request and the export keep working (V-33). "My account" hides only its profile save and keeps the password, two-factor and sessions actions, which need no ability and which V-33 exempts, as its screen file says; signing out still works.
-9. **The screenshot helper.** UI-CHECK takes its two screenshots with the helper of `frontend/e2e/design-review.spec.ts` (`PK-00-P4-12`) given the screen's route; before that file exists, the PK-00 steps use `npx playwright screenshot`.
+9. **The screenshot helper.** UI-CHECK takes its two screenshots with `frontend/e2e/design-review.spec.ts` (`PK-00-P4-12`) given the screen's route: `SCREENSHOT_ROUTES` (one or more routes, comma-separated) makes it shoot only those, at 1440 and 390, into `frontend/test-results/design-review/`; before that file exists, the PK-00 steps use `npx playwright screenshot`.
 10. **`frontend-design` is not in the repository's skills.** `CLAUDE.md` names it; `.claude/skills/` does not hold it. The prompts use it when the session has it and rely on `ui-ux-pro-max` and `unslop` otherwise.
 11. **Amount alignment in the screen files.** S1 section 1.2 and many column tables of S2, S3 and S4 said "end-aligned" for amounts. Settled in `ST-07`: conventions C6 says flush right and wins, every screen file now says flush right, and `scripts/check-docs.py` refuses "end-aligned" in a screen file.
 12. **The design-system search of `ui-ux-pro-max`** proposes a dark, green-accented style and a Latin typeface for this product; the prompts use it for its checklist and UX rules only, and take the look from the prototype and R1, which you approved.

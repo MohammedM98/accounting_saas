@@ -80,12 +80,12 @@ The five lines of `unslop`, written by `PK-00-P4-04` from the product and R1 (pr
 ### What the tokens hold
 
 - **Neutral ramp.** The grey ramp the owner saw in the prototype, kept, with two steps darkened so every text role reaches 4.5 to 1: the muted text is `#6b6b6b` (it was `#7b7b7b`, under 4.5 on the grey surfaces) and the secondary text `#525252`. The page ground is `#f1f1f1` (`bg-ground`), the panel white, the inset tray `bg-weak-50`. Not tinted: people look at these surfaces all day, and the world shows in the accent and the charts.
-- **Accent, two candidates** (`accent-a-*`, `accent-b-*`; `primary-*` points to A until the owner chooses in `PK-00-P4-12`):
+- **Accent, two candidates** (`accent-a-*`, `accent-b-*`; `primary-*` points to A, approved in `PK-00-P4-12`, see below):
   - **A, ink teal** `#1a7569`: the prototype's accent, the green-blue of copying ink; quiet and far from the state colours. It sits near the success green (`#1c7747`), which always carries its word.
   - **B, ledger ink blue** `#2e589f`: the blue-black ink a voucher is signed with; more formal. It sits near the information blue (`#3b5fd7`), which always carries its word.
   - Both: white text on the accent 5.5 (A) and 6.8 (B) to 1, accent text on white the same.
 - **Meaning colours.** `error`, `warning`, `success`, `information` from AlignUI's state families with their `base` darkened so it reads as text at 4.5 to 1 on every surface and carries a white label at 4.5; `locked` is an alias of the `faded` family. Each is used only with its word.
-- **Type, two candidates** (`--font-sans`, `--font-mono`; B is `[data-typeface='b']`), self-hosted from `@fontsource` 5.3.0 in `frontend/src/styles/fonts.css`, so the security policy keeps `font-src 'self'`:
+- **Type, two candidates** (`--font-sans`, `--font-mono` hold A, approved in `PK-00-P4-12`; B is `[data-typeface='b']`), self-hosted from `@fontsource` 5.3.0 in `frontend/src/styles/fonts.css`, so the security policy keeps `font-src 'self'`:
   - **A, IBM Plex Sans Arabic** with IBM Plex Sans and IBM Plex Mono: drawn for interfaces, regular and open letters; the prototype's.
   - **B, Noto Sans Arabic** with Noto Sans and Noto Sans Mono: the most widely read Arabic sans, calmer and rounder.
   - Amounts use the interface face's tabular figures (the `num` utility); `/dev/style` shows the same table in the mono too.
@@ -113,6 +113,13 @@ From the `dataviz` reference palette, run through its validator (`validate_palet
 - Two series, dark on `#171717`: every check passes (CVD 27.5, normal vision 33.3, contrast 3 to 1 or more).
 - Series 1 with the loss colour, light and dark: every check passes.
 - The rank ramp as an ordinal scale: passes in light (light end 2.06 to 1) and dark (2.56 to 1).
+
+### The approved choice (`PK-00-P4-12`, 30 November 2026)
+
+- **Accent A, ink teal `#1a7569`, and typeface A, IBM Plex Sans Arabic with IBM Plex Sans and IBM Plex Mono.** Approved on 30 November 2026 by the parent session under the owner's delegation of that day ("أعطيك الإذن بالإجابة عني واختيار أفضل المعايير. يمكن تغيير كل الأشياء لاحقا. أكمل العمل."); it is not the owner's personal pick, and the owner may change it at any time (conventions C6).
+- **Why A.** The ink teal is the accent the owner saw and liked in the prototype, it is the farthest of the two from the meaning colours that sit beside it (B's blue is close to the information blue), and white on it reaches 5.5 to 1. IBM Plex Sans Arabic is the prototype's face, drawn for interfaces, with open letters at the 13 to 15 px sizes of dense tables, and it ships with a matching Latin and mono from one family.
+- **B is kept.** `accent-b-*` and the Noto faces stay in `tokens.css` and `fonts.css` as the documented alternative. `[data-accent='a' | 'b']` and `[data-typeface='a' | 'b']` name each candidate; no screen sets them, and the Noto files are only downloaded where `data-typeface='b'` is set. Changing the choice means pointing `primary-*` and `--font-*` at B in `tokens.css`; no component changes.
+- **The screenshots** are in `docs/design-review/`: every dev page of the approved version at 1440 and 390 wide, and the style guide, the list page and the document form with each of the four accent and typeface pairs. `frontend/e2e/design-review.spec.ts` takes them again.
 
 ## R2. Working patterns from accounting programs
 
