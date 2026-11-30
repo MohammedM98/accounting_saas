@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Lang;
 use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use ReflectionClass;
 
 /**
  * The static scans of the architecture tests (docs/tests.md section 5). Each scan reads the
@@ -72,6 +73,15 @@ final class Scan
     public const RAW_METHODS = ['getConnection', 'resolveConnection', 'getPdo', 'getReadPdo', 'getRawPdo',
         'getRawReadPdo', 'getQuery', 'getBaseQuery', 'toBase'];
 
+    /** Join methods of the query builder; in Modules/ each must name the joined table's tenant_id in its arguments. */
+    private const JOINS = ['join', 'leftJoin', 'rightJoin', 'crossJoin', 'joinWhere', 'leftJoinWhere', 'rightJoinWhere',
+        'joinSub', 'leftJoinSub', 'rightJoinSub', 'crossJoinSub', 'joinLateral', 'leftJoinLateral', 'straightJoin',
+        'straightJoinWhere', 'straightJoinSub'];
+
+    /** Database connections a class can be handed by the container; refused in Modules/. */
+    private const CONNECTIONS = ['ConnectionInterface', 'ConnectionResolverInterface', 'ConnectionResolver', 'DatabaseManager',
+        'Connection', 'MySqlConnection'];
+
     /** Pivot relations, refused everywhere: attach, sync and detach write the pivot table without tenant_id. */
     private const PIVOTS = ['belongsToMany', 'morphToMany', 'morphedByMany'];
 
@@ -100,9 +110,12 @@ final class Scan
         'scopes', 'selectRaw', 'setQuery', 'setRawAttributes', 'toRawSql', 'whereIntegerInRaw', 'whereIntegerNotInRaw',
         'whereRaw', 'withGlobalScope'];
 
+    /** The bcmath functions: only Money calls them (R-09). */
+    private const BCMATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',
+        'bcround', 'bcfloor', 'bcceil', 'bcdivmod'];
+
     /** Functions that calculate; a controller calls none of them (conventions C3). */
-    private const MATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',
-        'bcround', 'bcfloor', 'bcceil', 'array_sum', 'array_product', 'round', 'floor', 'ceil', 'abs', 'intdiv',
+    private const MATH = [...self::BCMATH, 'array_sum', 'array_product', 'round', 'floor', 'ceil', 'abs', 'intdiv',
         'fmod', 'floatval', 'number_format', 'max', 'min'];
 
     /** Query builder methods that fetch or aggregate; a controller calls none of them (conventions C3). */
@@ -111,17 +124,20 @@ final class Scan
     public const TENANT_TRAIT = 'App\\Support\\BelongsToTenant';
 
     /**
-     * The Models namespace of every module folder under $modules, read from the disk, so a new
-     * module is checked without editing the test.
+     * R-08: every Eloquent model declared under $root, in any folder, that does not use
+     * BelongsToTenant, except the $ignoring classes (the global Tenant and Plan).
      *
+     * @param  list<string>  $ignoring
      * @return list<string>
      */
-    public static function modelNamespaces(string $modules, string $namespace): array
+    public static function modelsWithoutTenant(string $root, array $ignoring): array
     {
-        return array_map(
-            fn (string $folder): string => $namespace.'\\'.basename(dirname($folder)).'\\Models',
-            glob($modules.'/*/Models', GLOB_ONLYDIR) ?: [],
-        );
+        $found = array_values(array_filter(self::classesIn($root), fn (string $class): bool => ! in_array($class, $ignoring, true)
+            && is_subclass_of($class, Eloquent\Model::class) && ! (new ReflectionClass($class))->isAbstract()
+            && ! in_array(self::TENANT_TRAIT, class_uses_recursive($class), true)));
+        sort($found);
+
+        return $found;
     }
 
     /**
@@ -156,7 +172,7 @@ final class Scan
             Relations\Relation::class, Relations\HasOneOrMany::class, Relations\HasOneOrManyThrough::class,
             Relations\BelongsTo::class, Relations\BelongsToMany::class, Relations\MorphTo::class,
             Eloquent\SoftDeletes::class, Eloquent\Prunable::class, Eloquent\MassPrunable::class] as $class) {
-            foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+            foreach ((new ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if (preg_match($pattern, $method->name) === 1) {
                     $names[$method->name] = $method->name;
                 }
@@ -179,8 +195,9 @@ final class Scan
 
     /**
      * R-08: the UNSCOPED names, DB::table(, DB::query(, ->table( and the PIVOTS anywhere under
-     * $root, and raw SQL (DB::select( and the rest of RAW_SQL) and the RAW_METHODS under its
-     * Modules folder.
+     * $root, and raw SQL (DB::select( and the rest of RAW_SQL), the RAW_METHODS, a join that does
+     * not name the joined table's tenant_id, and a connection (CONNECTIONS, 'db', 'db.connection')
+     * under its Modules folder.
      *
      * @return list<string>
      */
@@ -203,14 +220,31 @@ final class Scan
                 && ($t[$i - 1] ?? null)?->is(T_DOUBLE_COLON)) {
                 return '::resolveConnection(';
             }
+            // The company scope filters only the model's own table: a join must match the joined
+            // table's tenant_id (`partners.tenant_id`, or the alias's) in its own arguments.
+            if ($modules && self::isCallOn($t, $i, self::JOINS)) {
+                $joined = self::joinedName($t, $i);
+                if (! self::argumentsName($t, $i + 1, "{$joined}.tenant_id")) {
+                    return "{$t[$i - 1]->text}{$t[$i]->text}( without {$joined}.tenant_id";
+                }
+            }
+            // A connection, by type or from the container ('db', 'db.connection'), runs raw SQL as DB:: does.
+            if ($modules && self::isName($t[$i], self::CONNECTIONS) && ! self::isCall($t, $i)
+                && ! ($t[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON])) {
+                return self::last($t[$i]->text);
+            }
+            if ($modules && $t[$i]->is(T_CONSTANT_ENCAPSED_STRING) && in_array(trim($t[$i]->text, '\'"'), ['db', 'db.connection'], true)) {
+                return $t[$i]->text;
+            }
 
             return null;
         });
     }
 
     /**
-     * R-09: no float type, float cast, floatval, round, number_format or arithmetic on an
-     * amount-named operand under $modules; no ->float( or ->double( under $migrations.
+     * R-09: no float type, float cast (by token or by name), floatval, round, number_format, bcmath,
+     * array_sum, array_product, ->sum(, ->avg( or arithmetic on an amount-named operand under
+     * $modules; no ->float( or ->double( under $migrations.
      *
      * @return list<string>
      */
@@ -225,8 +259,17 @@ final class Scan
             if (self::isName($token, ['float']) && ! self::isCall($t, $i)) {
                 return 'float type';
             }
-            if (self::isFunctionCall($t, $i, ['floatval', 'doubleval', 'round', 'number_format'])) {
+            // Money is the one place that calculates: bcmath cuts instead of rounding, and
+            // array_sum adds as floats.
+            if (self::isFunctionCall($t, $i, ['floatval', 'doubleval', 'round', 'number_format', 'array_sum', 'array_product', ...self::BCMATH])) {
                 return self::last($token->text).'(';
+            }
+            // A cast by name ('total' => 'float'); sum and avg give back a float.
+            if ($token->is(T_CONSTANT_ENCAPSED_STRING) && in_array(strtolower(trim($token->text, '\'"')), ['float', 'double', 'real'], true)) {
+                return "float cast {$token->text}";
+            }
+            if (self::isCallOn($t, $i, ['sum', 'avg', 'average'])) {
+                return "{$t[$i - 1]->text}{$token->text}(";
             }
             if ($token->is(self::ARITHMETIC)) {
                 foreach ([...self::operandBefore($t, $i), ...self::operandAfter($t, $i)] as $name) {
@@ -441,7 +484,7 @@ final class Scan
     {
         $actions = [];
         foreach (self::classesIn($folder) as $class) {
-            foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+            foreach ((new ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if ($method->class === $class && ! $method->isStatic()
                     && ($method->name === '__invoke' || ! str_starts_with($method->name, '__'))) {
                     $actions[] = [self::relative((string) $method->getFileName(), self::backend()), $method];
@@ -709,6 +752,72 @@ final class Scan
         return [$j, $names];
     }
 
+    /**
+     * A method or static call of one of $names (`->join(`, `?->join(`, `Invoice::join(`).
+     *
+     * @param  list<PhpToken>  $t
+     * @param  list<string>  $names
+     */
+    private static function isCallOn(array $t, int $i, array $names): bool
+    {
+        return self::isName($t[$i], $names) && self::isCall($t, $i)
+            && ($t[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON]);
+    }
+
+    /**
+     * The name a join gives the joined table: its alias (`'partners as p'` gives p) or its name,
+     * from the first argument, or the second of a *Sub or *Lateral join; '?' when it is not a
+     * plain string, so the join is refused until reviewed.
+     *
+     * @param  list<PhpToken>  $t
+     */
+    private static function joinedName(array $t, int $i): string
+    {
+        $position = preg_match('/(Sub|Lateral)$/', $t[$i]->text) === 1 ? 2 : 1;
+        for ($j = $i + 2, $depth = 0, $argument = 1; isset($t[$j]); $j++) {
+            $depth += match ($t[$j]->text) {
+                '(', '[' => 1, ')', ']' => -1, default => 0
+            };
+            if ($depth < 0) {
+                break;
+            }
+            if ($depth === 0 && $t[$j]->text === ',') {
+                $argument++;
+            } elseif ($argument === $position && $depth === 0 && $t[$j]->is(T_CONSTANT_ENCAPSED_STRING)
+                && in_array($t[$j + 1]->text ?? '', [',', ')'], true) && in_array($t[$j - 1]->text, [',', '('], true)) {
+                // 'partners as p' and 'partners p' name the alias last.
+                $words = explode(' ', (string) preg_replace('/\s+/', ' ', trim(trim($t[$j]->text, '\'"'))));
+
+                return $words[count($words) - 1];
+            }
+        }
+
+        return '?';
+    }
+
+    /**
+     * Whether a string between the parenthesis at $open and its match names $needle whole.
+     *
+     * @param  list<PhpToken>  $t
+     */
+    private static function argumentsName(array $t, int $open, string $needle): bool
+    {
+        for ($j = $open, $depth = 0; isset($t[$j]); $j++) {
+            $depth += match ($t[$j]->text) {
+                '(' => 1, ')' => -1, default => 0
+            };
+            // Whole name only: 's.tenant_id' is not found inside 'invoices.tenant_id'.
+            if ($t[$j]->is(T_CONSTANT_ENCAPSED_STRING) && preg_match('/(?<![\w.])'.preg_quote($needle, '/').'/', $t[$j]->text) === 1) {
+                return true;
+            }
+            if ($depth === 0) {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
     private static function isOperandPart(PhpToken $token): bool
     {
         return $token->is([T_VARIABLE, T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED,
@@ -721,13 +830,15 @@ final class Scan
     }
 
     /**
-     * Named like an amount: contains amount, total, debit, credit, balance or price, or has the
-     * word rate (`$rate`, `$exchangeRate`, `exchange_rates`, but not `$generated`).
+     * Named like an amount: contains amount, total, debit, credit, balance, price or discount, or
+     * has the word rate, cost, tax, net, fee or vat (`$rate`, `$exchangeRate`, `exchange_rates`,
+     * `$netTotal`, `tax_amount`, but not `$generated`, `$network`, `$costCenterId` or `$taxCount`).
      */
     private static function isAmountName(string $name): bool
     {
         $snake = strtolower((string) preg_replace('/([a-z0-9])([A-Z])/', '$1_$2', $name));
 
-        return preg_match('/amount|total|debit|credit|balance|price|(^|_)rates?(_|$)/', $snake) === 1;
+        return preg_match('/amount|total|debit|credit|balance|price|discount|(^|_)(rates?|costs?|tax(es)?|net|fees?|vat)(_|$)/', $snake) === 1
+            && preg_match('/_(ids?|count)$/', $snake) === 0;
     }
 }

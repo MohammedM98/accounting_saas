@@ -146,8 +146,8 @@ All in `backend/tests/Arch/`. Each scan runs on its fixture in `backend/tests/Ar
 | Test file | What it proves | Package |
 | --- | --- | --- |
 | `PostingGatewayTest.php` | No class outside `App\Modules\Accounting\Services\PostingService` uses the write methods of the journal models, and no string with `journal_entries` or `journal_lines` sits inside `DB::table(`, `insert`, `update` or `delete` anywhere else in `app/` (R-10); `names every write method of Eloquent` holds the scan's write list against the installed framework (`PK-00-P5-01`); `only YearCloseService calls postClosing`, `only document services call reverseForDocument` | PK-00, PK-05 |
-| `MoneyTest.php` | No `float` type hint, `(float)`, `floatval(`, `round(`, `number_format(`, and no `+ - * /` on a variable named like an amount (`amount`, `total`, `debit`, `credit`, `balance`, `price`, `rate`) in `app/Modules`; no `->float(` or `->double(` in `database/migrations` (R-09). The frontend lint forbids `parseFloat` and `Number(` on amount fields (`frontend/src/test/lint.test.ts`) | PK-00 |
-| `TenancyTest.php` | Every model in `app/Modules/*/Models` except `Tenant` and `Plan` uses `BelongsToTenant`; `withoutGlobalScope`, `withoutGlobalScopes` and `DB::table(` only in the allow-list (R-08); `names every method of Eloquent that drops the company scope` holds the scan's list against the installed framework (`PK-00-P5-01`) | PK-00 |
+| `MoneyTest.php` | No `float` type hint, `(float)`, `floatval(`, `round(`, `number_format(`, and no `+ - * /` on a variable named like an amount (`amount`, `total`, `debit`, `credit`, `balance`, `price`, `rate`) in `app/Modules`; nor a float cast by name (`'float'`, `'double'`, `'real'`), `bc*`, `array_sum(`, `array_product(`, `sum(`, `avg(` or `average(` called on anything (`->sum(`, `Invoice::sum(`) there, since `Money` is the one place that calculates and `sum` returns a float (`PK-00-P7-01`, from `ponytail-audit`); the amount names also take `cost`, `tax`, `discount`, `net`, `fee` and `vat`, but not a name ending in `_id`, `_ids` or `_count`; no `->float(` or `->double(` in `database/migrations` (R-09). The frontend lint forbids `parseFloat` and `Number(` on amount fields (`frontend/src/test/lint.test.ts`) | PK-00 |
+| `TenancyTest.php` | Every Eloquent model anywhere in `app/` except `Tenant` and `Plan` uses `BelongsToTenant`; `withoutGlobalScope`, `withoutGlobalScopes` and `DB::table(` only in the allow-list (R-08); in `app/Modules`, a join (method or static) whose arguments never name the joined table's `tenant_id` (`partners.tenant_id`, or its alias's), a connection by type (`Connection`, `ConnectionInterface`, `DatabaseManager` and the like) and the container names `'db'` and `'db.connection'`, are refused too (`PK-00-P7-01`, from `ponytail-audit`); `names every method of Eloquent that drops the company scope` holds the scan's list against the installed framework (`PK-00-P5-01`) | PK-00 |
 | `ControllerTest.php` (added by this file) | Controllers do not query and do not calculate: no class in `app/Modules/*/Http/Controllers` calls `DB::`, `::query(`, `::where(`, `->where(`, `::find(`, `->get(`, `->sum(` or `Money::` (conventions C3: authorize, call one service method, return a resource) | PK-00 (section 12, point 4) |
 | `InputTest.php` | `SB-04 every controller with input takes a Form Request` | PK-00 |
 | `ResponseShapeTest.php` | Every controller returns an API Resource, never a model (conventions C3) | PK-00 |
@@ -262,7 +262,7 @@ jobs:
           coverage: none
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: "22" # the web image builds on node:22 (deploy/compose/web.Dockerfile)
           # The npm cache needs the lock file, which exists from the frontend step on.
           cache: ${{ hashFiles('frontend/package-lock.json') != '' && 'npm' || '' }}
           cache-dependency-path: frontend/package-lock.json
@@ -326,7 +326,7 @@ jobs:
           extensions: bcmath, intl, mbstring, pdo_mysql, redis, zip
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: "22" # the web image builds on node:22 (deploy/compose/web.Dockerfile)
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Backend
@@ -349,7 +349,7 @@ jobs:
           path: frontend/playwright-report/
 ```
 
-The job `stack` is added by `PK-00-P4-20` (owner's decision 2): after `checks`, on `ubuntu-24.04`, it runs `./scripts/stack.sh up`, `./scripts/stack.sh smoke` and `./scripts/stack.sh down`, so the production-like Docker Compose stack that stands in for staging during PK-00 and PK-01 is proven on every push. `smoke` runs the Pest group `stack` (`HeadersTest` › `SB-10 the frontend index.html carries the headers`, against the stack's address); `backend/phpunit.xml` leaves that group out of the ordinary `php artisan test`, which has no web server to ask, so it is never a skipped test.
+The job `stack` is added by `PK-00-P4-20` (owner's decision 2): after `checks`, on `ubuntu-24.04`, it runs `./scripts/stack.sh up`, `./scripts/stack.sh smoke` and `./scripts/stack.sh down`, so the production-like Docker Compose stack that stands in for staging during PK-00 and PK-01 is proven on every push. `smoke` prints `migrate:status` and the tables of the stack's database (gate G2 reads them there), and runs the Pest group `stack` (`HeadersTest` › `SB-10 the frontend index.html carries the headers`, against the stack's address); `backend/phpunit.xml` leaves that group out of the ordinary `php artisan test`, which has no web server to ask, so it is never a skipped test.
 
 ### 9.2 `.github/workflows/nightly.yml`
 

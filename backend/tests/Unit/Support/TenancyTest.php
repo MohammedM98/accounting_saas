@@ -75,6 +75,7 @@ beforeEach(function () {
         $table->id();
         $table->unsignedBigInteger('tenant_id');
         $table->string('name');
+        $table->unsignedInteger('counter')->default(0);
         $table->timestamps();
         $table->softDeletes();
     });
@@ -129,6 +130,12 @@ it('refuses to save a row of another company', function () {
         ->and(fn () => $loaded->saveQuietly())->toThrow(LogicException::class)
         ->and(fn () => $loaded->delete())->toThrow(LogicException::class)
         ->and(fn () => $loaded->deleteQuietly())->toThrow(LogicException::class);
+
+    // A counter on that row is not moved either: increment and decrement skip save().
+    expect(fn () => $loaded->increment('counter'))->toThrow(LogicException::class)
+        ->and(fn () => $loaded->decrementQuietly('counter'))->toThrow(LogicException::class)
+        ->and(fn () => $loaded->incrementEach(['counter' => 1]))->toThrow(LogicException::class)
+        ->and(DB::table('tenancy_rows')->where('id', $theirs->id)->value('counter'))->toBe(0);
 
     // Saved without events, or loaded without its tenant_id, it is still refused.
     $mine->refresh()->tenant_id = 9;
