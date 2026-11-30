@@ -100,3 +100,111 @@ export const filterLists = {
     { id: 1111, code: '1111', name: 'البنك العربي' },
   ],
 };
+
+// PK-00-P4-10: the form, document, tree and settings foundations.
+
+/** `GET /api/v1/users/:id` as S1-09 reads it. */
+export const userRecord = {
+  name: 'سلمى الخطيب',
+  email: 'salma.khatib@alrayan.ps',
+  phone: '+970 59 214 3381',
+  role_id: 3,
+  branch_id: 1,
+  is_active: true,
+  two_factor_enabled: false,
+  last_login_at: '2026-11-29T06:42:00Z',
+};
+
+export const roles = [
+  { id: 1, name: 'المالك' },
+  { id: 2, name: 'محاسب' },
+  { id: 3, name: 'مدخل بيانات' },
+  { id: 4, name: 'مشاهد' },
+];
+
+export type EntryLine = {
+  id: number;
+  account: { code: string; name: string };
+  partner: string | null;
+  cost_center: string | null;
+  description: string | null;
+  currency: string;
+  rate: string | null;
+  debit: Money | null;
+  credit: Money | null;
+  base_debit: Money | null;
+  base_credit: Money | null;
+};
+
+/** A journal entry as `GET /api/v1/journal-entries/:id` gives it, with the totals of its head. */
+export const journalEntry = {
+  id: 42,
+  number: 'JV-2026-00042',
+  entry_date: '2026-03-09',
+  period: 'آذار 2026',
+  fiscal_year: '2026',
+  type: 'قيد يدوي',
+  branch: 'الفرع الرئيسي',
+  reference: 'DEP-0309',
+  description: 'إيداع مقبوضات الأسبوع في البنك العربي ودفع أجور النقل',
+  created: { by: 'سلمى الخطيب', at: '2026-03-09T08:14:00Z' },
+  posted: { by: 'أحمد ناصر', at: '2026-03-09T14:02:00Z' },
+  reversed_by: 'JV-2026-00057',
+  lines: [
+    { id: 1, account: { code: '1111', name: 'البنك العربي' }, partner: null, cost_center: null, description: 'إيداع نقدي', currency: 'ILS', rate: null, debit: '11200.0000', credit: null, base_debit: '11200.0000', base_credit: null },
+    { id: 2, account: { code: '1101', name: 'الصندوق الرئيسي' }, partner: null, cost_center: null, description: 'إيداع نقدي', currency: 'ILS', rate: null, debit: null, credit: '11200.0000', base_debit: null, base_credit: '11200.0000' },
+    { id: 3, account: { code: '5304', name: 'مصاريف نقل' }, partner: null, cost_center: 'المعرض', description: 'نقل بضاعة من الميناء', currency: 'USD', rate: '3.71250000', debit: '120.0000', credit: null, base_debit: '445.5000', base_credit: null },
+    { id: 4, account: { code: '2101', name: 'الموردون' }, partner: 'شركة الضياء للأدوات الكهربائية', cost_center: null, description: 'نقل بضاعة من الميناء', currency: 'USD', rate: '3.71250000', debit: null, credit: '120.0000', base_debit: null, base_credit: '445.5000' },
+  ] satisfies EntryLine[],
+  total_debit: '11645.5000' as Money,
+  total_credit: '11645.5000' as Money,
+};
+
+/** `POST /api/v1/journal-entries/preview` while the draft is still unbalanced. */
+export const unbalancedPreview = { total_debit: '11645.5000' as Money, total_credit: '11395.5000' as Money, difference: '250.0000' as Money, balanced: false };
+
+export type AccountNode = {
+  id: number;
+  code: string;
+  name: string;
+  level: number;
+  is_group: boolean;
+  open?: boolean;
+  type: 'asset' | 'liability' | 'equity' | 'revenue' | 'expense';
+  balance: Money;
+  is_active: boolean;
+};
+
+/** The chart of accounts as the tree shows it, with two groups open (`GET /api/v1/accounts`). */
+export const accountTree: AccountNode[] = [
+  { id: 1, code: '1', name: 'الأصول', level: 1, is_group: true, open: true, type: 'asset', balance: '412380.2500', is_active: true },
+  { id: 11, code: '11', name: 'الأصول المتداولة', level: 2, is_group: true, open: true, type: 'asset', balance: '186420.2500', is_active: true },
+  { id: 1101, code: '1101', name: 'الصندوق الرئيسي', level: 3, is_group: false, type: 'asset', balance: '26900.0000', is_active: true },
+  { id: 1111, code: '1111', name: 'البنك العربي', level: 3, is_group: false, type: 'asset', balance: '-80.0000', is_active: true },
+  { id: 1121, code: '1121', name: 'العملاء', level: 3, is_group: false, type: 'asset', balance: '159600.2500', is_active: true },
+  { id: 1131, code: '1131', name: 'صندوق الفرع القديم', level: 3, is_group: false, type: 'asset', balance: '0.0000', is_active: false },
+  { id: 12, code: '12', name: 'الأصول الثابتة', level: 2, is_group: true, type: 'asset', balance: '225960.0000', is_active: true },
+  { id: 2, code: '2', name: 'الالتزامات', level: 1, is_group: true, type: 'liability', balance: '48215.0000', is_active: true },
+  { id: 3, code: '3', name: 'حقوق الملكية', level: 1, is_group: true, type: 'equity', balance: '350000.0000', is_active: true },
+  { id: 4, code: '4', name: 'الإيرادات', level: 1, is_group: true, type: 'revenue', balance: '184250.0000', is_active: true },
+  { id: 5, code: '5', name: 'المصروفات', level: 1, is_group: true, type: 'expense', balance: '170084.7500', is_active: true },
+];
+
+/** `GET /api/v1/company/settings` (S1-12). */
+export const companySettings = {
+  name: 'مؤسسة الريان للتجارة',
+  legal_name: 'مؤسسة الريان للتجارة العامة م.خ.م',
+  tax_number: '562318470',
+  country_code: 'PS',
+  timezone: 'Asia/Hebron',
+  base_currency_code: 'ILS',
+  base_currency_locked: true,
+  address: 'الخليل، شارع عين سارة، عمارة الصالح ط 2',
+  phone: '+970 2 222 8140',
+  email: 'info@alrayan.ps',
+  numbering: [
+    { key: 'journal', prefix: 'JV', next: '00058' },
+    { key: 'sales', prefix: 'SI', next: '00043' },
+    { key: 'receipt', prefix: 'RV', next: '00019' },
+  ],
+};

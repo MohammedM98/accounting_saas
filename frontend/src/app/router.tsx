@@ -50,6 +50,36 @@ const devRoutes: RouteObject[] = showDevPages
         lazy: async () => ({ Component: (await import('./dev/foundations/Dashboard')).DashboardFoundation }),
       },
       {
+        path: '/dev/foundations/form',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/foundations/Form')).FormFoundation }),
+      },
+      {
+        path: '/dev/foundations/document-form',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/foundations/DocumentForm')).DocumentFormFoundation }),
+      },
+      {
+        path: '/dev/foundations/document-view',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/foundations/DocumentView')).DocumentViewFoundation }),
+      },
+      {
+        path: '/dev/foundations/tree',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/foundations/Tree')).TreeFoundation }),
+      },
+      {
+        path: '/dev/foundations/settings/:tab?',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/foundations/Settings')).SettingsFoundation }),
+      },
+      {
+        path: '/dev/foundations/auth',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/foundations/Auth')).AuthFoundation }),
+      },
+      {
         path: '/dev/style',
         HydrateFallback: () => null,
         lazy: async () => ({ Component: (await import('./dev/StyleGuide')).StyleGuide }),
