@@ -1,0 +1,89 @@
+import { useTranslation } from 'react-i18next';
+import * as Badge from '@/components/ui/status-badge';
+
+// StatusBadge (conventions C6, ui-prompts UI-4): the state of a document or a record, as its word
+// from `ar.json` (glossary C9, screens S3 1.2, S5 1.3) in the soft colour of its meaning. The word
+// is the badge; the colour only repeats it. One of the 14 shared components.
+
+/** Every kind and its states, as the API names them (docs/database.md). */
+export const STATUS_STATES = {
+  entry: ['draft', 'posted', 'reversed'],
+  invoice: ['draft', 'approved', 'partially_paid', 'paid', 'cancelled'],
+  voucher: ['draft', 'posted', 'reversed'],
+  cheque_in: ['in_hand', 'deposited', 'collected', 'bounced'],
+  cheque_out: ['issued', 'cleared', 'returned'],
+  period: ['open', 'locked'],
+  year: ['open', 'closed'],
+  subscription: ['trial', 'active', 'expired', 'suspended'],
+  user: ['active', 'inactive'],
+  record: ['active', 'inactive'],
+} as const;
+
+export type StatusKind = keyof typeof STATUS_STATES;
+export type StatusState<K extends StatusKind> = (typeof STATUS_STATES)[K][number];
+
+type Meaning = 'done' | 'waiting' | 'problem' | 'quiet' | 'draft';
+
+// What each state means to the person reading the list: done (green), waiting on money or a step
+// (amber), a problem to act on (red), finished with nothing to do (grey), not yet final (outlined).
+const MEANING: Record<StatusState<StatusKind>, Meaning> = {
+  draft: 'draft',
+  posted: 'done',
+  reversed: 'quiet',
+  approved: 'waiting',
+  partially_paid: 'waiting',
+  paid: 'done',
+  cancelled: 'quiet',
+  in_hand: 'waiting',
+  deposited: 'waiting',
+  collected: 'done',
+  bounced: 'problem',
+  issued: 'waiting',
+  cleared: 'done',
+  returned: 'problem',
+  open: 'done',
+  locked: 'quiet',
+  closed: 'quiet',
+  trial: 'waiting',
+  active: 'done',
+  expired: 'problem',
+  suspended: 'problem',
+  inactive: 'quiet',
+};
+
+const LOOK = {
+  done: { variant: 'light', status: 'completed' },
+  waiting: { variant: 'light', status: 'pending' },
+  problem: { variant: 'light', status: 'failed' },
+  quiet: { variant: 'light', status: 'disabled' },
+  draft: { variant: 'stroke', status: 'disabled' },
+} as const;
+
+export type StatusBadgeProps = {
+  [K in StatusKind]: {
+    kind: K;
+    state: StatusState<K>;
+    /** The calculated "متأخرة", beside an invoice's state (S3 1.2). */
+    overdue?: K extends 'invoice' ? boolean : never;
+  };
+}[StatusKind];
+
+export function StatusBadge({ kind, state, overdue = false }: StatusBadgeProps) {
+  const { t } = useTranslation();
+  const badge = (
+    <Badge.Root {...LOOK[MEANING[state]]}>
+      <Badge.Dot />
+      {t(`status.${kind}.${state}`)}
+    </Badge.Root>
+  );
+  if (!overdue) return badge;
+  return (
+    <span className='inline-flex items-center gap-1.5'>
+      {badge}
+      <Badge.Root variant='light' status='failed'>
+        <Badge.Dot />
+        {t('status.overdue')}
+      </Badge.Root>
+    </span>
+  );
+}
