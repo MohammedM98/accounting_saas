@@ -3,7 +3,8 @@
 # owner rents a server. Files in deploy/compose/.
 #
 #   ./scripts/stack.sh up     build, start, migrate, wait for GET /up
-#   ./scripts/stack.sh smoke  /up answers 200, every migration has run, index.html carries the SB-10 headers
+#   ./scripts/stack.sh smoke  /up answers 200, every migration has run, the tables are listed,
+#                             index.html carries the SB-10 headers
 #   ./scripts/stack.sh down   stop it and remove its containers and volumes
 #
 # The web server listens on 127.0.0.1:${STACK_PORT:-8080}, Mailpit's inbox on 127.0.0.1:${STACK_MAIL_PORT:-8025}.
@@ -52,6 +53,9 @@ case "${1:-}" in
     status=$(compose exec -T app php artisan migrate:status --no-ansi)
     echo "$status"
     if grep -q Pending <<<"$status"; then echo "smoke: a migration has not run" >&2; exit 1; fi
+    # Gate G2 reads the stack's tables here. The password stays in the container's environment.
+    echo "smoke: the tables of the stack's database:"
+    compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u accounting -N -e "SHOW TABLES" accounting'
     (cd backend && FRONTEND_URL="$URL" php artisan test --group=stack)
     echo "STACK SMOKE PASSED"
     ;;
