@@ -116,7 +116,7 @@ Each item's Test line of [the rules](rules.md) section 3 is the full description
 | SB-07 Passwords and sessions | `backend/tests/Feature/Security/SessionTest.php` (PK-01; PK-02 the password change); `backend/tests/Feature/Core/TwoFactorTest.php` (PK-03 the two-factor requirement) | `SB-07 locks after five failures and ends sessions on password change`; `SB-07 refuses every company route to a user without two-factor when the company requires it` |
 | SB-08 Responses list their fields | `backend/tests/Feature/Security/ResponseTest.php` (PK-00) | `SB-08 leaks no secret and no internal error`; `PK-00-P6-01` adds `SB-08 a 409 or 423 raised without a code answers with a code and its Arabic message`, `SB-08 a body past the size limit answers file_invalid on the field file`, and every other test of the file is named with SB-08 |
 | SB-09 Uploads | `backend/tests/Feature/Security/UploadTest.php` (PK-07) | `SB-09 refuses wrong files and serves only to the company` |
-| SB-10 No raw HTML, and the security headers | `backend/tests/Feature/Security/HeadersTest.php`, `frontend/e2e/csp.spec.ts`, `frontend/src/test/production-build.test.ts` (PK-00) | `SB-10 sets every security header`, `SB-10 both web servers send the same five headers on every answer`; `SB-10 the pages run under the policy and nothing is refused`, `SB-10 an open select locks the page behind it under the policy`; `SB-10 index.html has no inline script or style, which the policy would refuse` |
+| SB-10 No raw HTML, and the security headers | `backend/tests/Feature/Security/HeadersTest.php`, `frontend/e2e/csp.spec.ts`, `frontend/e2e/shell.spec.ts`, `frontend/src/test/production-build.test.ts` (PK-00) | `SB-10 sets every security header`, `SB-10 both web servers send the same five headers on every answer`; `SB-10 the pages run under the policy and nothing is refused`, `SB-10 an open select locks the page behind it under the policy`; `SB-10 user text is never run as HTML`; `SB-10 index.html has no inline script or style, which the policy would refuse` |
 | SB-11 Security events are logged | `backend/tests/Feature/Security/SecurityLogTest.php` (PK-03) | `SB-11 logs every security event` |
 | SB-12 Secrets, debug and dependencies | `scripts/check.sh`, `backend/tests/Feature/Security/ConfigTest.php`, `frontend/src/test/production-build.test.ts` (PK-00) | the audits and the secret scan of `check.sh`; `SB-12 runs with debug off in production`; `a production build has no /dev route and no MSW code` |
 
@@ -213,7 +213,7 @@ The critical screens are the five pattern screens of conventions C6 (S1-08, S1-0
 
 ### 9.1 `.github/workflows/ci.yml`
 
-Written in `PK-00-P3-01`; the `e2e` job is added in `PK-01-P6-02`, when the first Playwright test against the backend exists. Until `frontend/e2e/` holds a spec against the backend, the job is not in the file (it is never present and allowed to fail). Until then the `checks` job runs the specs that need no backend, `flows.spec.ts` (`PK-00-P4-11`), `print.spec.ts` (`PK-00-P4-19`) and `csp.spec.ts` (`PK-00-P5-01`), as its last step; `PK-01-P6-02` moves them into the `e2e` job.
+Written in `PK-00-P3-01`; the `e2e` job is added in `PK-01-P6-02`, when the first Playwright test against the backend exists. Until `frontend/e2e/` holds a spec against the backend, the job is not in the file (it is never present and allowed to fail). Until then the `checks` job runs the specs that need no backend, `flows.spec.ts` (`PK-00-P4-11`), `print.spec.ts` (`PK-00-P4-19`), `csp.spec.ts` (`PK-00-P5-01`) and `shell.spec.ts` (`PK-00-P6-02`, the shell on `GET /api/v1/me` answered by `page.route`), as its last step; `PK-01-P6-02` moves them into the `e2e` job.
 
 ```yaml
 name: CI
@@ -287,11 +287,11 @@ jobs:
       # composer audit, ESLint, tsc, Vitest, the build, npm audit, the secret scan.
       - name: All checks
         run: ./scripts/check.sh
-      # Until PK-01-P6-02: the flow wireframes, the print layout and the pages under the style policy of SB-10,
-      # which need no backend (PK-00-P4-11, PK-00-P4-19, PK-00-P5-01).
-      - name: Playwright, flow wireframes, print layout and the policy
+      # Until PK-01-P6-02: the flow wireframes, the print layout, the pages under the style policy of SB-10
+      # and the shell, which need no backend (PK-00-P4-11, PK-00-P4-19, PK-00-P5-01, PK-00-P6-02).
+      - name: Playwright, flow wireframes, print layout, the policy and the shell
         working-directory: frontend
-        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts e2e/csp.spec.ts --trace off
+        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts e2e/csp.spec.ts e2e/shell.spec.ts --trace off
 
   e2e:
     needs: checks
