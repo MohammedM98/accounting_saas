@@ -56,8 +56,9 @@ case "${1:-}" in
     echo "STACK SMOKE PASSED"
     ;;
   down)
-    # Without the .env of `up`, this script never started a stack here.
-    [ -f "$ROOT/deploy/compose/.env" ] || { echo "no stack to remove"; exit 0; }
+    # Without the .env of `up` the secrets are not needed to remove what is left; the values only
+    # satisfy Compose.
+    [ -f "$ROOT/deploy/compose/.env" ] || export APP_KEY=- DB_PASSWORD=- DB_ROOT_PASSWORD=-
     compose down --volumes --remove-orphans
     ;;
   *)

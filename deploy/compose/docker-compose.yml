@@ -8,6 +8,7 @@ x-backend: &backend
   image: accounting-stack-app
   env_file: stack.env
   environment:
+    APP_URL: http://127.0.0.1:${STACK_PORT:-8080} # Sanctum's stateful domain follows the port
     APP_KEY: ${APP_KEY:?run ./scripts/stack.sh up}
     DB_PASSWORD: ${DB_PASSWORD:?run ./scripts/stack.sh up}
   depends_on:
@@ -26,7 +27,7 @@ services:
     build:
       context: ../../backend
       dockerfile: ../deploy/compose/app.Dockerfile
-    command: ["sh", "-c", "php artisan optimize && exec php-fpm"]
+    command: ["sh", "-c", "php artisan config:cache && php artisan route:cache && php artisan event:cache && exec php-fpm"]
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "9000"]
       interval: 5s
@@ -34,7 +35,7 @@ services:
 
   worker:
     <<: *backend
-    command: ["sh", "-c", "php artisan optimize && exec php artisan queue:work --tries=3 --max-time=3600"]
+    command: ["sh", "-c", "php artisan config:cache && exec php artisan queue:work --tries=3 --max-time=3600"]
     depends_on:
       app: { condition: service_healthy }
 

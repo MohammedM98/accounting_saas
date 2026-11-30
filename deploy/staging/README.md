@@ -12,7 +12,7 @@ the repository has no `STAGING_HOST` secret it ends with a notice and deploys no
 
 The same pieces as the stack, installed on one Ubuntu 24.04 machine:
 
-- PHP 8.3 FPM with `bcmath`, `intl`, `mbstring`, `pdo_mysql`, `redis`, `zip`, `opcache`; Composer is not needed (the workflow sends `vendor/`).
+- PHP 8.3 FPM with `bcmath`, `intl`, `mbstring`, `pdo_mysql`, `redis`, `zip`, `opcache`, and in its `php.ini` `expose_php=Off`, `upload_max_filesize=6M` and `post_max_size=8M` (a 5 MB logo, SB-09, as on the stack); Composer is not needed (the workflow sends `vendor/`).
 - MySQL 8.0 and Redis 7, listening on 127.0.0.1 only.
 - nginx with `deploy/staging/nginx.conf` (replace `staging.example.com` with the server's name) and a TLS certificate from Let's Encrypt.
 - A queue worker: a systemd service running `php /var/www/accounting/backend/artisan queue:work --tries=3 --max-time=3600` as `www-data`, restarted on failure. The workflow's `php artisan queue:restart` makes it pick up new code.
@@ -35,5 +35,5 @@ Set by the owner in GitHub, Settings, Secrets and variables, Actions. Never in a
 1. Waits for CI to pass on the main branch.
 2. Builds the backend (`composer install --no-dev`) and the frontend with `VITE_SHOW_DEV_PAGES=1`.
 3. Copies `backend/` (without `.env`, `storage/` and `tests/`) and `frontend/dist/` over SSH with `rsync`.
-4. Runs `php artisan migrate --force`, `php artisan optimize` and `php artisan queue:restart` on the server.
+4. Runs `php artisan migrate --force`, caches the config, routes and events (the API has no views, so not `optimize`), and runs `php artisan queue:restart` on the server.
 5. Calls `GET /up`, then runs `HeadersTest` › `SB-10 the frontend index.html carries the headers` against the staging address.

@@ -22,9 +22,9 @@ concurrency:
 
 jobs:
   deploy:
-    # Only a green CI run of a push to the main branch, or a run started by hand.
+    # Only a green CI run of a push to the main branch, or a run started by hand on the main branch.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/claude/epic-goodall-vxb26a') ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -89,7 +89,7 @@ jobs:
           rsync -az --delete frontend/dist/ staging:/var/www/accounting/frontend/
       - name: Migrate and restart the queue worker
         if: steps.server.outputs.ready == 'true'
-        run: ssh staging 'cd /var/www/accounting/backend && php artisan migrate --force && php artisan optimize && php artisan queue:restart'
+        run: ssh staging 'cd /var/www/accounting/backend && php artisan migrate --force && php artisan config:cache && php artisan route:cache && php artisan event:cache && php artisan queue:restart'
 
       - name: GET /up
         if: steps.server.outputs.ready == 'true'

@@ -7,8 +7,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-# 1 on the stack and staging: the dev pages and the flow wireframes open there (conventions C6).
-ARG VITE_SHOW_DEV_PAGES=1
+# docker-compose.yml passes 1: the dev pages and the flow wireframes open on the stack (conventions C6).
+# Unset by default, so a plain build has neither.
+ARG VITE_SHOW_DEV_PAGES=
 RUN VITE_SHOW_DEV_PAGES=$VITE_SHOW_DEV_PAGES npm run build
 
 # Runs as an unprivileged user and listens on 8080.
