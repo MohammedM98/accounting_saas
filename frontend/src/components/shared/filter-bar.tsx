@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { DateInput } from '@/components/shared/date-input';
+import { EntityPicker, type Entity } from '@/components/shared/entity-picker';
 import * as Button from '@/components/ui/button';
 import * as Drawer from '@/components/ui/drawer';
 import * as Input from '@/components/ui/input';
@@ -13,9 +14,9 @@ import * as Switch from '@/components/ui/switch';
 // FilterBar (ui-prompts UI-4, conventions C4): the filters above a list. Each field writes its
 // parameter into the page's address (`search`, `filter[…]`), so a filtered list can be reloaded and
 // shared; DataTable reads the same parameters, asks the server and goes back to page 1. Search
-// waits for typing to stop. "مسح التصفية" shows while a filter is set. On a phone the search stays
-// and the other fields fold into one "تصفية" sheet. The bar filters nothing itself. One of the 14
-// shared components.
+// waits for typing to stop; a picker field (EntityPicker) writes the id it picks. "مسح التصفية"
+// shows while a filter is set. On a phone the search stays and the other fields fold into one
+// "تصفية" sheet. The bar filters nothing itself. One of the 14 shared components.
 
 export type QuickRange = 'month' | 'period' | 'year';
 
@@ -26,6 +27,8 @@ export type FilterField =
   | { kind: 'select'; name: string; label: string; options: { value: string; label: string }[] }
   /** `filter[name_from]` and `filter[name_to]`, `YYYY-MM-DD`; the quick choices are the screen's dates (the shell's period and year). */
   | { kind: 'dateRange'; name: string; label: string; quick?: Partial<Record<QuickRange, { from: string; to: string }>> }
+  /** `filter[name]` with the picked record's id (a customer, a branch): an EntityPicker on the list endpoint. */
+  | { kind: 'picker'; name: string; label: string; endpoint: string; params?: Record<string, string>; display: { code: string; name: string } }
   /** `filter[name]=1` while on. */
   | { kind: 'toggle'; name: string; label: string };
 
@@ -111,6 +114,23 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
             </div>
           )}
         </div>
+      );
+    }
+    if (field.kind === 'picker') {
+      const param = `filter[${field.name}]`;
+      return (
+        <EntityPicker<Entity & Record<string, unknown>>
+          key={field.name}
+          size='xsmall'
+          aria-label={t(field.label)}
+          placeholder={t(field.label)}
+          endpoint={field.endpoint}
+          params={field.params}
+          display={field.display}
+          value={address.get(param)}
+          onChange={(entity) => write({ [param]: entity ? String(entity.id) : '' })}
+          className='w-56 max-md:w-full'
+        />
       );
     }
     if (field.kind === 'toggle') {

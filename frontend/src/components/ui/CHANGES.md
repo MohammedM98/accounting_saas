@@ -58,7 +58,7 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `modal.tsx` | v4, rtl | The close button gets the Arabic label `ui.close` (it had none) |
 | `notification.tsx` | v4, rtl | Enters from and is swiped toward its end edge (`slide-in-from-end-full`; swipe left when right to left); the close label `'Close'` comes from `ar.json`; on a phone the closing notification slides out (the starter wrote `data-[state=open]` on that line) |
 | `notification-provider.tsx` | client | — |
-| `pagination.tsx` | touch | The `group` variant's root lost `overflow-hidden`, which clipped the items' touch targets; its first and last items round their own corners (7 px, inside the 8 px border) |
+| `pagination.tsx` | touch | The `group` variant's root lost `overflow-hidden`, which clipped the items' touch targets; its first and last items round their own corners (7 px, inside the 8 px border); the current page is a solid accent square (`current` variant, `PK-00-P4-17`, R1 region 6), where the starter only darkened its text |
 | `popover.tsx` | rtl | The arrow is drawn by rotation and `clip-path`: set left to right so its rounded corner stays on the tip |
 | `radio.tsx` | v4, touch | Centred by `inset-0 m-auto`, as in `checkbox.tsx` |
 | `segmented-control.tsx` | v4, client, rtl, touch | The floating background is placed from the list's start edge (`startOffset` in `use-tab-observer.ts`), not from `offsetLeft` |

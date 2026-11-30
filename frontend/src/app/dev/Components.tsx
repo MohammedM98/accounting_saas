@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { DataTable, type BulkAction, type Column } from '@/components/shared/data-table/data-table';
 import { DateInput } from '@/components/shared/date-input';
+import { EntityPicker } from '@/components/shared/entity-picker';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { FormField, type FieldControl } from '@/components/shared/form-field';
 import { MoneyInput } from '@/components/shared/money-input';
@@ -17,6 +18,7 @@ import * as Button from '@/components/ui/button';
 import * as Input from '@/components/ui/input';
 import type { Money } from '@/lib/money';
 import { meQueryKey } from '@/lib/permissions';
+import type { PickerAccount, PickerPartner } from '@/test/mocks/pickers';
 import type { SalesInvoice } from '@/test/mocks/tables';
 
 // /dev/components (ui-prompts UI-4): each shared component in every state, with Arabic data. Each
@@ -158,8 +160,48 @@ const filterFields: FilterField[] = [
     label: 'dev.components.filters.date',
     quick: { month: { from: '2026-11-01', to: '2026-11-30' }, period: { from: '2026-11-01', to: '2026-11-30' }, year: { from: '2026-01-01', to: '2026-12-31' } },
   },
+  { kind: 'picker', name: 'partner_id', label: 'dev.components.filters.customer', endpoint: '/api/v1/dev/partners', display: { code: 'code', name: 'name' } },
   { kind: 'toggle', name: 'overdue', label: 'dev.components.filters.overdue' },
 ];
+
+type PickerState = 'closed' | 'searching' | 'results' | 'noMatch' | 'error';
+const PICKER_STATES: PickerState[] = ['closed', 'searching', 'results', 'noMatch', 'error'];
+
+/**
+ * EntityPicker (PK-00-P4-17) in each state, inside FormField as a form places it. Each works when
+ * used; `?picker=results` (or `searching`, `noMatch`, `error`) opens that one on load, for the screenshots.
+ */
+function Pickers() {
+  const { t } = useTranslation();
+  const p = (key: string) => t(`dev.components.picker.${key}`);
+  const [params] = useSearchParams();
+  const asked = params.get('picker') as PickerState | null;
+  const opened = (state: PickerState, search = '') => (asked === state ? search : undefined);
+  const [values, setValues] = useState<Record<PickerState, number | null>>({ closed: 1101, searching: null, results: 1102, noMatch: null, error: null });
+  const value = (state: PickerState) => ({ value: values[state], onChange: (entity: { id: number } | null) => setValues((v) => ({ ...v, [state]: entity?.id ?? null })) });
+  const account = { display: { code: 'code', name: 'name_ar' }, params: { 'filter[postable]': '1' } } as const;
+
+  return (
+    <Section name='EntityPicker'>
+      <p className='text-paragraph-sm text-text-sub-600'>{p('note')}</p>
+      <div className='grid gap-x-4 gap-y-6 sm:grid-cols-2'>
+        {PICKER_STATES.map((state) => (
+          <FormField key={state} name={`picker-${state}`} label={p(state === 'noMatch' ? 'partner' : 'account')} hint={p(`states.${state}`)}>
+            {(control) =>
+              state === 'noMatch' ? (
+                <EntityPicker<PickerPartner> {...control} {...value(state)} endpoint='/api/v1/dev/partners' display={{ code: 'code', name: 'name' }}
+                  createAction={{ label: p('newPartner'), to: '/dev/components?returnTo=/dev/components' }} initialSearch={opened(state, p('noMatchText'))} />
+              ) : (
+                <EntityPicker<PickerAccount> {...control} {...value(state)} {...account} initialSearch={opened(state)}
+                  endpoint={state === 'searching' ? '/api/v1/dev/loading' : state === 'error' ? '/api/v1/dev/error' : '/api/v1/dev/accounts'} />
+              )
+            }
+          </FormField>
+        ))}
+      </div>
+    </Section>
+  );
+}
 
 /** FilterBar (PK-00-P4-16) over the DataTable that reads its filters from the address. */
 function Filters() {
@@ -364,6 +406,8 @@ export function SharedComponents() {
         </Section>
 
         <Inputs />
+
+        <Pickers />
 
         <Tables />
 

@@ -4,7 +4,6 @@ import * as React from 'react';
 import { tv, type VariantProps } from '@/utils/tv';
 import type { PolymorphicComponentProps } from '@/utils/polymorphic';
 import { recursiveCloneChildren } from '@/utils/recursive-clone-children';
-import { cn } from '@/utils/cn';
 import { Slot } from '@radix-ui/react-slot';
 
 const PAGINATION_ROOT_NAME = 'PaginationRoot';
@@ -69,6 +68,12 @@ const paginationVariants = tv({
         ],
       },
     },
+    // The current page is a solid accent square (R1 region 6; the current page is one of the accent's uses, UI-2).
+    current: {
+      true: {
+        item: 'bg-primary-base text-static-white ring-transparent hover:bg-primary-darker hover:ring-transparent',
+      },
+    },
   },
   defaultVariants: {
     variant: 'basic',
@@ -129,14 +134,12 @@ const PaginationItem = React.forwardRef<HTMLButtonElement, PaginationItemProps>(
     forwardedRef,
   ) => {
     const Component = asChild ? Slot : 'button';
-    const { item } = paginationVariants({ variant });
+    const { item } = paginationVariants({ variant, current });
 
     return (
       <Component
         ref={forwardedRef}
-        className={cn(item({ class: className }), {
-          'text-text-strong-950': current,
-        })}
+        className={item({ class: className })}
         {...rest}
       >
         {children}

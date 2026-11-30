@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter } from 'react-router';
 import { App } from '@/app/App';
 import { routes } from '@/app/router';
+import * as Pagination from './pagination';
 
 // Every base component file of src/components/ui (one AlignUI component each).
 const componentFiles = Object.keys(import.meta.glob('./*.tsx'))
@@ -42,5 +43,20 @@ describe('the AlignUI base components', () => {
         .map((m) => `${r.filePath.slice(process.cwd().length)}:${m.line} ${m.message}`),
     );
     expect(physical).toEqual([]);
+  });
+
+  it('the current page of the pager is a solid accent square (R1 region 6)', () => {
+    render(
+      <Pagination.Root>
+        <Pagination.Item>1</Pagination.Item>
+        <Pagination.Item current aria-current='page'>
+          2
+        </Pagination.Item>
+      </Pagination.Root>,
+    );
+    const current = screen.getByRole('button', { name: '2' });
+    expect(current.className).toMatch(/(^|\s)bg-primary-base(\s|$)/);
+    expect(current.className).toMatch(/(^|\s)text-static-white(\s|$)/);
+    expect(screen.getByRole('button', { name: '1' }).className).not.toMatch(/bg-primary-base/);
   });
 });
