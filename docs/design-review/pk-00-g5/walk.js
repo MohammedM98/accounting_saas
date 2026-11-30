@@ -168,7 +168,6 @@ async function run(width) {
   await context.setOffline(true);
   let reload = 'reloaded';
   try { await page.reload({ timeout: 10000 }); } catch (e) { reload = `reload failed: ${e.message.split('\n')[0]}`; }
-  await shot('offline-browser-reload', false);
   await context.setOffline(false);
   // The browser's own reload cannot reach index.html either; the app's offline page is what shows
   // when the app is loaded and the API cannot be reached: the network goes off for the API alone.

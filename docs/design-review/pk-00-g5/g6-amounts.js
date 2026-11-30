@@ -18,6 +18,6 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8090';
   const found = await p.evaluate(() => [...document.querySelectorAll('table')].map((t) => ({ caption: t.querySelector('caption')?.textContent?.trim() ?? t.getAttribute('aria-label'), rows: [...t.querySelectorAll('tbody tr')].slice(0, 2).map((r) => [...r.querySelectorAll('td')].map((c) => c.innerText.trim()).join(' | ')) })));
   for (const t of found) console.log(t.caption, JSON.stringify(t.rows));
   const perRow = p.locator('table').filter({ hasText: '1.001' }).first();
-  await perRow.scrollIntoViewIfNeeded(); await perRow.screenshot({ path: (process.env.OUT || __dirname + '/shots') + '/1440/18-g6-amounts-on-screen.png' });
+  await perRow.scrollIntoViewIfNeeded(); await perRow.screenshot({ path: (process.env.OUT || __dirname + '/shots') + '/1440/g6-amounts-on-screen.png' });
   await b.close();
 })();

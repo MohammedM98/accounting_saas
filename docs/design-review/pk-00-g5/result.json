@@ -1,0 +1,248 @@
+[
+ {
+  "width": 1440,
+  "item": "1 style",
+  "ok": true,
+  "detail": "accent --color-primary-base=#1a7569; body font: \"IBM Plex Sans Arabic\", \"IBM Plex Sans\", system-ui, sans-serif; 188 Arabic text elements, letter-spaced: none"
+ },
+ {
+  "width": 1440,
+  "item": "2 ui light",
+  "ok": true,
+  "detail": "51 component sections for 51 files in components/ui; missing: none; <html class=\"\">"
+ },
+ {
+  "width": 1440,
+  "item": "2 ui dark",
+  "ok": true,
+  "detail": "51 component sections for 51 files in components/ui; missing: none; <html class=\"dark\">"
+ },
+ {
+  "width": 1440,
+  "item": "3 components",
+  "ok": true,
+  "detail": "14 sections: PageHeader, StatusBadge, StateBlock, FormField, MoneyInput, DateInput, EntityPicker, LinesEditor, DataTable, FilterBar, TotalsPanel, PrintLayout, ConfirmDialog, Toast"
+ },
+ {
+  "width": 1440,
+  "item": "4 flow f1",
+  "ok": true,
+  "detail": "1 S1-01 تسجيل الدخول → 2 S1-05 رمز التحقق → 3 S4-01 لوحة التحكم"
+ },
+ {
+  "width": 1440,
+  "item": "4 flow f2",
+  "ok": true,
+  "detail": "1 S1-02 تسجيل الشركة → 2 S1-12 إعدادات الشركة → 3 S2-01 شجرة الحسابات → 4 S2-04 السنة المالية → 5 S1-08 المستخدمون → 6 S5-02 الأرصدة الافتتاحية"
+ },
+ {
+  "width": 1440,
+  "item": "4 flow f3",
+  "ok": true,
+  "detail": "1 S3-06 فاتورة مبيعات → 2 S3-09 الاعتماد والطباعة → 3 S3-13 سند قبض → 4 S3-15 السند مرحَّلاً → 5 S3-17 الشيك في الصندوق → 6 S3-17 إيداع الشيك → 7 S3-17 التحصيل"
+ },
+ {
+  "width": 1440,
+  "item": "4 flow f4",
+  "ok": true,
+  "detail": "1 S3-08 فاتورة مشتريات → 2 S3-09 الاعتماد → 3 S3-14 سند صرف → 4 S3-15 السند مرحَّلاً"
+ },
+ {
+  "width": 1440,
+  "item": "4 flow f5",
+  "ok": true,
+  "detail": "1 S3-09 فتح الفاتورة → 2 S3-11 نموذج المرتجع → 3 S3-09 المرتجع معتمداً"
+ },
+ {
+  "width": 1440,
+  "item": "4 flow f6",
+  "ok": true,
+  "detail": "1 S2-06 قيد يومية → 2 S2-07 القيد مرحَّلاً → 3 S2-09 دفتر الأستاذ → 4 S4-03 ميزان المراجعة → 5 S2-04 إقفال الفترة"
+ },
+ {
+  "width": 1440,
+  "item": "5 f6 amounts",
+  "ok": true,
+  "detail": "1 S2-06 قيد يومية: col 0:4 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 120.00]; col 0:6 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50]; col 0:5 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 120.00]; col 0:7 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50] || 2 S2-07 القيد مرحَّلاً: col 0:4 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 120.00]; col 0:6 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50]; col 0:5 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 120.00]; col 0:7 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50] || 3 S2-09 دفتر الأستاذ: col 0:5 n=8 dot spread 1.3px flush-right=true ltr=true tabular=true [12,500.00 15,620.00 11,120.00]; col 0:3 n=4 dot spread 1.3px flush-right=true ltr=true tabular=true [3,120.00 500.00 26,480.00]; col 0:4 n=4 dot spread 1.3px flush-right=true ltr=true tabular=true [4,500.00 11,200.00 0.00] || 4 S4-03 ميزان المراجعة: col 0:2 n=5 dot spread 1.3px flush-right=true ltr=true tabular=true [12,500.00 42,800.00 131,200.25]; col 0:4 n=6 dot spread 1.3px flush-right=true ltr=true tabular=true [30,100.00 11,200.00 58,000.00]; col 0:5 n=6 dot spread 1.3px flush-right=true ltr=true tabular=true [15,700.00 6,300.00 29,600.00]; col 0:6 n=5 dot spread 1.3px flush-right=true ltr=true tabular=true [26,900.00 47,700.00 159,600.25]; col 0:3 n=4 dot spread 1.3px flush-right=true ltr=true tabular=true [45,310.00 150,000.00 0.00]; col 0:7 n=4 dot spread 1.3px flush-right=true ltr=true tabular=true [48,215.00 150,000.00 50,000.00] || 5 S2-04 إقفال الفترة: no amount column || /dev/foundations/list: col 0:5 n=11 dot spread 1.3px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 0:6 n=11 dot spread 1.3px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 462.75] || /dev/components: col 1:8 n=3 dot spread 0px flush-right=true ltr=true tabular=true [1,500.00 1,480.00 620.00]; col 1:9 n=1 dot spread 0px flush-right=true ltr=true tabular=true [3,600.00]; col 2:8 n=3 dot spread 0px flush-right=true ltr=true tabular=true [1,500.00 1,480.00 620.00]; col 2:9 n=1 dot spread 0px flush-right=true ltr=true tabular=true [3,600.00]; col 3:6 n=3 dot spread 0px flush-right=true ltr=true tabular=true [1,500.00 400.00 620.00]; col 3:8 n=3 dot spread 0px flush-right=true ltr=true tabular=true [1,500.00 1,480.00 620.00]; col 3:5 n=1 dot spread 0px flush-right=true ltr=true tabular=true [3.7000]; col 3:7 n=1 dot spread 0px flush-right=true ltr=true tabular=true [3,600.00]; col 3:9 n=1 dot spread 0px flush-right=true ltr=true tabular=true [3,600.00]; col 4:3 n=25 dot spread 0px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 6:4 n=25 dot spread 0px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 7:3 n=26 dot spread 1.3px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 8:3 n=26 dot spread 1.3px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 9:3 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50]; col 9:4 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50]; col 10:3 n=48 dot spread 0px flush-right=true ltr=true tabular=true [95.00 210.00 6.50]; col 10:4 n=48 dot spread 0px flush-right=true ltr=true tabular=true [380.00 420.00 130.00]; col 10:5 n=48 dot spread 0px flush-right=true ltr=true tabular=true [60.80 67.20 20.80]; col 10:6 n=48 dot spread 0px flush-right=true ltr=true tabular=true [440.80 487.20 150.80]"
+ },
+ {
+  "width": 1440,
+  "item": "G4 owner",
+  "ok": true,
+  "detail": "home /dashboard (expected /dashboard); sections 6/6; items 33/33"
+ },
+ {
+  "width": 1440,
+  "item": "G4 accountant",
+  "ok": true,
+  "detail": "home /dashboard (expected /dashboard); sections 6/6; items 27/27"
+ },
+ {
+  "width": 1440,
+  "item": "G4 data_entry",
+  "ok": true,
+  "detail": "home /sales-invoices (expected /sales-invoices); sections 3/3; items 10/10"
+ },
+ {
+  "width": 1440,
+  "item": "6 data entry",
+  "ok": true,
+  "detail": "sections: المبيعات، المشتريات، النقد والشيكات"
+ },
+ {
+  "width": 1440,
+  "item": "G4 viewer",
+  "ok": true,
+  "detail": "home /dashboard (expected /dashboard); sections 5/5; items 20/20"
+ },
+ {
+  "width": 1440,
+  "item": "G4 platform_owner",
+  "ok": true,
+  "detail": "home /platform (expected /platform); sections 0/0; items 3/3"
+ },
+ {
+  "width": 1440,
+  "item": "7 404",
+  "ok": true,
+  "detail": "heading \"الصفحة غير موجودة\", after the button: /dashboard"
+ },
+ {
+  "width": 1440,
+  "item": "8 offline",
+  "ok": true,
+  "detail": "reload failed: page.reload: net::ERR_INTERNET_DISCONNECTED; the app's offline page showed with the API cut off; after \"إعادة المحاولة\": \"لوحة التحكم\""
+ },
+ {
+  "width": 1440,
+  "item": "console and CSP",
+  "ok": true,
+  "detail": "http://127.0.0.1:8090/dev/components console: Failed to load resource: the server responded with a status of 404 (Not Found) | http://127.0.0.1:8090/dev/components console: Failed to load resource: the server responded with a status of 404 (Not Found) | http://127.0.0.1:8090/dashboard console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED | http://127.0.0.1:8090/dashboard console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED | http://127.0.0.1:8090/dashboard console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ },
+ {
+  "width": 390,
+  "item": "1 style",
+  "ok": true,
+  "detail": "accent --color-primary-base=#1a7569; body font: \"IBM Plex Sans Arabic\", \"IBM Plex Sans\", system-ui, sans-serif; 188 Arabic text elements, letter-spaced: none"
+ },
+ {
+  "width": 390,
+  "item": "2 ui light",
+  "ok": true,
+  "detail": "51 component sections for 51 files in components/ui; missing: none; <html class=\"\">"
+ },
+ {
+  "width": 390,
+  "item": "2 ui dark",
+  "ok": true,
+  "detail": "51 component sections for 51 files in components/ui; missing: none; <html class=\"dark\">"
+ },
+ {
+  "width": 390,
+  "item": "3 components",
+  "ok": true,
+  "detail": "14 sections: PageHeader, StatusBadge, StateBlock, FormField, MoneyInput, DateInput, EntityPicker, LinesEditor, DataTable, FilterBar, TotalsPanel, PrintLayout, ConfirmDialog, Toast"
+ },
+ {
+  "width": 390,
+  "item": "4 flow f1",
+  "ok": true,
+  "detail": "1 S1-01 تسجيل الدخول → 2 S1-05 رمز التحقق → 3 S4-01 لوحة التحكم"
+ },
+ {
+  "width": 390,
+  "item": "4 flow f2",
+  "ok": true,
+  "detail": "1 S1-02 تسجيل الشركة → 2 S1-12 إعدادات الشركة → 3 S2-01 شجرة الحسابات → 4 S2-04 السنة المالية → 5 S1-08 المستخدمون → 6 S5-02 الأرصدة الافتتاحية"
+ },
+ {
+  "width": 390,
+  "item": "4 flow f3",
+  "ok": true,
+  "detail": "1 S3-06 فاتورة مبيعات → 2 S3-09 الاعتماد والطباعة → 3 S3-13 سند قبض → 4 S3-15 السند مرحَّلاً → 5 S3-17 الشيك في الصندوق → 6 S3-17 إيداع الشيك → 7 S3-17 التحصيل"
+ },
+ {
+  "width": 390,
+  "item": "4 flow f4",
+  "ok": true,
+  "detail": "1 S3-08 فاتورة مشتريات → 2 S3-09 الاعتماد → 3 S3-14 سند صرف → 4 S3-15 السند مرحَّلاً"
+ },
+ {
+  "width": 390,
+  "item": "4 flow f5",
+  "ok": true,
+  "detail": "1 S3-09 فتح الفاتورة → 2 S3-11 نموذج المرتجع → 3 S3-09 المرتجع معتمداً"
+ },
+ {
+  "width": 390,
+  "item": "4 flow f6",
+  "ok": true,
+  "detail": "1 S2-06 قيد يومية → 2 S2-07 القيد مرحَّلاً → 3 S2-09 دفتر الأستاذ → 4 S4-03 ميزان المراجعة → 5 S2-04 إقفال الفترة"
+ },
+ {
+  "width": 390,
+  "item": "5 f6 amounts",
+  "ok": true,
+  "detail": "1 S2-06 قيد يومية: col 0:4 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 120.00]; col 0:6 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50]; col 0:5 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 120.00]; col 0:7 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50] || 2 S2-07 القيد مرحَّلاً: col 0:4 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 120.00]; col 0:6 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50]; col 0:5 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 120.00]; col 0:7 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50] || 3 S2-09 دفتر الأستاذ: col 0:5 n=8 dot spread 1.3px flush-right=true ltr=true tabular=true [12,500.00 15,620.00 11,120.00]; col 0:3 n=4 dot spread 1.3px flush-right=true ltr=true tabular=true [3,120.00 500.00 26,480.00]; col 0:4 n=4 dot spread 1.3px flush-right=true ltr=true tabular=true [4,500.00 11,200.00 0.00] || 4 S4-03 ميزان المراجعة: col 0:2 n=5 dot spread 1.3px flush-right=true ltr=true tabular=true [12,500.00 42,800.00 131,200.25]; col 0:4 n=6 dot spread 1.3px flush-right=true ltr=true tabular=true [30,100.00 11,200.00 58,000.00]; col 0:5 n=6 dot spread 1.3px flush-right=true ltr=true tabular=true [15,700.00 6,300.00 29,600.00]; col 0:6 n=5 dot spread 1.3px flush-right=true ltr=true tabular=true [26,900.00 47,700.00 159,600.25]; col 0:3 n=4 dot spread 1.3px flush-right=true ltr=true tabular=true [45,310.00 150,000.00 0.00]; col 0:7 n=4 dot spread 1.3px flush-right=true ltr=true tabular=true [48,215.00 150,000.00 50,000.00] || 5 S2-04 إقفال الفترة: no amount column || /dev/foundations/list: col 0:5 n=11 dot spread 1.3px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 0:6 n=11 dot spread 1.3px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 462.75] || /dev/components: col 0:3 n=25 dot spread 0px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 2:4 n=25 dot spread 0px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 3:3 n=26 dot spread 0px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 4:3 n=26 dot spread 0px flush-right=true ltr=true tabular=true [4,250.00 18,740.50 962.75]; col 5:3 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50]; col 5:4 n=2 dot spread 0px flush-right=true ltr=true tabular=true [11,200.00 445.50]; col 6:3 n=48 dot spread 0px flush-right=true ltr=true tabular=true [95.00 210.00 6.50]; col 6:4 n=48 dot spread 0px flush-right=true ltr=true tabular=true [380.00 420.00 130.00]; col 6:5 n=48 dot spread 0px flush-right=true ltr=true tabular=true [60.80 67.20 20.80]; col 6:6 n=48 dot spread 0px flush-right=true ltr=true tabular=true [440.80 487.20 150.80]"
+ },
+ {
+  "width": 390,
+  "item": "G4 owner",
+  "ok": true,
+  "detail": "home /dashboard (expected /dashboard); sections 6/6; items 33/33"
+ },
+ {
+  "width": 390,
+  "item": "G4 accountant",
+  "ok": true,
+  "detail": "home /dashboard (expected /dashboard); sections 6/6; items 27/27"
+ },
+ {
+  "width": 390,
+  "item": "G4 data_entry",
+  "ok": true,
+  "detail": "home /sales-invoices (expected /sales-invoices); sections 3/3; items 10/10"
+ },
+ {
+  "width": 390,
+  "item": "6 data entry",
+  "ok": true,
+  "detail": "sections: المبيعات، المشتريات، النقد والشيكات"
+ },
+ {
+  "width": 390,
+  "item": "G4 viewer",
+  "ok": true,
+  "detail": "home /dashboard (expected /dashboard); sections 5/5; items 20/20"
+ },
+ {
+  "width": 390,
+  "item": "G4 platform_owner",
+  "ok": true,
+  "detail": "home /platform (expected /platform); sections 0/0; items 3/3"
+ },
+ {
+  "width": 390,
+  "item": "7 404",
+  "ok": true,
+  "detail": "heading \"الصفحة غير موجودة\", after the button: /dashboard"
+ },
+ {
+  "width": 390,
+  "item": "8 offline",
+  "ok": true,
+  "detail": "reload failed: page.reload: net::ERR_INTERNET_DISCONNECTED; the app's offline page showed with the API cut off; after \"إعادة المحاولة\": \"لوحة التحكم\""
+ },
+ {
+  "width": 390,
+  "item": "9 drawer",
+  "ok": true,
+  "detail": "item → /journal-entries (drawer closed by the item: true); reopened: true; Escape closed it: true; focus back on: فتح القائمة"
+ },
+ {
+  "width": 390,
+  "item": "console and CSP",
+  "ok": true,
+  "detail": "http://127.0.0.1:8090/dev/components console: Failed to load resource: the server responded with a status of 404 (Not Found) | http://127.0.0.1:8090/dev/components console: Failed to load resource: the server responded with a status of 404 (Not Found) | http://127.0.0.1:8090/dashboard console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED | http://127.0.0.1:8090/dashboard console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED | http://127.0.0.1:8090/dashboard console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ }
+]
