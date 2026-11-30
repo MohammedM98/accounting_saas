@@ -100,9 +100,12 @@ final class Scan
         'scopes', 'selectRaw', 'setQuery', 'setRawAttributes', 'toRawSql', 'whereIntegerInRaw', 'whereIntegerNotInRaw',
         'whereRaw', 'withGlobalScope'];
 
+    /** The bcmath functions: only Money calls them (R-09). */
+    private const BCMATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',
+        'bcround', 'bcfloor', 'bcceil', 'bcdivmod'];
+
     /** Functions that calculate; a controller calls none of them (conventions C3). */
-    private const MATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',
-        'bcround', 'bcfloor', 'bcceil', 'array_sum', 'array_product', 'round', 'floor', 'ceil', 'abs', 'intdiv',
+    private const MATH = [...self::BCMATH, 'array_sum', 'array_product', 'round', 'floor', 'ceil', 'abs', 'intdiv',
         'fmod', 'floatval', 'number_format', 'max', 'min'];
 
     /** Query builder methods that fetch or aggregate; a controller calls none of them (conventions C3). */
@@ -209,8 +212,9 @@ final class Scan
     }
 
     /**
-     * R-09: no float type, float cast, floatval, round, number_format or arithmetic on an
-     * amount-named operand under $modules; no ->float( or ->double( under $migrations.
+     * R-09: no float type, float cast (by token or by name), floatval, round, number_format, bcmath,
+     * array_sum, array_product, ->sum(, ->avg( or arithmetic on an amount-named operand under
+     * $modules; no ->float( or ->double( under $migrations.
      *
      * @return list<string>
      */
@@ -225,8 +229,17 @@ final class Scan
             if (self::isName($token, ['float']) && ! self::isCall($t, $i)) {
                 return 'float type';
             }
-            if (self::isFunctionCall($t, $i, ['floatval', 'doubleval', 'round', 'number_format'])) {
+            // Money is the one place that calculates: bcmath cuts instead of rounding, and
+            // array_sum adds as floats.
+            if (self::isFunctionCall($t, $i, ['floatval', 'doubleval', 'round', 'number_format', 'array_sum', 'array_product', ...self::BCMATH])) {
                 return self::last($token->text).'(';
+            }
+            // A cast by name ('total' => 'float'); sum and avg give back a float.
+            if ($token->is(T_CONSTANT_ENCAPSED_STRING) && in_array(strtolower(trim($token->text, '\'"')), ['float', 'double', 'real'], true)) {
+                return "float cast {$token->text}";
+            }
+            if (self::isMethodCall($t, $i, ['sum', 'avg', 'average'])) {
+                return "->{$token->text}(";
             }
             if ($token->is(self::ARITHMETIC)) {
                 foreach ([...self::operandBefore($t, $i), ...self::operandAfter($t, $i)] as $name) {
@@ -721,13 +734,14 @@ final class Scan
     }
 
     /**
-     * Named like an amount: contains amount, total, debit, credit, balance or price, or has the
-     * word rate (`$rate`, `$exchangeRate`, `exchange_rates`, but not `$generated`).
+     * Named like an amount: contains amount, total, debit, credit, balance, price or discount, or
+     * has the word rate, cost, tax, net, fee or vat (`$rate`, `$exchangeRate`, `exchange_rates`,
+     * `$netTotal`, `tax_amount`, but not `$generated` or `$network`).
      */
     private static function isAmountName(string $name): bool
     {
         $snake = strtolower((string) preg_replace('/([a-z0-9])([A-Z])/', '$1_$2', $name));
 
-        return preg_match('/amount|total|debit|credit|balance|price|(^|_)rates?(_|$)/', $snake) === 1;
+        return preg_match('/amount|total|debit|credit|balance|price|discount|(^|_)(rates?|costs?|tax(es)?|net|fees?|vat)(_|$)/', $snake) === 1;
     }
 }

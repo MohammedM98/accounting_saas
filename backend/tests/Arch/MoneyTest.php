@@ -3,8 +3,9 @@
 use Tests\Arch\Scan;
 
 /*
-| R-09: no float type, (float), floatval(, round(, number_format( and no + - * / on an operand
-| named like an amount in app/Modules; no ->float( or ->double( in database/migrations.
+| R-09: no float type, (float), floatval(, round(, number_format(, no float cast by name, no bc*,
+| array_sum(, array_product(, ->sum(, ->avg( or ->average(, and no + - * / on an operand named like
+| an amount in app/Modules; no ->float( or ->double( in database/migrations.
 */
 
 it('R-09 no float on money: fails on its fixture', function () {
@@ -28,6 +29,16 @@ it('R-09 no float on money: fails on its fixture', function () {
         "{$file}:21  arithmetic % on amount",
         "{$file}:21  arithmetic ** on amount",
         "{$file}:21  arithmetic + on amount",
+        "{$file}:43  float cast 'double'",
+        "{$file}:43  float cast 'float'",
+        "{$file}:43  float cast 'real'",
+        "{$file}:44  ->average(",
+        "{$file}:44  ->avg(",
+        "{$file}:44  ->sum(",
+        "{$file}:45  array_product(",
+        "{$file}:45  array_sum(",
+        "{$file}:45  bcadd(",
+        "{$file}:46  arithmetic - on cost",
         "{$migration}:13  ->float(",
         "{$migration}:14  ->double(",
     ]);

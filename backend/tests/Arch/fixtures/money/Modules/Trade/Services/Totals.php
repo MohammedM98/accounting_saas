@@ -36,4 +36,15 @@ class Totals
     {
         return '0.0000';
     }
+
+    /** Floats by name, sums that return floats, and bcmath outside Money (ponytail-audit, PK-00-P7-01). */
+    public function alsoWrong(object $lines, string $cost, string $tax): string
+    {
+        $casts = ['total' => 'float', 'rate' => 'double', 'fee' => 'real'];
+        $sum = $lines->sum('debit').$lines->avg('credit').$lines->average('total');
+        $flat = array_sum([$cost]).array_product([$tax]).bcadd($cost, $tax, 2);
+        $net = $cost - $tax;
+
+        return $sum.$flat.$net.count($casts);
+    }
 }
