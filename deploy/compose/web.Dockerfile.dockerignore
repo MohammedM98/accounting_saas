@@ -1,0 +1,9 @@
+# What the web image's build never sees: secrets, local dependencies and build output, tests.
+.env
+.env.*
+node_modules
+dist
+dist-e2e
+e2e
+playwright-report
+test-results

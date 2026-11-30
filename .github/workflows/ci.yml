@@ -74,3 +74,34 @@ jobs:
       - name: Playwright, flow wireframes and print layout
         working-directory: frontend
         run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts --trace off
+
+  # The production-like Docker Compose stack that stands in for staging during PK-00 and PK-01
+  # (owner's decision 2, docs/tests.md 9.1): built, started, migrated and smoke-tested on every push.
+  stack:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # PHP on the runner only runs the smoke's Pest group `stack` against the stack.
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, intl, mbstring, pdo_mysql, redis, zip
+          coverage: none
+      - name: Backend dependencies
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist --no-progress && cp .env.example .env && php artisan key:generate
+      - name: Stack up
+        run: ./scripts/stack.sh up
+      - name: Stack smoke
+        run: ./scripts/stack.sh smoke
+      - name: Stack logs
+        if: failure()
+        working-directory: deploy/compose
+        run: docker compose logs --no-color --tail 200
+      - name: Stack down
+        if: always()
+        run: ./scripts/stack.sh down

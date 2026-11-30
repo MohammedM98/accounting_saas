@@ -15,6 +15,12 @@
             <directory>tests/Arch</directory>
         </testsuite>
     </testsuites>
+    <!-- The group `stack` asks a running web server (FRONTEND_URL); ./scripts/stack.sh smoke runs it. -->
+    <groups>
+        <exclude>
+            <group>stack</group>
+        </exclude>
+    </groups>
     <source>
         <include>
             <directory>app</directory>

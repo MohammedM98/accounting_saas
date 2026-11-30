@@ -56,6 +56,14 @@ The owner delegated the answers to the open questions of `docs/plan-review.md` (
 | 43 | Statement shapes | As written. |
 | 44 | Arabic error wording | As written. |
 
+## Decisions taken under delegation
+
+The owner delegated every open decision to the parent session (30 November 2026: "أعطيك الإذن بالإجابة عني واختيار أفضل المعايير. يمكن تغيير كل الأشياء لاحقا. أكمل العمل.") and asked not to be asked again. These were taken under that delegation; the owner may change any of them.
+
+| # | Question | Decision |
+| --- | --- | --- |
+| 45 | Who reads the print header (point أ of `PK-00-P4-19` in `docs/ar/packages-PK-00.md`) | `GET /api/v1/settings` stays `settings.manage` only. `GET /api/v1/me` gains a read-only `company_header` (`name`, `legal_name`, `tax_number`, `address`, `phone`, `email`, `has_logo`) for every signed-in user of the company, and `GET /api/v1/settings/logo` is readable by every signed-in user of the company, so data entry, the accountant and the viewer print the seller's tax number that decision 41 needs. Written into screens S1-06 and S1-12 (point 20), the print parts of S2-07 and S3-09, `docs/ui-prompts.md` (`PrintLayout`), `PK-01-P3-04` (name, legal name, tax number) and `PK-03-P3-04` and `PK-03-P4-02` (the settings part, and `PrintLayout` moved to `/me`). |
+
 ## What changes in the plan files
 
 Decisions 2, 3, 5, 6, 24, 26 and 41 change the plan. Step `ST-09` applied them to the files that own them and to every file that repeats them, with `./scripts/check.sh` passing, before `PK-00-P1-01` starts. The readings it took where a decision was silent are in [the Arabic summary](ar/decisions.md), section "ملاحظات التطبيق".

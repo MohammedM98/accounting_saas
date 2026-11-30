@@ -1,0 +1,17 @@
+# What the app image never holds: secrets, local dependencies and caches, tests and dev files.
+.env
+.env.*
+!.env.example
+vendor
+node_modules
+tests
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/app/*
+bootstrap/cache/*.php
+.phpunit.result.cache
+phpunit.xml
+phpstan.neon
+pint.json
