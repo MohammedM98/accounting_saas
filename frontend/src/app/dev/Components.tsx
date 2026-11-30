@@ -1,8 +1,10 @@
 import { RiAddLine, RiDeleteBinLine, RiDownloadLine, RiHistoryLine, RiPrinterLine, RiArrowGoBackLine } from '@remixicon/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
+import { DataTable, type Column } from '@/components/shared/data-table/data-table';
 import { DateInput } from '@/components/shared/date-input';
 import { FormField, type FieldControl } from '@/components/shared/form-field';
 import { MoneyInput } from '@/components/shared/money-input';
@@ -12,6 +14,8 @@ import { toast, type ToastTone } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
 import * as Input from '@/components/ui/input';
 import type { Money } from '@/lib/money';
+import { meQueryKey } from '@/lib/permissions';
+import type { SalesInvoice } from '@/test/mocks/tables';
 
 // /dev/components (ui-prompts UI-4): each shared component in every state, with Arabic data. Each
 // step of PK-00-P4-13 to P4-19 adds its components here; after P4-19 it shows all 14.
@@ -34,6 +38,72 @@ function Section({ name, children }: { name: string; children: ReactNode }) {
 /** One example inside a section, under a hairline. */
 function Example({ children }: { children: ReactNode }) {
   return <div className='border-t border-stroke-soft-200 pt-5 first-of-type:border-t-0 first-of-type:pt-0'>{children}</div>;
+}
+
+// The whole of a screen's table: a column list and a data source (ui-prompts UI-4). The test of
+// PK-00-P4-15 counts the lines between the two marks.
+// example:start
+const invoiceColumns: Column<SalesInvoice>[] = [
+  { key: 'number', header: 'dev.components.table.columns.number', type: 'code', sortable: true },
+  { key: 'invoice_date', header: 'dev.components.table.columns.date', type: 'date', sortable: true },
+  { key: 'partner.name', header: 'dev.components.table.columns.customer', type: 'text', width: 'fill' },
+  { key: 'total', header: 'dev.components.table.columns.total', type: 'money', currency: 'base', sortable: true },
+  { key: 'status', header: 'dev.components.table.columns.status', type: 'status', status: 'invoice' },
+];
+
+export function DataTableExample() {
+  return (
+    <DataTable caption='dev.components.table.caption' columns={invoiceColumns} empty={{ text: 'dev.components.table.emptyInvoices' }}
+      source={{ queryKey: ['dev', 'sales-invoices'], endpoint: '/api/v1/dev/sales-invoices' }} />
+  );
+}
+// example:end
+
+const perRowColumns: Column<SalesInvoice>[] = [
+  ...invoiceColumns.slice(0, 3),
+  { key: 'total', header: 'dev.components.table.columns.total', type: 'money', currency: (row) => row.currency, sortable: true },
+];
+
+/** DataTable part 1 (PK-00-P4-15): the example with data, sorting and pages; a currency per row; then the other states. */
+function Tables() {
+  const { t } = useTranslation();
+  const s = (key: string) => t(`dev.components.table.states.${key}`);
+  const state = (endpoint: string, empty: { text: string; action?: ReactNode } = { text: 'dev.components.table.empty' }) => (
+    <DataTable caption='dev.components.table.caption' columns={invoiceColumns} empty={empty} source={{ queryKey: ['dev', endpoint], endpoint: `/api/v1/dev/${endpoint}` }} />
+  );
+  const label = (text: string) => <p className='mb-3 text-label-sm text-text-sub-600'>{text}</p>;
+  return (
+    <Section name='DataTable'>
+      <p className='text-paragraph-sm text-text-sub-600'>{t('dev.components.table.note')}</p>
+      <Example>
+        <DataTableExample />
+      </Example>
+      <Example>
+        {label(s('perRow'))}
+        <DataTable caption='dev.components.table.caption' columns={perRowColumns} defaultSort='-total' perPage={25} empty={{ text: 'dev.components.table.empty' }} source={{ queryKey: ['dev', 'sales-invoices', 'per-row'], endpoint: '/api/v1/dev/sales-invoices' }} />
+      </Example>
+      <Example>
+        {label(s('loading'))}
+        {state('loading')}
+      </Example>
+      <Example>
+        {label(s('empty'))}
+        {state('empty', {
+          text: 'dev.components.table.emptyInvoices',
+          action: (
+            <Button.Root variant='primary' mode='filled' size='small'>
+              <Button.Icon as={RiAddLine} />
+              {t('dev.components.table.emptyAction')}
+            </Button.Root>
+          ),
+        })}
+      </Example>
+      <Example>
+        {label(s('error'))}
+        {state('error')}
+      </Example>
+    </Section>
+  );
 }
 
 type DialogKey = 'post' | 'deactivate' | 'block' | 'failed';
@@ -135,6 +205,9 @@ function Inputs() {
 
 export function SharedComponents() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  // The mocked API answers only on dev pages; leaving forgets the "/me" it gave.
+  useEffect(() => () => queryClient.removeQueries({ queryKey: meQueryKey }), [queryClient]);
   const [params] = useSearchParams();
   const asked = params.get('dialog') as DialogKey | null;
   // `?dialog=post` opens that dialog on load, for the screenshots.
@@ -224,6 +297,8 @@ export function SharedComponents() {
         </Section>
 
         <Inputs />
+
+        <Tables />
 
         <Section name='ConfirmDialog'>
           <p className='text-paragraph-sm text-text-sub-600'>{d('note')}</p>

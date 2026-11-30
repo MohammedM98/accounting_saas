@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { meAnswers, type MeAnswer } from './me';
+import { tableHandlers } from './tables';
 
 // The mocked API, for tests and the dev pages only (C6). A test picks a role with `server.use(meHandler('viewer'))`.
 
@@ -8,4 +9,5 @@ export const meHandler = (who: MeAnswer) => http.get('*/api/v1/me', () => HttpRe
 export const handlers = [
   http.get('*/sanctum/csrf-cookie', () => new HttpResponse(null, { status: 204 })),
   meHandler('owner'),
+  ...tableHandlers,
 ];

@@ -87,7 +87,12 @@ const devRoutes: RouteObject[] = showDevPages
       {
         path: '/dev/components',
         HydrateFallback: () => null,
-        lazy: async () => ({ Component: (await import('./dev/Components')).SharedComponents }),
+        // The tables on this page ask the mocked API.
+        lazy: async () => {
+          const [page, mock] = await Promise.all([import('./dev/Components'), import('./dev/mock-api')]);
+          await mock.startMockApi();
+          return { Component: page.SharedComponents };
+        },
       },
       {
         path: '/dev/style',
