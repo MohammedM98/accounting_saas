@@ -42,22 +42,26 @@ DrawerOverlay.displayName = 'DrawerOverlay';
 
 const DrawerContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...rest }, forwardedRef) => {
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    /** The edge it opens from: `end` (the original), or `start` for the app shell's navigation (S1-06). */
+    side?: 'start' | 'end';
+  }
+>(({ className, children, side = 'end', ...rest }, forwardedRef) => {
   return (
     <DrawerPortal>
-      <DrawerOverlay>
+      <DrawerOverlay className={side === 'start' ? 'place-items-start' : undefined}>
         <DialogPrimitive.Content
           ref={forwardedRef}
           className={cn(
             // base
             'size-full max-w-[400px] overflow-y-auto',
-            'border-s border-stroke-soft-200 bg-bg-white-0',
+            'border-stroke-soft-200 bg-bg-white-0',
             // animation
             'data-[state=open]:duration-200 data-[state=open]:ease-out data-[state=open]:animate-in',
             'data-[state=closed]:duration-200 data-[state=closed]:ease-in data-[state=closed]:animate-out',
-            'data-[state=open]:slide-in-from-end-full',
-            'data-[state=closed]:slide-out-to-end-full',
+            side === 'start'
+              ? 'border-e data-[state=open]:slide-in-from-start-full data-[state=closed]:slide-out-to-start-full'
+              : 'border-s data-[state=open]:slide-in-from-end-full data-[state=closed]:slide-out-to-end-full',
             className,
           )}
           {...rest}

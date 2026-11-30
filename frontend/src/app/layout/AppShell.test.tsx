@@ -1,0 +1,324 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Providers } from '@/app/providers';
+import { createRoutes } from '@/app/router';
+import { navigation as fullPage } from '@/lib/api';
+import { can, type Me } from '@/lib/permissions';
+import { meAnswers, type MeAnswer } from '@/test/mocks/me';
+import { server } from '@/test/setup';
+import { AppShell, useShellDefaults } from './AppShell';
+import { homeOf } from './home';
+
+// jsdom has no pointer capture and no scrolling into view; Radix Select and Dropdown call both.
+beforeAll(() => {
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => {};
+  Element.prototype.scrollIntoView ??= () => {};
+});
+afterEach(() => {
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+function open(path: string, routes: RouteObject[] = createRoutes()) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <Providers>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+  return router;
+}
+
+function as(who: MeAnswer, change: (me: Me) => Me = (me) => me) {
+  server.use(http.get('*/api/v1/me', () => HttpResponse.json({ data: change(structuredClone(meAnswers[who].data)) })));
+}
+
+const sidebar = async () => screen.findByRole('navigation', { name: 'القائمة الرئيسية' });
+
+describe('the app shell', () => {
+  it('a data-entry user sees sales, purchases and cash without cash accounts', async () => {
+    as('data_entry');
+    const router = open('/');
+
+    const nav = await sidebar();
+    // `/` sends the user home: the sales invoices list for data entry (screens S1, point 12).
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sales-invoices'));
+    for (const section of ['المبيعات', 'المشتريات', 'النقد والشيكات']) {
+      expect(within(nav).getByRole('button', { name: section })).toBeInTheDocument();
+    }
+    for (const section of ['المحاسبة', 'التقارير', 'الإعدادات']) {
+      expect(within(nav).queryByRole('button', { name: section })).not.toBeInTheDocument();
+    }
+    expect(within(nav).getByRole('link', { name: 'السندات' })).toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'الصناديق والحسابات البنكية' })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'لوحة التحكم' })).not.toBeInTheDocument();
+    await waitFor(() => expect(within(nav).getByRole('link', { name: 'فواتير المبيعات' })).toHaveAttribute('aria-current', 'page'));
+  });
+
+  it('each role gets its home page', () => {
+    expect(homeOf(meAnswers.owner.data)).toBe('/dashboard');
+    expect(homeOf(meAnswers.accountant.data)).toBe('/dashboard');
+    expect(homeOf(meAnswers.viewer.data)).toBe('/dashboard');
+    expect(homeOf(meAnswers.data_entry.data)).toBe('/sales-invoices');
+    expect(homeOf(meAnswers.platform_owner.data)).toBe('/platform');
+  });
+
+  it('a viewer opening /journal-entries/new gets the 403 page', async () => {
+    as('viewer');
+    const writes = vi.fn();
+    server.events.on('request:start', ({ request }) => {
+      if (request.method !== 'GET') writes(request.url);
+    });
+    open('/journal-entries/new');
+
+    expect(await screen.findByRole('heading', { name: 'لا تملك صلاحية لفتح هذه الصفحة' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'الصفحة الرئيسية' })).toHaveAttribute('href', '/dashboard');
+    // The viewer still has the shell around the page, and nothing was sent to be saved.
+    expect(await sidebar()).toBeInTheDocument();
+    expect(writes).not.toHaveBeenCalled();
+    server.events.removeAllListeners();
+  });
+
+  it('an expired subscription shows the banner and hides write buttons', async () => {
+    as('read_only');
+    open('/journal-entries/new');
+
+    const banner = await screen.findByRole('status', { name: 'انتهى الاشتراك أو أُوقف: الشركة للقراءة فقط حتى التجديد' });
+    expect(within(banner).getByRole('link', { name: 'تجديد الاشتراك' })).toHaveAttribute('href', '/subscription');
+    // A form route of a read-only company shows the subscription-expired page, not the form.
+    expect(screen.getByRole('heading', { name: 'انتهى الاشتراك: الشركة للقراءة فقط' })).toBeInTheDocument();
+
+    // One place hides every write: `can` is false for each ability that writes, and the subscription
+    // routes and export stay open (V-33). Reading stays open, so the screens stay in the sidebar.
+    const me = meAnswers.read_only.data;
+    for (const ability of ['journal.create', 'invoices.create', 'vouchers.post', 'users.manage', 'data.import'] as const) {
+      expect(can(me, ability)).toBe(false);
+    }
+    for (const ability of ['subscription.manage', 'data.export', 'journal.view', 'reports.view', 'audit.view'] as const) {
+      expect(can(me, ability)).toBe(true);
+    }
+    expect(can(meAnswers.owner.data, 'journal.create')).toBe(true);
+    expect(within(await sidebar()).getByRole('link', { name: 'المستخدمون' })).toBeInTheDocument();
+  });
+
+  it('an expired subscription shows "تجديد الاشتراك" only to subscription.manage', async () => {
+    as('accountant', (me) => ({ ...me, read_only: true, subscription: meAnswers.read_only.data.subscription }));
+    open('/journal-entries');
+
+    const banner = await screen.findByRole('status', { name: 'انتهى الاشتراك أو أُوقف: الشركة للقراءة فقط حتى التجديد' });
+    expect(within(banner).queryByRole('link', { name: 'تجديد الاشتراك' })).not.toBeInTheDocument();
+  });
+
+  it('shows the trial and the unverified-email banners, and resends the link', async () => {
+    as('owner', (me) => ({
+      ...me,
+      user: { ...me.user, email_verified_at: null },
+      subscription: { status: 'trial', trial_ends_at: '2026-12-10T00:00:00.000000Z', current_period_ends_at: null, trial_days_left: 11 },
+    }));
+    const resend = vi.fn();
+    server.use(
+      http.post('*/api/v1/email/verification-notification', () => {
+        resend();
+        return HttpResponse.json({ data: { sent: true } });
+      }),
+    );
+    open('/dashboard');
+
+    const [trial, unverified] = await screen.findAllByRole('status');
+    expect(screen.getAllByRole('status')).toHaveLength(2);
+    expect(trial).toHaveAccessibleName('تنتهي الفترة التجريبية بعد 11 يومًا');
+    expect(unverified).toHaveAccessibleName('لم يُؤكَّد بريدك الإلكتروني بعد');
+    if (!unverified) throw new Error('no unverified-email banner');
+    fireEvent.click(within(unverified).getByRole('button', { name: 'إعادة إرسال رابط التحقق' }));
+    expect(await within(unverified).findByText('تم إرسال الرابط')).toBeInTheDocument();
+    expect(resend).toHaveBeenCalledTimes(1);
+  });
+
+  it('require_two_factor sends to the two-factor tab', async () => {
+    as('owner', (me) => ({ ...me, require_two_factor: true }));
+    const calls: string[] = [];
+    server.events.on('request:start', ({ request }) => calls.push(new URL(request.url).pathname));
+    const router = open('/sales-invoices');
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account/two-factor'));
+    // Only the two-factor tab and "تسجيل الخروج": no navigation, no switches, no banners, no other call.
+    expect(await screen.findByRole('button', { name: /سامر خليل/ })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'القائمة الرئيسية' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    act(() => void router.navigate('/journal-entries'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account/two-factor'));
+    expect(new Set(calls)).toEqual(new Set(['/api/v1/me']));
+    server.events.removeAllListeners();
+  });
+
+  it('switching the branch sets the default filter', async () => {
+    as('owner');
+    function JournalEntries() {
+      const defaults = useShellDefaults();
+      return (
+        <main>
+          <output data-testid='filter'>{JSON.stringify(defaults.filters)}</output>
+          <output data-testid='new-entry'>{String(defaults.branchId)}</output>
+        </main>
+      );
+    }
+    const lists = {
+      branches: [
+        { id: 1, name: 'الفرع الرئيسي' },
+        { id: 2, name: 'رام الله' },
+      ],
+    };
+    open('/journal-entries', [{ element: <AppShell lists={lists} />, children: [{ path: '/journal-entries', element: <JournalEntries /> }] }]);
+
+    const branch = await screen.findByRole('combobox', { name: 'الفرع' });
+    expect(screen.getByTestId('filter')).toHaveTextContent('{}');
+    fireEvent.keyDown(branch, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: 'رام الله' }));
+
+    expect(screen.getByTestId('filter')).toHaveTextContent('{"filter[branch_id]":"2"}');
+    expect(screen.getByTestId('new-entry')).toHaveTextContent('2');
+    // The year switch stays hidden: PK-04 serves the years.
+    expect(screen.queryByRole('combobox', { name: 'السنة المالية' })).not.toBeInTheDocument();
+  });
+
+  it('the branch and year switches are hidden until their lists exist', async () => {
+    as('owner');
+    open('/dashboard');
+    await sidebar();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('the platform owner gets the platform navigation only', async () => {
+    as('platform_owner');
+    const router = open('/');
+
+    const nav = await sidebar();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/platform'));
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['نظرة عامة', 'الشركات', 'الباقات']);
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+
+    // Never a company's page (SB-01).
+    act(() => void router.navigate('/sales-invoices'));
+    expect(await screen.findByRole('heading', { name: 'لا تملك صلاحية لفتح هذه الصفحة' })).toBeInTheDocument();
+  });
+
+  it('a 401 sends to /login with the return path', async () => {
+    const go = vi.spyOn(fullPage, 'go').mockImplementation(() => {});
+    server.use(http.get('*/api/v1/me', () => HttpResponse.json({ message: '' }, { status: 401 })));
+    window.history.replaceState(null, '', '/journal-entries?page=2');
+    open('/journal-entries');
+
+    await waitFor(() => expect(go).toHaveBeenCalledWith('/login?return=%2Fjournal-entries%3Fpage%3D2'));
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('shows the skeleton while /me loads', async () => {
+    let answer: () => void = () => {};
+    server.use(
+      http.get('*/api/v1/me', async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return HttpResponse.json(meAnswers.owner);
+      }),
+    );
+    open('/dashboard');
+    expect(await screen.findByTestId('sidebar-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('top-bar-skeleton')).toBeInTheDocument();
+    act(() => answer());
+    expect(await sidebar()).toBeInTheDocument();
+  });
+
+  it('the skip link, the sidebar keys and the drawer work by keyboard', async () => {
+    as('owner');
+    open('/dashboard');
+    const nav = await sidebar();
+
+    // The skip link is the first Tab stop and leads to the content.
+    const focusable = document.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    const skip = screen.getByRole('link', { name: 'انتقل إلى المحتوى' });
+    expect(focusable[0]).toBe(skip);
+    expect(skip).toHaveAttribute('href', '#content');
+    expect(document.getElementById('content')).toBeInTheDocument();
+
+    // Up and Down move between the items and section headings.
+    const dashboard = within(nav).getByRole('link', { name: 'لوحة التحكم' });
+    dashboard.focus();
+    fireEvent.keyDown(dashboard, { key: 'ArrowDown' });
+    const sales = within(nav).getByRole('button', { name: 'المبيعات' });
+    expect(sales).toHaveFocus();
+    fireEvent.keyDown(sales, { key: 'ArrowDown' });
+    const invoices = within(nav).getByRole('link', { name: 'فواتير المبيعات' });
+    expect(invoices).toHaveFocus();
+    fireEvent.keyDown(invoices, { key: 'ArrowUp' });
+    expect(sales).toHaveFocus();
+    // Left on an item of an open section leaves the focus where it is.
+    invoices.focus();
+    fireEvent.keyDown(invoices, { key: 'ArrowLeft' });
+    expect(invoices).toHaveFocus();
+
+    // Right closes a section (from an item it closes the item's section), Left opens it: mirrored for RTL.
+    fireEvent.keyDown(invoices, { key: 'ArrowRight' });
+    expect(sales).toHaveAttribute('aria-expanded', 'false');
+    expect(sales).toHaveFocus();
+    expect(within(nav).queryByRole('link', { name: 'فواتير المبيعات' })).not.toBeInTheDocument();
+    fireEvent.keyDown(sales, { key: 'ArrowDown' });
+    expect(within(nav).getByRole('button', { name: 'المشتريات' })).toHaveFocus();
+    fireEvent.keyDown(sales, { key: 'ArrowLeft' });
+    expect(sales).toHaveAttribute('aria-expanded', 'true');
+    expect(within(nav).getByRole('link', { name: 'فواتير المبيعات' })).toBeInTheDocument();
+
+    // The drawer opens from the toggle with the navigation inside, and Escape closes it.
+    const toggle = screen.getByRole('button', { name: 'فتح القائمة' });
+    toggle.focus();
+    fireEvent.click(toggle);
+    const drawer = await screen.findByRole('dialog', { name: 'القائمة الرئيسية' });
+    expect(within(drawer).getByRole('link', { name: 'لوحة التحكم' })).toBeInTheDocument();
+    fireEvent.keyDown(drawer, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(toggle).toHaveFocus();
+  });
+
+  it('the section of the current page stays open', async () => {
+    as('owner');
+    open('/vouchers');
+    const nav = await sidebar();
+    const cash = within(nav).getByRole('button', { name: 'النقد والشيكات' });
+    fireEvent.keyDown(within(nav).getByRole('link', { name: 'السندات' }), { key: 'ArrowRight' });
+    expect(cash).toHaveAttribute('aria-expanded', 'true');
+    expect(within(nav).getByRole('link', { name: 'السندات' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('/ keeps its query on the way home, and a screen on a shared path keeps its title', async () => {
+    as('owner');
+    const router = open('/?verified=1');
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/dashboard?verified=1'));
+    act(() => void router.navigate('/returns'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'مرتجعات المبيعات' })).toBeInTheDocument();
+  });
+
+  it('a failed sign-out says the session is still open', async () => {
+    as('owner');
+    const go = vi.spyOn(fullPage, 'go').mockImplementation(() => {});
+    server.use(http.post('*/api/v1/logout', () => HttpResponse.json({ message: '' }, { status: 500 })));
+    open('/dashboard');
+    fireEvent.keyDown(await screen.findByRole('button', { name: /سامر خليل/ }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'تسجيل الخروج' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('تعذّر تسجيل الخروج');
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it('/ focuses the search field of the current page', async () => {
+    as('owner');
+    open('/journal-entries', [
+      {
+        element: <AppShell />,
+        children: [{ path: '/journal-entries', element: <input aria-label='بحث' data-page-search /> }],
+      },
+    ]);
+    await sidebar();
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(screen.getByRole('textbox', { name: 'بحث' })).toHaveFocus();
+  });
+});
