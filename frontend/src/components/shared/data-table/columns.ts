@@ -1,4 +1,6 @@
+import type { RemixiconComponentType } from '@remixicon/react';
 import type { StatusKind } from '@/components/shared/status-badge';
+import type { Money } from '@/lib/money';
 
 // The column list a screen passes to DataTable (ui-prompts UI-4, conventions C6 "Tables"). A screen
 // declares what each column holds; how it looks, aligns and sorts lives in DataTable.
@@ -22,6 +24,18 @@ export type Column<Row> = {
   status?: StatusKind;
   /** code or text: a link inside the cell. */
   href?: (row: Row) => string;
+  /** actions: the row menu, already filtered by can() and by the row's state; none, no menu. */
+  actions?: (row: Row) => RowAction<Row>[];
+};
+
+/** One entry of a row menu. */
+export type RowAction<Row> = {
+  key: string;
+  /** Translation key. */
+  label: string;
+  icon?: RemixiconComponentType;
+  tone?: 'neutral' | 'error';
+  onSelect: (row: Row) => void;
 };
 
 /** The data source: the list endpoint of C4 and the query key its pages are cached under. */
@@ -33,7 +47,11 @@ export type DataSource = {
 };
 
 /** The list answer of C4. */
-export type ListAnswer<Row> = { data: Row[]; meta: { page: number; per_page: number; total: number } };
+export type ListAnswer<Row> = {
+  data: Row[];
+  /** `totals`: the sums over the whole filter, by column key, calculated by the server (C6). */
+  meta: { page: number; per_page: number; total: number; totals?: Record<string, Money> };
+};
 
 export const WIDTH: Record<NonNullable<Column<unknown>['width']>, string> = {
   xs: 'w-16',
@@ -59,10 +77,13 @@ export function valueAt(row: unknown, key: string): unknown {
  */
 export const BASE_PLACES: Record<string, number> = { ILS: 2, USD: 2, JOD: 3 };
 
-/** The request of C4, in its order: page, per_page, sort, then the source's fixed filters. */
-export function listQuery(page: number, perPage: number, sort: string | null, params: Record<string, string> = {}): string {
+/** The request of C4, in its order: page, per_page, sort, the page's filters (FilterBar's, from the URL), then the source's fixed ones, which win. */
+export function listQuery(page: number, perPage: number, sort: string | null, params: Record<string, string> = {}, filters: [string, string][] = []): string {
   const query = new URLSearchParams({ page: String(page), per_page: String(perPage) });
   if (sort) query.set('sort', sort);
-  for (const [name, value] of Object.entries(params)) query.set(name, value);
+  for (const [name, value] of [...filters, ...Object.entries(params)]) query.set(name, value);
   return query.toString();
 }
+
+/** The page address's list parameters that FilterBar writes: `search` and `filter[…]`. */
+export const isFilterParam = (name: string) => name === 'search' || /^filter\[[a-z_]+\]$/.test(name);

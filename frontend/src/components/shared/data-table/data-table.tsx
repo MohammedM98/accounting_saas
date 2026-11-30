@@ -1,4 +1,4 @@
-import { RiArrowDownSLine, RiArrowUpSLine, RiExpandUpDownLine } from '@remixicon/react';
+import { RiArrowDownSLine, RiArrowUpSLine, RiCheckLine, RiExpandUpDownLine, RiLayoutColumnLine, RiMore2Fill } from '@remixicon/react';
 import {
   rowPaginationFeature,
   rowSortingFeature,
@@ -8,30 +8,39 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useMemo, useState, type ReactNode } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { StateBlock } from '@/components/shared/state-block';
 import { StatusBadge } from '@/components/shared/status-badge';
+import * as Button from '@/components/ui/button';
+import * as Checkbox from '@/components/ui/checkbox';
+import * as CompactButton from '@/components/ui/compact-button';
+import * as Dropdown from '@/components/ui/dropdown';
 import * as Table from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/date';
 import { formatMoney, type Money } from '@/lib/money';
 import { useMe } from '@/lib/permissions';
 import { cn } from '@/utils/cn';
-import { BASE_PLACES, listQuery, valueAt, WIDTH, type Column, type Currency, type DataSource, type ListAnswer } from './columns';
+import { BulkBar, type BulkAction } from './bulk-bar';
+import { BASE_PLACES, isFilterParam, listQuery, valueAt, WIDTH, type Column, type Currency, type DataSource, type ListAnswer } from './columns';
 import { Pager, PER_PAGE } from './pager';
 
 // DataTable, part 1 (conventions C6 "Tables", ui-prompts UI-4): AlignUI's table.tsx driven by
 // TanStack Table in manual mode. The server sorts and pages (C4: page, per_page, sort) and returns
 // meta.total; the browser never sorts, pages or adds up rows. A screen passes a column list and a
-// data source and styles nothing. The checkbox column, the bulk bar, row actions, the totals row
-// and the choice of columns are part 2 (PK-00-P4-16).
+// data source and styles nothing. Part 2 (PK-00-P4-16) adds the checkbox column and the bulk bar
+// (only when the screen passes bulk actions), the row menu, the totals row from `meta.totals`, the
+// choice of visible columns ("الأعمدة", kept in the browser per user), and the page's filters:
+// FilterBar writes `search` and `filter[…]` into the address, and the table sends them and goes
+// back to page 1 when they change.
 
-export type { Column, ColumnType, DataSource } from './columns';
+export type { BulkAction, BulkKey, BulkResult } from './bulk-bar';
+export type { Column, ColumnType, DataSource, RowAction } from './columns';
 
-export type DataTableProps<Row> = {
+export type DataTableProps<Row extends { id: number | string }> = {
   /** Translation key; names the table for screen readers and the phone's card list. */
   caption: string;
   columns: Column<Row>[];
@@ -41,6 +50,12 @@ export type DataTableProps<Row> = {
   defaultSort?: string;
   /** Opens the row's document; the row is then a link (click or Enter). */
   rowHref?: (row: Row) => string;
+  /** The safe bulk actions (print, export, delete drafts); none, no checkbox column. */
+  bulkActions?: BulkAction<Row>[];
+  /** Sends the page address's `search` and `filter[…]` (written by the screen's FilterBar), and goes back to page 1 when they change. */
+  urlFilters?: boolean;
+  /** Shows `meta.totals` under the ledger's double rule, as the API gives them (base-currency money columns). */
+  totals?: boolean;
   /** Translation key of the text, and the next action. */
   empty: { text: string; action?: ReactNode };
 };
@@ -89,12 +104,127 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
 // Rows of 44 px with a hairline under each (R1, region 4; the density tokens of ui-references).
 const cellClass = 'h-11 rounded-none border-b border-stroke-soft-200 py-0 text-start whitespace-nowrap text-paragraph-sm text-text-sub-600';
 
-export function DataTable<Row extends { id: number | string }>({ caption, columns, source, perPage = 25, defaultSort, rowHref, empty }: DataTableProps<Row>) {
+// The ticked row's tint and the thin accent bar on its leading edge (R1 region 4).
+const tickedCell = 'bg-primary-alpha-10';
+const tickedBar = 'relative before:absolute before:inset-y-1 before:start-0 before:w-0.5 before:rounded-full before:bg-primary-base';
+
+/** The visible-columns choice, per user and table, in this browser; storage may be refused. */
+function useHiddenColumns(userId: number | undefined, table: string) {
+  const key = userId === undefined ? null : `table-columns:${userId}:${table}`;
+  const [version, bump] = useReducer((n: number) => n + 1, 0);
+  const hidden = useMemo<string[]>(() => {
+    void version;
+    // Until /me answers, every column shows; the user's choice then applies once.
+    if (!key) return [];
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+      return Array.isArray(stored) ? stored.filter((k): k is string => typeof k === 'string') : [];
+    } catch {
+      return [];
+    }
+  }, [key, version]);
+  const toggle = (column: string) => {
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(hidden.includes(column) ? hidden.filter((k) => k !== column) : [...hidden, column]));
+    } catch {
+      // Storage refused (a private window): the choice holds for nothing, and the table shows every column.
+    }
+    bump();
+  };
+  return [hidden, toggle] as const;
+}
+
+/** "الأعمدة": tick the columns to show. The first names the row and stays; the row menu is not a column to choose. */
+function ColumnsMenu<Row>({ columns, hidden, onToggle }: { columns: Column<Row>[]; hidden: string[]; onToggle: (key: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <Dropdown.Root>
+      <Dropdown.Trigger asChild>
+        <Button.Root variant='neutral' mode='stroke' size='xsmall'>
+          <Button.Icon as={RiLayoutColumnLine} />
+          {t('table.columns')}
+        </Button.Root>
+      </Dropdown.Trigger>
+      <Dropdown.Content align='end' className='w-64'>
+        {columns
+          .filter((c) => c.type !== 'actions')
+          .map((column, index) => {
+            const shown = index === 0 || !hidden.includes(column.key);
+            return (
+              <Dropdown.Item
+                key={column.key}
+                role='menuitemcheckbox'
+                aria-checked={shown}
+                disabled={index === 0}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  onToggle(column.key);
+                }}
+              >
+                <Dropdown.ItemIcon as={RiCheckLine} className={cn(!shown && 'invisible')} aria-hidden />
+                {t(column.header)}
+              </Dropdown.Item>
+            );
+          })}
+      </Dropdown.Content>
+    </Dropdown.Root>
+  );
+}
+
+/** The row menu: the actions the screen gives for this row; none, no button. */
+function RowMenu<Row>({ column, row, label }: { column: Column<Row>; row: Row; label: string }) {
+  const { t } = useTranslation();
+  const actions = column.actions?.(row) ?? [];
+  if (actions.length === 0) return null;
+  return (
+    <Dropdown.Root>
+      <Dropdown.Trigger asChild>
+        <CompactButton.Root variant='ghost' size='large' aria-label={t('table.rowMenu', { label })} onClick={(event) => event.stopPropagation()}>
+          <CompactButton.Icon as={RiMore2Fill} />
+        </CompactButton.Root>
+      </Dropdown.Trigger>
+      {/* The menu renders in a portal, but React events still bubble to the row: they stop here. */}
+      <Dropdown.Content align='end' className='w-56' onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+        {actions.map((action) => (
+          <Dropdown.Item key={action.key} onSelect={() => action.onSelect(row)} className={cn(action.tone === 'error' && 'text-error-base')}>
+            {action.icon && <Dropdown.ItemIcon as={action.icon} className={cn(action.tone === 'error' && 'text-error-base')} />}
+            {t(action.label)}
+          </Dropdown.Item>
+        ))}
+      </Dropdown.Content>
+    </Dropdown.Root>
+  );
+}
+
+export function DataTable<Row extends { id: number | string }>({
+  caption,
+  columns,
+  source,
+  perPage = 25,
+  defaultSort,
+  rowHref,
+  bulkActions,
+  urlFilters,
+  totals,
+  empty,
+}: DataTableProps<Row>) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [sorting, setSorting] = useState<SortingState>(() => toSorting(defaultSort));
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: perPage });
   const sort = toSort(sorting);
+
+  // The page's filters, as FilterBar wrote them into the address; a change goes back to page 1.
+  const [address] = useSearchParams();
+  const filters = useMemo(() => (urlFilters ? [...address].filter(([name]) => isFilterParam(name)) : []), [address, urlFilters]);
+  const filterKey = JSON.stringify(filters);
+  const [seenFilters, setSeenFilters] = useState(filterKey);
+  if (seenFilters !== filterKey) {
+    setSeenFilters(filterKey);
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
+  }
 
   // A money column with no currency is in the base currency.
   const needsBase = columns.some((c) => c.type === 'money' && typeof c.currency !== 'function');
@@ -103,23 +233,42 @@ export function DataTable<Row extends { id: number | string }>({ caption, column
   // Every company's base currency is one of the three it is created with; an unknown one shows the API's four places.
   const base: Currency = { code: code ?? '', decimal_places: (code ? BASE_PLACES[code] : undefined) ?? 4 };
 
+  const [hidden, toggleHidden] = useHiddenColumns(me.data?.user.id, `${source.endpoint}:${caption}`);
+  // Hiding the sorted column leaves no header to show or change the order: back to the list's own.
+  const toggleColumn = (key: string) => {
+    if (sorting[0]?.id === key && !hidden.includes(key)) {
+      setSorting(toSorting(defaultSort === key || defaultSort === `-${key}` ? undefined : defaultSort));
+      setPagination((p) => ({ ...p, pageIndex: 0 }));
+    }
+    toggleHidden(key);
+  };
+  const region = useRef<HTMLDivElement>(null);
+  const visible = useMemo(() => columns.filter((c, index) => index === 0 || c.type === 'actions' || !hidden.includes(c.key)), [columns, hidden]);
+
+  const page = pagination.pageIndex + 1;
   const list = useQuery({
-    queryKey: [...source.queryKey, source.params ?? {}, { page: pagination.pageIndex + 1, perPage: pagination.pageSize, sort }],
-    queryFn: () => api.get<ListAnswer<Row>>(`${source.endpoint}?${listQuery(pagination.pageIndex + 1, pagination.pageSize, sort, source.params)}`),
+    queryKey: [...source.queryKey, source.params ?? {}, { page, perPage: pagination.pageSize, sort, filters }],
+    queryFn: () => api.get<ListAnswer<Row>>(`${source.endpoint}?${listQuery(page, pagination.pageSize, sort, source.params, filters)}`),
     placeholderData: keepPreviousData,
   });
+
+  // Ticking is kept for the current page only: a new page, size, sort or filter starts with none.
+  const pageKey = JSON.stringify([page, pagination.pageSize, sort, filterKey]);
+  const [ticked, setTicked] = useState<{ page: string; ids: Set<string> }>({ page: '', ids: new Set() });
+  const tickedIds = ticked.page === pageKey ? ticked.ids : new Set<string>();
+  const tick = (ids: Iterable<string>) => setTicked({ page: pageKey, ids: new Set(ids) });
 
   const byKey = useMemo(() => new Map(columns.map((c) => [c.key, c])), [columns]);
   const columnDefs = useMemo<ColumnDef<typeof features, Row>[]>(
     () =>
-      columns.map((column) => ({
+      visible.map((column) => ({
         id: column.key,
         accessorFn: (row: Row) => valueAt(row, column.key),
         header: column.header,
         enableSorting: Boolean(column.sortable),
         sortDescFirst: false,
       })),
-    [columns],
+    [visible],
   );
 
   const table = useTable({
@@ -174,119 +323,221 @@ export function DataTable<Row extends { id: number | string }>({ caption, column
       )}
     </>
   );
+  // The row's name, for its checkbox, its menu and the bulk report: its first column, or its first
+  // text when that is empty (a draft has no number yet), else its id.
+  const nameColumns = [columns[0]!, ...columns.filter((c) => c.type === 'text')];
+  const nameOf = (row: Row) => String(nameColumns.map((c) => valueAt(row, c.key)).find((v) => v !== null && v !== '') ?? row.id);
+  const selectable = Boolean(bulkActions?.length);
+  const tickedRows = rows.filter((row) => tickedIds.has(row.id)).map((row) => row.original);
+  const allTicked = rows.length > 0 && tickedRows.length === rows.length;
+  const toggleRow = (id: string) => tick(tickedIds.has(id) ? [...tickedIds].filter((k) => k !== id) : [...tickedIds, id]);
+  const menuColumn = visible.find((c) => c.type === 'actions');
+
   // The phone's card: the first three columns and the first amount.
-  const shown = columns.filter((c) => c.type !== 'actions');
+  const shown = visible.filter((c) => c.type !== 'actions');
   const amount = shown.slice(3).find((c) => c.type === 'money');
   const open = (row: Row) => rowHref && void navigate(rowHref(row));
+  const sums = totals ? answer.meta.totals : undefined;
+  // A sum is shown for a money column in the base currency only: a column of mixed currencies has none.
+  const summed = (column: Column<Row>) => column.type === 'money' && typeof column.currency !== 'function' && sums?.[column.key] !== undefined;
+  const labelAt = visible.findIndex((column) => !summed(column));
+  const stop = { onClick: (event: { stopPropagation: () => void }) => event.stopPropagation() };
 
   return (
-    <div className='flex flex-col gap-3' aria-busy={list.isFetching || undefined}>
-      <Table.Root aria-label={t(caption)} className='max-md:hidden'>
-        <Table.Header>
-          {table.getHeaderGroups().map((group) => (
-            <tr key={group.id}>
-              {group.headers.map((h) => {
-                const column = byKey.get(h.column.id)!;
-                const sorted = h.column.getIsSorted();
-                return (
-                  <Table.Head
-                    key={h.id}
-                    scope='col'
-                    aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
-                    className={cn('whitespace-nowrap', column.width && WIDTH[column.width])}
-                  >
-                    {column.type === 'actions' ? (
-                      <span className='sr-only'>{t(column.header)}</span>
-                    ) : h.column.getCanSort() ? (
-                      <button
-                        type='button'
-                        onClick={h.column.getToggleSortingHandler()}
-                        className={cn('inline-flex items-center gap-1 rounded hover:text-text-strong-950 focus-visible:focus-ring', sorted && 'text-text-strong-950')}
-                      >
-                        {header(column)}
-                        {sorted === 'asc' ? (
-                          <RiArrowUpSLine className='size-4' aria-hidden />
-                        ) : sorted === 'desc' ? (
-                          <RiArrowDownSLine className='size-4' aria-hidden />
-                        ) : (
-                          <RiExpandUpDownLine className='size-4 text-text-soft-400' aria-hidden />
-                        )}
-                      </button>
-                    ) : (
-                      header(column)
-                    )}
+    <div ref={region} tabIndex={-1} className='flex flex-col gap-3 outline-none' aria-busy={list.isFetching || undefined}>
+      <div className='flex justify-end max-md:hidden'>
+        <ColumnsMenu columns={columns} hidden={hidden} onToggle={toggleColumn} />
+      </div>
+      {selectable && (
+        // Says the count when ticking starts; the bar's own count is not live, since it appears with it.
+        <p className='sr-only' aria-live='polite'>
+          {tickedRows.length > 0 ? t('table.bulk.count', { count: tickedRows.length }) : ''}
+        </p>
+      )}
+      <div className={cn('flex flex-col gap-3', tickedRows.length > 0 && 'pb-16')}>
+        <Table.Root aria-label={t(caption)} className='max-md:hidden'>
+          <Table.Header>
+            {table.getHeaderGroups().map((group) => (
+              <tr key={group.id}>
+                {selectable && (
+                  <Table.Head className='w-10'>
+                    <Checkbox.Root
+                      aria-label={t('table.selectPage')}
+                      checked={allTicked ? true : tickedRows.length > 0 ? 'indeterminate' : false}
+                      onCheckedChange={() => tick(allTicked ? [] : rows.map((row) => row.id))}
+                    />
                   </Table.Head>
-                );
-              })}
-            </tr>
-          ))}
-        </Table.Header>
-        <Table.Body spacing={4}>
-          {rows.map((row) => (
-            <Table.Row
-              key={row.id}
-              tabIndex={rowHref ? 0 : undefined}
-              onClick={rowHref ? () => open(row.original) : undefined}
-              onKeyDown={rowHref ? (event) => event.key === 'Enter' && event.target === event.currentTarget && open(row.original) : undefined}
-              className={cn(rowHref && 'cursor-pointer focus-visible:focus-ring')}
-            >
-              {row.getAllCells().map((cell) => {
-                const column = byKey.get(cell.column.id)!;
-                return (
-                  <Table.Cell key={cell.id} data-type={column.type} className={cellClass}>
-                    <CellValue column={column} row={row.original} base={base} />
-                  </Table.Cell>
-                );
-              })}
-            </Table.Row>
-          ))}
-        </Table.Body>
-      </Table.Root>
+                )}
+                {group.headers.map((h) => {
+                  const column = byKey.get(h.column.id)!;
+                  const sorted = h.column.getIsSorted();
+                  return (
+                    <Table.Head
+                      key={h.id}
+                      scope='col'
+                      aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className={cn('whitespace-nowrap', column.width && WIDTH[column.width], column.type === 'actions' && 'w-12')}
+                    >
+                      {column.type === 'actions' ? (
+                        <span className='sr-only'>{t(column.header)}</span>
+                      ) : h.column.getCanSort() ? (
+                        <button
+                          type='button'
+                          onClick={h.column.getToggleSortingHandler()}
+                          className={cn('inline-flex items-center gap-1 rounded hover:text-text-strong-950 focus-visible:focus-ring', sorted && 'text-text-strong-950')}
+                        >
+                          {header(column)}
+                          {sorted === 'asc' ? (
+                            <RiArrowUpSLine className='size-4' aria-hidden />
+                          ) : sorted === 'desc' ? (
+                            <RiArrowDownSLine className='size-4' aria-hidden />
+                          ) : (
+                            <RiExpandUpDownLine className='size-4 text-text-soft-400' aria-hidden />
+                          )}
+                        </button>
+                      ) : (
+                        header(column)
+                      )}
+                    </Table.Head>
+                  );
+                })}
+              </tr>
+            ))}
+          </Table.Header>
+          <Table.Body spacing={4}>
+            {rows.map((row) => {
+              const isTicked = tickedIds.has(row.id);
+              return (
+                <Table.Row
+                  key={row.id}
+                  data-selected={isTicked || undefined}
+                  tabIndex={rowHref ? 0 : undefined}
+                  onClick={rowHref ? () => open(row.original) : undefined}
+                  onKeyDown={rowHref ? (event) => event.key === 'Enter' && event.target === event.currentTarget && open(row.original) : undefined}
+                  className={cn(rowHref && 'cursor-pointer focus-visible:focus-ring')}
+                >
+                  {selectable && (
+                    // A click on the box ticks the row and does not open it.
+                    <Table.Cell className={cn(cellClass, isTicked && cn(tickedCell, tickedBar))} {...stop}>
+                      <Checkbox.Root aria-label={t('table.selectRow', { label: nameOf(row.original) })} checked={isTicked} onCheckedChange={() => toggleRow(row.id)} />
+                    </Table.Cell>
+                  )}
+                  {row.getAllCells().map((cell) => {
+                    const column = byKey.get(cell.column.id)!;
+                    return (
+                      <Table.Cell
+                        key={cell.id}
+                        data-type={column.type}
+                        className={cn(cellClass, isTicked && tickedCell)}
+                      >
+                        {column.type === 'actions' ? (
+                          <RowMenu column={column} row={row.original} label={nameOf(row.original)} />
+                        ) : (
+                          <CellValue column={column} row={row.original} base={base} />
+                        )}
+                      </Table.Cell>
+                    );
+                  })}
+                </Table.Row>
+              );
+            })}
+          </Table.Body>
+          {sums && (
+            <tfoot>
+              {/* The ledger's double rule above the totals row: the figures as the API gave them, for the whole filter. */}
+              <tr className='border-t-[3px] border-double border-stroke-sub-300'>
+                {selectable && <td />}
+                {visible.map((column, index) => (
+                  <td key={column.key} className='h-11 px-3 text-start text-label-sm whitespace-nowrap text-text-strong-950'>
+                    {summed(column) ? <Amount value={sums[column.key]!} currency={base} withCode={false} /> : index === labelAt && t('table.totals')}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
+        </Table.Root>
 
-      <ul aria-label={t(caption)} className='flex flex-col gap-2 md:hidden'>
-        {rows.map((row) => {
-          const [first, ...rest] = shown.slice(0, 3);
-          const inLink = Boolean(rowHref);
-          const body = (
-            <>
-              <div className='flex items-baseline justify-between gap-3'>
-                {first && (
-                  <span className='min-w-0 truncate text-label-sm'>
-                    <CellValue column={first} row={row.original} base={base} inLink={inLink} />
-                  </span>
+        <ul aria-label={t(caption)} className='flex flex-col gap-2 md:hidden'>
+          {rows.map((row) => {
+            const [lead, ...rest] = shown.slice(0, 3);
+            const inLink = Boolean(rowHref);
+            const isTicked = tickedIds.has(row.id);
+            const body = (
+              <>
+                <div className='flex items-baseline justify-between gap-3'>
+                  {lead && (
+                    <span className='min-w-0 truncate text-label-sm'>
+                      <CellValue column={lead} row={row.original} base={base} inLink={inLink} />
+                    </span>
+                  )}
+                  {amount && (
+                    <span className='text-label-sm text-text-strong-950'>
+                      <CellValue column={amount} row={row.original} base={base} inLink={inLink} />
+                    </span>
+                  )}
+                </div>
+                <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>
+                  {rest.map((column) => (
+                    <span key={column.key}>
+                      <CellValue column={column} row={row.original} base={base} inLink={inLink} />
+                    </span>
+                  ))}
+                </div>
+              </>
+            );
+            const card = cn('flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-3 ring-1 ring-stroke-soft-200 ring-inset', isTicked && tickedCell);
+            return (
+              <li key={row.id} className='flex items-center gap-1'>
+                {selectable && (
+                  <Checkbox.Root aria-label={t('table.selectRow', { label: nameOf(row.original) })} checked={isTicked} onCheckedChange={() => toggleRow(row.id)} />
                 )}
-                {amount && (
-                  <span className='text-label-sm text-text-strong-950'>
-                    <CellValue column={amount} row={row.original} base={base} inLink={inLink} />
-                  </span>
+                {rowHref ? (
+                  <Link to={rowHref(row.original)} className={cn(card, 'hover:bg-bg-weak-50 focus-visible:focus-ring')}>
+                    {body}
+                  </Link>
+                ) : (
+                  <div className={card}>{body}</div>
                 )}
-              </div>
-              <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>
-                {rest.map((column) => (
-                  <span key={column.key}>
-                    <CellValue column={column} row={row.original} base={base} inLink={inLink} />
+                {menuColumn && <RowMenu column={menuColumn} row={row.original} label={nameOf(row.original)} />}
+              </li>
+            );
+          })}
+          {sums && (
+            <li className='flex flex-col gap-1 border-t-[3px] border-double border-stroke-sub-300 px-3 pt-2'>
+              <span className='text-label-sm text-text-strong-950'>{t('table.totals')}</span>
+              {shown
+                .filter(summed)
+                .map((column) => (
+                  <span key={column.key} className='flex items-baseline justify-between gap-3 text-paragraph-sm text-text-sub-600'>
+                    <span>{header(column)}</span>
+                    <span className='text-label-sm text-text-strong-950'>
+                      <Amount value={sums[column.key]!} currency={base} withCode={false} />
+                    </span>
                   </span>
                 ))}
-              </div>
-            </>
-          );
-          const card = 'flex flex-col gap-1.5 rounded-xl p-3 ring-1 ring-stroke-soft-200 ring-inset';
-          return (
-            <li key={row.id}>
-              {rowHref ? (
-                <Link to={rowHref(row.original)} className={cn(card, 'hover:bg-bg-weak-50 focus-visible:focus-ring')}>
-                  {body}
-                </Link>
-              ) : (
-                <div className={card}>{body}</div>
-              )}
             </li>
-          );
-        })}
-      </ul>
+          )}
+        </ul>
+      </div>
+
+      {selectable && tickedRows.length > 0 && (
+        <BulkBar
+          key={pageKey}
+          rows={tickedRows}
+          actions={bulkActions!}
+          label={nameOf}
+          onClear={() => tick([])}
+          onSettled={(failedIds, reload) => {
+            tick(failedIds.map(String));
+            // With nothing left ticked the bar and its buttons leave: the focus goes to the table, not the page's top.
+            if (failedIds.length === 0) setTimeout(() => region.current?.focus());
+            if (reload) void queryClient.invalidateQueries({ queryKey: source.queryKey });
+          }}
+        />
+      )}
 
       <Pager
-        page={pagination.pageIndex + 1}
+        page={page}
         perPage={pagination.pageSize}
         total={answer.meta.total}
         onPage={(n) => table.setPageIndex(n - 1)}

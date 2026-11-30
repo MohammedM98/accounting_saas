@@ -1,11 +1,13 @@
-import { RiAddLine, RiDeleteBinLine, RiDownloadLine, RiHistoryLine, RiPrinterLine, RiArrowGoBackLine } from '@remixicon/react';
+import { RiAddLine, RiDeleteBinLine, RiDownloadLine, RiEyeLine, RiHistoryLine, RiPrinterLine, RiArrowGoBackLine } from '@remixicon/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import i18n from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
-import { DataTable, type Column } from '@/components/shared/data-table/data-table';
+import { DataTable, type BulkAction, type Column } from '@/components/shared/data-table/data-table';
 import { DateInput } from '@/components/shared/date-input';
+import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { FormField, type FieldControl } from '@/components/shared/form-field';
 import { MoneyInput } from '@/components/shared/money-input';
 import { PageHeader } from '@/components/shared/page-header';
@@ -102,6 +104,71 @@ function Tables() {
         {label(s('error'))}
         {state('error')}
       </Example>
+      <Example>
+        {label(s('bulk'))}
+        <DataTable caption='dev.components.table.caption' columns={withMenu} bulkActions={bulkActions} empty={{ text: 'dev.components.table.empty' }} source={{ queryKey: ['dev', 'sales-invoices', 'bulk'], endpoint: '/api/v1/dev/sales-invoices' }} />
+      </Example>
+      <Example>
+        {label(s('totals'))}
+        <DataTable caption='dev.components.table.caption' columns={invoiceColumns} totals perPage={25} empty={{ text: 'dev.components.table.empty' }} source={{ queryKey: ['dev', 'sales-invoices', 'totals'], endpoint: '/api/v1/dev/sales-invoices' }} />
+      </Example>
+    </Section>
+  );
+}
+
+// DataTable part 2 (PK-00-P4-16): the safe bulk actions and a row menu. The mocked delete refuses the
+// last ticked draft, so the bar shows a failed row with the server's message.
+const bulkActions: BulkAction<SalesInvoice>[] = [
+  { key: 'print', run: async (ids) => void toast.show({ message: i18n.t('dev.components.table.printed', { count: ids.length }), tone: 'information' }) },
+  { key: 'export', run: async (ids) => void toast.show({ message: i18n.t('dev.components.table.exported', { count: ids.length }), tone: 'information' }) },
+  {
+    key: 'deleteDrafts',
+    enabled: (rows) => rows.every((row) => row.status === 'draft'),
+    run: async (ids) => {
+      await wait(800);
+      return { failed: ids.length > 1 ? [{ id: ids.at(-1)!, message: i18n.t('dev.components.table.notDraft') }] : [] };
+    },
+  },
+];
+
+const withMenu: Column<SalesInvoice>[] = [
+  ...invoiceColumns,
+  {
+    key: 'actions',
+    header: 'table.rowActions',
+    type: 'actions',
+    actions: (row) => [
+      { key: 'open', label: 'dev.components.table.rowOpen', icon: RiEyeLine, onSelect: () => toast.show({ message: row.number ?? row.partner.name, tone: 'information' }) },
+      ...(row.status === 'draft' ? [{ key: 'delete', label: 'dev.components.table.rowDelete', icon: RiDeleteBinLine, tone: 'error' as const, onSelect: () => {} }] : []),
+    ],
+  },
+];
+
+const filterFields: FilterField[] = [
+  { kind: 'search', label: 'dev.components.filters.searchInvoices' },
+  {
+    kind: 'select',
+    name: 'status',
+    label: 'dev.components.filters.status',
+    options: (['draft', 'approved', 'partially_paid', 'paid', 'cancelled'] as const).map((state) => ({ value: state, label: `status.invoice.${state}` })),
+  },
+  {
+    kind: 'dateRange',
+    name: 'date',
+    label: 'dev.components.filters.date',
+    quick: { month: { from: '2026-11-01', to: '2026-11-30' }, period: { from: '2026-11-01', to: '2026-11-30' }, year: { from: '2026-01-01', to: '2026-12-31' } },
+  },
+  { kind: 'toggle', name: 'overdue', label: 'dev.components.filters.overdue' },
+];
+
+/** FilterBar (PK-00-P4-16) over the DataTable that reads its filters from the address. */
+function Filters() {
+  const { t } = useTranslation();
+  return (
+    <Section name='FilterBar'>
+      <p className='text-paragraph-sm text-text-sub-600'>{t('dev.components.filters.note')}</p>
+      <FilterBar fields={filterFields} />
+      <DataTable caption='dev.components.table.caption' columns={invoiceColumns} urlFilters totals empty={{ text: 'dev.components.filters.empty' }} source={{ queryKey: ['dev', 'sales-invoices', 'filtered'], endpoint: '/api/v1/dev/sales-invoices' }} />
     </Section>
   );
 }
@@ -299,6 +366,8 @@ export function SharedComponents() {
         <Inputs />
 
         <Tables />
+
+        <Filters />
 
         <Section name='ConfirmDialog'>
           <p className='text-paragraph-sm text-text-sub-600'>{d('note')}</p>
