@@ -3,6 +3,7 @@
 namespace Tests\Arch\fixtures\money\Modules\Trade\Services;
 
 use App\Support\Money;
+use Tests\Arch\fixtures\tenancy\Modules\Trade\Models\Invoice;
 
 class Totals
 {
@@ -38,13 +39,15 @@ class Totals
     }
 
     /** Floats by name, sums that return floats, and bcmath outside Money (ponytail-audit, PK-00-P7-01). */
-    public function alsoWrong(object $lines, string $cost, string $tax): string
+    public function alsoWrong(object $lines, string $cost, string $tax, int $costCenterId, int $taxCount, int $fee_ids): string
     {
         $casts = ['total' => 'float', 'rate' => 'double', 'fee' => 'real'];
         $sum = $lines->sum('debit').$lines->avg('credit').$lines->average('total');
         $flat = array_sum([$cost]).array_product([$tax]).bcadd($cost, $tax, 2);
         $net = $cost - $tax;
+        $static = Invoice::sum('total');
+        $notAmounts = $costCenterId + 1 + $taxCount - $fee_ids;
 
-        return $sum.$flat.$net.count($casts);
+        return $sum.$flat.$net.$static.$notAmounts.count($casts);
     }
 }

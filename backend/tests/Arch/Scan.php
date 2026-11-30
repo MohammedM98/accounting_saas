@@ -73,13 +73,14 @@ final class Scan
     public const RAW_METHODS = ['getConnection', 'resolveConnection', 'getPdo', 'getReadPdo', 'getRawPdo',
         'getRawReadPdo', 'getQuery', 'getBaseQuery', 'toBase'];
 
-    /** Join methods of the query builder; in Modules/ each must name tenant_id in its arguments. */
+    /** Join methods of the query builder; in Modules/ each must name the joined table's tenant_id in its arguments. */
     private const JOINS = ['join', 'leftJoin', 'rightJoin', 'crossJoin', 'joinWhere', 'leftJoinWhere', 'rightJoinWhere',
         'joinSub', 'leftJoinSub', 'rightJoinSub', 'crossJoinSub', 'joinLateral', 'leftJoinLateral', 'straightJoin',
         'straightJoinWhere', 'straightJoinSub'];
 
     /** Database connections a class can be handed by the container; refused in Modules/. */
-    private const CONNECTIONS = ['ConnectionInterface', 'ConnectionResolverInterface', 'DatabaseManager'];
+    private const CONNECTIONS = ['ConnectionInterface', 'ConnectionResolverInterface', 'ConnectionResolver', 'DatabaseManager',
+        'Connection', 'MySqlConnection'];
 
     /** Pivot relations, refused everywhere: attach, sync and detach write the pivot table without tenant_id. */
     private const PIVOTS = ['belongsToMany', 'morphToMany', 'morphedByMany'];
@@ -194,8 +195,9 @@ final class Scan
 
     /**
      * R-08: the UNSCOPED names, DB::table(, DB::query(, ->table( and the PIVOTS anywhere under
-     * $root, and raw SQL (DB::select( and the rest of RAW_SQL), the RAW_METHODS, a join that names
-     * no tenant_id and an injected connection (CONNECTIONS, app('db')) under its Modules folder.
+     * $root, and raw SQL (DB::select( and the rest of RAW_SQL), the RAW_METHODS, a join that does
+     * not name the joined table's tenant_id, and a connection (CONNECTIONS, 'db', 'db.connection')
+     * under its Modules folder.
      *
      * @return list<string>
      */
@@ -218,17 +220,21 @@ final class Scan
                 && ($t[$i - 1] ?? null)?->is(T_DOUBLE_COLON)) {
                 return '::resolveConnection(';
             }
-            // A join filters only the model's own table: the other side must match tenant_id too.
-            if ($modules && self::isMethodCall($t, $i, self::JOINS) && ! self::argumentsName($t, $i + 1, 'tenant_id')) {
-                return "->{$t[$i]->text}( without tenant_id";
+            // The company scope filters only the model's own table: a join must match the joined
+            // table's tenant_id (`partners.tenant_id`, or the alias's) in its own arguments.
+            if ($modules && self::isCallOn($t, $i, self::JOINS)) {
+                $joined = self::joinedName($t, $i);
+                if (! self::argumentsName($t, $i + 1, "{$joined}.tenant_id")) {
+                    return "{$t[$i - 1]->text}{$t[$i]->text}( without {$joined}.tenant_id";
+                }
             }
-            // A connection taken by injection runs raw SQL as DB:: does.
-            if ($modules && self::isName($t[$i], self::CONNECTIONS)) {
+            // A connection, by type or from the container ('db', 'db.connection'), runs raw SQL as DB:: does.
+            if ($modules && self::isName($t[$i], self::CONNECTIONS) && ! self::isCall($t, $i)
+                && ! ($t[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON])) {
                 return self::last($t[$i]->text);
             }
-            if ($modules && self::isFunctionCall($t, $i, ['app', 'resolve'])
-                && in_array(trim($t[$i + 2]->text ?? '', '\'"'), ['db', 'db.connection'], true)) {
-                return "{$t[$i]->text}({$t[$i + 2]->text})";
+            if ($modules && $t[$i]->is(T_CONSTANT_ENCAPSED_STRING) && in_array(trim($t[$i]->text, '\'"'), ['db', 'db.connection'], true)) {
+                return $t[$i]->text;
             }
 
             return null;
@@ -262,8 +268,8 @@ final class Scan
             if ($token->is(T_CONSTANT_ENCAPSED_STRING) && in_array(strtolower(trim($token->text, '\'"')), ['float', 'double', 'real'], true)) {
                 return "float cast {$token->text}";
             }
-            if (self::isMethodCall($t, $i, ['sum', 'avg', 'average'])) {
-                return "->{$token->text}(";
+            if (self::isCallOn($t, $i, ['sum', 'avg', 'average'])) {
+                return "{$t[$i - 1]->text}{$token->text}(";
             }
             if ($token->is(self::ARITHMETIC)) {
                 foreach ([...self::operandBefore($t, $i), ...self::operandAfter($t, $i)] as $name) {
@@ -747,6 +753,49 @@ final class Scan
     }
 
     /**
+     * A method or static call of one of $names (`->join(`, `?->join(`, `Invoice::join(`).
+     *
+     * @param  list<PhpToken>  $t
+     * @param  list<string>  $names
+     */
+    private static function isCallOn(array $t, int $i, array $names): bool
+    {
+        return self::isName($t[$i], $names) && self::isCall($t, $i)
+            && ($t[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON]);
+    }
+
+    /**
+     * The name a join gives the joined table: its alias (`'partners as p'` gives p) or its name,
+     * from the first argument, or the second of a *Sub or *Lateral join; '?' when it is not a
+     * plain string, so the join is refused until reviewed.
+     *
+     * @param  list<PhpToken>  $t
+     */
+    private static function joinedName(array $t, int $i): string
+    {
+        $position = preg_match('/(Sub|Lateral)$/', $t[$i]->text) === 1 ? 2 : 1;
+        for ($j = $i + 2, $depth = 0, $argument = 1; isset($t[$j]); $j++) {
+            $depth += match ($t[$j]->text) {
+                '(', '[' => 1, ')', ']' => -1, default => 0
+            };
+            if ($depth < 0) {
+                break;
+            }
+            if ($depth === 0 && $t[$j]->text === ',') {
+                $argument++;
+            } elseif ($argument === $position && $depth === 0 && $t[$j]->is(T_CONSTANT_ENCAPSED_STRING)
+                && in_array($t[$j + 1]->text ?? '', [',', ')'], true) && in_array($t[$j - 1]->text, [',', '('], true)) {
+                // 'partners as p' and 'partners p' name the alias last.
+                $words = explode(' ', (string) preg_replace('/\s+/', ' ', trim(trim($t[$j]->text, '\'"'))));
+
+                return $words[count($words) - 1];
+            }
+        }
+
+        return '?';
+    }
+
+    /**
      * Whether a string between the parenthesis at $open and its match contains $needle.
      *
      * @param  list<PhpToken>  $t
@@ -782,12 +831,13 @@ final class Scan
     /**
      * Named like an amount: contains amount, total, debit, credit, balance, price or discount, or
      * has the word rate, cost, tax, net, fee or vat (`$rate`, `$exchangeRate`, `exchange_rates`,
-     * `$netTotal`, `tax_amount`, but not `$generated` or `$network`).
+     * `$netTotal`, `tax_amount`, but not `$generated`, `$network`, `$costCenterId` or `$taxCount`).
      */
     private static function isAmountName(string $name): bool
     {
         $snake = strtolower((string) preg_replace('/([a-z0-9])([A-Z])/', '$1_$2', $name));
 
-        return preg_match('/amount|total|debit|credit|balance|price|discount|(^|_)(rates?|costs?|tax(es)?|net|fees?|vat)(_|$)/', $snake) === 1;
+        return preg_match('/amount|total|debit|credit|balance|price|discount|(^|_)(rates?|costs?|tax(es)?|net|fees?|vat)(_|$)/', $snake) === 1
+            && preg_match('/_(ids?|count)$/', $snake) === 0;
     }
 }

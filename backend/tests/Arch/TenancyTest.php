@@ -47,11 +47,16 @@ it('fails on its fixture', function () {
             "{$file}:35  fromQuery",
             "{$file}:36  setAllGlobalScopes",
             "{$file}:37  ->getBaseQuery(",
-            "{$report}:5  ConnectionInterface",
-            "{$report}:12  ConnectionInterface",
-            "{$report}:16  ->join( without tenant_id",
-            "{$report}:17  ->leftJoin( without tenant_id",
-            "{$report}:19  app('db')",
+            "{$report}:5  Connection",
+            "{$report}:6  ConnectionInterface",
+            "{$report}:13  ConnectionInterface",
+            "{$report}:17  ->join( without partners.tenant_id",
+            "{$report}:18  ->leftJoin( without partners.tenant_id",
+            "{$report}:20  'db'",
+            "{$report}:21  ::join( without partners.tenant_id",
+            "{$report}:22  ->join( without partners.tenant_id",
+            "{$report}:23  'db.connection'",
+            "{$report}:26  Connection",
         ]);
 });
 
