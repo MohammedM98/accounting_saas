@@ -233,4 +233,40 @@ describe("FilterBar", () => {
     await screen.findByText('1–25 من 30');
     expect(Object.fromEntries(asked.at(-1)!)).toEqual({ page: '1', per_page: '25' });
   });
+
+  it('a picker field writes filter[name] with the picked id', async () => {
+    const partners = [
+      { id: 7, code: 'C-001', name: 'شركة النور للمقاولات' },
+      { id: 9, code: 'C-002', name: 'صيدلية الشفاء' },
+    ];
+    server.use(
+      http.get('*/api/v1/partners', ({ request }) => {
+        const search = new URL(request.url).searchParams.get('search') ?? '';
+        const found = partners.filter((p) => p.code.includes(search) || p.name.includes(search));
+        return HttpResponse.json({ data: found, meta: { page: 1, per_page: 25, total: found.length } });
+      }),
+      http.get('*/api/v1/partners/:id', ({ params }) => HttpResponse.json({ data: partners.find((p) => String(p.id) === params.id) })),
+    );
+    const picker: FilterField = { kind: 'picker', name: 'partner_id', label: 'dev.components.filters.customer', endpoint: '/api/v1/partners', display: { code: 'code', name: 'name' } };
+    renderAt(
+      '/invoices?filter[partner_id]=9',
+      <>
+        <FilterBar fields={[picker]} />
+        <Address />
+      </>,
+    );
+
+    // A reload shows the party of the address, read from the server by its id.
+    const box = screen.getByRole('combobox', { name: 'العميل' });
+    await waitFor(() => expect(box).toHaveValue('صيدلية الشفاء'));
+
+    // Picking another writes its id; "مسح التصفية" removes it.
+    fireEvent.change(box, { target: { value: 'النور' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'C-001 شركة النور للمقاولات' }));
+    await waitFor(() => expect(address()).toBe('?filter[partner_id]=7'));
+    expect(box).toHaveValue('شركة النور للمقاولات');
+    fireEvent.click(screen.getByRole('button', { name: 'مسح التصفية' }));
+    await waitFor(() => expect(address()).toBe(''));
+    expect(box).toHaveValue('');
+  });
 });

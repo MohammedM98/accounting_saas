@@ -1,12 +1,13 @@
 import { delay, http, HttpResponse } from 'msw';
 import type { Money } from '@/lib/money';
 import { invoices } from './foundations';
+import { pickerPartners } from './pickers';
 
 // The list endpoint DataTable's example asks on /dev/components (PK-00-P4-15), answered as C4 says:
 // the mock is the server, so it sorts, filters and pages (PK-00-P4-16: `search`, `filter[status]`,
-// `filter[date_from]`, `filter[date_to]`, `filter[overdue]`) and gives `meta.totals`; amounts stay
-// strings with four places. Three more endpoints hold the other states: one that never answers,
-// one empty, one failing.
+// `filter[date_from]`, `filter[date_to]`, `filter[overdue]`; PK-00-P4-17: `filter[partner_id]`) and
+// gives `meta.totals`; amounts stay strings with four places. Three more endpoints hold the other
+// states: one that never answers, one empty, one failing.
 
 type Status = (typeof invoices)[number]['status'];
 
@@ -73,12 +74,15 @@ function filtered(url: URL): SalesInvoice[] {
   const status = q.get('filter[status]');
   const from = q.get('filter[date_from]');
   const to = q.get('filter[date_to]');
+  const partnerId = q.get('filter[partner_id]');
+  const partner = partnerId && pickerPartners.find((p) => String(p.id) === partnerId);
   return salesInvoices.filter(
     (row) =>
       (!search || (row.number ?? '').includes(search) || row.partner.name.includes(search)) &&
       (!status || row.status === status) &&
       (!from || row.invoice_date >= from) &&
       (!to || row.invoice_date <= to) &&
+      (!partnerId || (partner && row.partner.name === partner.name)) &&
       (q.get('filter[overdue]') !== '1' || (OPEN.includes(row.status) && row.due_date < TODAY)),
   );
 }
