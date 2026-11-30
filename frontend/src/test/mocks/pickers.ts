@@ -5,7 +5,8 @@ import { invoices } from './foundations';
 // finds by code or by name, 25 rows a page, and `GET …/{id}` gives one record. The accounts are the
 // final accounts of a seeded chart with the scenario's banks (tests section 6), more than one page.
 
-export type PickerAccount = { id: number; code: string; name_ar: string };
+/** `is_control`: a control account (receivables, payables), which takes a partner on a journal line (S2-06). */
+export type PickerAccount = { id: number; code: string; name_ar: string; is_control: boolean };
 export type PickerPartner = { id: number; code: string; name: string };
 
 const ACCOUNTS: [string, string][] = [
@@ -43,7 +44,12 @@ const ACCOUNTS: [string, string][] = [
   ['5302', 'فروقات التقريب'],
 ];
 
-export const pickerAccounts: PickerAccount[] = ACCOUNTS.map(([code, name_ar]) => ({ id: Number(code), code, name_ar }));
+export const pickerAccounts: PickerAccount[] = ACCOUNTS.map(([code, name_ar]) => ({
+  id: Number(code),
+  code,
+  name_ar,
+  is_control: code === '1102' || code === '2101',
+}));
 
 export const pickerPartners: PickerPartner[] = [...new Set(invoices.map((row) => row.partner))].map((name, i) => ({
   id: i + 1,
