@@ -35,6 +35,21 @@ const devRoutes: RouteObject[] = showDevPages
         lazy: async () => ({ Component: (await import('./dev/UiGallery')).UiGallery }),
       },
       {
+        path: '/dev/foundations/list',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/foundations/List')).ListFoundation }),
+      },
+      {
+        path: '/dev/foundations/report',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/foundations/Report')).ReportFoundation }),
+      },
+      {
+        path: '/dev/foundations/dashboard',
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('./dev/foundations/Dashboard')).DashboardFoundation }),
+      },
+      {
         path: '/dev/style',
         HydrateFallback: () => null,
         lazy: async () => ({ Component: (await import('./dev/StyleGuide')).StyleGuide }),

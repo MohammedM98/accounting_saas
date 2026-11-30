@@ -35,10 +35,13 @@ export function Panel({ alone = false, children }: { alone?: boolean; children: 
   );
 }
 
-/** The page inside the panel; `#content` is the skip link's target. */
+/**
+ * The page inside the panel; `#content` is the skip link's target. A column, so a page foundation
+ * can grow to the panel's foot and put its pager there.
+ */
 export function Content({ children }: { children: ReactNode }) {
   return (
-    <main id='content' tabIndex={-1} className='flex-1 px-4 py-5 outline-none sm:px-5'>
+    <main id='content' tabIndex={-1} className='flex flex-1 flex-col px-4 py-5 outline-none sm:px-5'>
       {children}
     </main>
   );
