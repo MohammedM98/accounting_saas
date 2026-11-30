@@ -7,7 +7,7 @@ use Tests\Arch\Scan;
 | named like an amount in app/Modules; no ->float( or ->double( in database/migrations.
 */
 
-it('fails on its fixture', function () {
+it('R-09 no float on money: fails on its fixture', function () {
     $file = 'tests/Arch/fixtures/money/Modules/Trade/Services/Totals.php';
     $migration = 'tests/Arch/fixtures/money/migrations/2026_01_01_000000_create_rates_table.php';
 
@@ -33,6 +33,6 @@ it('fails on its fixture', function () {
     ]);
 });
 
-it('passes on app/', function () {
+it('R-09 no float on money: passes on app/', function () {
     expect(Scan::money(Scan::backend().'/app/Modules', Scan::backend().'/database/migrations'))->toBe([]);
 });
