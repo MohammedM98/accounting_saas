@@ -13,6 +13,7 @@ use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
+use Tests\Arch\Scan;
 
 use function Pest\Laravel\getJson;
 use function Pest\Laravel\postJson;
@@ -200,6 +201,11 @@ it('every code of rules section 6 has its Arabic line in lang/ar/errors.php', fu
     expect(rulesErrorCodes())->toHaveCount(73)
         ->and($lines)->toBe(rulesErrorCodes())
         ->and(__('errors.unexpected'))->toBe(UNEXPECTED);
+});
+
+it('every rule CODE in app/ has its Arabic line, so its 422 never turns into a 500', function () {
+    expect(Scan::codesWithoutArabic(Scan::fixture('codes')))->toBe(['tests/Arch/fixtures/codes/Rules/Unknown.php:8  no_such_code'])
+        ->and(Scan::codesWithoutArabic(Scan::backend().'/app'))->toBe([]);
 });
 
 it('answers the other client errors in the shapes of conventions C4', function () {

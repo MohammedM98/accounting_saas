@@ -8,7 +8,7 @@ A package starts only when the one before it has closed (its `P8` step ticked). 
 
 | Order | Package | File | Weeks (A7) | Calendar weeks (B4) | Steps | Needs | Closes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | PK-00 Foundation and automation | [PK-00](packages/PK-00.md) | 1 | 1 | 33 | — | the approved design (B3) |
+| 1 | PK-00 Foundation and automation | [PK-00](packages/PK-00.md) | 1 | 1 | 34 | — | the approved design (B3) |
 | 2 | PK-01 Companies and sign-in | [PK-01](packages/PK-01.md) | 1 | 2 | 15 | PK-00 | |
 | 3 | PK-02 Users, roles and account security | [PK-02](packages/PK-02.md) | 0.5 | 3 | 20 | PK-01 | |
 | 4 | PK-03 Settings, numbering and audit log | [PK-03](packages/PK-03.md) | 0.5 | 3 | 19 | PK-02 | M1 Foundation |
@@ -21,7 +21,7 @@ A package starts only when the one before it has closed (its `P8` step ticked). 
 | 11 | PK-10 Subscriptions and platform owner | [PK-10](packages/PK-10.md) | 0.5 | 15 | 23 | PK-09 | |
 | 12 | PK-11 Data import and export | [PK-11](packages/PK-11.md) | 0.5 | 15 | 16 | PK-10 | |
 | 13 | PK-12 Production launch | [PK-12](packages/PK-12.md) | 1 | 16 | 20 | PK-11 | M5 Launch; version 1 (B7) |
-| | **Total** | | **16** | **16** | **314** | | |
+| | **Total** | | **16** | **16** | **315** | | |
 
 Each package has one step in each of `P1` (define), `P5` (security), `P7` (verify: the seven gates) and `P8` (close: tag and record), and as many as it needs in `P2` (database), `P3` (backend), `P4` (frontend) and `P6` (tests).
 
@@ -47,7 +47,7 @@ A working week is five days. "Needed per day" is the pace the planned weeks ask 
 
 | Package | Steps | Planned weeks | Planned days | Needed per day | Estimate in days | Estimate in weeks | Estimated end of week |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| PK-00 | 33 | 1 | 5 | 6.6 | 13.8 | 2.8 | 2.8 |
+| PK-00 | 34 | 1 | 5 | 6.8 | 13.8 | 2.8 | 2.8 |
 | PK-01 | 15 | 1 | 5 | 3.0 | 6.6 | 1.3 | 4.1 |
 | PK-02 | 20 | 0.5 | 2.5 | 8.0 | 8.6 | 1.7 | 5.8 |
 | PK-03 | 19 | 0.5 | 2.5 | 7.6 | 8.2 | 1.6 | 7.4 |
@@ -60,9 +60,9 @@ A working week is five days. "Needed per day" is the pace the planned weeks ask 
 | PK-10 | 23 | 0.5 | 2.5 | 9.2 | 9.8 | 2.0 | 24.2 |
 | PK-11 | 16 | 0.5 | 2.5 | 6.4 | 7.0 | 1.4 | 25.6 |
 | PK-12 | 20 | 1 | 5 | 4.0 | 13.6 | 2.7 | 28.3 |
-| **Total** | **314** | **16** | **80** | **3.9** | **141.4** | **28.3** | |
+| **Total** | **315** | **16** | **80** | **3.9** | **141.4** | **28.3** | |
 
-No package fits its planned weeks at a realistic pace, and the planned 16 weeks ask for 3.9 finished steps every working day for 80 days in a row. The packages furthest from their weeks are PK-02, PK-03, PK-10 and PK-11 (half a week each in A7, 16 to 23 steps each) and PK-00 (one week, 33 steps).
+No package fits its planned weeks at a realistic pace, and the planned 16 weeks ask for 3.9 finished steps every working day for 80 days in a row. The packages furthest from their weeks are PK-02, PK-03, PK-10 and PK-11 (half a week each in A7, 16 to 23 steps each) and PK-00 (one week, 34 steps).
 
 ### 3.2 The pace assumed, and why
 

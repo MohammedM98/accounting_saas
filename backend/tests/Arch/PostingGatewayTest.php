@@ -19,6 +19,7 @@ it('fails on its fixture', function () {
         "{$file}:18  table('journal_lines')",
         "{$file}:19  delete on journal_entries",
         "{$file}:20  ->journalEntry()…update(",
+        "{$file}:21  ->journalEntry…delete(",
     ]);
 });
 

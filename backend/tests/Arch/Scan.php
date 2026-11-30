@@ -4,6 +4,7 @@ namespace Tests\Arch;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Lang;
 use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -35,7 +36,21 @@ final class Scan
 
     /** Raw SQL through the DB facade; refused in Modules/, where the company-owned code lives. */
     private const RAW_SQL = ['select', 'selectOne', 'scalar', 'cursor', 'insert', 'update', 'delete',
-        'statement', 'unprepared', 'affectingStatement'];
+        'statement', 'unprepared', 'affectingStatement', 'selectFromWriteConnection', 'selectResultSets',
+        'connection', 'getPdo', 'getReadPdo', 'getRawPdo', 'getRawReadPdo'];
+
+    /**
+     * Method and static calls refused in Modules/: a raw connection, or the base query under a
+     * model query (both run SQL past the guards of TenantBuilder).
+     */
+    private const RAW_METHODS = ['getConnection', 'resolveConnection', 'getPdo', 'getReadPdo', 'getRawPdo',
+        'getRawReadPdo', 'getQuery', 'toBase'];
+
+    /** Pivot relations, refused everywhere: attach, sync and detach write the pivot table without tenant_id. */
+    private const PIVOTS = ['belongsToMany', 'morphToMany', 'morphedByMany'];
+
+    /** Names that drop the company scope, refused everywhere. */
+    private const UNSCOPED = ['withoutGlobalScope', 'withoutGlobalScopes', 'newQueryWithoutScopes', 'newModelQuery'];
 
     /** Functions that calculate; a controller calls none of them (conventions C3). */
     private const MATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',
@@ -61,6 +76,25 @@ final class Scan
         );
     }
 
+    /**
+     * Every rule CODE constant under $root whose code has no line in lang/ar/errors.php: such a
+     * rule turns its 422 into a 500 (ApiException refuses an unknown code). Needs the app booted.
+     *
+     * @return list<string>
+     */
+    public static function codesWithoutArabic(string $root): array
+    {
+        return self::scan($root, function (array $t, int $i): ?string {
+            if (! $t[$i]->is(T_CONST) || ! self::isName($t[$i + 1] ?? null, ['CODE']) || ($t[$i + 2] ?? null)?->text !== '='
+                || ! ($t[$i + 3] ?? null)?->is(T_CONSTANT_ENCAPSED_STRING)) {
+                return null;
+            }
+            $code = trim($t[$i + 3]->text, '\'"');
+
+            return Lang::has('errors.'.$code, 'ar') ? null : $code;
+        });
+    }
+
     public static function backend(): string
     {
         return dirname(__DIR__, 2);
@@ -72,15 +106,16 @@ final class Scan
     }
 
     /**
-     * R-08: withoutGlobalScope, withoutGlobalScopes, DB::table(, DB::query( and ->table( anywhere
-     * under $root, and raw SQL (DB::select( and the rest of RAW_SQL) under its Modules folder.
+     * R-08: the UNSCOPED names, DB::table(, DB::query(, ->table( and the PIVOTS anywhere under
+     * $root, and raw SQL (DB::select( and the rest of RAW_SQL) and the RAW_METHODS under its
+     * Modules folder.
      *
      * @return list<string>
      */
     public static function tenancy(string $root): array
     {
         return self::scan($root, function (array $t, int $i, string $path): ?string {
-            if (self::isName($t[$i], ['withoutGlobalScope', 'withoutGlobalScopes'])) {
+            if (self::isName($t[$i], self::UNSCOPED)) {
                 return $t[$i]->text;
             }
             $modules = str_starts_with($path, 'Modules/');
@@ -88,7 +123,16 @@ final class Scan
                 return "DB::{$t[$i + 2]->text}(";
             }
 
-            return self::isMethodCall($t, $i, ['table']) ? '->table(' : null;
+            $methods = $modules ? ['table', ...self::PIVOTS, ...self::RAW_METHODS] : ['table', ...self::PIVOTS];
+            if (self::isMethodCall($t, $i, $methods)) {
+                return "->{$t[$i]->text}(";
+            }
+            if ($modules && self::isName($t[$i], ['resolveConnection']) && self::isCall($t, $i)
+                && ($t[$i - 1] ?? null)?->is(T_DOUBLE_COLON)) {
+                return '::resolveConnection(';
+            }
+
+            return null;
         });
     }
 
@@ -158,10 +202,13 @@ final class Scan
                     return "{$model}::…{$write}(";
                 }
             }
-            if ($token->is(T_STRING) && preg_match('/^journal/i', $token->text) === 1 && self::isCall($t, $i)
+            // A journal relation, called ($x->journalEntry()) or read as a property ($x->journalEntry).
+            if ($token->is(T_STRING) && preg_match('/^journal/i', $token->text) === 1
                 && ($t[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR])
                 && ($write = self::writeInStatement($t, $i + 1)) !== null) {
-                return "->{$token->text}()…{$write}(";
+                $call = self::isCall($t, $i) ? '()' : '';
+
+                return "->{$token->text}{$call}…{$write}(";
             }
             if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE])
                 && preg_match('/journal_(entries|lines)/i', $token->text, $table) === 1) {

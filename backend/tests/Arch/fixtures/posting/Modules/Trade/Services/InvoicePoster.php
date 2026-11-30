@@ -18,6 +18,7 @@ class InvoicePoster
         DB::table('journal_lines')->insert(['debit' => '1.0000']);
         DB::statement('delete from journal_entries where id = 1');
         $this->invoice()->journalEntry()->update(['state' => 'reversed']);
+        $this->invoice()->journalEntry->delete();
         Line::create([]);
     }
 
