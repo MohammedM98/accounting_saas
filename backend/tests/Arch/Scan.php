@@ -2,6 +2,9 @@
 
 namespace Tests\Arch;
 
+use Illuminate\Database\Eloquent;
+use Illuminate\Database\Eloquent\Relations;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Lang;
@@ -17,13 +20,36 @@ use RecursiveIteratorIterator;
  */
 final class Scan
 {
-    /** Write methods of an Eloquent model or its query builder (R-10). */
-    private const WRITES = [
-        'create', 'createQuietly', 'forceCreate', 'forceCreateQuietly', 'createMany', 'insert', 'insertOrIgnore',
-        'insertGetId', 'insertUsing', 'update', 'updateOrCreate', 'updateOrInsert', 'updateQuietly', 'upsert',
-        'firstOrCreate', 'createOrFirst', 'save', 'saveQuietly', 'saveMany', 'increment', 'decrement',
-        'delete', 'deleteQuietly', 'forceDelete', 'destroy', 'truncate', 'restore', 'touch',
+    /**
+     * Write methods of an Eloquent model, its query builders, relations and traits (R-10). The test
+     * "names every write method of Eloquent" holds this list against the framework's own methods.
+     */
+    public const WRITES = [
+        'create', 'createQuietly', 'createMany', 'createManyQuietly', 'createOrFirst', 'createOrRestore',
+        'forceCreate', 'forceCreateQuietly', 'forceCreateMany', 'forceCreateManyQuietly', 'firstOrCreate',
+        'insert', 'insertOrIgnore', 'insertGetId', 'insertUsing', 'insertOrIgnoreUsing', 'insertOrIgnoreReturning',
+        'fillAndInsert', 'fillAndInsertGetId', 'fillAndInsertOrIgnore',
+        'update', 'updateQuietly', 'updateOrFail', 'updateOrCreate', 'updateOrInsert', 'updateFrom', 'rawUpdate', 'upsert',
+        'save', 'saveQuietly', 'saveOrFail', 'saveOrIgnore', 'saveMany', 'saveManyQuietly', 'push', 'pushQuietly',
+        'increment', 'incrementEach', 'incrementOrCreate', 'decrement', 'decrementEach',
+        'delete', 'deleteQuietly', 'deleteOrFail', 'forceDelete', 'forceDeleteQuietly', 'destroy', 'forceDestroy',
+        'truncate', 'prune', 'pruneAll', 'restore', 'restoreQuietly', 'restoreOrCreate',
+        'touch', 'touchQuietly', 'touchOwners', 'touchIfTouching',
+        'attach', 'attachOrFail', 'detach', 'detachOrFail', 'sync', 'syncOrFail', 'syncWithoutDetaching',
+        'syncWithoutDetachingOrFail', 'syncWithPivotValues', 'syncWithPivotValuesOrFail', 'toggle', 'toggleOrFail',
+        'updateExistingPivot', 'updateExistingPivotOrFail',
     ];
+
+    /** Named like a write, but only an event hook, a column name, a lock or bookkeeping in memory. */
+    public const NOT_WRITES = ['created', 'saved', 'updated', 'deleted', 'restored', 'forceDeleted', 'softDeleted',
+        'createdAt', 'updatedAt', 'relatedUpdatedAt', 'touches', 'updateTimestamps', 'syncChanges', 'syncOriginal',
+        'syncOriginalAttribute', 'syncOriginalAttributes', 'createModelByType', 'fillForInsert', 'bootSoftDeletes',
+        'initializeSoftDeletes', 'throughParentSoftDeletes', 'getCreatedAtColumn', 'getUpdatedAtColumn',
+        'getDeletedAtColumn', 'getQualifiedCreatedAtColumn', 'getQualifiedUpdatedAtColumn', 'getQualifiedDeletedAtColumn',
+        'setCreatedAt', 'setUpdatedAt', 'getIncrementing', 'setIncrementing', 'getTouchedRelations',
+        'setTouchedRelations', 'isIgnoringTouch', 'withoutTouching', 'withoutTouchingOn', 'lockForUpdate',
+        'lockForNoKeyUpdate', 'refreshForUpdate', 'onDelete', 'whereAttachedTo', 'orWhereAttachedTo',
+        'withSavepointIfNeeded'];
 
     /** Arithmetic operators (R-09, conventions C3): + - * / and also % and **, with their short forms. */
     private const ARITHMETIC = ['+', '-', '*', '/', '%', T_POW, T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL,
@@ -43,14 +69,36 @@ final class Scan
      * Method and static calls refused in Modules/: a raw connection, or the base query under a
      * model query (both run SQL past the guards of TenantBuilder).
      */
-    private const RAW_METHODS = ['getConnection', 'resolveConnection', 'getPdo', 'getReadPdo', 'getRawPdo',
-        'getRawReadPdo', 'getQuery', 'toBase'];
+    public const RAW_METHODS = ['getConnection', 'resolveConnection', 'getPdo', 'getReadPdo', 'getRawPdo',
+        'getRawReadPdo', 'getQuery', 'getBaseQuery', 'toBase'];
 
     /** Pivot relations, refused everywhere: attach, sync and detach write the pivot table without tenant_id. */
     private const PIVOTS = ['belongsToMany', 'morphToMany', 'morphedByMany'];
 
-    /** Names that drop the company scope, refused everywhere. */
-    private const UNSCOPED = ['withoutGlobalScope', 'withoutGlobalScopes', 'newQueryWithoutScopes', 'newModelQuery'];
+    /**
+     * Names that drop the company scope, refused everywhere. The test "names every method of
+     * Eloquent that drops the company scope" holds this list against the framework's own methods.
+     */
+    public const UNSCOPED = ['withoutGlobalScope', 'withoutGlobalScopes', 'withoutGlobalScopesExcept',
+        'newQueryWithoutScope', 'newQueryWithoutScopes', 'newQueryForRestoration', 'newModelQuery', 'toQuery',
+        'rawUpdate', 'fromQuery', 'setAllGlobalScopes'];
+
+    /**
+     * The other methods of Eloquent named after scopes, queries or raw SQL: each keeps the company
+     * scope (it adds to a scoped query, reads, or describes the model), or is refused another way
+     * (newPivotQuery: pivot relations, PIVOTS).
+     */
+    public const KEEPS_SCOPE = ['addGlobalScope', 'addGlobalScopes', 'addNestedHavingQuery', 'addNestedWhereQuery',
+        'addWhereExistsQuery', 'afterQuery', 'applyAfterQueryCallbacks', 'applyBeforeQueryCallbacks', 'applyScopes',
+        'baseSole', 'beforeQuery', 'bootHasGlobalScopes', 'callNamedScope', 'ddRawSql', 'dumpRawSql', 'fromRaw',
+        'getAllGlobalScopes', 'getGlobalScope', 'getGlobalScopes', 'getRawBindings', 'getRawOriginal',
+        'getRelationExistenceCountQuery', 'getRelationExistenceQuery', 'getRelationExistenceQueryForSelfJoin',
+        'getRelationExistenceQueryForSelfRelation', 'getRelationExistenceQueryForThroughSelfRelation', 'groupByRaw',
+        'hasGlobalScope', 'hasNamedScope', 'havingRaw', 'newPivotQuery', 'newQuery', 'newQueryWithoutRelationships',
+        'orHavingRaw', 'orWhereIntegerInRaw', 'orWhereIntegerNotInRaw', 'orWhereRaw', 'orderByRaw', 'query', 'raw',
+        'rawValue', 'registerGlobalScopes', 'removedScopes', 'resolveGlobalScopeAttributes', 'resolveRouteBindingQuery',
+        'scopes', 'selectRaw', 'setQuery', 'setRawAttributes', 'toRawSql', 'whereIntegerInRaw', 'whereIntegerNotInRaw',
+        'whereRaw', 'withGlobalScope'];
 
     /** Functions that calculate; a controller calls none of them (conventions C3). */
     private const MATH = ['bcadd', 'bcsub', 'bcmul', 'bcdiv', 'bcmod', 'bcpow', 'bcpowmod', 'bcsqrt', 'bccomp',
@@ -93,6 +141,30 @@ final class Scan
 
             return Lang::has('errors.'.$code, 'ar') ? null : $code;
         });
+    }
+
+    /**
+     * The public methods of Eloquent's model, query builders, relations and model traits whose name
+     * matches $pattern, read from the installed framework, so a method a Laravel update adds is seen.
+     *
+     * @return list<string>
+     */
+    public static function eloquentMethods(string $pattern): array
+    {
+        $names = [];
+        foreach ([Eloquent\Model::class, Eloquent\Builder::class, QueryBuilder::class, Eloquent\Collection::class,
+            Relations\Relation::class, Relations\HasOneOrMany::class, Relations\HasOneOrManyThrough::class,
+            Relations\BelongsTo::class, Relations\BelongsToMany::class, Relations\MorphTo::class,
+            Eloquent\SoftDeletes::class, Eloquent\Prunable::class, Eloquent\MassPrunable::class] as $class) {
+            foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+                if (preg_match($pattern, $method->name) === 1) {
+                    $names[$method->name] = $method->name;
+                }
+            }
+        }
+        sort($names);
+
+        return $names;
     }
 
     public static function backend(): string

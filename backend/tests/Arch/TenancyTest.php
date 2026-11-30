@@ -41,6 +41,14 @@ it('fails on its fixture', function () {
             "{$file}:27  ::resolveConnection(",
             "{$file}:28  newQueryWithoutScopes",
             "{$file}:29  newModelQuery",
+            "{$file}:30  withoutGlobalScopesExcept",
+            "{$file}:31  newQueryWithoutScope",
+            "{$file}:32  newQueryForRestoration",
+            "{$file}:33  toQuery",
+            "{$file}:34  rawUpdate",
+            "{$file}:35  fromQuery",
+            "{$file}:36  setAllGlobalScopes",
+            "{$file}:37  ->getBaseQuery(",
         ]);
 });
 
@@ -52,6 +60,12 @@ arch('passes on app/: every model uses BelongsToTenant', function () {
 
 it('passes on app/: no query skips the company scope', function () {
     expect(Scan::tenancy(Scan::backend().'/app'))->toBe([]);
+});
+
+it('names every method of Eloquent that drops the company scope', function () {
+    // Every method named after a scope, a query or raw SQL is refused, or listed as keeping the scope.
+    expect(array_diff(Scan::eloquentMethods('/scope|query|base|raw/i'), Scan::UNSCOPED, Scan::RAW_METHODS, Scan::KEEPS_SCOPE))
+        ->toBe([]);
 });
 
 it('excuses one finding per allow-list reason, no more', function () {

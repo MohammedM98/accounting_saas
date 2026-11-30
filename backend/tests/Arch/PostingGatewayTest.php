@@ -20,7 +20,19 @@ it('fails on its fixture', function () {
         "{$file}:19  delete on journal_entries",
         "{$file}:20  ->journalEntry()…update(",
         "{$file}:21  ->journalEntry…delete(",
+        "{$file}:23  JournalLine::…incrementEach(",
+        "{$file}:24  JournalEntry::…forceDeleteQuietly(",
+        "{$file}:25  JournalEntry::…pushQuietly(",
+        "{$file}:26  JournalLine::…fillAndInsert(",
     ]);
+});
+
+it('names every write method of Eloquent', function () {
+    // A write verb anywhere in the name (fillAndInsert, rawUpdate): a write, or listed as not one.
+    $writes = '/create|insert|update|upsert|save|push|increment|decrement|delete|destroy|truncate|restore|touch'
+        .'|attach|detach|sync|toggle|prune/i';
+
+    expect(array_diff(Scan::eloquentMethods($writes), Scan::WRITES, Scan::NOT_WRITES))->toBe([]);
 });
 
 it('passes on app/', function () {

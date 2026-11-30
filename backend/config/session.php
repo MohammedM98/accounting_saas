@@ -169,7 +169,11 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // SB-06: Secure on every server, even if its .env forgets the line or leaves it blank; only a
+    // developer's machine and the tests (and the stack, over plain http, which sets false) go without.
+    'secure' => in_array(env('SESSION_SECURE_COOKIE'), [null, ''], true)
+        ? ! in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)
+        : (bool) env('SESSION_SECURE_COOKIE'),
 
     /*
     |--------------------------------------------------------------------------

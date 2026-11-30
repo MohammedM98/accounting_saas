@@ -69,11 +69,11 @@ jobs:
       # once frontend/ exists, and the secret scan.
       - name: All checks
         run: ./scripts/check.sh
-      # Until PK-01-P6-02: the flow wireframes and the print layout, which need no backend
-      # (PK-00-P4-11, PK-00-P4-19, docs/tests.md 9.1).
-      - name: Playwright, flow wireframes and print layout
+      # Until PK-01-P6-02: the flow wireframes, the print layout and the pages under the style policy
+      # of SB-10, which need no backend (PK-00-P4-11, PK-00-P4-19, PK-00-P5-01, docs/tests.md 9.1).
+      - name: Playwright, flow wireframes, print layout and the policy
         working-directory: frontend
-        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts --trace off
+        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts e2e/csp.spec.ts --trace off
 
   # The production-like Docker Compose stack that stands in for staging during PK-00 and PK-01
   # (owner's decision 2, docs/tests.md 9.1): built, started, migrated and smoke-tested on every push.

@@ -107,18 +107,18 @@ Each item's Test line of [the rules](rules.md) section 3 is the full description
 
 | Item | Test file (package) | Test names |
 | --- | --- | --- |
-| SB-01 Sign-in required | `backend/tests/Feature/Security/AuthenticationTest.php` (PK-01) | `SB-01 every route but the public list needs sign-in` |
+| SB-01 Sign-in required | `backend/tests/Feature/Security/RoutesTest.php` (PK-00, `PK-00-P5-01`); `backend/tests/Feature/Security/AuthenticationTest.php` (PK-01) | `SB-01 no route is outside the public list or the sign-in group`; `SB-01 every route but the public list needs sign-in` |
 | SB-02 Every endpoint is authorized by an ability | `backend/tests/Feature/Security/AuthorizationTest.php`, `backend/tests/Arch/PolicyTest.php` (PK-02) | `SB-02 every action is refused to a role without the ability` |
 | SB-03 Every query is limited to the company | `backend/tests/Rules/R08Test.php` (PK-01) | the R-08 tests, shared, and every endpoint's own other-company test (conventions C3) |
 | SB-04 All input passes a Form Request | `backend/tests/Arch/InputTest.php` (PK-00); `backend/tests/Feature/Security/MassAssignmentTest.php` (PK-02, then PK-04 to PK-08 add their routes) | `SB-04 every controller with input takes a Form Request`; `SB-04 ignores tenant_id, is_owner and is_platform_owner on the user routes`, and each later package's `SB-04 ignores … on the … routes`; rules SB-04's `SB-04 ignores fields that are not listed` is their sum |
 | SB-05 Rate limits | `backend/tests/Feature/Security/RateLimitTest.php` (PK-01; PK-02 adds the `forgot-password` and `two-factor` limiters, PK-11 `export` and `import`) | `SB-05 limits sign-in, registration, verification and API calls` (`PK-01-P3-03`); rules SB-05's `SB-05 limits sign-in, reset, two-factor and API calls` names the whole item, which `PK-01-P1-01` updates with the registration limit |
-| SB-06 Cookies, CSRF and CORS | `backend/tests/Feature/Security/SessionTest.php` (PK-01) | `SB-06 refuses requests without CSRF and from other origins` |
+| SB-06 Cookies, CSRF and CORS | `backend/tests/Feature/Security/ConfigTest.php` (PK-00, `PK-00-P5-01`); `backend/tests/Feature/Security/SessionTest.php` (PK-01) | `SB-06 the session cookie is HttpOnly, Secure and SameSite=Lax on a server`; `SB-06 refuses requests without CSRF and from other origins` |
 | SB-07 Passwords and sessions | `backend/tests/Feature/Security/SessionTest.php` (PK-01; PK-02 the password change); `backend/tests/Feature/Core/TwoFactorTest.php` (PK-03 the two-factor requirement) | `SB-07 locks after five failures and ends sessions on password change`; `SB-07 refuses every company route to a user without two-factor when the company requires it` |
 | SB-08 Responses list their fields | `backend/tests/Feature/Security/ResponseTest.php` (PK-00) | `SB-08 leaks no secret and no internal error` |
 | SB-09 Uploads | `backend/tests/Feature/Security/UploadTest.php` (PK-07) | `SB-09 refuses wrong files and serves only to the company` |
-| SB-10 No raw HTML, and the security headers | `backend/tests/Feature/Security/HeadersTest.php` (PK-00) | `SB-10 sets every security header` |
+| SB-10 No raw HTML, and the security headers | `backend/tests/Feature/Security/HeadersTest.php`, `frontend/e2e/csp.spec.ts`, `frontend/src/test/production-build.test.ts` (PK-00) | `SB-10 sets every security header`, `SB-10 both web servers send the same five headers on every answer`; `SB-10 the pages run under the policy and nothing is refused`, `SB-10 an open select locks the page behind it under the policy`; `SB-10 index.html has no inline script or style, which the policy would refuse` |
 | SB-11 Security events are logged | `backend/tests/Feature/Security/SecurityLogTest.php` (PK-03) | `SB-11 logs every security event` |
-| SB-12 Secrets, debug and dependencies | `scripts/check.sh`, `backend/tests/Feature/Security/ConfigTest.php` (PK-00) | the audits and the secret scan of `check.sh`; `SB-12 runs with debug off in production` |
+| SB-12 Secrets, debug and dependencies | `scripts/check.sh`, `backend/tests/Feature/Security/ConfigTest.php`, `frontend/src/test/production-build.test.ts` (PK-00) | the audits and the secret scan of `check.sh`; `SB-12 runs with debug off in production`; `a production build has no /dev route and no MSW code` |
 
 ## 3. Isolation test
 
@@ -145,9 +145,9 @@ All in `backend/tests/Arch/`. Each scan runs on its fixture in `backend/tests/Ar
 
 | Test file | What it proves | Package |
 | --- | --- | --- |
-| `PostingGatewayTest.php` | No class outside `App\Modules\Accounting\Services\PostingService` uses the write methods of the journal models, and no string with `journal_entries` or `journal_lines` sits inside `DB::table(`, `insert`, `update` or `delete` anywhere else in `app/` (R-10); `only YearCloseService calls postClosing`, `only document services call reverseForDocument` | PK-00, PK-05 |
+| `PostingGatewayTest.php` | No class outside `App\Modules\Accounting\Services\PostingService` uses the write methods of the journal models, and no string with `journal_entries` or `journal_lines` sits inside `DB::table(`, `insert`, `update` or `delete` anywhere else in `app/` (R-10); `names every write method of Eloquent` holds the scan's write list against the installed framework (`PK-00-P5-01`); `only YearCloseService calls postClosing`, `only document services call reverseForDocument` | PK-00, PK-05 |
 | `MoneyTest.php` | No `float` type hint, `(float)`, `floatval(`, `round(`, `number_format(`, and no `+ - * /` on a variable named like an amount (`amount`, `total`, `debit`, `credit`, `balance`, `price`, `rate`) in `app/Modules`; no `->float(` or `->double(` in `database/migrations` (R-09). The frontend lint forbids `parseFloat` and `Number(` on amount fields (`frontend/src/test/lint.test.ts`) | PK-00 |
-| `TenancyTest.php` | Every model in `app/Modules/*/Models` except `Tenant` and `Plan` uses `BelongsToTenant`; `withoutGlobalScope`, `withoutGlobalScopes` and `DB::table(` only in the allow-list (R-08) | PK-00 |
+| `TenancyTest.php` | Every model in `app/Modules/*/Models` except `Tenant` and `Plan` uses `BelongsToTenant`; `withoutGlobalScope`, `withoutGlobalScopes` and `DB::table(` only in the allow-list (R-08); `names every method of Eloquent that drops the company scope` holds the scan's list against the installed framework (`PK-00-P5-01`) | PK-00 |
 | `ControllerTest.php` (added by this file) | Controllers do not query and do not calculate: no class in `app/Modules/*/Http/Controllers` calls `DB::`, `::query(`, `::where(`, `->where(`, `::find(`, `->get(`, `->sum(` or `Money::` (conventions C3: authorize, call one service method, return a resource) | PK-00 (section 12, point 4) |
 | `InputTest.php` | `SB-04 every controller with input takes a Form Request` | PK-00 |
 | `ResponseShapeTest.php` | Every controller returns an API Resource, never a model (conventions C3) | PK-00 |
@@ -205,7 +205,7 @@ The company of [scenario.json](scenario.json) is built and every report is compa
 | F4 Purchase to payment | `invoices.spec.ts` › `F4 approves a purchase invoice and refuses its number twice`; `vouchers.spec.ts` › `F4 pays and the cash box cannot go below zero` |
 | F5 Return | `invoices.spec.ts` › `F5 returns part of an invoice` |
 | F6 Accounting and month end | `frontend/e2e/journal.spec.ts` › `F6 posts a balanced entry and lands on its view`, `an unbalanced entry is refused on posting`, `the ledger shows the running balance`, `a reversal cancels in the ledger`, `a locked period refuses a new entry`; `frontend/e2e/reports.spec.ts` › `the dashboard opens the income statement of a month`, `F6 ends in a locked period from the trial balance`, `the balance sheet balances`, `print and export answer files`, `data entry reaches only the party reports` |
-| The shell and every page | `frontend/e2e/flows.spec.ts` › `F1 to F6 can each be clicked from the first page to the last` (the wireframes of PK-00); `frontend/e2e/shell.spec.ts` › `each role sees its sections and home`, `error variants show`, `SB-10 user text is never run as HTML`, `no horizontal scroll at 390`; `frontend/e2e/print.spec.ts` › `the print layout fits A4 right to left`; `frontend/e2e/subscription.spec.ts` › `a trial shows its days`, `an expired company is read-only`, `the platform owner records a paid period`, `a blocked company is signed out`; `frontend/e2e/guide.spec.ts` › `every page of the guide opens and its screenshots load`; `frontend/e2e/design-review.spec.ts` (screenshots for the owner, not a gate) |
+| The shell and every page | `frontend/e2e/flows.spec.ts` › `F1 to F6 can each be clicked from the first page to the last` (the wireframes of PK-00); `frontend/e2e/shell.spec.ts` › `each role sees its sections and home`, `error variants show`, `SB-10 user text is never run as HTML`, `no horizontal scroll at 390`; `frontend/e2e/print.spec.ts` › `the print layout fits A4 right to left`; `frontend/e2e/csp.spec.ts` › `SB-10 the pages run under the policy and nothing is refused`, `SB-10 an open select locks the page behind it under the policy`; `frontend/e2e/subscription.spec.ts` › `a trial shows its days`, `an expired company is read-only`, `the platform owner records a paid period`, `a blocked company is signed out`; `frontend/e2e/guide.spec.ts` › `every page of the guide opens and its screenshots load`; `frontend/e2e/design-review.spec.ts` (screenshots for the owner, not a gate) |
 
 The critical screens are the five pattern screens of conventions C6 (S1-08, S1-09, S2-06, S2-07, S2-09), the invoice form and view, the voucher form, the cheque list and every report; each is reached by at least one spec above in both widths. On the phone project every spec also checks `no horizontal scroll at 390` on the pages it visits.
 
@@ -213,7 +213,7 @@ The critical screens are the five pattern screens of conventions C6 (S1-08, S1-0
 
 ### 9.1 `.github/workflows/ci.yml`
 
-Written in `PK-00-P3-01`; the `e2e` job is added in `PK-01-P6-02`, when the first Playwright test against the backend exists. Until `frontend/e2e/` holds a spec against the backend, the job is not in the file (it is never present and allowed to fail). Until then the `checks` job runs the specs that need no backend, `flows.spec.ts` (`PK-00-P4-11`) and `print.spec.ts` (`PK-00-P4-19`), as its last step; `PK-01-P6-02` moves them into the `e2e` job.
+Written in `PK-00-P3-01`; the `e2e` job is added in `PK-01-P6-02`, when the first Playwright test against the backend exists. Until `frontend/e2e/` holds a spec against the backend, the job is not in the file (it is never present and allowed to fail). Until then the `checks` job runs the specs that need no backend, `flows.spec.ts` (`PK-00-P4-11`), `print.spec.ts` (`PK-00-P4-19`) and `csp.spec.ts` (`PK-00-P5-01`), as its last step; `PK-01-P6-02` moves them into the `e2e` job.
 
 ```yaml
 name: CI
@@ -287,10 +287,11 @@ jobs:
       # composer audit, ESLint, tsc, Vitest, the build, npm audit, the secret scan.
       - name: All checks
         run: ./scripts/check.sh
-      # Until PK-01-P6-02: the flow wireframes and the print layout, which need no backend (PK-00-P4-11, PK-00-P4-19).
-      - name: Playwright, flow wireframes and print layout
+      # Until PK-01-P6-02: the flow wireframes, the print layout and the pages under the style policy of SB-10,
+      # which need no backend (PK-00-P4-11, PK-00-P4-19, PK-00-P5-01).
+      - name: Playwright, flow wireframes, print layout and the policy
         working-directory: frontend
-        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts --trace off
+        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts e2e/csp.spec.ts --trace off
 
   e2e:
     needs: checks
