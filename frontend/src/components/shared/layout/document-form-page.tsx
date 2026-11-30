@@ -1,0 +1,78 @@
+import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { BottomDock, HeaderRow, usePhone } from './form-page';
+import { pageColumn } from './list-page';
+
+// The document-form foundation (ui-prompts 1.3, S2-06 part 1, the pattern every document form
+// copies): the page header with the state and the unsaved mark, the message area, the header fields
+// in a grid, the lines area in the table style, the totals at the end side under the lines, and the
+// attachments. On a phone the actions move to a bar fixed at the bottom with the totals fixed above it.
+//
+// Keyboard first (ui-prompts 1.5): Ctrl+S saves the draft and Ctrl+Enter opens the posting, from any
+// field of the form. The page is one `<form>`; what each action does is the screen's.
+
+export type DocumentFormPageProps = {
+  /** `PageHeader` (PK-00-P4-13): the title, and the `StatusBadge` once the document is a draft. */
+  header: ReactNode;
+  /** Something changed since the last save or load: "تغييرات غير محفوظة" beside the title. */
+  unsaved?: boolean;
+  /** The one main action, "ترحيل" or "اعتماد", shown only for its ability. */
+  main?: ReactNode;
+  /** The other actions, before the main one: "حفظ كمسودة", the menu. */
+  actions?: ReactNode;
+  /** A `409` or `423`, and the summary of a `422`. */
+  message?: ReactNode;
+  /** The header fields; one that runs across the grid takes `col-span-full`. */
+  fields: ReactNode;
+  /** `LinesEditor` (PK-00-P4-1x), with "إضافة سطر" under it. */
+  lines: ReactNode;
+  /** `TotalsPanel`, from the server's preview only. */
+  totals?: ReactNode;
+  /** The attachments panel (PK-07). */
+  attachments?: ReactNode;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  /** Left out while saving or read-only, as the buttons are. */
+  shortcuts?: { save?: () => void; post?: () => void };
+};
+
+export function DocumentFormPage({ header, unsaved = false, main, actions, message, fields, lines, totals, attachments, onSubmit, shortcuts }: DocumentFormPageProps) {
+  const { t } = useTranslation();
+  const phone = usePhone();
+
+  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (!(event.ctrlKey || event.metaKey)) return;
+    const key = event.key.toLowerCase() === 's' ? 'save' : event.key === 'Enter' ? 'post' : null;
+    if (!key) return;
+    // Neither the browser's "save page" nor the form's implicit submit; a held key runs it once.
+    event.preventDefault();
+    if (!event.repeat) shortcuts?.[key]?.();
+  };
+
+  const mark = unsaved && (
+    <span role='status' className='flex items-center gap-1.5 text-paragraph-sm text-text-sub-600'>
+      <span aria-hidden className='size-1.5 rounded-full bg-warning-base' />
+      {t('foundations.form.unsaved')}
+    </span>
+  );
+
+  return (
+    <form noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={pageColumn}>
+      <HeaderRow header={header} mark={mark} main={main} actions={actions} phone={phone} />
+      {message && <div data-region='message'>{message}</div>}
+      <div data-region='fields' className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
+        {fields}
+      </div>
+      {/* The lines scroll sideways inside their region; the page never does. */}
+      <div data-region='lines' className='min-w-0'>
+        {lines}
+      </div>
+      {totals && !phone && (
+        <div data-region='totals' className='flex justify-end'>
+          <div className='w-full max-w-sm'>{totals}</div>
+        </div>
+      )}
+      {attachments && <div data-region='attachments'>{attachments}</div>}
+      {phone && <BottomDock main={main} actions={actions} above={totals} />}
+    </form>
+  );
+}

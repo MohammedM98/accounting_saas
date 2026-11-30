@@ -41,7 +41,7 @@ export function DevHeader({ title, line, actions }: { title: string; line?: stri
   );
 }
 
-export type DevState = 'data' | 'loading' | 'empty' | 'error' | 'readOnly' | 'selected';
+export type DevState = 'data' | 'loading' | 'empty' | 'error' | 'readOnly' | 'selected' | 'saving' | 'unsaved' | 'failed' | 'reversed';
 
 /** The state a dev page shows, kept in `?state=` so each one has its own address for the screenshots. */
 export function useDevState<S extends DevState>(states: readonly S[]): [S, ReactNode] {
@@ -53,9 +53,9 @@ export function useDevState<S extends DevState>(states: readonly S[]): [S, React
     <div className='flex flex-col gap-2 border-b border-dashed border-stroke-sub-300 pb-4'>
       <p className='text-paragraph-xs text-text-soft-400'>{t('dev.foundations.note')}</p>
       <SegmentedControl.Root value={state} onValueChange={(value) => setParams({ state: value }, { replace: true })}>
-        <SegmentedControl.List aria-label={t('dev.foundations.state.label')} className='w-full max-w-2xl overflow-x-auto'>
+        <SegmentedControl.List aria-label={t('dev.foundations.state.label')} className='w-fit max-w-full auto-cols-max overflow-x-auto'>
           {states.map((option) => (
-            <SegmentedControl.Trigger key={option} value={option}>
+            <SegmentedControl.Trigger key={option} value={option} className='px-3'>
               {t(`dev.foundations.state.${option as DevState}`)}
             </SegmentedControl.Trigger>
           ))}

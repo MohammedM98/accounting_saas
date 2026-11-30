@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 import * as Badge from '@/components/ui/badge';
 import * as Checkbox from '@/components/ui/checkbox';
+import * as Hint from '@/components/ui/hint';
+import * as Input from '@/components/ui/input';
+import * as Label from '@/components/ui/label';
+import * as Select from '@/components/ui/select';
 import * as Table from '@/components/ui/table';
 import { formatDate } from '@/lib/date';
 import { formatMoney, type Money } from '@/lib/money';
@@ -139,7 +143,7 @@ export function PlaceholderTable<Row extends { id: number }>({ caption, columns,
   );
 }
 
-const STATUS_COLOR = { draft: 'gray', approved: 'blue', partially_paid: 'orange', paid: 'green', cancelled: 'red' } as const;
+const STATUS_COLOR = { draft: 'gray', approved: 'blue', partially_paid: 'orange', paid: 'green', cancelled: 'red', posted: 'green', reversed: 'orange', active: 'green', inactive: 'gray' } as const;
 
 /** The document state with its word, never colour alone. */
 export function StatusWord({ status, label }: { status: keyof typeof STATUS_COLOR; label: string }) {
@@ -147,5 +151,103 @@ export function StatusWord({ status, label }: { status: keyof typeof STATUS_COLO
     <Badge.Root variant='lighter' size='medium' color={STATUS_COLOR[status]}>
       {label}
     </Badge.Root>
+  );
+}
+
+// PK-00-P4-10: fields and the totals panel, until `FormField`, `MoneyInput`, `DateInput`
+// (PK-00-P4-14) and `TotalsPanel` (PK-00-P4-1x) exist.
+
+type FieldProps = {
+  id: string;
+  label: string;
+  defaultValue?: string;
+  hint?: string;
+  error?: string;
+  /** Email, phone, codes, numbers and dates read left to right. */
+  ltr?: boolean;
+  type?: 'text' | 'email' | 'tel' | 'password';
+  disabled?: boolean;
+  className?: string;
+};
+
+/** Label, input, hint or the server's error beside it, linked for a screen reader. */
+export function TextField({ id, label, defaultValue, hint, error, ltr = false, type = 'text', disabled, className }: FieldProps) {
+  const note = error ?? hint;
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-1', className)}>
+      <Label.Root htmlFor={id}>{label}</Label.Root>
+      <Input.Root hasError={Boolean(error)}>
+        <Input.Wrapper>
+          <Input.Input
+            id={id}
+            type={type}
+            dir={ltr ? 'ltr' : undefined}
+            defaultValue={defaultValue}
+            disabled={disabled}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={note ? `${id}-note` : undefined}
+            className={ltr ? 'text-end' : undefined}
+          />
+        </Input.Wrapper>
+      </Input.Root>
+      {note && (
+        <Hint.Root id={`${id}-note`} hasError={Boolean(error)}>
+          {note}
+        </Hint.Root>
+      )}
+    </div>
+  );
+}
+
+export function ChoiceField({ id, label, defaultValue, options, hint, disabled, className }: { id: string; label: string; defaultValue: string; options: [string, string][]; hint?: string; disabled?: boolean; className?: string }) {
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-1', className)}>
+      <Label.Root htmlFor={id}>{label}</Label.Root>
+      <Select.Root defaultValue={defaultValue} disabled={disabled}>
+        <Select.Trigger id={id} aria-describedby={hint ? `${id}-note` : undefined}>
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Content>
+          {options.map(([key, text]) => (
+            <Select.Item key={key} value={key}>
+              {text}
+            </Select.Item>
+          ))}
+        </Select.Content>
+      </Select.Root>
+      {hint && <Hint.Root id={`${id}-note`}>{hint}</Hint.Root>}
+    </div>
+  );
+}
+
+/**
+ * The totals of a document, as the server's preview or the document's head gives them: the two
+ * totals, then the difference under the ledger's double rule, quiet at zero and in the error colour
+ * with its word when not.
+ */
+export function PlaceholderTotals({ rows, difference, label, unbalanced, stale }: { rows: [string, Money][]; difference?: { label: string; value: Money; zero: boolean }; label: string; unbalanced: string; stale?: ReactNode }) {
+  return (
+    <dl aria-label={label} className='flex flex-col gap-2 rounded-xl bg-bg-weak-50 p-4 ring-1 ring-stroke-soft-200 ring-inset'>
+      {rows.map(([name, value]) => (
+        <div key={name} className='flex items-baseline justify-between gap-4'>
+          <dt className='text-paragraph-sm text-text-sub-600'>{name}</dt>
+          <dd dir='ltr' className='text-label-sm text-text-strong-950'>
+            <Amount value={value} />
+          </dd>
+        </div>
+      ))}
+      {difference && (
+        <div className='mt-1 flex items-baseline justify-between gap-4 border-t-[3px] border-double border-stroke-sub-300 pt-2.5'>
+          <dt className={cn('text-label-sm', difference.zero ? 'text-text-sub-600' : 'text-error-base')}>
+            {difference.label}
+            {!difference.zero && <span> · {unbalanced}</span>}
+          </dt>
+          <dd dir='ltr' className={cn('text-label-sm', difference.zero ? 'text-text-sub-600' : 'text-error-base')}>
+            <Amount value={difference.value} />
+          </dd>
+        </div>
+      )}
+      {stale}
+    </dl>
   );
 }
