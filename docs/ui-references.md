@@ -133,6 +133,6 @@ Structure and behaviour to study from the public help pages and product tours of
 
 ## Prototype
 
-`prototype/` holds one built screen that follows R1: the sales invoices list, in React with the AlignUI base components. The owner approved its Arabic and asked for depth through layout layers, which it now has. PK-00 builds the real shell and `DataTable` from it.
+`prototype/` holds one built screen that follows R1: the sales invoices list, in React with the AlignUI base components. The owner approved its Arabic and asked for depth through layout layers, which it now has. PK-00 built the real shell (`frontend/src/app/layout/`) and `DataTable` (`frontend/src/components/shared/data-table/`) from it; the prototype stays only as the record of that first screen.
 
 More references given by the owner are added here as R3, R4, with the same parts: what it shows, its character, how we use it.
