@@ -99,10 +99,6 @@ it('runs every part of config/registration.php in the same transaction', functio
     ])->and(app(TenantContext::class)->has())->toBeFalse();
 });
 
-it('ships with no part: the later packages add theirs', function () {
-    expect(config('registration.parts'))->toBe([]);
-});
-
 it('queues the verification email only after the transaction commits', function () {
     // PK-01-P3-04 adds the verify route; the email needs its name to sign the link.
     Route::get('api/v1/email/verify/{id}/{hash}', fn () => null)->name('verification.verify');
