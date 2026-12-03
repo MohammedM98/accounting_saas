@@ -25,9 +25,9 @@ it('answers 500 on /up when MySQL is down', function () {
     get('/up')->assertStatus(500);
 });
 
-// PK-00 creates no table (database section 2): only Laravel's migrations table exists.
+// The tables built so far, in database section 2's order: PK-00 none, PK-01 tenants and currencies.
 it('runs migrate:fresh on an empty database', function () {
     expect(Artisan::call('migrate:fresh'))->toBe(0)
         ->and(DB::connection()->getDriverName())->toBe('mysql')
-        ->and(Schema::getTableListing(DB::connection()->getDatabaseName(), false))->toBe(['migrations']);
+        ->and(Schema::getTableListing(DB::connection()->getDatabaseName(), false))->toBe(['currencies', 'migrations', 'tenants']);
 });
