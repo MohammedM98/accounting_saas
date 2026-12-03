@@ -16,9 +16,11 @@ Route::prefix('v1')->middleware(PublicRoutes::GROUP)->group(function () {
 
 PublicRoutes::open();
 
-// SB-05: Sanctum's own public route starts a session (a row of `sessions`), so it runs under the api
-// limiter too. Sanctum registers it when its provider boots, after this file is loaded.
+// SB-05: Sanctum's own public route runs under the api limiter like every other route. It caps the
+// work, not the `sessions` rows: StartSession runs before any route limiter. Sanctum registers the
+// route when its provider boots, after this file is loaded, and names it after adding it.
 app()->booted(function () {
-    Route::getRoutes()->refreshNameLookups(); // the route is named after it is added
-    Route::getRoutes()->getByName('sanctum.csrf-cookie')?->middleware('throttle:api');
+    Route::getRoutes()->refreshNameLookups();
+    (Route::getRoutes()->getByName('sanctum.csrf-cookie') ?? throw new LogicException('Sanctum\'s csrf-cookie route is missing.'))
+        ->middleware('throttle:api');
 });
