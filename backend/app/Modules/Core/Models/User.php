@@ -40,6 +40,7 @@ use Illuminate\Support\Str;
  * @property Carbon|null $locked_until
  * @property-read Tenant|null $tenant
  * @property-read Role|null $role
+ * @property-read Branch|null $branch
  */
 #[UseFactory(UserFactory::class)]
 class User extends Authenticatable
@@ -88,6 +89,16 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    /**
+     * The user's default branch, if one is set.
+     *
+     * @return BelongsTo<Branch, $this>
+     */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     /**

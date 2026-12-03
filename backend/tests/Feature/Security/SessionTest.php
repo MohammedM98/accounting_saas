@@ -6,17 +6,14 @@ use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Cookie;
-use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Browser;
 use Tests\Support\TestRoutes;
 
 use function Pest\Laravel\call;
 use function Pest\Laravel\freezeSecond;
 use function Pest\Laravel\travel;
-use function Pest\Laravel\withCredentials;
 
 /*
 | SB-06: the Sanctum cookie session. A request from the frontend's origin gets a session and must
@@ -42,56 +39,12 @@ afterEach(function () {
     app(TenantContext::class)->clear();
 });
 
-function frontend(): string
-{
-    return config('cors.allowed_origins')[0];
-}
-
-/** A browser: keeps the cookies the server sets, and sends the XSRF token when asked. */
-final class Browser
-{
-    /** @var array<string, string> */
-    public array $cookies = [];
-
-    public function __construct(private string $origin) {}
-
-    /**
-     * @param  array<string, mixed>  $data
-     * @return TestResponse<Response>
-     */
-    public function send(string $method, string $uri, array $data = [], bool $xsrf = true): TestResponse
-    {
-        Auth::forgetGuards();
-        app('session')->forgetDrivers();
-        app()->forgetInstance('session.store');
-        $headers = ['Origin' => $this->origin, 'Accept' => 'application/json'];
-        if ($xsrf && isset($this->cookies['XSRF-TOKEN'])) {
-            $headers['X-XSRF-TOKEN'] = $this->cookies['XSRF-TOKEN'];
-        }
-        $response = withCredentials()->withUnencryptedCookies($this->cookies)
-            ->flushHeaders()->withHeaders($headers)->json($method, $uri, $data);
-        foreach ($response->headers->getCookies() as $cookie) {
-            $this->cookies[$cookie->getName()] = (string) $cookie->getValue();
-        }
-
-        return $response;
-    }
-
-    public function from(string $origin): self
-    {
-        $other = new self($origin);
-        $other->cookies = $this->cookies;
-
-        return $other;
-    }
-}
-
 /** A browser on the frontend, signed in as a new user of a new company. */
 function signedIn(): Browser
 {
     $tenant = Tenant::factory()->create();
     $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create());
-    $browser = new Browser(frontend());
+    $browser = new Browser(Browser::frontend());
     $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
     $browser->send('POST', '/api/v1/login', ['email' => $user->email, 'password' => 'password'])->assertOk();
 
@@ -118,18 +71,18 @@ it('SB-06 CORS answers only the frontend origin, with credentials', function () 
         'HTTP_ORIGIN' => $origin, 'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
     ]);
 
-    $preflight(frontend())->assertNoContent()
-        ->assertHeader('Access-Control-Allow-Origin', frontend())
+    $preflight(Browser::frontend())->assertNoContent()
+        ->assertHeader('Access-Control-Allow-Origin', Browser::frontend())
         ->assertHeader('Access-Control-Allow-Credentials', 'true');
     // With one allowed origin, CORS names it on every answer; the browser of another origin then refuses it.
-    expect($preflight(EVIL)->headers->get('Access-Control-Allow-Origin'))->toBe(frontend());
+    expect($preflight(EVIL)->headers->get('Access-Control-Allow-Origin'))->toBe(Browser::frontend());
     expect(config('cors.allowed_origins'))->toHaveCount(1)
         ->and(config('cors.allowed_origins_patterns'))->toBe([]);
 });
 
 it('SB-06 the session cookie is HttpOnly, Secure and SameSite=Lax', function () {
     config(['session.secure' => true]);
-    $response = (new Browser(frontend()))->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+    $response = (new Browser(Browser::frontend()))->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
     $flags = function (string $name) use ($response): ?array {
         $cookie = collect($response->headers->getCookies())->first(fn (Cookie $c) => $c->getName() === $name);
 
@@ -145,7 +98,7 @@ it('SB-07 locks after five failures', function () {
     freezeSecond(); // the lock is stored to the second, so the Retry-After below is exact
     $tenant = Tenant::factory()->create();
     $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create());
-    $browser = new Browser(frontend());
+    $browser = new Browser(Browser::frontend());
     $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
 
     for ($i = 0; $i < 5; $i++) {
@@ -162,7 +115,7 @@ it('SB-07 locks after five failures', function () {
 it('SB-07 the stored password is a bcrypt hash', function () {
     $form = ['company' => ['name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'ILS'],
         'user' => ['name' => 'سامي', 'email' => 'owner@alamal.ps', 'password' => 'amal2026pass', 'password_confirmation' => 'amal2026pass']];
-    $browser = new Browser(frontend());
+    $browser = new Browser(Browser::frontend());
     $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
     $browser->send('POST', '/api/v1/register', $form)->assertCreated();
 
@@ -174,7 +127,7 @@ it('SB-07 the stored password is a bcrypt hash', function () {
 
 it('SB-07 sign-out ends the session', function () {
     $browser = signedIn();
-    $stolen = $browser->from(frontend());
+    $stolen = $browser->from(Browser::frontend());
 
     // Without the XSRF token: 419, and the session stays.
     $browser->send('POST', '/api/v1/logout', xsrf: false)->assertStatus(419)->assertJsonPath('code', 'csrf_mismatch');
@@ -204,9 +157,9 @@ it('SB-06 every write route of the API refuses a request without the XSRF token'
 });
 
 it('SB-07 sign-in and registration start a new session, so a session id planted before them signs nobody in', function (string $uri, callable $form) {
-    $browser = new Browser(frontend());
+    $browser = new Browser(Browser::frontend());
     $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
-    $planted = $browser->from(frontend()); // the session cookie as it was before signing in
+    $planted = $browser->from(Browser::frontend()); // the session cookie as it was before signing in
 
     $browser->send('POST', $uri, $form())->assertSuccessful();
 

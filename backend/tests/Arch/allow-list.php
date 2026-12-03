@@ -9,6 +9,7 @@
 | 'app/Modules/Platform/Models/Subscription.php' => ['withoutGlobalScopes' => ['forPlatform(), PK-10']].
 |
 | Reviewed in PK-01-P1-01 (docs/packages/PK-01.md, section 1): one line, User::forSignIn().
+| PK-02-P3-02 adds SessionTerminator's sessions table, for the owner's review in its pull request.
 */
 
 return [
@@ -16,5 +17,9 @@ return [
         "User::forSignIn() drops only the 'tenant' scope: a user is read before the company is known, by "
         .'id and by remember token (TenantUserProvider), by email (TenantUserProvider, SignInService) and by '
         .'id (the email link); the writes that follow go by that user\'s own id, PK-01',
+    ]],
+    'app/Modules/Core/Services/SessionTerminator.php' => ['DB::table(' => [
+        'sessions has no tenant_id and no model: its rows are deleted by the user_id of a user already read in '
+        .'its company (UserService) or of the signed-in user (the /me routes), PK-02-P3-02',
     ]],
 ];

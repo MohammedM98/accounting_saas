@@ -98,6 +98,8 @@ it('R-12 no route deletes a user, a currency or a company', function () {
         ->filter(fn ($route) => in_array('DELETE', $route->methods(), true))
         ->map(fn ($route) => $route->uri())
         ->filter(fn (string $uri) => preg_match('/\b(users?|currenc(y|ies)|tenants?|compan(y|ies)|me)\b/', $uri) === 1)
+        // Clears a user's two-factor columns (S1-09); it deletes no row.
+        ->reject(fn (string $uri) => $uri === 'api/v1/users/{user}/two-factor')
         ->values()->all();
 
     expect($deletes)->toBe([]);
