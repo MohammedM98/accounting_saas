@@ -376,6 +376,8 @@ describe('the page foundations', () => {
     expect(container.querySelector('main > div > div')?.lastElementChild?.lastElementChild).toBe(action);
     // Fixed to the bottom of the screen below md, in its place in the card from md up.
     expect(action).toHaveClass('sticky', 'bottom-0', 'md:static');
+    // A field that takes focus scrolls clear of the bar, never under it (WCAG 2.4.11).
+    expect(container.querySelector('main > div > div')).toHaveClass('max-md:**:scroll-mb-20');
   });
 
   it('the tree page shows its count line under the tree', () => {

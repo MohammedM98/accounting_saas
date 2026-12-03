@@ -27,7 +27,8 @@ export function AuthPage({ title, line, message, children, footer, wide }: AuthP
   return (
     <main className='flex min-h-dvh flex-col items-center justify-center bg-bg-weak-50 px-4 py-10'>
       <div className={`flex w-full flex-col gap-6 ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
-        <div className='flex flex-col gap-6 rounded-2xl bg-bg-white-0 p-6 shadow-regular-sm ring-1 ring-stroke-soft-200 ring-inset sm:p-8'>
+        {/* Wide: below md a focused field scrolls clear of the fixed button bar (WCAG 2.4.11). */}
+        <div className={`flex flex-col gap-6 rounded-2xl bg-bg-white-0 p-6 shadow-regular-sm ring-1 ring-stroke-soft-200 ring-inset sm:p-8 ${wide ? 'max-md:**:scroll-mb-20' : ''}`}>
           <div className='flex flex-col gap-1.5'>
             {/* The product's name at the top of the card, one configuration value (plan A9). */}
             <p className='mb-4 text-label-md text-text-sub-600'>{t('app.name')}</p>
