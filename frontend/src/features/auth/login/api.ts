@@ -14,7 +14,8 @@ export function useSignIn(to: string) {
   return useMutation({
     mutationFn: async (values: LoginValues) => {
       const { data } = await api.post<{ data: { two_factor: boolean } }>('/api/v1/login', values);
-      if (data.two_factor) return TWO_FACTOR;
+      // S1-05 keeps the page to return to for after the code.
+      if (data.two_factor) return to === '/' ? TWO_FACTOR : `${TWO_FACTOR}?return=${encodeURIComponent(to)}`;
       // Signed in either way: if `/me` fails, the shell shows that failure with its retry.
       await queryClient.fetchQuery({ queryKey: meQueryKey, queryFn: () => api.get<{ data: Me }>('/api/v1/me') }).catch(() => undefined);
       return to;

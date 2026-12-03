@@ -132,7 +132,7 @@ describe('S1-01 Login', () => {
     open(`/login?return=${encodeURIComponent('/?verified=0')}`);
 
     const notice = await screen.findByRole('status');
-    expect(notice).toHaveTextContent('لم يُؤكَّد بريدك: الرابط غير صالح أو انتهت مدته. سجّل الدخول واطلب رابطاً جديداً من الشريط أعلى الصفحة');
+    expect(notice).toHaveTextContent('لم يُستعمل رابط التأكيد: الرابط غير صالح أو انتهت مدته. إن لم يُؤكَّد بريدك بعد، سجّل الدخول واطلب رابطاً جديداً من الشريط أعلى الصفحة');
   });
 });
 
@@ -257,6 +257,45 @@ describe('S1-01 Login, the rest of the screen file', () => {
     expect(password()).toHaveAttribute('dir', 'ltr');
     expect(screen.getByRole('link', { name: 'نسيت كلمة المرور؟' })).toHaveAttribute('href', '/forgot-password');
     expect(screen.getByRole('link', { name: 'إنشاء شركة جديدة' })).toHaveAttribute('href', '/register');
+  });
+
+  it('shows a 422 that names no field of the form at the top', async () => {
+    api(() => error(422, 'validation_failed', 'راجع الحقول المظللة', {}, { remember: ['قيمة غير صالحة'] }));
+    open();
+
+    await screen.findByRole('heading', { name: 'تسجيل الدخول' });
+    signIn();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('راجع الحقول المظللة');
+  });
+
+  it('moves focus to the first field the server refused', async () => {
+    api(() => error(422, 'validation_failed', 'راجع الحقول المظللة', {}, { email: ['صيغة البريد غير صحيحة'] }));
+    open();
+
+    await screen.findByRole('heading', { name: 'تسجيل الدخول' });
+    signIn('not-an-email');
+
+    await waitFor(() => expect(email()).toHaveAccessibleDescription('صيغة البريد غير صحيحة'));
+    await waitFor(() => expect(email()).toHaveFocus());
+  });
+
+  it('keeps the page to return to through S1-05', async () => {
+    api();
+    const router = open(`/login?return=${encodeURIComponent('/accounts')}`);
+
+    await screen.findByRole('heading', { name: 'تسجيل الدخول' });
+    server.use(http.post('*/api/v1/login', () => HttpResponse.json({ data: { two_factor: true } })));
+    signIn('two-factor@alamal.ps');
+
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(`/two-factor?return=${encodeURIComponent('/accounts')}`));
+  });
+
+  it('sends a user who is already signed in to the page to return to', async () => {
+    server.use(http.get('*/api/v1/me', () => HttpResponse.json(meAnswers.owner)));
+    const router = open(`/login?return=${encodeURIComponent('/accounts')}`);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
   });
 
   it('sends a user who is already signed in to their home page', async () => {

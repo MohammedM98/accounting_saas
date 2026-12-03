@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { RiErrorWarningLine, RiEyeLine, RiEyeOffLine, RiInformationLine, RiMailCheckLine, RiMailCloseLine } from '@remixicon/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Controller, FormProvider, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
@@ -59,17 +59,28 @@ export function LoginPage() {
   const { data: me } = useMe();
   const target = returnTarget(location.search);
   const notice = noticeOf(target);
-  const signIn = useSignIn(target ? target.pathname + target.search + target.hash : '/');
+  const to = target ? target.pathname + target.search + target.hash : '/';
+  const signIn = useSignIn(to);
   const [shown, setShown] = useState(false);
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema(t)),
     defaultValues: { email: '', password: '', remember: false },
   });
 
-  // Already signed in: home (part head, "Who"). Not while this page is signing in, which goes itself.
-  if (me && signIn.isIdle) return <Navigate to='/' replace />;
+  // The field to focus after a refusal: only once the fieldset is enabled again, since a disabled
+  // input cannot take focus.
+  const [focusNext, setFocusNext] = useState<keyof LoginValues | null>(null);
+  const busy = signIn.isPending;
+  useEffect(() => {
+    if (!busy && focusNext) form.setFocus(focusNext);
+  }, [busy, focusNext, form]);
 
-  const submit = form.handleSubmit((values) =>
+  // Already signed in: home, or the page to return to (part head, "Who"). Not while this page is
+  // signing in, which goes itself.
+  if (me && signIn.isIdle) return <Navigate to={to} replace />;
+
+  const submit = form.handleSubmit((values) => {
+    setFocusNext(null);
     signIn.mutate(values, {
       onSuccess: (to) => void navigate(to, { replace: true }),
       onError: (error) => {
@@ -78,19 +89,22 @@ export function LoginPage() {
           // Beside the email; the email stays, the password is cleared and takes focus (parts 3 and 7).
           form.setError('email', { type: 'server', message: error.errors.email?.[0] ?? error.message });
           form.resetField('password');
-          setTimeout(() => form.setFocus('password'));
+          setFocusNext('password');
           return;
         }
         const fields = (['email', 'password'] as const).filter((name) => error.errors[name]?.[0]);
         fields.forEach((name) => form.setError(name, { type: 'server', message: error.errors[name]?.[0] }));
-        if (fields[0]) form.setFocus(fields[0]);
+        setFocusNext(fields[0] ?? null);
       },
-    }),
-  );
+    });
+  });
 
   const failure = signIn.error;
+  // A 422 shows beside its fields; one that names no field of this form shows at the top.
+  const besideFields = failure instanceof ApiError && failure.status === 422
+    && (failure.code === 'invalid_credentials' || Boolean(failure.errors.email ?? failure.errors.password));
   const message = (() => {
-    if (!failure || (failure instanceof ApiError && failure.status === 422)) return null;
+    if (!failure || besideFields) return null;
     let text: ReactNode = t('errors.server.title');
     if (failure instanceof ApiError) {
       const wait = failure.retryAfter;
@@ -116,8 +130,6 @@ export function LoginPage() {
       </Alert.Root>
     );
   })();
-
-  const busy = signIn.isPending;
 
   return (
     <AuthPage

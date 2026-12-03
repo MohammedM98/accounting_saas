@@ -123,9 +123,10 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
   return [
     // The public pages of S1-01 to S1-05, outside the shell. A 401 lands on S1-01.
     { path: '/login', element: <LoginPage /> },
-    // Not built yet: S1-02 (PK-01-P4-02), S1-03 and S1-05 (PK-02).
+    // Not built yet: S1-02 (PK-01-P4-02), S1-03 to S1-05 (PK-02).
     { path: '/register', element: <Pending titleKey='shell.page.register' /> },
     { path: '/forgot-password', element: <Pending titleKey='shell.page.forgotPassword' /> },
+    { path: '/reset-password', element: <Pending titleKey='shell.page.resetPassword' /> },
     { path: '/two-factor', element: <Pending titleKey='shell.page.twoFactor' /> },
     {
       element: <AppShell lists={lists} />,
