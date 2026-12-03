@@ -39,6 +39,16 @@ final class IsolationMap
             'GET /api/v1/roles' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id')
                 === app(TenantContext::class)->run((int) $c->b->tenant_id, fn () => Role::query()->orderBy('id')->pluck('id')->all())
                 && array_column((array) $r->json('data'), 'users_count') === [1, 0, 0, 0]),
+            // PK-02: the users list holds B's owner alone; a user of A is not found, and A's role is no role of B.
+            'GET /api/v1/users' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id') === [$c->b->id]),
+            'POST /api/v1/users' => fn (TwoCompanies $c) => self::refused('role_id', ['name' => 'ليلى حداد', 'email' => 'layla@b.test',
+                'role_id' => $c->inA(fn () => (int) Role::query()->where('key', 'viewer')->value('id')),
+                'password' => 'Layla-Pass-2026', 'password_confirmation' => 'Layla-Pass-2026']),
+            'GET /api/v1/users/{user}' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id]),
+            'PUT /api/v1/users/{user}' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id], ['name' => 'B', 'email' => 'owner@a.test']),
+            'POST /api/v1/users/{user}/deactivate' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id]),
+            'POST /api/v1/users/{user}/activate' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id]),
+            'DELETE /api/v1/users/{user}/two-factor' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id]),
         ];
     }
 
