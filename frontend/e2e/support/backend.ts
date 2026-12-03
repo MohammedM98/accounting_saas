@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 const BACKEND = fileURLToPath(new URL('../../../backend', import.meta.url));
 
 export function resetBackend(): void {
+  // Only a database kept for these specs is emptied, never the dev database of backend/.env.
+  if (!process.env.DB_DATABASE?.endsWith('_e2e')) {
+    throw new Error('Set DB_DATABASE=accounting_e2e for the backend and for Playwright (docs/tests.md section 8).');
+  }
   for (const args of [['migrate:fresh', '--seed', '--force'], ['cache:clear']]) {
     execFileSync('php', ['artisan', ...args], { cwd: BACKEND, stdio: 'pipe' });
   }

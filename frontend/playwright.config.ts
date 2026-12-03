@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
 // goes to dist-e2e/ so the production build in dist/ never holds them.
 export default defineConfig({
   testDir: './e2e',
+  // The owner's screenshots are not a gate (docs/tests.md section 8).
+  testIgnore: process.env.CI ? ['design-review.spec.ts'] : [],
   forbidOnly: Boolean(process.env.CI),
   // One spec at a time: they share the one database that e2e/support/backend.ts empties.
   workers: 1,

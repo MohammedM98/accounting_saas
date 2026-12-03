@@ -114,11 +114,12 @@ jobs:
         run: |
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env && php artisan key:generate
-          php artisan migrate:fresh --seed --force
+          php artisan migrate:fresh --seed --force   # fails fast if the database is not reachable
           php artisan serve --port=8000 > /tmp/backend.log 2>&1 &
+          curl -sSf --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8000/up
       - name: Frontend
         working-directory: frontend
-        run: npm ci && npx playwright install --with-deps chromium && npm run build
+        run: npm ci && npx playwright install --with-deps chromium
       - name: Playwright, desktop and phone
         working-directory: frontend
         run: npx playwright test --trace off
@@ -126,7 +127,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: frontend/playwright-report/
+          path: |
+            frontend/playwright-report/
+            /tmp/backend.log
+            backend/storage/logs/
 
   # The production-like Docker Compose stack that stands in for staging during PK-00 and PK-01
   # (owner's decision 2, docs/tests.md 9.1): built, started, migrated and smoke-tested on every push.
