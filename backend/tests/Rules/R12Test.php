@@ -1,0 +1,158 @@
+<?php
+
+namespace Tests\Rules\R12;
+
+use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\User;
+use App\Support\Exceptions\ApiException;
+use App\Support\MissingTenant;
+use App\Support\ReferenceGuard;
+use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use LogicException;
+
+/*
+| R-12: nothing with history is deleted. ReferenceGuard::assertUnused reads the foreign keys that
+| point at a table from information_schema and answers 409 has_history when a row points at the
+| record, before the restrict key would answer with a database error. PK-01 has users and branches;
+| each later package adds its tables here. No route of PK-01 deletes a user, a currency or a company.
+|
+| The probe tables are made with DDL, which MySQL commits at once, so this file does not run inside
+| RefreshDatabase's transaction: each test removes what it made.
+*/
+
+beforeEach(function () {
+    if (! Schema::hasTable('users')) {
+        Artisan::call('migrate');
+    }
+});
+
+afterEach(function () {
+    app(TenantContext::class)->clear();
+    Schema::dropIfExists('r12_company_probes');
+    Schema::dropIfExists('r12_global_probes');
+    foreach (['users', 'branches', 'currencies', 'tenants'] as $table) {
+        DB::table($table)->delete();
+    }
+});
+
+/** Runs $fn as $tenant. */
+function asCompany(Tenant $tenant, callable $fn): mixed
+{
+    return app(TenantContext::class)->run($tenant->id, $fn);
+}
+
+/**
+ * The guard's answer for $model: null when it passes, else the status and body it answers.
+ *
+ * @return array{int, array<string, mixed>}|null
+ */
+function guard(Model $model): ?array
+{
+    try {
+        app(ReferenceGuard::class)->assertUnused($model);
+    } catch (ApiException $e) {
+        return [$e->status, $e->render()->getData(true)];
+    }
+
+    return null;
+}
+
+const HAS_HISTORY = [409, ['message' => 'لا يمكن الحذف لأن لهذا السجل حركات، ويمكن تعطيله', 'code' => 'has_history']];
+
+it('R-12 refuses to delete a branch a user points at', function () {
+    $tenant = Tenant::factory()->create();
+
+    asCompany($tenant, function () {
+        $branch = Branch::factory()->create();
+        User::factory()->create(['branch_id' => $branch->id]);
+
+        expect(guard($branch))->toBe(HAS_HISTORY)
+            ->and(Branch::whereKey($branch->id)->exists())->toBeTrue();
+    });
+});
+
+it('R-12 allows deleting a branch nothing points at', function () {
+    $tenant = Tenant::factory()->create();
+
+    asCompany($tenant, function () {
+        $used = Branch::factory()->create();
+        $unused = Branch::factory()->create();
+        User::factory()->create(['branch_id' => $used->id]);
+
+        expect(guard($unused))->toBeNull()
+            ->and($unused->delete())->toBeTrue()
+            ->and(Branch::pluck('id')->all())->toBe([$used->id]);
+    });
+});
+
+it('R-12 no route deletes a user, a currency or a company', function () {
+    $deletes = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($route) => in_array('DELETE', $route->methods(), true))
+        ->map(fn ($route) => $route->uri())
+        ->filter(fn (string $uri) => preg_match('/\b(users?|currenc(y|ies)|tenants?|compan(y|ies)|me)\b/', $uri) === 1)
+        ->values()->all();
+
+    expect($deletes)->toBe([]);
+});
+
+it('R-12 counts the rows of the current company and those with no company', function () {
+    $a = Tenant::factory()->create();
+    $b = Tenant::factory()->create();
+    $branch = asCompany($a, fn () => Branch::factory()->create());
+
+    // A single-column key, so a row of company B can point at company A's branch: the guard does not
+    // read it (R-08), and the restrict key still refuses the delete.
+    Schema::create('r12_company_probes', function (Blueprint $table) {
+        $table->id();
+        $table->unsignedBigInteger('tenant_id')->nullable();
+        $table->unsignedBigInteger('branch_id');
+        $table->foreign('branch_id')->references('id')->on('branches')->restrictOnDelete();
+    });
+    DB::table('r12_company_probes')->insert(['tenant_id' => $b->id, 'branch_id' => $branch->id]);
+
+    asCompany($a, fn () => expect(guard($branch))->toBeNull());
+
+    // A row with no company (a platform audit row) is counted.
+    DB::table('r12_company_probes')->insert(['tenant_id' => null, 'branch_id' => $branch->id]);
+    asCompany($a, fn () => expect(guard($branch))->toBe(HAS_HISTORY));
+});
+
+it('R-12 counts every row of a table without tenant_id', function () {
+    $tenant = Tenant::factory()->create();
+    $branch = asCompany($tenant, fn () => Branch::factory()->create());
+
+    Schema::create('r12_global_probes', function (Blueprint $table) {
+        $table->id();
+        $table->unsignedBigInteger('branch_id');
+        $table->foreign('branch_id')->references('id')->on('branches')->restrictOnDelete();
+    });
+
+    asCompany($tenant, fn () => expect(guard($branch))->toBeNull());
+    DB::table('r12_global_probes')->insert(['branch_id' => $branch->id]);
+    asCompany($tenant, fn () => expect(guard($branch))->toBe(HAS_HISTORY));
+});
+
+it('R-12 a company is in use by its own users only', function () {
+    $a = Tenant::factory()->create();
+    $b = Tenant::factory()->create();
+    asCompany($a, fn () => User::factory()->create());
+
+    asCompany($a, fn () => expect(guard($a))->toBe(HAS_HISTORY));
+    asCompany($b, fn () => expect(guard($b))->toBeNull());
+});
+
+it('R-12 the guard needs a company and refuses another company\'s row', function () {
+    $a = Tenant::factory()->create();
+    $b = Tenant::factory()->create();
+    $branch = asCompany($a, fn () => Branch::factory()->create());
+
+    expect(fn () => guard($branch))->toThrow(MissingTenant::class)
+        ->and(fn () => asCompany($b, fn () => guard($branch)))->toThrow(LogicException::class);
+});
