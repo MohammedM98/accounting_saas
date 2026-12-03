@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Core\UserModel;
 
+use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Support\MissingTenant;
@@ -29,9 +30,9 @@ function asCompany(Tenant $tenant, callable $fn): mixed
 }
 
 /** A users row written straight to the table, as only the database check stands in its way. */
-function insertUser(?int $tenantId, bool $platformOwner): void
+function insertUser(?int $tenantId, bool $platformOwner, ?int $branchId = null): void
 {
-    DB::table('users')->insert(['tenant_id' => $tenantId, 'is_platform_owner' => $platformOwner,
+    DB::table('users')->insert(['tenant_id' => $tenantId, 'branch_id' => $branchId, 'is_platform_owner' => $platformOwner,
         'name' => 'x', 'email' => fake()->unique()->safeEmail(), 'password' => 'x']);
 }
 
@@ -61,10 +62,15 @@ it('the platform owner has no company and a company user must have one', functio
     insertUser(null, true);
     insertUser($tenant->id, false);
 
+    $branch = asCompany($tenant, fn () => Branch::factory()->create());
+    insertUser($tenant->id, false, $branch->id);
+
     expect(fn () => insertUser(null, false))->toThrow(QueryException::class)
         ->and(fn () => insertUser($tenant->id, true))->toThrow(QueryException::class)
+        // The composite key to branches is not checked while tenant_id is NULL; the check is.
+        ->and(fn () => insertUser(null, true, $branch->id))->toThrow(QueryException::class)
         ->and(User::forSignIn()->where('is_platform_owner', true)->sole()->tenant_id)->toBeNull()
-        ->and(DB::table('users')->count())->toBe(2);
+        ->and(DB::table('users')->count())->toBe(3);
 });
 
 it('stores the email lower-case and unique across companies', function () {

@@ -44,6 +44,10 @@ return new class extends Migration
         // PK-02 replaces this check with one that also asks for role_id (database section 3).
         DB::statement('ALTER TABLE users ADD CONSTRAINT users_platform_owner_check CHECK '
             .'((is_platform_owner = 1 AND tenant_id IS NULL) OR (is_platform_owner = 0 AND tenant_id IS NOT NULL))');
+        // The composite key to branches is not checked while tenant_id is NULL, so this keeps the
+        // platform owner off every company's branch. PK-02 keeps it.
+        DB::statement('ALTER TABLE users ADD CONSTRAINT users_platform_owner_branch_check CHECK '
+            .'(is_platform_owner = 0 OR branch_id IS NULL)');
     }
 
     public function down(): void
