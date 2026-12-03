@@ -159,3 +159,11 @@ Entry format:
 - Open: no new decision. Arabic summary point 16 (active users only in `users_count`; the isolation line added in this step rather than `PK-02-P6-01`).
 - Next: PK-02-P3-02
 
+
+### PK-02-P3-02 — Users resource: list, show, create, update, switch on and off, reset two-factor (V-32)
+- Date: 03/12/2026 · Branch: PK-02-P3-02-users-resource · PR: see the pull request of this branch
+- Built: seven routes under `/api/v1/users` (`GET` list and one, `POST`, `PUT`, `POST …/deactivate`, `POST …/activate`, `DELETE …/two-factor`; no delete); `UserController`, `UserPolicy` (`users.manage`; the list also `audit.view`, names only), `StoreUserRequest`, `UpdateUserRequest`, `ListUsersRequest`, `UserResource`, `UserNameResource`; `UserService` (one transaction per write, `lockForUpdate` on the company's users, V-32 owner checks, `email_taken` from the unique key, verification mail on a new email); `SessionTerminator` (`endAll`, `endOthers`, remember token replaced); `Support\PlanLimits` (no-op until PK-10); `User::branch()`; `UniqueEmail` ignores the edited user; `{user}` binder answers 403 to the platform owner. Plan commit first: P3-04 names P3-02 as the builder of the reset route.
+- Test: tests seen failing first. `./scripts/check.sh` ALL CHECKS PASSED (270 Pest tests: 268 passed, 2 todo for PK-10, 2,055 assertions; 246 Vitest; Pint, Larastan, audits clean; gitleaks 8.21.2 no leak). Mutation checks: without the lock the two-connection lock test fails; a real `DELETE users/{user}` fails R-12.
+- Review: /ponytail-review: the registering owner's email and password could be changed by a second owner (fixed, decision 51, with a test); the unique-key race untested (test added); the "@" search refusal kept (the plan example refuses an email search). /code-review: the platform owner got 500 on `{user}` routes (binder, 403); a user lost their switched-off branch on any edit (kept); a changed email sent no verification (now mailed); reset two-factor left the lost phone's sessions (now ended); R-12 exemption was a fixed list (pattern, mutation-checked). All fixed, check.sh re-run.
+- Open: decision 51 (under delegation); Arabic summary point 17; the `SessionTerminator` allow-list line is for the owner's eye; PlanLimits waits for PK-10; the `pk-00` and `pk-01` tags are still for the owner.
+- Next: PK-02-P3-03
