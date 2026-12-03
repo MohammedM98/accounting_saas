@@ -4,6 +4,7 @@ namespace Tests\Feature\Core\Account;
 
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\SessionTerminator;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -212,12 +213,23 @@ it('lists at most 50 sessions', function () {
     $browser = browserOf($huda);
     foreach (range(1, 55) as $i) {
         DB::table('sessions')->insert(['id' => "old-session-{$i}", 'user_id' => $huda->id, 'ip_address' => '10.0.0.1',
-            'user_agent' => null, 'payload' => '', 'last_activity' => now()->subDays(1)->getTimestamp() + $i]);
+            'user_agent' => null, 'payload' => '', 'last_activity' => now()->subMinutes(60)->getTimestamp() + $i]);
     }
 
     $rows = $browser->send('GET', '/api/v1/me/sessions')->assertOk()->json('data');
 
     expect($rows)->toHaveCount(50)->and($rows[0]['is_current'])->toBeTrue();
+});
+
+it('lists no expired session, and an expired one cannot be ended', function () {
+    $huda = huda();
+    $browser = browserOf($huda);
+    // Past the 120-minute lifetime: the row stays until Laravel's cleanup, but signs nobody in.
+    DB::table('sessions')->insert(['id' => 'expired-session', 'user_id' => $huda->id, 'ip_address' => '10.0.0.3',
+        'user_agent' => null, 'payload' => '', 'last_activity' => now()->subMinutes((int) config('session.lifetime') + 1)->getTimestamp()]);
+
+    expect($browser->send('GET', '/api/v1/me/sessions')->json('data'))->toHaveCount(1);
+    $browser->send('DELETE', '/api/v1/me/sessions/'.SessionTerminator::hash('expired-session'))->assertNotFound();
 });
 
 it('reads the browser and the system from the user agent', function (?string $agent, ?string $device) {

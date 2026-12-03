@@ -19,7 +19,7 @@ final class AccountService
     public function updateProfile(User $user, array $data): User
     {
         $values = ['name' => $data['name'], 'phone' => $data['phone'] ?? null];
-        DB::transaction(fn () => User::forSignIn()->whereKey($user->id)->update($values));
+        User::forSignIn()->whereKey($user->id)->update($values); // one statement: atomic by itself
 
         return $user->forceFill($values);
     }
@@ -32,7 +32,6 @@ final class AccountService
     public function changePassword(User $user, #[SensitiveParameter] string $password): void
     {
         DB::transaction(function () use ($user, $password): void {
-            User::forSignIn()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $user->forceFill(['password' => $password]); // hashed by the model's cast
             User::forSignIn()->whereKey($user->id)->update(['password' => $user->getAuthPassword()]);
 

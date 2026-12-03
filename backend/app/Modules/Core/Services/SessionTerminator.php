@@ -41,7 +41,7 @@ final class SessionTerminator
      */
     public function end(User $user, string $hashedId, ?string $currentId): void
     {
-        $id = $this->sessionsOf($user)->pluck('id')
+        $id = $this->live($this->sessionsOf($user))->pluck('id')
             ->first(fn (string $id) => $id !== $currentId && hash_equals(self::hash($id), $hashedId));
         if ($id === null) {
             throw new ApiException('not_found', 404);
@@ -51,14 +51,14 @@ final class SessionTerminator
     }
 
     /**
-     * The user's sessions for S1-07, newest activity first, at most 50; each id is its hash, so the
+     * The user's live sessions for S1-07, newest activity first, at most 50; each id is its hash, so the
      * session id itself never leaves the server (screens S1, point 16).
      *
      * @return list<array{id: string, user_agent: ?string, ip_address: ?string, last_activity: int, is_current: bool}>
      */
     public function list(User $user, ?string $currentId): array
     {
-        $rows = $this->sessionsOf($user)->orderByDesc('last_activity')->orderBy('id')->limit(self::LIST_LIMIT)
+        $rows = $this->live($this->sessionsOf($user))->orderByDesc('last_activity')->orderBy('id')->limit(self::LIST_LIMIT)
             ->get(['id', 'user_agent', 'ip_address', 'last_activity']);
 
         return array_values($rows->map(fn (object $row) => [
@@ -101,6 +101,12 @@ final class SessionTerminator
     private function sessionsOf(User $user): Builder
     {
         return DB::table('sessions')->where('user_id', $user->id);
+    }
+
+    /** Only sessions within their lifetime: an expired row stays until Laravel's cleanup lottery, but signs nobody in. */
+    private function live(Builder $sessions): Builder
+    {
+        return $sessions->where('last_activity', '>=', now()->subMinutes((int) config('session.lifetime'))->getTimestamp());
     }
 
     /** Written by the user's own id, as SignInService writes it, without touching updated_at. */
