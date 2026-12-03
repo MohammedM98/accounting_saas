@@ -39,6 +39,7 @@ final class Browser
         app()->forgetInstance('auth.driver'); // the guard the sessions table reads user_id from
         app('session')->forgetDrivers();
         app()->forgetInstance('session.store');
+        app('cookie')->flushQueuedCookies(); // a cookie queued for another browser's answer is not this one's
         $headers = ['Origin' => $this->origin, 'Accept' => 'application/json'];
         if ($xsrf && isset($this->cookies['XSRF-TOKEN'])) {
             $headers['X-XSRF-TOKEN'] = $this->cookies['XSRF-TOKEN'];

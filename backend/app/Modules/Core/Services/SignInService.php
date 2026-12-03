@@ -17,7 +17,8 @@ use SensitiveParameter;
  * Sign-in and sign-out with the cookie session (S1-01, S1-05, SB-07). The user is read before the
  * company is known, so through User::forSignIn(), and every write goes by the user's own id (the
  * platform owner has no company). Five failures in a row lock the user for 15 minutes; a lock is
- * refused before the password is checked, so it neither counts nor lengthens. With two-factor on,
+ * refused before the password is checked, so it neither counts nor lengthens, and once it has ended
+ * the count starts again from zero (decision 47). With two-factor on,
  * the right password keeps a pending sign-in in the session and the challenge finishes it; a wrong
  * code is a failure like a wrong password (decisions 49 and 53).
  */
@@ -222,9 +223,16 @@ final class SignInService
         throw new HttpResponseException((new ApiException('account_locked', 429))->render()->header('Retry-After', (string) $seconds));
     }
 
-    /** One more failure in a row; from the fifth on, each one locks the user for 15 minutes from now. */
+    /**
+     * One more failure in a row; from the fifth on, each one locks the user for 15 minutes from now.
+     * $user is the row read under its lock: when a lock of it has ended, the count starts again from
+     * zero, so one failure after a lock does not lock again (decision 47).
+     */
     private function countFailure(User $user): void
     {
+        if ($user->locked_until !== null && ! $user->locked_until->isFuture()) {
+            $this->writeOwnRow($user, ['failed_login_count' => 0, 'locked_until' => null]);
+        }
         User::withoutTimestamps(fn () => User::forSignIn()->whereKey($user->id)->increment('failed_login_count'));
         User::withoutTimestamps(fn () => User::forSignIn()->whereKey($user->id)
             ->where('failed_login_count', '>=', self::MAX_FAILURES)

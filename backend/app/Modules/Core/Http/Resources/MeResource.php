@@ -21,25 +21,35 @@ final class MeResource extends JsonResource
         parent::__construct($resource);
     }
 
+    /**
+     * The user object, also the answer of PUT /api/v1/me (S1-07).
+     *
+     * @return array<string, mixed>
+     */
+    public static function userOf(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->phone,
+            'branch_id' => $user->branch_id,
+            // (bool): a model just saved has no value yet for a column left to its database default.
+            'is_owner' => (bool) $user->is_owner,
+            'is_platform_owner' => (bool) $user->is_platform_owner,
+            'email_verified_at' => $user->email_verified_at?->toIso8601ZuluString(),
+            'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
+            'role' => $user->role === null ? null : ['key' => $user->role->key, 'name_ar' => $user->role->name_ar],
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
         $tenant = $this->tenant;
 
         return [
-            'user' => [
-                'id' => $this->id,
-                'name' => $this->name,
-                'email' => $this->email,
-                'phone' => $this->phone,
-                'branch_id' => $this->branch_id,
-                // (bool): a model just saved has no value yet for a column left to its database default.
-                'is_owner' => (bool) $this->is_owner,
-                'is_platform_owner' => (bool) $this->is_platform_owner,
-                'email_verified_at' => $this->email_verified_at?->toIso8601ZuluString(),
-                'two_factor_enabled' => $this->two_factor_confirmed_at !== null,
-                'role' => $this->role === null ? null : ['key' => $this->role->key, 'name_ar' => $this->role->name_ar],
-            ],
+            'user' => self::userOf($this->resource),
             'abilities' => $this->resource->abilities(),
             'company' => $tenant === null ? null : [
                 'id' => $tenant->id,

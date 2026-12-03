@@ -1,7 +1,9 @@
 <?php
 
+use App\Modules\Core\Http\Controllers\AccountController;
 use App\Modules\Core\Http\Controllers\EmailVerificationController;
 use App\Modules\Core\Http\Controllers\MeController;
+use App\Modules\Core\Http\Controllers\MySessionsController;
 use App\Modules\Core\Http\Controllers\PasswordResetController;
 use App\Modules\Core\Http\Controllers\RegisterController;
 use App\Modules\Core\Http\Controllers\RoleController;
@@ -28,6 +30,13 @@ Route::post('reset-password', [PasswordResetController::class, 'reset'])->middle
 Route::post('two-factor-challenge', TwoFactorChallengeController::class)->middleware('throttle:two-factor');
 Route::post('logout', [SessionController::class, 'destroy']);
 Route::get('me', MeController::class);
+// The user's own account (S1-07). Separate routes, so V-33 (PK-10) can let the password and the
+// sessions through in a read-only company and refuse the profile (owner's decision 3).
+Route::put('me', [AccountController::class, 'update']);
+Route::put('me/password', [AccountController::class, 'password']);
+Route::get('me/sessions', [MySessionsController::class, 'index']);
+Route::delete('me/sessions', [MySessionsController::class, 'destroyOthers']);
+Route::delete('me/sessions/{id}', [MySessionsController::class, 'destroy']);
 Route::post('me/two-factor', [TwoFactorController::class, 'store']);
 Route::post('me/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:two-factor');
 Route::post('me/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes']);

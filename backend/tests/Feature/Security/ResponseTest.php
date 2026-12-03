@@ -215,6 +215,7 @@ it('SB-08 refuses an ApiException with an unknown code or a status outside 4xx',
 it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.php', function () {
     $lines = require lang_path('ar/errors.php');
     unset($lines['unexpected']); // the generic 500 message, not a code (owner's decision 8)
+    unset($lines['password_too_long']); // the field message of password_weak over 72 bytes, not a code (decision 48)
 
     expect(rulesErrorCodes())->toHaveCount(74)
         ->and($lines)->toBe(rulesErrorCodes())

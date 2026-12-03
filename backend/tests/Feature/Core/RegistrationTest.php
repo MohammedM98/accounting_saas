@@ -131,6 +131,20 @@ it('refuses the password abc123 with password_weak', function () {
     expect(rows())->toBe(['tenants' => 0, 'currencies' => 0, 'branches' => 0, 'users' => 0]);
 });
 
+it('refuses a password longer than 72 bytes with password_weak', function () {
+    // bcrypt reads 72 bytes and drops the rest (decision 48): 73 bytes, and 32 Arabic letters with 10 digits (74 bytes).
+    foreach ([str_repeat('a', 63).'1234567890', str_repeat('ك', 32).'1234567890'] as $long) {
+        postJson('/api/v1/register', form(user: ['password' => $long, 'password_confirmation' => $long]))
+            ->assertStatus(422)->assertJsonPath('code', 'password_weak')
+            ->assertJsonPath('errors', ['user.password' => [__('errors.password_too_long', [], 'ar')]]);
+    }
+    expect(rows())->toBe(['tenants' => 0, 'currencies' => 0, 'branches' => 0, 'users' => 0]);
+
+    // 72 bytes exactly registers.
+    $edge = str_repeat('a', 62).'1234567890';
+    postJson('/api/v1/register', form(user: ['password' => $edge, 'password_confirmation' => $edge]))->assertCreated();
+});
+
 it('stores nothing when the default branch insert fails', function () {
     config(['app.debug' => false]);
     Branch::creating(fn () => throw new RuntimeException('the branch insert fails'));

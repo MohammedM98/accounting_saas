@@ -18,7 +18,7 @@ uses(TestCase::class); // the route list needs the application
 /** The signed-in user's own routes ("METHOD /uri", fnmatch): they need a session, not an ability. */
 const OWN_ROUTES = [
     'POST /api/v1/logout',
-    'GET /api/v1/me',
+    '* /api/v1/me',
     '* /api/v1/me/*',
     'POST /api/v1/email/verification-notification',
 ];
@@ -71,5 +71,5 @@ it('SB-02 every routed controller method authorizes first, but the public list a
     expect($unchecked)->toBe([])
         ->and(Scan::notAuthorizingFirst($actions))->toBe([])
         ->and($actions)->not->toBe([]) // GET /api/v1/roles at least
-        ->and($exempt)->toContain('GET /api/v1/me', 'POST /api/v1/logout');
+        ->and($exempt)->toContain('GET /api/v1/me', 'PUT /api/v1/me', 'POST /api/v1/logout');
 });
