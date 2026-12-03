@@ -33,6 +33,7 @@ final class MeResource extends JsonResource
                 'email' => $this->email,
                 'phone' => $this->phone,
                 'branch_id' => $this->branch_id,
+                // (bool): a model just saved has no value yet for a column left to its database default.
                 'is_owner' => (bool) $this->is_owner,
                 'is_platform_owner' => (bool) $this->is_platform_owner,
                 'email_verified_at' => $this->email_verified_at?->toIso8601ZuluString(),
