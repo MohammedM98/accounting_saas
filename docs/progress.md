@@ -126,3 +126,11 @@ Entry format:
 - Review: /code-review: decision 47 does not stop a deliberate lockout (5 tries every 15 minutes instead of 1), now said in the decision, the record and the Arabic summary; SB-07's Enforced and Test lines name the 72-byte maximum and the new tests; PK-02-P3-05 tests the limit on the password change; registration's 72-byte gap until PK-02 listed in the record. /ponytail-review: PK-02-P3-05's new lockout test replaces PK-01's opposite `a failure after the lock ends locks again for 15 minutes` (written in the step); the progress entry (this one). Left: commit cb917db's message says "plan page rebuilt" but the page needed no change.
 - Open: `PK-01-P8-01` is not ticked until the tag `pk-01` is on GitHub (cloud sessions cannot create tags); `pk-00` is in the same state. The next session that sees both tags ticks `PK-00-P8-01` and `PK-01-P8-01` in a separate commit. PK-02's gates need the real staging server (owner's decision 2). The calendar is re-planned before PK-02 (decision 1). Owner to-do: place `pk-00` and `pk-01`; make `checks`, `stack` and `e2e` required checks; rent the staging server.
 - Next: the owner's tags, then PK-02-P1-01
+
+### Calendar re-plan — decision 1, after PK-00 and PK-01
+- Date: 03/12/2026 · Branch: PK-02-calendar · PR: see the pull request of this branch (parent session)
+- Built: `docs/accounting-saas.md` B4 gains "The calendar re-planned at the measured pace": PK-00 and PK-01 took 5 working days for 49 steps (about 9.6 a working day); the 266 steps left are planned at 8 a working day, which puts M1 at the end of week 2, M2 week 4, M3 week 6, M4 week 7 and M5 (pilot) week 10, instead of 3, 7, 12, 14 and 16. Waits (staging server, the accountant's three reviews, the pilot week) are outside the pace.
+- Test: `python3 scripts/check-docs.py` OK; CI `checks`, `stack`, `e2e` on the PR.
+- Review: none needed beyond the docs check (one table, no code).
+- Open: PK-02's gates need the real staging server (decision 2); tags `pk-00` and `pk-01` are for the owner; `e2e` should be a required check.
+- Next: PK-02-P1-01
