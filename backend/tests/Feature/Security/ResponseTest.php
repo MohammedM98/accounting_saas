@@ -1,21 +1,33 @@
 <?php
 
+use App\Modules\Core\Enums\TenantStatus;
+use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\User;
 use App\Support\Exceptions\ApiException;
 use App\Support\Rules\Amount;
+use App\Support\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\Arch\Scan;
 
+use function Pest\Laravel\actingAs;
 use function Pest\Laravel\call;
 use function Pest\Laravel\getJson;
 use function Pest\Laravel\postJson;
@@ -25,6 +37,8 @@ use function Pest\Laravel\postJson;
 | the Arabic message of lang/ar/errors.php, and nothing internal leaves the server. A 500 carries
 | only the generic Arabic message and no code (owner's decision 8).
 */
+
+uses(RefreshDatabase::class);
 
 const UNEXPECTED = 'حدث خطأ غير متوقع';
 
@@ -271,4 +285,68 @@ it('SB-08 does not log an ApiException as an error', function () {
     getJson('api/v1/test/boom')->assertStatus(500);
 
     $log->shouldHaveReceived('error')->once(); // the 500 only
+});
+
+it('SB-08 no answer of PK-01 carries a secret field', function () {
+    Notification::fake();
+    $origin = ['Origin' => config('cors.allowed_origins')[0]];
+    $email = 'owner@alamal.ps';
+    $form = ['company' => ['name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'ILS'],
+        'user' => ['name' => 'سامي', 'email' => $email, 'password' => 'amal2026pass', 'password_confirmation' => 'amal2026pass']];
+    $owner = fn (): User => User::forSignIn()->where('email', $email)->sole();
+    $signIn = fn (array $extra = []) => postJson('/api/v1/login', ['email' => $email, 'password' => 'amal2026pass', ...$extra], $origin);
+    /** @var array<string, TestResponse<Response>> $answers  "METHOD uri (case)" => the answer */
+    $answers = [];
+
+    // Each route of the contract on its success, and each refusal it gives a known user. Between
+    // requests the guard is forgotten, so each reads its user from the session as a new process does.
+    $answers['GET sanctum/csrf-cookie'] = getJson('/sanctum/csrf-cookie', $origin)->assertNoContent();
+    $answers['POST api/v1/register'] = postJson('/api/v1/register', $form, $origin)->assertCreated();
+    Auth::forgetGuards();
+    $answers['GET api/v1/me'] = getJson('/api/v1/me', $origin)->assertOk();
+    $answers['POST api/v1/email/verification-notification'] = postJson('/api/v1/email/verification-notification', [], $origin)->assertOk();
+    $answers['POST api/v1/logout'] = postJson('/api/v1/logout', [], $origin)->assertOk();
+    Auth::forgetGuards();
+    $answers['POST api/v1/login (wrong password)'] = postJson('/api/v1/login', ['email' => $email, 'password' => 'wrong-password'], $origin)->assertStatus(422);
+    $answers['POST api/v1/login'] = $signIn(['remember' => true])->assertOk();
+    $remembered = (string) $owner()->getRememberToken(); // sign-out cycles it, so it is read while it is live
+    Auth::forgetGuards();
+    $answers['GET api/v1/me (remembered)'] = getJson('/api/v1/me', $origin)->assertOk();
+    $link = URL::temporarySignedRoute('verification.verify', now()->addMinutes(60), ['id' => $owner()->id, 'hash' => sha1($email)]);
+    $answers['GET api/v1/email/verify/{id}/{hash}'] = getJson($link)->assertRedirect($origin['Origin'].'/?verified=1');
+    postJson('/api/v1/logout', [], $origin)->assertOk();
+    Auth::forgetGuards();
+    $user = $owner();
+    $tenant = Tenant::query()->findOrFail($user->tenant_id);
+    app(TenantContext::class)->run($tenant->id, fn () => $user->forceFill(['locked_until' => now()->addMinutes(15)])->save());
+    $answers['POST api/v1/login (locked)'] = $signIn()->assertStatus(429);
+    app(TenantContext::class)->run($tenant->id, fn () => $user->forceFill(['locked_until' => null])->save());
+    $tenant->forceFill(['status' => TenantStatus::Suspended])->save();
+    $answers['POST api/v1/login (company blocked)'] = $signIn()->assertStatus(403);
+    $answers['GET api/v1/me (company blocked)'] = actingAs($user, 'web')->getJson('/api/v1/me', $origin)->assertStatus(403);
+    Auth::forgetGuards();
+    $platformOwner = DB::table('users')->insertGetId(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner',
+        'email' => 'owner@platform.test', 'password' => bcrypt('platform2026pass'), 'remember_token' => 'platform-remember-token']);
+    $answers['GET api/v1/me (platform owner)'] = actingAs(User::forSignIn()->findOrFail($platformOwner), 'web')->getJson('/api/v1/me')->assertOk();
+
+    // The walk covers each route of the contract (PK-01 section 1), and each is a real route.
+    $route = fn (string $key): string => (string) preg_replace('/ \(.*\)$/', '', $key);
+    $walked = array_values(array_unique(array_map($route, array_keys($answers))));
+    $routes = collect(Route::getRoutes()->getRoutes())->flatMap(fn ($r) => array_map(fn ($m) => "{$m} {$r->uri()}", $r->methods()))->all();
+    expect($walked)->toBe(['GET sanctum/csrf-cookie', 'POST api/v1/register', 'GET api/v1/me', 'POST api/v1/email/verification-notification',
+        'POST api/v1/logout', 'POST api/v1/login', 'GET api/v1/email/verify/{id}/{hash}'])
+        ->and(array_diff($walked, $routes))->toBe([]);
+
+    // No field named like a secret, and no secret's value: the passwords, the hash, the remember
+    // tokens, nor any hidden column or sign-in counter by name.
+    $secrets = ['amal2026pass', 'platform2026pass', (string) $owner()->password, $remembered, 'platform-remember-token',
+        ...array_map(fn (string $field) => "\"{$field}\"", [...$owner()->getHidden(), 'failed_login_count', 'locked_until'])];
+    expect($remembered)->not->toBe('');
+    foreach ($answers as $key => $response) {
+        $json = json_decode((string) $response->getContent(), true);
+        expect(secretFields($route($key), is_array($json) ? $json : []))->toBe([], $key);
+        foreach ($secrets as $secret) {
+            expect($response->getContent().' '.$response->headers->get('Location'))->not->toContain($secret);
+        }
+    }
 });

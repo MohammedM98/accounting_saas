@@ -7,6 +7,7 @@ use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
@@ -186,3 +187,40 @@ it('SB-07 sign-out ends the session', function () {
     // A guest cannot sign out.
     $browser->send('POST', '/api/v1/logout')->assertStatus(401);
 });
+
+it('SB-06 every write route of the API refuses a request without the XSRF token', function () {
+    $writes = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($route) => str_starts_with($route->uri(), 'api/') && array_diff($route->methods(), ['GET', 'HEAD', 'OPTIONS']) !== [])
+        ->flatMap(fn ($route) => array_map(fn ($method) => [$method, '/'.$route->uri()], array_diff($route->methods(), ['GET', 'HEAD', 'OPTIONS'])));
+    expect($writes->map(fn ($w) => implode(' ', $w))->all())
+        ->toContain('POST /api/v1/register', 'POST /api/v1/login', 'POST /api/v1/logout', 'POST /api/v1/email/verification-notification');
+
+    $browser = signedIn();
+    foreach ($writes as [$method, $uri]) {
+        $browser->send($method, (string) preg_replace('/\{[^}]+\}/', '1', $uri), xsrf: false)
+            ->assertStatus(419)->assertJsonPath('code', 'csrf_mismatch');
+    }
+    $browser->send('GET', '/api/v1/me')->assertOk(); // the session stays
+});
+
+it('SB-07 sign-in and registration start a new session, so a session id planted before them signs nobody in', function (string $uri, callable $form) {
+    $browser = new Browser(frontend());
+    $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+    $planted = $browser->from(frontend()); // the session cookie as it was before signing in
+
+    $browser->send('POST', $uri, $form())->assertSuccessful();
+
+    $browser->send('GET', '/api/v1/me')->assertOk();
+    $planted->send('GET', '/api/v1/me')->assertStatus(401)->assertJsonPath('code', 'unauthenticated');
+})->with([
+    'sign-in' => ['/api/v1/login', function () {
+        $tenant = Tenant::factory()->create();
+        $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create());
+
+        return ['email' => $user->email, 'password' => 'password'];
+    }],
+    'registration' => ['/api/v1/register', fn () => [
+        'company' => ['name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'ILS'],
+        'user' => ['name' => 'سامي', 'email' => 'owner@alamal.ps', 'password' => 'amal2026pass', 'password_confirmation' => 'amal2026pass'],
+    ]],
+]);
