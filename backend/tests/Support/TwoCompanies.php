@@ -17,7 +17,8 @@ use LogicException;
  */
 final class TwoCompanies
 {
-    private function __construct(public readonly User $a, public readonly User $b) {}
+    /** @param  list<string>  $tables  the tables with a tenant_id column, read once */
+    private function __construct(public readonly User $a, public readonly User $b, private readonly array $tables) {}
 
     public static function make(): self
     {
@@ -26,7 +27,9 @@ final class TwoCompanies
         $owner = fn (string $email) => app(RegistrationService::class)->register($company,
             ['name' => 'سامي خليل', 'email' => $email, 'phone' => '0599123456', 'password' => 'Nour-Trade-2026!']);
 
-        $companies = new self($owner('owner@a.test'), $owner('owner@b.test'));
+        $tables = array_column(DB::select("select TABLE_NAME as name from information_schema.COLUMNS
+            where TABLE_SCHEMA = database() and COLUMN_NAME = 'tenant_id' order by TABLE_NAME"), 'name');
+        $companies = new self($owner('owner@a.test'), $owner('owner@b.test'), $tables);
         Auth::forgetGuards(); // registration signs its owner in
 
         return $companies;
@@ -39,19 +42,20 @@ final class TwoCompanies
     }
 
     /**
-     * Every row of company A: its tenants row and its rows of each table with a tenant_id column,
-     * read past the company scope, each table's rows in a fixed order.
+     * Every row of company A: its tenants row, its rows of each table with a tenant_id column, and
+     * the sign-in rows of its users (sessions by user, reset tokens by email), read past the company
+     * scope, each table's rows in a fixed order.
      *
      * @return array<string, list<array<string, mixed>>>
      */
     public function rowsOfA(): array
     {
-        $tables = array_column(DB::select("select TABLE_NAME as name from information_schema.COLUMNS
-            where TABLE_SCHEMA = database() and COLUMN_NAME = 'tenant_id' order by TABLE_NAME"), 'name');
         $rows = ['tenants' => DB::table('tenants')->where('id', $this->a->tenant_id)->get()];
-        foreach ($tables as $table) {
+        foreach ($this->tables as $table) {
             $rows[$table] = DB::table($table)->where('tenant_id', $this->a->tenant_id)->get();
         }
+        $rows['sessions'] = DB::table('sessions')->whereIn('user_id', DB::table('users')->where('tenant_id', $this->a->tenant_id)->select('id'))->get();
+        $rows['password_reset_tokens'] = DB::table('password_reset_tokens')->whereIn('email', $this->emailsOfA())->get();
 
         return array_map(fn ($found) => array_values($found->map(fn ($row) => (array) $row)->sortBy(fn ($row) => json_encode($row))->all()), $rows);
     }

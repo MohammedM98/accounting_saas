@@ -4,6 +4,7 @@ namespace Tests\Support;
 
 use Closure;
 use Illuminate\Testing\TestResponse;
+use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -13,9 +14,9 @@ use Symfony\Component\HttpFoundation\Response;
  * its isolation case: each package's P6 step adds its routes.
  *
  * Whatever the line, R08Test also checks that A's rows are unchanged after the call, that the answer
- * holds no email of A and that nothing was sent to a user of A.
+ * holds no email of A and that no user of A was mailed. A route with an id in its path answers 404.
  *
- * @phpstan-type IsolationCase array{expect: 'not_found'|'empty'|'refused'|'own', path: array<string, int|string>, query: array<string, mixed>, body: array<string, mixed>, field?: string, sees?: Closure(TestResponse<\Symfony\Component\HttpFoundation\Response>): bool}
+ * @phpstan-type IsolationCase array{expect: 'not_found'|'empty'|'refused'|'own', path: array<string, int|string>, query: array<string, mixed>, body: array<string, mixed>, field?: string, sees?: Closure(TestResponse<Response>): bool}
  */
 final class IsolationMap
 {
@@ -28,10 +29,10 @@ final class IsolationMap
     {
         return [
             // PK-01: no route takes an id, so each answers B's own data only.
-            'POST /api/v1/logout' => fn () => self::own(),
+            'POST /api/v1/logout' => fn () => self::own(fn (TestResponse $r) => $r->json() === ['data' => ['signed_out' => true]]),
             'GET /api/v1/me' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.user.id') === $c->b->id
                 && $r->json('data.company.id') === $c->b->tenant_id),
-            'POST /api/v1/email/verification-notification' => fn () => self::own(),
+            'POST /api/v1/email/verification-notification' => fn () => self::own(fn (TestResponse $r) => $r->json() === ['data' => ['sent' => true]]),
         ];
     }
 
@@ -51,35 +52,39 @@ final class IsolationMap
      * A list filtered by A's ids: 200 with an empty data.
      *
      * @param  array<string, mixed>  $query
-     * @param  array<string, int|string>  $path
      * @return IsolationCase
      */
-    public static function emptyList(array $query, array $path = []): array
+    public static function emptyList(array $query): array
     {
-        return ['expect' => 'empty', 'path' => $path, 'query' => $query, 'body' => []];
+        return ['expect' => 'empty', 'path' => [], 'query' => $query, 'body' => []];
     }
 
     /**
-     * A write or a filter naming A's id in $field: 422 on that field (the scoped exists rule).
+     * A write or a filter naming A's id in $field: 422 validation_failed on that field (the scoped exists rule).
      *
      * @param  array<string, mixed>  $body
      * @param  array<string, mixed>  $query
-     * @param  array<string, int|string>  $path
      * @return IsolationCase
      */
-    public static function refused(string $field, array $body, array $query = [], array $path = []): array
+    public static function refused(string $field, array $body, array $query = []): array
     {
-        return ['expect' => 'refused', 'path' => $path, 'query' => $query, 'body' => $body, 'field' => $field];
+        if (data_get($body + $query, $field) === null) {
+            throw new LogicException("A refused line sends A's id in {$field}, which its body and query do not hold.");
+        }
+
+        return ['expect' => 'refused', 'path' => [], 'query' => $query, 'body' => $body, 'field' => $field];
     }
 
     /**
-     * A route that takes no id: it answers with success, about B only. $sees checks the answer is B's.
+     * A route that takes no id: it answers with success, about B only. The two companies hold the
+     * same data, so only ids tell them apart: $sees checks the answer is exactly B's (its ids, or
+     * its whole body).
      *
-     * @param  (Closure(TestResponse<Response>): bool)|null  $sees
+     * @param  Closure(TestResponse<Response>): bool  $sees
      * @return IsolationCase
      */
-    public static function own(?Closure $sees = null): array
+    public static function own(Closure $sees): array
     {
-        return ['expect' => 'own', 'path' => [], 'query' => [], 'body' => [], ...($sees === null ? [] : ['sees' => $sees])];
+        return ['expect' => 'own', 'path' => [], 'query' => [], 'body' => [], 'sees' => $sees];
     }
 }
