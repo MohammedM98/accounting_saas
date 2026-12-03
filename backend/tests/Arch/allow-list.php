@@ -10,6 +10,7 @@
 |
 | Reviewed in PK-01-P1-01 (docs/packages/PK-01.md, section 1): one line, User::forSignIn().
 | PK-02-P3-02 adds SessionTerminator's sessions table, for the owner's review in its pull request.
+| PK-02-P3-03 adds PasswordResetService's read of password_reset_tokens, for the same review.
 */
 
 return [
@@ -21,5 +22,10 @@ return [
     'app/Modules/Core/Services/SessionTerminator.php' => ['DB::table(' => [
         'sessions has no tenant_id and no model: its rows are deleted by the user_id of a user already read in '
         .'its company (UserService) or of the signed-in user (the /me routes), PK-02-P3-02',
+    ]],
+    'app/Modules/Core/Services/PasswordResetService.php' => ['DB::table(' => [
+        'password_reset_tokens has no tenant_id and no model (Laravel\'s shape): its one row of the email is read '
+        .'so every reset checks exactly one hash, whether or not the email has an account (no timing leak); '
+        .'Laravel\'s token repository writes and deletes it, PK-02-P3-03',
     ]],
 ];
