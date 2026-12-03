@@ -7,6 +7,7 @@ use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\TestRoutes;
@@ -87,4 +88,51 @@ it('SB-05 limits sign-in, registration, verification and API calls', function ()
     tooMany($register());
     travel(45)->minutes();
     $register()->assertStatus(422);
+});
+
+/** The routes that send mail or check a secret, each with its own limiter on top of api (SB-05, Check). */
+const OWN_LIMITER = [
+    'POST /api/v1/register' => 'register',
+    'POST /api/v1/login' => 'login',
+    'POST /api/v1/email/verification-notification' => 'verification',
+];
+
+/**
+ * Every route and the limiters it runs under, but the health check: /up starts no session, reads
+ * nothing and writes nothing, and the stack's health checks call it.
+ *
+ * @return array<string, list<string>>
+ */
+function limitersOfEveryRoute(): array
+{
+    $limiters = [];
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+            $name = $method.' /'.ltrim($route->uri(), '/');
+            if ($name !== 'GET /up' && ! str_starts_with($route->uri(), 'api/v1/test/')) {
+                $limiters[$name] = array_values(array_map(fn (string $m) => substr($m, strlen('throttle:')),
+                    array_filter($route->gatherMiddleware(), fn ($m) => is_string($m) && str_starts_with($m, 'throttle:'))));
+            }
+        }
+    }
+    ksort($limiters);
+
+    return $limiters;
+}
+
+it('SB-05 every route but the health check is under the api limiter, and the routes that send mail or check a secret under their own', function () {
+    $limiters = limitersOfEveryRoute();
+
+    expect(array_keys($limiters))->toContain('GET /sanctum/csrf-cookie', ...array_keys(OWN_LIMITER));
+    foreach ($limiters as $name => $names) {
+        expect($names)->toBe(isset(OWN_LIMITER[$name]) ? ['api', OWN_LIMITER[$name]] : ['api'], $name);
+    }
+});
+
+it('SB-05 the CSRF cookie, which starts a session, is limited to 120 a minute', function () {
+    for ($i = 0; $i < 120; $i++) {
+        withServerVariables(['REMOTE_ADDR' => '10.0.0.4'])->getJson('/sanctum/csrf-cookie')->assertNoContent();
+    }
+    tooMany(withServerVariables(['REMOTE_ADDR' => '10.0.0.4'])->getJson('/sanctum/csrf-cookie'));
+    withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->getJson('/sanctum/csrf-cookie')->assertNoContent();
 });
