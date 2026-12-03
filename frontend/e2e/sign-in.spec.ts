@@ -25,9 +25,9 @@ function field(page: Page, name: string) {
   return page.getByRole('textbox', { name, exact: true });
 }
 
-/** The password field: on S1-01 its name also reads the show button's label. */
+/** The password field, by its label alone (on S1-01 the show button beside it is not part of its name). */
 function passwordField(page: Page) {
-  return page.getByRole('textbox', { name: /^كلمة المرور/ });
+  return field(page, 'كلمة المرور');
 }
 
 /** `GET /api/v1/me` with the browser's session; the Referer makes the request stateful for Sanctum. */

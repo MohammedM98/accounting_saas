@@ -4,6 +4,7 @@ namespace App\Modules\Core\Http\Middleware;
 
 use App\Modules\Core\Enums\TenantStatus;
 use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\User;
 use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Closure;
@@ -20,7 +21,12 @@ final class EnsureCompanyActive
     public function handle(Request $request, Closure $next): Response
     {
         $context = app(TenantContext::class);
-        if ($context->has() && Tenant::query()->find($context->id())?->status === TenantStatus::Suspended) {
+        // Read fresh on every call, then handed to the user's relation, so MeResource and the rest reuse it.
+        $tenant = $context->has() ? Tenant::query()->find($context->id()) : null;
+        if ($tenant !== null && $request->user() instanceof User) {
+            $request->user()->setRelation('tenant', $tenant);
+        }
+        if ($tenant?->status === TenantStatus::Suspended) {
             Auth::guard('web')->logout();
             if ($request->hasSession()) {
                 $request->session()->invalidate();

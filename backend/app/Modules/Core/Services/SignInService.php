@@ -38,9 +38,7 @@ final class SignInService
         $user = DB::transaction(function () use ($email, $password, $guard, &$outcome): ?User {
             $user = User::forSignIn()->where('email', Str::lower($email))->lockForUpdate()->first();
             if ($user === null) {
-                Hash::check($password, self::$unknown ??= Hash::make(Str::random(40))); // as slow as a known email
-
-                return null;
+                return null; // checked against the dummy hash below, once no lock is held
             }
             if ($user->locked_until?->isFuture()) {
                 $outcome = 'locked';
@@ -52,6 +50,11 @@ final class SignInService
 
             return $user;
         });
+        if ($user === null) {
+            // As slow as a known email. After the transaction: the empty read locked a gap of the email
+            // index, which would keep a registration with a nearby email waiting while this hashes.
+            Hash::check($password, self::$unknown ??= Hash::make(Str::random(40)));
+        }
 
         if ($user?->locked_until !== null && $outcome === 'locked') {
             // 429 account_locked, with the seconds left in Retry-After, as a limiter answers.

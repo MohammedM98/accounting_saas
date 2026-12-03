@@ -142,23 +142,27 @@ export function LoginPage() {
             <FormField name='password' label={t('auth.login.password')} required>
               {(field) => (
                 <Input.Root hasError={field['aria-invalid']}>
-                  <Input.Wrapper>
-                    <Input.Input
-                      {...field}
-                      {...form.register('password')}
-                      type={shown ? 'text' : 'password'}
-                      dir='ltr'
-                      autoComplete='current-password'
-                    />
-                    <CompactButton.Root
-                      type='button'
-                      variant='ghost'
-                      size='medium'
-                      aria-label={t(shown ? 'auth.login.hide' : 'auth.login.show')}
-                      onClick={() => setShown((now) => !now)}
-                    >
-                      <CompactButton.Icon as={shown ? RiEyeOffLine : RiEyeLine} />
-                    </CompactButton.Root>
+                  {/* A div, not the wrapper's label: a second label would add the show button's name to the field's.
+                      A click on the box still puts the cursor in the field, as the label did. */}
+                  <Input.Wrapper asChild>
+                    <div onClick={(event) => event.target === event.currentTarget && event.currentTarget.querySelector('input')?.focus()}>
+                      <Input.Input
+                        {...field}
+                        {...form.register('password')}
+                        type={shown ? 'text' : 'password'}
+                        dir='ltr'
+                        autoComplete='current-password'
+                      />
+                      <CompactButton.Root
+                        type='button'
+                        variant='ghost'
+                        size='medium'
+                        aria-label={t(shown ? 'auth.login.hide' : 'auth.login.show')}
+                        onClick={() => setShown((now) => !now)}
+                      >
+                        <CompactButton.Icon as={shown ? RiEyeOffLine : RiEyeLine} />
+                      </CompactButton.Root>
+                    </div>
                   </Input.Wrapper>
                 </Input.Root>
               )}

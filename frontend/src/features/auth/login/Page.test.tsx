@@ -245,6 +245,26 @@ describe('S1-01 Login, the rest of the screen file', () => {
     expect(password()).toHaveAttribute('type', 'password');
   });
 
+  it('names the password field by its label alone, not by the show button beside it', async () => {
+    api();
+    open();
+
+    await screen.findByRole('heading', { name: 'تسجيل الدخول' });
+    // One label only: a second one (the field's wrapper) would add the show button's name to it.
+    expect((password() as HTMLInputElement).labels).toHaveLength(1);
+    expect(password()).toHaveAccessibleName('كلمة المرور');
+    expect(email()).toHaveAccessibleName('البريد الإلكتروني');
+  });
+
+  it('puts the cursor in the password field when its box is clicked, as the label did', async () => {
+    api();
+    open();
+
+    await screen.findByRole('heading', { name: 'تسجيل الدخول' });
+    fireEvent.click(password().parentElement as HTMLElement);
+    expect(password()).toHaveFocus();
+  });
+
   it('has the email and password fields as the screen file gives them, and the two links', async () => {
     api();
     open();

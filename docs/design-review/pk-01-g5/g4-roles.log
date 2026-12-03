@@ -1,0 +1,9 @@
+PASS guest POST /api/v1/logout: 401 unauthenticated
+PASS guest GET /api/v1/me: 401 unauthenticated
+PASS guest POST /api/v1/email/verification-notification: 401 unauthenticated
+PASS platform owner GET /api/v1/me: sign-in 200, /me 200, company null, is_platform_owner true
+PASS suspended company POST /api/v1/logout: sign-in 200, then 403 company_blocked, session ended (next /me 401)
+PASS suspended company GET /api/v1/me: sign-in 200, then 403 company_blocked, session ended (next /me 401)
+PASS suspended company POST /api/v1/email/verification-notification: sign-in 200, then 403 company_blocked, session ended (next /me 401)
+PASS suspended company POST /api/v1/login: 403 company_blocked
+ALL PASSED
