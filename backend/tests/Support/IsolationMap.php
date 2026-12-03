@@ -53,28 +53,29 @@ final class IsolationMap
             'POST /api/v1/users/{user}/activate' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id]),
             'DELETE /api/v1/users/{user}/two-factor' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id]),
             // PK-02: two-factor of B's owner's own account; each line sets up the state its route needs.
-            'POST /api/v1/me/two-factor' => fn () => self::own(fn (TestResponse $r) => array_keys((array) $r->json('data')) === ['qr_svg', 'setup_key']),
+            'POST /api/v1/me/two-factor' => fn () => self::own(fn (TestResponse $r) => array_keys((array) $r->json('data')) === ['qr_svg', 'setup_key'],
+                ['current_password' => TwoCompanies::PASSWORD]),
             'POST /api/v1/me/two-factor/confirm' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => count((array) $r->json('data.recovery_codes')) === 8,
                 ['code' => self::codeOf(app(TwoFactorService::class)->start($c->b)['setup_key'])]),
-            'POST /api/v1/me/two-factor/recovery-codes' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => count((array) $r->json('data.recovery_codes')) === 8,
-                ['current_password' => TwoCompanies::PASSWORD] + self::twoFactorOn($c->b)),
-            'DELETE /api/v1/me/two-factor' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json() === ['data' => ['two_factor_enabled' => false]],
-                ['current_password' => TwoCompanies::PASSWORD] + self::twoFactorOn($c->b)),
+            'POST /api/v1/me/two-factor/recovery-codes' => function (TwoCompanies $c) {
+                self::twoFactorOn($c->b);
+
+                return self::own(fn (TestResponse $r) => count((array) $r->json('data.recovery_codes')) === 8, ['current_password' => TwoCompanies::PASSWORD]);
+            },
+            'DELETE /api/v1/me/two-factor' => function (TwoCompanies $c) {
+                self::twoFactorOn($c->b);
+
+                return self::own(fn (TestResponse $r) => $r->json() === ['data' => ['two_factor_enabled' => false]], ['current_password' => TwoCompanies::PASSWORD]);
+            },
         ];
     }
 
-    /**
-     * Turns two-factor on for $user, whatever an earlier line left; adds nothing to the body.
-     *
-     * @return array<string, mixed>
-     */
-    private static function twoFactorOn(User $user): array
+    /** Turns two-factor on for $user, whatever an earlier line left. */
+    private static function twoFactorOn(User $user): void
     {
         app(TenantContext::class)->run((int) $user->tenant_id, fn () => User::query()->findOrFail($user->id)->forceFill([
             'two_factor_secret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', 'two_factor_recovery_codes' => json_encode(['k3v9q-7xw2m']),
             'two_factor_confirmed_at' => now()])->save());
-
-        return [];
     }
 
     /** The code an authenticator app with $secret shows now. */

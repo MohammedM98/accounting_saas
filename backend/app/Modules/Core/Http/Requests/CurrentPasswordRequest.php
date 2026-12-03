@@ -6,7 +6,7 @@ use App\Modules\Core\Models\User;
 use App\Support\Rules\CurrentPassword;
 use Illuminate\Foundation\Http\FormRequest;
 
-/** The current password, asked before new recovery codes or turning two-factor off (S1-07). */
+/** The current password, asked before turning two-factor on or off and before new recovery codes (S1-07, decision 55). */
 final class CurrentPasswordRequest extends FormRequest
 {
     /** The user's own account: the session is the check. */

@@ -365,11 +365,11 @@ it('SB-08 the two-factor answers carry a secret only where screens S1 point 5 al
 
     try {
         $me = fn () => actingAs(User::forSignIn()->findOrFail($user->id), 'web');
-        $answers['POST api/v1/me/two-factor'] = $me()->postJson('/api/v1/me/two-factor')->assertOk();
+        $answers['POST api/v1/me/two-factor'] = $me()->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk();
         $key = (string) $answers['POST api/v1/me/two-factor']->json('data.setup_key');
         $answers['POST api/v1/me/two-factor/confirm (wrong code)'] = $me()->postJson('/api/v1/me/two-factor/confirm', ['code' => '000000'])->assertStatus(422);
         $answers['POST api/v1/me/two-factor/confirm'] = $me()->postJson('/api/v1/me/two-factor/confirm', ['code' => $code($key)])->assertOk();
-        $answers['POST api/v1/me/two-factor (while on)'] = $me()->postJson('/api/v1/me/two-factor')->assertStatus(409);
+        $answers['POST api/v1/me/two-factor (while on)'] = $me()->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertStatus(409);
         $answers['POST api/v1/me/two-factor/recovery-codes (wrong password)'] = $me()->postJson('/api/v1/me/two-factor/recovery-codes', ['current_password' => 'wrong'])->assertStatus(422);
         $answers['POST api/v1/me/two-factor/recovery-codes'] = $me()->postJson('/api/v1/me/two-factor/recovery-codes', ['current_password' => 'password'])->assertOk();
         $answers['GET api/v1/me (two-factor on)'] = $me()->getJson('/api/v1/me')->assertOk();

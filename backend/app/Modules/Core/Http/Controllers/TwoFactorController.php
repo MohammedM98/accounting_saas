@@ -15,7 +15,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 /** The two-factor tab of S1-07, on the signed-in user's own account (every user, the platform owner too). */
 final class TwoFactorController extends Controller
 {
-    public function store(#[CurrentUser] User $user, TwoFactorService $twoFactor): TwoFactorSetupResource
+    public function store(CurrentPasswordRequest $request, #[CurrentUser] User $user, TwoFactorService $twoFactor): TwoFactorSetupResource
     {
         return new TwoFactorSetupResource($twoFactor->start($user));
     }

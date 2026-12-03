@@ -362,8 +362,8 @@ it('checks and removes a recovery code under the user\'s row lock', function () 
 it('POST /api/v1/me/two-factor answers the QR code and the setup key; a new unconfirmed secret replaces an earlier one', function () {
     $ahmad = ahmad(twoFactor: false);
 
-    $first = actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor')->assertOk();
-    $second = actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor')->assertOk();
+    $first = actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk();
+    $second = actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk();
 
     expect(array_keys($second->json('data')))->toBe(['qr_svg', 'setup_key'])
         ->and($second->json('data.setup_key'))->toMatch('/^[A-Z2-7]{32}$/')
@@ -380,7 +380,7 @@ it('Given the user turns two-factor on and types a wrong code, when they confirm
     $ahmad = ahmad(twoFactor: false);
     invalidCode(actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => codeAt()])); // nothing started
 
-    actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor')->assertOk();
+    actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk();
     invalidCode(actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => '000000']));
 
     expect(stored($ahmad)->two_factor_confirmed_at)->toBeNull()
@@ -390,7 +390,7 @@ it('Given the user turns two-factor on and types a wrong code, when they confirm
 
 it('confirming turns two-factor on and answers eight recovery codes, once', function () {
     $ahmad = ahmad(twoFactor: false);
-    $key = actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor')->json('data.setup_key');
+    $key = actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->json('data.setup_key');
 
     $codes = actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => codeAt(0, $key)])
         ->assertOk()->json('data.recovery_codes');
@@ -413,7 +413,7 @@ it('Given two-factor was confirmed, when the user reloads the tab, then the reco
         expect($me->getContent())->not->toContain($secret);
     }
     // While on, setting up again and confirming again are refused: only new codes or turning off.
-    actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor')->assertStatus(409)->assertJsonPath('code', 'state_conflict');
+    actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertStatus(409)->assertJsonPath('code', 'state_conflict');
     actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => codeAt()])->assertStatus(409)->assertJsonPath('code', 'state_conflict');
     expect(stored($ahmad)->two_factor_secret)->toBe(SECRET)->and(codesLeft($ahmad))->toBe(RECOVERY);
 });
@@ -426,7 +426,7 @@ it('new recovery codes need the current password and replace the old ones; refus
     actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor/recovery-codes', ['current_password' => 'wrong-password'])
         ->assertStatus(422)->assertJsonPath('code', 'invalid_credentials')->assertJsonStructure(['errors' => ['current_password']]);
     actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor/recovery-codes', [])->assertStatus(422)->assertJsonPath('code', 'validation_failed');
-    expect(codesLeft($ahmad))->toBe(RECOVERY)->and(stored($ahmad)->failed_login_count)->toBe(0);
+    expect(codesLeft($ahmad))->toBe(RECOVERY)->and(stored($ahmad)->failed_login_count)->toBe(1); // the wrong one counts (decision 54)
 
     $codes = actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor/recovery-codes', ['current_password' => 'password'])
         ->assertOk()->json('data.recovery_codes');
@@ -453,6 +453,55 @@ it('turning two-factor off needs the current password and clears the three colum
     expect((array) $row)->toBe(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null]);
     browser()->send('POST', '/api/v1/login', ['email' => 'ahmad@alamal.ps', 'password' => 'password'])
         ->assertOk()->assertExactJson(['data' => ['two_factor' => false]]);
+});
+
+it('turning two-factor on asks for the current password (decision 55)', function () {
+    $ahmad = ahmad(twoFactor: false);
+
+    actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor')->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+    actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'wrong-password'])
+        ->assertStatus(422)->assertJsonPath('code', 'invalid_credentials')->assertJsonStructure(['errors' => ['current_password']]);
+
+    expect(stored($ahmad)->two_factor_secret)->toBeNull();
+});
+
+it('a wrong current password counts toward the lock: five lock the account and the sixth try is account_locked (decision 54)', function () {
+    $ahmad = ahmad();
+    $routes = [['POST', '/api/v1/me/two-factor/recovery-codes'], ['DELETE', '/api/v1/me/two-factor'], ['POST', '/api/v1/me/two-factor']];
+
+    for ($i = 0; $i < 5; $i++) {
+        [$method, $uri] = $routes[$i % 3];
+        actingAs($ahmad, 'web')->json($method, $uri, ['current_password' => 'wrong-password'])->assertStatus(422)->assertJsonPath('code', 'invalid_credentials');
+    }
+
+    expect(stored($ahmad)->failed_login_count)->toBe(5)
+        ->and(stored($ahmad)->locked_until?->toDateTimeString())->toBe('2026-12-03 09:15:10');
+    actingAs($ahmad, 'web')->deleteJson('/api/v1/me/two-factor', ['current_password' => 'password'])
+        ->assertStatus(429)->assertJsonPath('code', 'account_locked')->assertHeader('Retry-After');
+    expect(stored($ahmad)->two_factor_confirmed_at)->not->toBeNull();
+    travel(15)->minutes();
+    actingAs($ahmad, 'web')->deleteJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk();
+});
+
+it('a pending sign-in left in the browser ends when another user signs in there', function () {
+    $ahmad = ahmad();
+    $lina = ahmad(twoFactor: false, email: 'lina@alamal.ps');
+    $browser = signIn($ahmad);
+
+    $browser->send('POST', '/api/v1/login', ['email' => 'lina@alamal.ps', 'password' => 'password'])
+        ->assertOk()->assertExactJson(['data' => ['two_factor' => false]]);
+
+    challenge($browser, ['code' => codeAt()])->assertUnauthorized();
+    $browser->send('GET', '/api/v1/me')->assertOk()->assertJsonPath('data.user.id', $lina->id);
+});
+
+it('a code of a new secret is accepted in the step a code of the old secret was used in', function () {
+    $ahmad = ahmad();
+    challenge(signIn($ahmad), ['code' => codeAt()])->assertOk();
+    User::forSignIn()->whereKey($ahmad->id)->update(['two_factor_confirmed_at' => null]); // as the owner's reset does
+
+    $key = actingAs($ahmad, 'web')->flushHeaders()->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk()->json('data.setup_key');
+    actingAs($ahmad, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => codeAt(0, $key)])->assertOk();
 });
 
 it('the two-factor routes of my account need a session', function () {

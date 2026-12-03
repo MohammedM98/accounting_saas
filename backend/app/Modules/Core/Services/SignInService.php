@@ -135,7 +135,6 @@ final class SignInService
             default => null,
         };
 
-        $session->forget(self::PENDING);
         $this->finish($user, (bool) $pending['remember']);
     }
 
@@ -149,6 +148,26 @@ final class SignInService
         }
     }
 
+    /**
+     * The current password asked by the own-account routes (decision 54): refused with 429 while the
+     * user is locked, and a wrong one counts as a failed sign-in, so a stolen session cannot guess it.
+     */
+    public function checkCurrentPassword(User $user, #[SensitiveParameter] string $password): bool
+    {
+        return DB::transaction(function () use ($user, $password): bool {
+            $row = User::forSignIn()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($row->locked_until?->isFuture()) {
+                $this->refuseLocked($row);
+            }
+            if (Hash::check($password, $row->getAuthPassword())) {
+                return true;
+            }
+            $this->countFailure($row);
+
+            return false;
+        });
+    }
+
     /** Signs $user in: the counts reset, last_login_at written, the session regenerated. */
     private function finish(User $user, bool $remember): void
     {
@@ -160,6 +179,8 @@ final class SignInService
             $guard->getCookieJar()->queue($guard->getCookieJar()->forget($guard->getRecallerName()));
         }
         if (request()->hasSession()) {
+            // A pending sign-in left in this browser, of this user or another, ends with any sign-in.
+            request()->session()->forget(self::PENDING);
             request()->session()->regenerate();
         }
     }

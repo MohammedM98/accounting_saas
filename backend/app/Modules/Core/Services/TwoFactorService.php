@@ -153,7 +153,10 @@ final class TwoFactorService
             return false;
         }
 
-        return Cache::add("two-factor-used|{$row->id}|{$step}", true, ($step + self::WINDOW + 1) * self::STEP_SECONDS - $now);
+        // Keyed by the secret too, so a mark of an old secret does not refuse the new one's code.
+        $secret = substr(hash('sha256', (string) $row->two_factor_secret), 0, 16);
+
+        return Cache::add("two-factor-used|{$row->id}|{$secret}|{$step}", true, ($step + self::WINDOW + 1) * self::STEP_SECONDS - $now);
     }
 
     /** @return list<string> */
@@ -167,7 +170,7 @@ final class TwoFactorService
         $url = $this->google2fa->getQRCodeUrl((string) config('app.name'), $user->email, $secret);
         $svg = (new Writer(new ImageRenderer(new RendererStyle(192, 1), new SvgImageBackEnd)))->writeString($url);
 
-        return trim(substr($svg, (int) strpos($svg, "\n") + 1)); // without the XML declaration, to sit inside HTML
+        return trim((string) preg_replace('/^<\?xml[^>]*>/', '', $svg)); // without the XML declaration, to sit inside HTML
     }
 
     private function lock(User $user): User
