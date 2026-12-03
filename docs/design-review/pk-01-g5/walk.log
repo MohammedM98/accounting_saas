@@ -1,0 +1,27 @@
+PASS [1440] 1 register: base currency shown "شيكل (ILS)", no horizontal scroll
+PASS [1440] 2 shell after registering: toast "تم إنشاء الشركة" true, unverified banner true
+PASS [1440] 2 verification email: sent through the queue to g5-1440@example.test; link http://localhost:8000/api/v1/email/verify/2/0982576ab4a12d9c978abe91657e56467c43a5cd
+PASS [1440] 2 link opened: landed on /account?verified=1, banner gone true, email_verified_at set true
+PASS [1440] 3 sign-out: on /login
+PASS [1440] 4 wrong password: email kept true, password cleared true, email aria-invalid true; password field named "كلمة المرور" alone
+PASS [1440] 5 right password: on /account
+PASS [1440] 6 lockout: "تم إيقاف الدخول مؤقتاً" shown true: تم إيقاف الدخول مؤقتاً بعد محاولات فاشلة، حاول بعد 14 دقيقة
+PASS [1440] G6 failed_login_count: failed_login_count 5, locked_until 2026-12-03 13:04:48 UTC = the fifth failure (2026-12-03 12:49:48) + 15.00 minutes
+PASS [1440] 7 two companies: tenant_id 2 and 3 (email, tenant, currencies, branches: g5-1440@example.test 2 3 1; g5-1440-second@example.test 3 3 1)
+PASS [1440] G6 currencies: ILS 1 2; USD 0 2; JOD 0 3
+PASS [1440] G6 branches: rows, is_default, default_marker: 1 1 1
+PASS [1440] no script error: none
+PASS [390] 1 register: base currency shown "شيكل (ILS)", no horizontal scroll
+PASS [390] 2 shell after registering: toast "تم إنشاء الشركة" true, unverified banner true
+PASS [390] 2 verification email: sent through the queue to g5-390@example.test; link http://localhost:8000/api/v1/email/verify/4/13887f463bc40acaa9ff6a7b4cc897c7937d82cb
+PASS [390] 2 link opened: landed on /account?verified=1, banner gone true, email_verified_at set true
+PASS [390] 3 sign-out: on /login
+PASS [390] 4 wrong password: email kept true, password cleared true, email aria-invalid true; password field named "كلمة المرور" alone
+PASS [390] 5 right password: on /account
+PASS [390] 6 lockout: "تم إيقاف الدخول مؤقتاً" shown true: تم إيقاف الدخول مؤقتاً بعد محاولات فاشلة، حاول بعد 14 دقيقة
+PASS [390] G6 failed_login_count: failed_login_count 5, locked_until 2026-12-03 13:05:59 UTC = the fifth failure (2026-12-03 12:50:59) + 15.00 minutes
+PASS [390] 7 two companies: tenant_id 4 and 5 (email, tenant, currencies, branches: g5-390@example.test 4 3 1; g5-390-second@example.test 5 3 1)
+PASS [390] G6 currencies: ILS 1 2; USD 0 2; JOD 0 3
+PASS [390] G6 branches: rows, is_default, default_marker: 1 1 1
+PASS [390] no script error: none
+ALL PASSED

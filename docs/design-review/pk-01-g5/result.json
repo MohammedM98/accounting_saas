@@ -1,0 +1,158 @@
+[
+  {
+    "width": 1440,
+    "item": "1 register",
+    "ok": true,
+    "detail": "base currency shown \"شيكل (ILS)\", no horizontal scroll"
+  },
+  {
+    "width": 1440,
+    "item": "2 shell after registering",
+    "ok": true,
+    "detail": "toast \"تم إنشاء الشركة\" true, unverified banner true"
+  },
+  {
+    "width": 1440,
+    "item": "2 verification email",
+    "ok": true,
+    "detail": "sent through the queue to g5-1440@example.test; link http://localhost:8000/api/v1/email/verify/2/0982576ab4a12d9c978abe91657e56467c43a5cd"
+  },
+  {
+    "width": 1440,
+    "item": "2 link opened",
+    "ok": true,
+    "detail": "landed on /account?verified=1, banner gone true, email_verified_at set true"
+  },
+  {
+    "width": 1440,
+    "item": "3 sign-out",
+    "ok": true,
+    "detail": "on /login"
+  },
+  {
+    "width": 1440,
+    "item": "4 wrong password",
+    "ok": true,
+    "detail": "email kept true, password cleared true, email aria-invalid true; password field named \"كلمة المرور\" alone"
+  },
+  {
+    "width": 1440,
+    "item": "5 right password",
+    "ok": true,
+    "detail": "on /account"
+  },
+  {
+    "width": 1440,
+    "item": "6 lockout",
+    "ok": true,
+    "detail": "\"تم إيقاف الدخول مؤقتاً\" shown true: تم إيقاف الدخول مؤقتاً بعد محاولات فاشلة، حاول بعد 14 دقيقة"
+  },
+  {
+    "width": 1440,
+    "item": "G6 failed_login_count",
+    "ok": true,
+    "detail": "failed_login_count 5, locked_until 2026-12-03 13:04:48 UTC = the fifth failure (2026-12-03 12:49:48) + 15.00 minutes"
+  },
+  {
+    "width": 1440,
+    "item": "7 two companies",
+    "ok": true,
+    "detail": "tenant_id 2 and 3 (email, tenant, currencies, branches: g5-1440@example.test 2 3 1; g5-1440-second@example.test 3 3 1)"
+  },
+  {
+    "width": 1440,
+    "item": "G6 currencies",
+    "ok": true,
+    "detail": "ILS 1 2; USD 0 2; JOD 0 3"
+  },
+  {
+    "width": 1440,
+    "item": "G6 branches",
+    "ok": true,
+    "detail": "rows, is_default, default_marker: 1 1 1"
+  },
+  {
+    "width": 1440,
+    "item": "no script error",
+    "ok": true,
+    "detail": "none"
+  },
+  {
+    "width": 390,
+    "item": "1 register",
+    "ok": true,
+    "detail": "base currency shown \"شيكل (ILS)\", no horizontal scroll"
+  },
+  {
+    "width": 390,
+    "item": "2 shell after registering",
+    "ok": true,
+    "detail": "toast \"تم إنشاء الشركة\" true, unverified banner true"
+  },
+  {
+    "width": 390,
+    "item": "2 verification email",
+    "ok": true,
+    "detail": "sent through the queue to g5-390@example.test; link http://localhost:8000/api/v1/email/verify/4/13887f463bc40acaa9ff6a7b4cc897c7937d82cb"
+  },
+  {
+    "width": 390,
+    "item": "2 link opened",
+    "ok": true,
+    "detail": "landed on /account?verified=1, banner gone true, email_verified_at set true"
+  },
+  {
+    "width": 390,
+    "item": "3 sign-out",
+    "ok": true,
+    "detail": "on /login"
+  },
+  {
+    "width": 390,
+    "item": "4 wrong password",
+    "ok": true,
+    "detail": "email kept true, password cleared true, email aria-invalid true; password field named \"كلمة المرور\" alone"
+  },
+  {
+    "width": 390,
+    "item": "5 right password",
+    "ok": true,
+    "detail": "on /account"
+  },
+  {
+    "width": 390,
+    "item": "6 lockout",
+    "ok": true,
+    "detail": "\"تم إيقاف الدخول مؤقتاً\" shown true: تم إيقاف الدخول مؤقتاً بعد محاولات فاشلة، حاول بعد 14 دقيقة"
+  },
+  {
+    "width": 390,
+    "item": "G6 failed_login_count",
+    "ok": true,
+    "detail": "failed_login_count 5, locked_until 2026-12-03 13:05:59 UTC = the fifth failure (2026-12-03 12:50:59) + 15.00 minutes"
+  },
+  {
+    "width": 390,
+    "item": "7 two companies",
+    "ok": true,
+    "detail": "tenant_id 4 and 5 (email, tenant, currencies, branches: g5-390@example.test 4 3 1; g5-390-second@example.test 5 3 1)"
+  },
+  {
+    "width": 390,
+    "item": "G6 currencies",
+    "ok": true,
+    "detail": "ILS 1 2; USD 0 2; JOD 0 3"
+  },
+  {
+    "width": 390,
+    "item": "G6 branches",
+    "ok": true,
+    "detail": "rows, is_default, default_marker: 1 1 1"
+  },
+  {
+    "width": 390,
+    "item": "no script error",
+    "ok": true,
+    "detail": "none"
+  }
+]
