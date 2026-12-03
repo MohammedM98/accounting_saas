@@ -12,7 +12,6 @@ use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Route;
 use RuntimeException;
 
 use function Pest\Laravel\freezeTime;
@@ -100,9 +99,6 @@ it('runs every part of config/registration.php in the same transaction', functio
 });
 
 it('queues the verification email only after the transaction commits', function () {
-    // PK-01-P3-04 adds the verify route; the email needs its name to sign the link.
-    Route::get('api/v1/email/verify/{id}/{hash}', fn () => null)->name('verification.verify');
-    Route::getRoutes()->refreshNameLookups();
     freezeTime();
     $transport = Mail::mailer()->getSymfonyTransport();
     expect($transport)->toBeInstanceOf(ArrayTransport::class);

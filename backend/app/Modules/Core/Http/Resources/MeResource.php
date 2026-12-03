@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Modules\Core\Http\Resources;
+
+use App\Modules\Core\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * The answer of GET /api/v1/me, the fields of S1-06 part 5 with the values of PK-01: no role and
+ * no ability until PK-02, no two-factor requirement and no settings part of the header until PK-03,
+ * no subscription and never read-only until PK-10. The platform owner has no company, so company
+ * and company_header are null. Moments are UTC, ISO 8601.
+ *
+ * @mixin User
+ */
+final class MeResource extends JsonResource
+{
+    public function __construct(User $resource)
+    {
+        parent::__construct($resource);
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(Request $request): array
+    {
+        $tenant = $this->tenant;
+
+        return [
+            'user' => [
+                'id' => $this->id,
+                'name' => $this->name,
+                'email' => $this->email,
+                'phone' => $this->phone,
+                'branch_id' => $this->branch_id,
+                // (bool): a model just saved has no value yet for a column left to its database default.
+                'is_owner' => (bool) $this->is_owner,
+                'is_platform_owner' => (bool) $this->is_platform_owner,
+                'email_verified_at' => $this->email_verified_at?->toIso8601ZuluString(),
+                'two_factor_enabled' => $this->two_factor_confirmed_at !== null,
+                'role' => null, // PK-02
+            ],
+            'abilities' => [], // PK-02
+            'company' => $tenant === null ? null : [
+                'id' => $tenant->id,
+                'name' => $tenant->name,
+                'base_currency_code' => $tenant->base_currency_code,
+                'timezone' => $tenant->timezone,
+                'status' => $tenant->status->value,
+            ],
+            'subscription' => null, // PK-10
+            'read_only' => false, // PK-10
+            'require_two_factor' => false, // PK-03, from tenant_settings
+            // Every signed-in user of the company reads it: every printed document carries it (decision 45).
+            'company_header' => $tenant === null ? null : [
+                'name' => $tenant->name,
+                'legal_name' => $tenant->legal_name,
+                'tax_number' => $tenant->tax_number,
+                'address' => null, // PK-03, the settings company_address, company_phone, company_email and logo_path
+                'phone' => null,
+                'email' => null,
+                'has_logo' => false,
+            ],
+        ];
+    }
+}

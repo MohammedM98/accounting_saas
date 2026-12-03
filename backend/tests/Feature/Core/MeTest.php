@@ -1,0 +1,132 @@
+<?php
+
+namespace Tests\Feature\Core\Me;
+
+use App\Modules\Core\Enums\TenantStatus;
+use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\User;
+use App\Support\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\getJson;
+
+/*
+| GET /api/v1/me (docs/packages/PK-01.md, PK-01-P3-04): the fields of S1-06 part 5 with the PK-01
+| values of the contract. PK-02 fills role and abilities, PK-03 require_two_factor and the settings
+| part of company_header, PK-10 subscription and read_only.
+*/
+
+uses(RefreshDatabase::class);
+
+afterEach(fn () => app(TenantContext::class)->clear());
+
+function alamal(): Tenant
+{
+    return Tenant::factory()->create(['name' => 'شركة الأمل للتجارة', 'legal_name' => 'شركة الأمل للتجارة م.خ.م',
+        'tax_number' => '562345678', 'base_currency_code' => 'USD']);
+}
+
+/** @param  array<string, mixed>  $attributes */
+function userOfCompany(Tenant $tenant, array $attributes = []): User
+{
+    return app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create($attributes));
+}
+
+/** @return array<string, mixed> */
+function headerOf(Tenant $tenant): array
+{
+    return ['name' => $tenant->name, 'legal_name' => $tenant->legal_name, 'tax_number' => $tenant->tax_number,
+        'address' => null, 'phone' => null, 'email' => null, 'has_logo' => false];
+}
+
+it('answers the signed-in user and company', function () {
+    Carbon::setTestNow('2026-12-03 10:00:00');
+    $tenant = alamal();
+    [$branch, $sami] = app(TenantContext::class)->run($tenant->id, function () {
+        $branch = Branch::query()->create(['code' => 'MAIN', 'name' => 'الفرع الرئيسي', 'is_default' => true]);
+        $sami = User::factory()->create(['name' => 'سامي الخطيب', 'email' => 'Sami@AlAmal.ps', 'phone' => '0599000000', 'branch_id' => $branch->id]);
+        $sami->forceFill(['is_owner' => true, 'email_verified_at' => now(), 'two_factor_confirmed_at' => now()])->save();
+
+        return [$branch, $sami];
+    });
+
+    actingAs($sami, 'web')->getJson('/api/v1/me')->assertOk()->assertExactJson(['data' => [
+        'user' => ['id' => $sami->id, 'name' => 'سامي الخطيب', 'email' => 'sami@alamal.ps', 'phone' => '0599000000',
+            'branch_id' => $branch->id, 'is_owner' => true, 'is_platform_owner' => false,
+            'email_verified_at' => '2026-12-03T10:00:00Z', 'two_factor_enabled' => true, 'role' => null],
+        'abilities' => [],
+        'company' => ['id' => $tenant->id, 'name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'USD',
+            'timezone' => 'Asia/Hebron', 'status' => 'active'],
+        'subscription' => null,
+        'read_only' => false,
+        'require_two_factor' => false,
+        'company_header' => headerOf($tenant),
+    ]]);
+});
+
+it('answers the company header to every signed-in user', function () {
+    $tenant = alamal();
+    $clerk = userOfCompany($tenant);
+
+    actingAs($clerk, 'web')->getJson('/api/v1/me')->assertOk()
+        ->assertJsonPath('data.user.is_owner', false)
+        ->assertJsonPath('data.user.email_verified_at', null)
+        ->assertJsonPath('data.user.two_factor_enabled', false)
+        ->assertJsonPath('data.company_header', headerOf($tenant));
+});
+
+it('answers only the signed-in user and their own company', function () {
+    $other = Tenant::factory()->create(['name' => 'شركة النور']);
+    userOfCompany($other);
+    $lina = userOfCompany(alamal());
+
+    actingAs($lina, 'web')->getJson('/api/v1/me')->assertOk()
+        ->assertJsonPath('data.user.id', $lina->id)
+        ->assertJsonPath('data.company.id', $lina->tenant_id)
+        ->assertJsonPath('data.company_header.name', 'شركة الأمل للتجارة');
+});
+
+it('answers null company for the platform owner', function () {
+    $id = DB::table('users')->insertGetId(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner',
+        'email' => 'owner@platform.test', 'password' => bcrypt('password')]);
+
+    actingAs(User::forSignIn()->findOrFail($id), 'web')->getJson('/api/v1/me')->assertOk()->assertExactJson(['data' => [
+        'user' => ['id' => $id, 'name' => 'Owner', 'email' => 'owner@platform.test', 'phone' => null, 'branch_id' => null,
+            'is_owner' => false, 'is_platform_owner' => true, 'email_verified_at' => null, 'two_factor_enabled' => false, 'role' => null],
+        'abilities' => [],
+        'company' => null,
+        'subscription' => null,
+        'read_only' => false,
+        'require_two_factor' => false,
+        'company_header' => null,
+    ]]);
+});
+
+it('never carries a secret field', function () {
+    $sami = userOfCompany(alamal());
+
+    $body = (string) actingAs($sami, 'web')->getJson('/api/v1/me')->assertOk()->getContent();
+
+    foreach (['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'failed_login_count', 'locked_until'] as $field) {
+        expect($body)->not->toContain("\"{$field}\"");
+    }
+});
+
+it('answers company_blocked to a user of a suspended company', function () {
+    $tenant = alamal();
+    $sami = userOfCompany($tenant);
+    $tenant->forceFill(['status' => TenantStatus::Suspended])->save();
+
+    actingAs($sami, 'web')->getJson('/api/v1/me')->assertForbidden()->assertJsonPath('code', 'company_blocked');
+});
+
+it('401 without a session', function () {
+    Auth::forgetGuards();
+
+    getJson('/api/v1/me')->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
+});

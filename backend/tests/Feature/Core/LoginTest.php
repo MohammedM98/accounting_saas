@@ -20,7 +20,7 @@ use function Pest\Laravel\travelTo;
 
 /*
 | POST /api/v1/login (docs/packages/PK-01.md, PK-01-P3-03): the sign-in examples of section 2 by
-| name, then the other edges of SignInService. GET /api/v1/me is PK-01-P3-04's; until it exists the
+| name, then the other edges of SignInService. GET /api/v1/me answers the company's name, and the
 | test route GET /api/v1/test/context shows the session runs as the user's company.
 */
 
@@ -60,7 +60,7 @@ function invalidCredentials(): array
         'errors' => ['email' => [__('errors.invalid_credentials', [], 'ar')]]];
 }
 
-it('signs in with the right email and password: two_factor false, last_login_at set, and the session runs as the company', function () {
+it('signs in with the right email and password: two_factor false, last_login_at set, and /me answers the company\'s name', function () {
     travelTo(Carbon::parse('2026-12-03 10:00:00'));
     $sami = sami();
 
@@ -69,6 +69,8 @@ it('signs in with the right email and password: two_factor false, last_login_at 
     expect(stored($sami)->last_login_at?->toDateTimeString())->toBe('2026-12-03 10:00:00')
         ->and(Auth::guard('web')->id())->toBe($sami->id);
     getJson('/api/v1/test/context')->assertOk()->assertExactJson(['data' => ['tenant_id' => $sami->tenant_id]]);
+    getJson('/api/v1/me')->assertOk()->assertJsonPath('data.company.name', 'شركة الأمل للتجارة')
+        ->assertJsonPath('data.user.id', $sami->id);
 });
 
 it('refuses a wrong password with invalid_credentials on email and counts it', function () {

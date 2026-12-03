@@ -4,12 +4,9 @@ namespace Tests\Feature\Security\RateLimit;
 
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
-use App\Support\PublicRoutes;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\TestRoutes;
@@ -28,9 +25,6 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     TestRoutes::company();
-    // PK-01-P3-04's resend route, until it exists: a route of the group under the verification limiter.
-    Route::middleware(['api', ...PublicRoutes::GROUP, 'throttle:verification'])
-        ->post('api/v1/test/verification', fn () => new JsonResource(['sent' => true]));
 });
 afterEach(fn () => app(TenantContext::class)->clear());
 
@@ -75,11 +69,11 @@ it('SB-05 limits sign-in, registration, verification and API calls', function ()
 
     // The verification email: 3 resends per 15 minutes per user.
     for ($i = 0; $i < 3; $i++) {
-        actingAs($lina, 'web')->postJson('/api/v1/test/verification')->assertOk();
+        actingAs($lina, 'web')->postJson('/api/v1/email/verification-notification')->assertOk();
     }
-    tooMany(actingAs($lina, 'web')->postJson('/api/v1/test/verification'));
+    tooMany(actingAs($lina, 'web')->postJson('/api/v1/email/verification-notification'));
     Auth::forgetGuards();
-    actingAs($omar, 'web')->postJson('/api/v1/test/verification')->assertOk();
+    actingAs($omar, 'web')->postJson('/api/v1/email/verification-notification')->assertOk();
 
     // Each window ends: a minute for sign-in and the API, 15 minutes for verification, an hour for registration.
     travel(61)->seconds();
@@ -87,9 +81,9 @@ it('SB-05 limits sign-in, registration, verification and API calls', function ()
     Auth::forgetGuards();
     actingAs($sami, 'web')->getJson('/api/v1/test/context')->assertOk();
     Auth::forgetGuards();
-    tooMany(actingAs($lina, 'web')->postJson('/api/v1/test/verification'));
+    tooMany(actingAs($lina, 'web')->postJson('/api/v1/email/verification-notification'));
     travel(15)->minutes();
-    actingAs($lina, 'web')->postJson('/api/v1/test/verification')->assertOk();
+    actingAs($lina, 'web')->postJson('/api/v1/email/verification-notification')->assertOk();
     tooMany($register());
     travel(45)->minutes();
     $register()->assertStatus(422);
