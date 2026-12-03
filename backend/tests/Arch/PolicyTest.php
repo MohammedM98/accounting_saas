@@ -64,7 +64,7 @@ it('SB-02 every routed controller method authorizes first, but the public list a
             if ($open) {
                 $exempt[] = $name;
             } else {
-                $actions[] = new ReflectionMethod($controller, $route->getActionMethod() === $controller ? '__invoke' : $route->getActionMethod());
+                $actions[] = new ReflectionMethod($controller, $route->getActionMethod());
             }
         }
     }
