@@ -3,6 +3,7 @@
 namespace Tests\Unit\Core\UserModel;
 
 use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Support\MissingTenant;
@@ -29,10 +30,11 @@ function asCompany(Tenant $tenant, callable $fn): mixed
     return app(TenantContext::class)->run($tenant->id, $fn);
 }
 
-/** A users row written straight to the table, as only the database check stands in its way. */
+/** A users row written straight to the table, as only the database check stands in its way; a company user gets a role. */
 function insertUser(?int $tenantId, bool $platformOwner, ?int $branchId = null): void
 {
-    DB::table('users')->insert(['tenant_id' => $tenantId, 'branch_id' => $branchId, 'is_platform_owner' => $platformOwner,
+    $roleId = $tenantId === null ? null : app(TenantContext::class)->run($tenantId, fn () => Role::where('key', 'viewer')->value('id') ?? Role::factory()->create()->id);
+    DB::table('users')->insert(['tenant_id' => $tenantId, 'branch_id' => $branchId, 'role_id' => $roleId, 'is_platform_owner' => $platformOwner,
         'name' => 'x', 'email' => fake()->unique()->safeEmail(), 'password' => 'x']);
 }
 
@@ -46,7 +48,7 @@ it('R-08 is scoped to the company', function () {
         expect(User::pluck('email')->all())->toBe(['sami@alamal.ps'])
             ->and(User::find($theirs->id))->toBeNull()
             ->and(User::where('email', 'rami@noor.ps')->exists())->toBeFalse()
-            ->and(User::create(['name' => 'Lina', 'email' => 'lina@alamal.ps', 'password' => 'secret-pass-1'])->tenant_id)
+            ->and(User::create(['name' => 'Lina', 'email' => 'lina@alamal.ps', 'password' => 'secret-pass-1', 'role_id' => Role::where('key', 'viewer')->value('id')])->tenant_id)
             ->toBe($a->id);
     });
 

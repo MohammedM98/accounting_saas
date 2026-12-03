@@ -22,6 +22,7 @@ use Illuminate\Support\Str;
  * @property int $id
  * @property int|null $tenant_id
  * @property int|null $branch_id
+ * @property int|null $role_id
  * @property string $name
  * @property string $email
  * @property string|null $phone
@@ -37,6 +38,7 @@ use Illuminate\Support\Str;
  * @property int $failed_login_count
  * @property Carbon|null $locked_until
  * @property-read Tenant|null $tenant
+ * @property-read Role|null $role
  */
 #[UseFactory(UserFactory::class)]
 class User extends Authenticatable
@@ -49,7 +51,7 @@ class User extends Authenticatable
     use Notifiable;
 
     /** is_owner, is_active, the counters and the two-factor columns are set by their services only. */
-    protected $fillable = ['branch_id', 'name', 'email', 'phone', 'password'];
+    protected $fillable = ['branch_id', 'role_id', 'name', 'email', 'phone', 'password'];
 
     protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'];
 
@@ -72,6 +74,16 @@ class User extends Authenticatable
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * The user's role in their company; none for the platform owner.
+     *
+     * @return BelongsTo<Role, $this>
+     */
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(Role::class);
     }
 
     protected function casts(): array
