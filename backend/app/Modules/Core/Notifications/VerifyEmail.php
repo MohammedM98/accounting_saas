@@ -12,7 +12,10 @@ use Illuminate\Support\Facades\URL;
 /**
  * The email-verification link (S1-02, S1-06), queued, and only once the caller's transaction has
  * committed. The link is GET /api/v1/email/verify/{id}/{hash}, signed and valid 60 minutes; the
- * route, named verification.verify, is PK-01-P3-04's.
+ * route, named verification.verify, is PK-01-P3-04's. It carries the User, not only ids as the
+ * jobs of conventions C3 do, and runs without WithTenant (which reads a job's tenantId, not a
+ * notification's): Laravel restores the user without scopes, and toMail reads only the user's own
+ * fields. A change that reads company data here must set the company first.
  */
 final class VerifyEmail extends Notification implements ShouldQueue
 {

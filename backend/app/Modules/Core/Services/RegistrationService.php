@@ -10,14 +10,15 @@ use App\Modules\Core\Notifications\VerifyEmail;
 use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
  * A company registers itself (S1-02, database section 7): one transaction writes the company, then,
  * as that company, its currencies, its default branch, its owner and every part of
- * config/registration.php. A failure anywhere leaves no row. The verification email is queued after
- * the commit.
+ * config/registration.php. A failure anywhere leaves no row. Then the owner is signed in and the
+ * verification email is queued, after the commit.
  */
 final class RegistrationService
 {
@@ -48,7 +49,14 @@ final class RegistrationService
             throw new ApiException('email_taken', 422, ['user.email' => [__('errors.email_taken', [], 'ar')]]);
         }
 
-        $owner->notify(new VerifyEmail);
+        // Signed in through the cookie session (a client that is not the frontend has none to keep).
+        Auth::guard('web')->login($owner);
+        if (request()->hasSession()) {
+            request()->session()->regenerate();
+        }
+
+        // The company is stored: a failure to queue the email is reported, not answered; the owner can ask again.
+        rescue(fn () => $owner->notify(new VerifyEmail));
 
         return $owner;
     }

@@ -12,6 +12,7 @@ use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
@@ -138,6 +139,16 @@ it('stores nothing when the default branch insert fails', function () {
 
     expect(rows())->toBe(['tenants' => 0, 'currencies' => 0, 'branches' => 0, 'users' => 0]);
     Notification::assertNothingSent();
+});
+
+it('answers 201 and reports it when the verification email cannot be queued', function () {
+    Exceptions::fake();
+    Notification::shouldReceive('send')->andThrow(new RuntimeException('the queue is down'));
+
+    postJson('/api/v1/register', form())->assertCreated();
+
+    expect(rows())->toBe(['tenants' => 1, 'currencies' => 3, 'branches' => 1, 'users' => 1]);
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'the queue is down');
 });
 
 it('refuses a sixth registration from one IP in an hour with 429 too_many_attempts', function () {
