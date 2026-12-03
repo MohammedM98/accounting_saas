@@ -63,6 +63,7 @@ The owner delegated every open decision to the parent session (30 November 2026:
 | # | Question | Decision |
 | --- | --- | --- |
 | 45 | Who reads the print header (point أ of `PK-00-P4-19` in `docs/ar/packages-PK-00.md`) | `GET /api/v1/settings` stays `settings.manage` only. `GET /api/v1/me` gains a read-only `company_header` (`name`, `legal_name`, `tax_number`, `address`, `phone`, `email`, `has_logo`) for every signed-in user of the company, and `GET /api/v1/settings/logo` is readable by every signed-in user of the company, so data entry, the accountant and the viewer print the seller's tax number that decision 41 needs. Written into screens S1-06 and S1-12 (point 20), the print parts of S2-07 and S3-09, `docs/ui-prompts.md` (`PrintLayout`), `PK-01-P3-04` (name, legal name, tax number) and `PK-03-P3-04` and `PK-03-P4-02` (the settings part, and `PrintLayout` moved to `/me`). |
+| 46 | A bad or expired email-verification link (point 22.1 of `docs/ar/packages-PK-01.md`, `PK-01-P3-04`) | The link never answers JSON in the browser. On success it still redirects to `<frontend>/?verified=1`; a bad or expired signature, an id that is no user, or a hash that is not of the user's current email redirects to `<frontend>/?verified=0` and writes nothing. S1-01 shows a clear Arabic notice for each (verified; the link was not used, sign in and send a new one from the banner). Written into screens S1-01 and S1-06 and the contract and `PK-01-P4-01` of `docs/packages/PK-01.md`, built in `PK-01-P4-01`. |
 
 ## What changes in the plan files
 
