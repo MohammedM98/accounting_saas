@@ -51,25 +51,25 @@ it('SB-02 a controller method that does not authorize first fails (its fixture)'
 });
 
 it('SB-02 every routed controller method authorizes first, but the public list and the user\'s own routes', function () {
-    $actions = $exempt = [];
+    $actions = $exempt = $unchecked = [];
     foreach (Route::getRoutes()->getRoutes() as $route) {
         $controller = $route->getControllerClass();
-        if ($controller === null || ! str_starts_with($controller, 'App\\Modules\\')) {
-            continue;
-        }
         foreach (array_diff($route->methods(), ['HEAD']) as $method) {
             $name = "{$method} /".ltrim($route->uri(), '/');
             $open = in_array($name, PublicRoutes::LIST, true)
                 || array_filter(OWN_ROUTES, fn (string $own) => fnmatch($own, $name)) !== [];
             if ($open) {
                 $exempt[] = $name;
+            } elseif ($controller === null || ! str_starts_with($controller, 'App\\Modules\\')) {
+                $unchecked[] = $name; // a closure or a controller outside the modules cannot be checked
             } else {
                 $actions[] = new ReflectionMethod($controller, $route->getActionMethod());
             }
         }
     }
 
-    expect(Scan::notAuthorizingFirst($actions))->toBe([])
+    expect($unchecked)->toBe([])
+        ->and(Scan::notAuthorizingFirst($actions))->toBe([])
         ->and($actions)->not->toBe([]) // GET /api/v1/roles at least
         ->and($exempt)->toContain('GET /api/v1/me', 'POST /api/v1/logout');
 });

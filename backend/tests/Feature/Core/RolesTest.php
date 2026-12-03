@@ -137,3 +137,13 @@ it('reads the role\'s permissions once per request', function () {
 
     expect($checks)->toBe([true, true, false])->and($reads)->toHaveCount(1);
 });
+
+it('reads the abilities again when the role on the same instance changes', function () {
+    $owner = TwoCompanies::make()->a;
+    app(TenantContext::class)->set((int) $owner->tenant_id);
+    expect($owner->hasAbility('journal.post'))->toBeTrue();
+
+    $owner->role_id = (int) Role::where('key', 'viewer')->value('id');
+
+    expect($owner->hasAbility('journal.post'))->toBeFalse()->and($owner->abilities())->toBe(Abilities::forRole('viewer'));
+});

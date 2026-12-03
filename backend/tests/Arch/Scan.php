@@ -525,7 +525,8 @@ final class Scan
             $t = array_values(array_filter(PhpToken::tokenize((string) file_get_contents($file)), fn (PhpToken $token): bool => ! $token->isIgnorable()));
             $first = null;
             foreach (array_keys($t) as $i) {
-                if ($t[$i]->is(T_FUNCTION) && ($t[$i + 1] ?? null)?->text === $method->name && $t[$i]->line >= $method->getStartLine()) {
+                if ($t[$i]->is(T_FUNCTION) && strcasecmp((string) ($t[$i + 1] ?? null)?->text, $method->name) === 0
+                    && $t[$i]->line >= $method->getStartLine() && $t[$i]->line <= $method->getEndLine()) {
                     // The body opens at the first { after the parameter list and the return type.
                     for ($j = $i; isset($t[$j]) && $t[$j]->text !== '{'; $j++);
                     $first = array_map(fn (PhpToken $token) => $token->text, array_slice($t, $j + 1, 4));

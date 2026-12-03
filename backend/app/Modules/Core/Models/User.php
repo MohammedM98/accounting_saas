@@ -56,8 +56,8 @@ class User extends Authenticatable
 
     protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'];
 
-    /** @var list<string>|null the abilities of the role, read once: the signed-in user is one instance per request */
-    private ?array $abilities = null;
+    /** @var array<int, list<string>> the abilities by role_id, read once per role: the signed-in user is one instance per request */
+    private array $abilities = [];
 
     /**
      * The one query without the company scope (R-08 allow-list): a user is read before the company
@@ -92,15 +92,16 @@ class User extends Authenticatable
 
     /**
      * The abilities of conventions C5 the user's role holds, in the table's order: the role's
-     * permissions rows, read once per instance. The platform owner has no role and holds none. Reads
+     * permissions rows, read once per instance and role. The platform owner has no role and holds none. Reads
      * a company-owned table, so only after the company is set (SetTenantContext).
      *
      * @return list<string>
      */
     public function abilities(): array
     {
-        return $this->abilities ??= $this->role_id === null ? []
-            : Abilities::inOrder(Permission::where('role_id', $this->role_id)->get(['ability'])->map(fn (Permission $held) => $held->ability)->all());
+        // Keyed by role_id, so a role changed on this instance is read again.
+        return $this->role_id === null ? [] : $this->abilities[$this->role_id]
+            ??= Abilities::inOrder(Permission::where('role_id', $this->role_id)->get(['ability'])->map(fn (Permission $held) => $held->ability)->all());
     }
 
     /** SB-02: whether the user's role holds $ability. Policies ask this, never the role's name. */
