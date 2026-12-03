@@ -25,9 +25,10 @@ it('answers 500 on /up when MySQL is down', function () {
     get('/up')->assertStatus(500);
 });
 
-// The tables built so far, in database section 2's order: PK-00 none, PK-01 tenants and currencies.
+// The tables built so far, in database section 2's order: PK-00 none, PK-01 tenants, currencies, branches,
+// users, sessions and password_reset_tokens.
 it('runs migrate:fresh on an empty database', function () {
     expect(Artisan::call('migrate:fresh'))->toBe(0)
         ->and(DB::connection()->getDriverName())->toBe('mysql')
-        ->and(Schema::getTableListing(DB::connection()->getDatabaseName(), false))->toBe(['currencies', 'migrations', 'tenants']);
+        ->and(Schema::getTableListing(DB::connection()->getDatabaseName(), false))->toBe(['branches', 'currencies', 'migrations', 'password_reset_tokens', 'sessions', 'tenants', 'users']);
 });
