@@ -7,6 +7,14 @@
 | Shape: 'path from backend/' => ['what the scan prints' => ['why it is safe', ...]]. Each reason
 | excuses one finding of that kind in that file; one more finding fails the test again. Example:
 | 'app/Modules/Platform/Models/Subscription.php' => ['withoutGlobalScopes' => ['forPlatform(), PK-10']].
+|
+| Reviewed in PK-01-P1-01 (docs/packages/PK-01.md, section 1): one line, User::forSignIn().
 */
 
-return [];
+return [
+    'app/Modules/Core/Models/User.php' => ['withoutGlobalScope' => [
+        "User::forSignIn() drops only the 'tenant' scope: a user is read before the company is known, by "
+        .'id and by remember token (TenantUserProvider), by email (TenantUserProvider, SignInService) and by '
+        .'id (the email link); the writes that follow go by that user\'s own id, PK-01',
+    ]],
+];
