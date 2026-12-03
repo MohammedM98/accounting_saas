@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Modules\Core\Services\SignInService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -33,6 +34,13 @@ final class RateLimitServiceProvider extends ServiceProvider
 
             // Both keys carry a prefix, so an "email" typed into one route can never make the other's key.
             return Limit::perMinutes(15, 3)->by($request->is('api/v1/reset-password') ? 'reset|'.$email.'|'.$request->ip() : 'link|'.$email);
+        });
+        // A two-factor code: 5 a minute per user, whatever the session (decision 49): the user waiting
+        // in the session at the challenge, the signed-in user on confirm, the IP when there is neither.
+        RateLimiter::for('two-factor', function (Request $request) {
+            $user = ($request->hasSession() ? $request->session()->get(SignInService::PENDING.'.id') : null) ?? $request->user()?->getAuthIdentifier();
+
+            return Limit::perMinute(5)->by(is_scalar($user) ? 'user|'.$user : 'ip|'.$request->ip());
         });
     }
 }

@@ -3,10 +3,13 @@
 namespace Tests\Support;
 
 use App\Modules\Core\Models\Role;
+use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\TwoFactorService;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Testing\TestResponse;
 use LogicException;
+use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -49,7 +52,35 @@ final class IsolationMap
             'POST /api/v1/users/{user}/deactivate' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id]),
             'POST /api/v1/users/{user}/activate' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id]),
             'DELETE /api/v1/users/{user}/two-factor' => fn (TwoCompanies $c) => self::notFound(['user' => $c->a->id]),
+            // PK-02: two-factor of B's owner's own account; each line sets up the state its route needs.
+            'POST /api/v1/me/two-factor' => fn () => self::own(fn (TestResponse $r) => array_keys((array) $r->json('data')) === ['qr_svg', 'setup_key']),
+            'POST /api/v1/me/two-factor/confirm' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => count((array) $r->json('data.recovery_codes')) === 8,
+                ['code' => self::codeOf(app(TwoFactorService::class)->start($c->b)['setup_key'])]),
+            'POST /api/v1/me/two-factor/recovery-codes' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => count((array) $r->json('data.recovery_codes')) === 8,
+                ['current_password' => TwoCompanies::PASSWORD] + self::twoFactorOn($c->b)),
+            'DELETE /api/v1/me/two-factor' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json() === ['data' => ['two_factor_enabled' => false]],
+                ['current_password' => TwoCompanies::PASSWORD] + self::twoFactorOn($c->b)),
         ];
+    }
+
+    /**
+     * Turns two-factor on for $user, whatever an earlier line left; adds nothing to the body.
+     *
+     * @return array<string, mixed>
+     */
+    private static function twoFactorOn(User $user): array
+    {
+        app(TenantContext::class)->run((int) $user->tenant_id, fn () => User::query()->findOrFail($user->id)->forceFill([
+            'two_factor_secret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', 'two_factor_recovery_codes' => json_encode(['k3v9q-7xw2m']),
+            'two_factor_confirmed_at' => now()])->save());
+
+        return [];
+    }
+
+    /** The code an authenticator app with $secret shows now. */
+    private static function codeOf(string $secret): string
+    {
+        return app(Google2FA::class)->oathTotp($secret, intdiv(now()->getTimestamp(), 30));
     }
 
     /**
@@ -97,10 +128,11 @@ final class IsolationMap
      * its whole body).
      *
      * @param  Closure(TestResponse<Response>): bool  $sees
+     * @param  array<string, mixed>  $body
      * @return IsolationCase
      */
-    public static function own(Closure $sees): array
+    public static function own(Closure $sees, array $body = []): array
     {
-        return ['expect' => 'own', 'path' => [], 'query' => [], 'body' => [], 'sees' => $sees];
+        return ['expect' => 'own', 'path' => [], 'query' => [], 'body' => $body, 'sees' => $sees];
     }
 }
