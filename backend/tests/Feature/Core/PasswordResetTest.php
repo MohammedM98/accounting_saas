@@ -7,6 +7,7 @@ use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Hashing\HashManager;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -259,4 +260,28 @@ it('refuses a wrong token, a token of another email, an earlier link, an unknown
     User::forSignIn()->whereKey($sami->id)->update(['is_active' => false]);
     refusedToken(reset($link['token'], 'sami@alamal.ps', ip: '10.0.0.5'));
     expect(Hash::check('password', stored($sami)->password))->toBeTrue()->and(tokenRows())->toBe(2);
+});
+
+it('every reset checks exactly one hash, so the time of a refusal does not say whether the email has an account or a link', function () {
+    sami();
+    sami('lina@alamal.ps');
+    forgot('lina@alamal.ps')->assertOk();
+    Hash::swap(new class(app()) extends HashManager
+    {
+        public int $checks = 0;
+
+        /** @param  array<string, mixed>  $options */
+        public function check(#[\SensitiveParameter] $value, $hashedValue, array $options = []): bool
+        {
+            $this->checks++;
+
+            return parent::check($value, $hashedValue, $options);
+        }
+    });
+
+    foreach (['nobody@alamal.ps', 'sami@alamal.ps', 'lina@alamal.ps'] as $email) { // no user; no link; a link and a wrong token
+        $before = Hash::getFacadeRoot()->checks;
+        refusedToken(reset(str_repeat('a', 64), $email));
+        expect(Hash::getFacadeRoot()->checks - $before)->toBe(1, $email);
+    }
 });

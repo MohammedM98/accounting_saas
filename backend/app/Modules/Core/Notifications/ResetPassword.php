@@ -3,24 +3,19 @@
 namespace App\Modules\Core\Notifications;
 
 use App\Modules\Core\Models\User;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use SensitiveParameter;
 
 /**
- * The password-reset link (S1-03), queued and in Arabic: the frontend's S1-04,
- * /reset-password?token=…&email=…, valid 60 minutes (config/auth.php). As VerifyEmail, it carries the
- * User and reads only the user's own fields.
+ * The password-reset link (S1-03) in Arabic: the frontend's S1-04, /reset-password?token=…&email=…,
+ * valid 60 minutes (config/auth.php). Sent from inside the queued job SendPasswordResetLink and not
+ * queued again, so the plain token is in no queue payload (docs/packages/PK-02.md section 1).
  */
-final class ResetPassword extends Notification implements ShouldQueue
+final class ResetPassword extends Notification
 {
-    use Queueable;
-
     public function __construct(#[SensitiveParameter] public readonly string $token)
     {
-        $this->afterCommit();
         $this->locale('ar');
     }
 

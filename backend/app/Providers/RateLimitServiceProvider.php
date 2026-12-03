@@ -31,7 +31,8 @@ final class RateLimitServiceProvider extends ServiceProvider
         RateLimiter::for('forgot-password', function (Request $request) {
             $email = Str::lower(is_string($email = $request->input('email')) ? $email : '');
 
-            return Limit::perMinutes(15, 3)->by($request->is('api/v1/reset-password') ? 'reset|'.$email.'|'.$request->ip() : $email);
+            // Both keys carry a prefix, so an "email" typed into one route can never make the other's key.
+            return Limit::perMinutes(15, 3)->by($request->is('api/v1/reset-password') ? 'reset|'.$email.'|'.$request->ip() : 'link|'.$email);
         });
     }
 }

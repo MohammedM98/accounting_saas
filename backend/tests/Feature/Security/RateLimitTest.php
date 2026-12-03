@@ -93,6 +93,11 @@ it('SB-05 limits sign-in, registration, verification, reset and API calls', func
     }
     tooMany($forgot('Nour@AlAmal.PS'));
     $forgot('other@alamal.ps')->assertOk();
+    // An "email" shaped like the reset key does not count against that key: the owner's reset tries stay.
+    for ($i = 0; $i < 3; $i++) {
+        withServerVariables(['REMOTE_ADDR' => '10.0.0.8'])->postJson('/api/v1/forgot-password', ['email' => 'reset|nour@alamal.ps|10.0.0.9']);
+    }
+    $reset('10.0.0.9')->assertStatus(422);
 
     // Each window ends: a minute for sign-in and the API, 15 minutes for verification and reset, an hour for registration.
     travel(61)->seconds();
