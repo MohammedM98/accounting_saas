@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\User;
+use App\Modules\Core\Models\User;
 
 return [
 
@@ -62,9 +62,11 @@ return [
     */
 
     'providers' => [
+        // TenantUserProvider (registered in AppServiceProvider): reads and writes the user through
+        // User::forSignIn(), since the user is read before the company is known (R-08 allow-list).
         'users' => [
-            'driver' => 'eloquent',
-            'model' => env('AUTH_MODEL', User::class),
+            'driver' => 'tenant',
+            'model' => User::class,
         ],
 
         // 'users' => [

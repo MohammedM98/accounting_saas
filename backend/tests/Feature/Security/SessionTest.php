@@ -1,0 +1,139 @@
+<?php
+
+namespace Tests\Feature\Security\Session;
+
+use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\User;
+use App\Support\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\TestRoutes;
+
+use function Pest\Laravel\call;
+use function Pest\Laravel\withCredentials;
+
+/*
+| SB-06: the Sanctum cookie session. A request from the frontend's origin gets a session and must
+| carry the XSRF token on a write (419 csrf_mismatch without it); a request from any other origin
+| gets no session (401); CORS answers only the frontend's origin, with credentials; the session
+| cookie is HttpOnly, Secure and SameSite=Lax. Laravel skips the CSRF check under unit tests, so
+| these tests run the app as 'local'; sessions live in the database, as on a server, and each
+| request starts with no guard or session left from the one before, as a new PHP process would.
+*/
+
+uses(RefreshDatabase::class);
+
+const EVIL = 'https://evil.example';
+
+beforeEach(function () {
+    TestRoutes::company();
+    config(['session.driver' => 'database']);
+    app()['env'] = 'local';
+});
+
+afterEach(function () {
+    app()['env'] = 'testing';
+    app(TenantContext::class)->clear();
+});
+
+function frontend(): string
+{
+    return config('cors.allowed_origins')[0];
+}
+
+/** A browser: keeps the cookies the server sets, and sends the XSRF token when asked. */
+final class Browser
+{
+    /** @var array<string, string> */
+    public array $cookies = [];
+
+    public function __construct(private string $origin) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return TestResponse<Response>
+     */
+    public function send(string $method, string $uri, array $data = [], bool $xsrf = true): TestResponse
+    {
+        Auth::forgetGuards();
+        app('session')->forgetDrivers();
+        app()->forgetInstance('session.store');
+        $headers = ['Origin' => $this->origin, 'Accept' => 'application/json'];
+        if ($xsrf && isset($this->cookies['XSRF-TOKEN'])) {
+            $headers['X-XSRF-TOKEN'] = $this->cookies['XSRF-TOKEN'];
+        }
+        $response = withCredentials()->withUnencryptedCookies($this->cookies)
+            ->flushHeaders()->withHeaders($headers)->json($method, $uri, $data);
+        foreach ($response->headers->getCookies() as $cookie) {
+            $this->cookies[$cookie->getName()] = (string) $cookie->getValue();
+        }
+
+        return $response;
+    }
+
+    public function from(string $origin): self
+    {
+        $other = new self($origin);
+        $other->cookies = $this->cookies;
+
+        return $other;
+    }
+}
+
+/** A browser on the frontend, signed in as a new user of a new company. */
+function signedIn(): Browser
+{
+    $tenant = Tenant::factory()->create();
+    $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create());
+    $browser = new Browser(frontend());
+    $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+    $browser->send('POST', '/api/v1/login', ['user_id' => $user->id])->assertOk();
+
+    return $browser;
+}
+
+it('SB-06 refuses requests without CSRF and from other origins', function () {
+    $browser = signedIn();
+    $browser->send('GET', '/api/v1/test/context')->assertOk();
+    $browser->send('POST', '/api/v1/test/echo')->assertOk();
+
+    // A write without the XSRF token: 419, and the session stays.
+    $browser->send('POST', '/api/v1/test/echo', xsrf: false)
+        ->assertStatus(419)->assertExactJson(['message' => __('errors.csrf_mismatch', [], 'ar'), 'code' => 'csrf_mismatch']);
+    $browser->send('GET', '/api/v1/test/context')->assertOk();
+
+    // The same cookies from another origin carry no session.
+    $browser->from(EVIL)->send('GET', '/api/v1/test/context')->assertStatus(401)->assertJsonPath('code', 'unauthenticated');
+    $browser->from(EVIL)->send('POST', '/api/v1/test/echo')->assertStatus(401);
+});
+
+it('SB-06 CORS answers only the frontend origin, with credentials', function () {
+    $preflight = fn (string $origin) => call('OPTIONS', '/api/v1/test/echo', server: [
+        'HTTP_ORIGIN' => $origin, 'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
+    ]);
+
+    $preflight(frontend())->assertNoContent()
+        ->assertHeader('Access-Control-Allow-Origin', frontend())
+        ->assertHeader('Access-Control-Allow-Credentials', 'true');
+    // With one allowed origin, CORS names it on every answer; the browser of another origin then refuses it.
+    expect($preflight(EVIL)->headers->get('Access-Control-Allow-Origin'))->toBe(frontend());
+    expect(config('cors.allowed_origins'))->toHaveCount(1)
+        ->and(config('cors.allowed_origins_patterns'))->toBe([]);
+});
+
+it('SB-06 the session cookie is HttpOnly, Secure and SameSite=Lax', function () {
+    config(['session.secure' => true]);
+    $response = (new Browser(frontend()))->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+    $flags = function (string $name) use ($response): ?array {
+        $cookie = collect($response->headers->getCookies())->first(fn (Cookie $c) => $c->getName() === $name);
+
+        return $cookie ? [$cookie->isHttpOnly(), $cookie->isSecure(), $cookie->getSameSite()] : null;
+    };
+
+    expect($flags(config('session.cookie')))->toBe([true, true, 'lax'])
+        // The XSRF cookie is read by the frontend's script, so it is not HttpOnly; it is Secure and Lax.
+        ->and($flags('XSRF-TOKEN'))->toBe([false, true, 'lax']);
+});
