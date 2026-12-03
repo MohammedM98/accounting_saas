@@ -54,6 +54,16 @@ it('SB-06 a server over plain http, the stack, turns Secure off only by saying s
         ->toBe(['env' => 'production', 'session.secure' => false]);
 });
 
+it('SB-06 CORS and Sanctum trust only the frontend origin from the environment', function (array $env, string $origin, string $domain) {
+    expect(bootedConfig($env + ['APP_ENV' => 'production', 'SANCTUM_STATEFUL_DOMAINS' => false],
+        ['cors.allowed_origins', 'cors.allowed_origins_patterns', 'cors.supports_credentials', 'sanctum.stateful']))
+        ->toBe(['env' => 'production', 'cors.allowed_origins' => [$origin], 'cors.allowed_origins_patterns' => [],
+            'cors.supports_credentials' => true, 'sanctum.stateful' => [$domain]]);
+})->with([
+    'FRONTEND_URL' => [['APP_URL' => 'https://api.alamal.ps', 'FRONTEND_URL' => 'https://app.alamal.ps'], 'https://app.alamal.ps', 'app.alamal.ps'],
+    'APP_URL without it, with a port' => [['APP_URL' => 'http://127.0.0.1:8080', 'FRONTEND_URL' => false], 'http://127.0.0.1:8080', '127.0.0.1:8080'],
+]);
+
 it('SB-12 .env.example holds no secret value', function () {
     $lines = file(base_path('.env.example'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
     $secrets = [];

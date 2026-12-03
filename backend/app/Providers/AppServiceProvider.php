@@ -2,12 +2,17 @@
 
 namespace App\Providers;
 
+use App\Modules\Core\Auth\TenantUserProvider;
 use App\Support\TenantContext;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -25,6 +30,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // The 'tenant' users provider of config/auth.php.
+        Auth::provider('tenant', fn (Application $app, array $config) => new TenantUserProvider($app->make(Hasher::class), $config['model']));
+        // Sign-in is the cookie session only (SB-06, conventions C4): Sanctum never reads a bearer
+        // token, so one answers 401 like no session (there is no personal_access_tokens table).
+        Sanctum::getAccessTokenFromRequestUsing(fn () => null);
+
         // GET /up answers 200 only when MySQL and Redis both answer; a throw here makes it 500.
         Event::listen(DiagnosingHealth::class, function (): void {
             DB::select('select 1');
