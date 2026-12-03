@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Auth;
 
 use App\Modules\Core\Models\User;
+use Closure;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Support\Arrayable;
@@ -17,10 +18,15 @@ use SensitiveParameter;
  */
 final class TenantUserProvider extends EloquentUserProvider
 {
-    /** @param  mixed  $identifier */
+    /**
+     * The session's user, read on every request. A switched-off user is not read, so their open
+     * sessions and remember-me cookie sign nobody in (SB-07).
+     *
+     * @param  mixed  $identifier
+     */
     public function retrieveById($identifier): ?User
     {
-        return User::forSignIn()->whereKey($identifier)->first();
+        return User::forSignIn()->whereKey($identifier)->where('is_active', true)->first();
     }
 
     /**
@@ -35,7 +41,7 @@ final class TenantUserProvider extends EloquentUserProvider
         return is_string($remembered) && $remembered !== '' && hash_equals($remembered, $token) ? $user : null;
     }
 
-    /** @param  array<string, mixed>  $credentials */
+    /** @param  array<array-key, mixed>  $credentials  a closure under a number key adds its own condition */
     public function retrieveByCredentials(#[SensitiveParameter] array $credentials): ?User
     {
         $credentials = array_filter($credentials, fn ($key) => ! str_contains((string) $key, 'password'), ARRAY_FILTER_USE_KEY);
@@ -45,7 +51,11 @@ final class TenantUserProvider extends EloquentUserProvider
 
         $query = User::forSignIn();
         foreach ($credentials as $key => $value) {
-            is_array($value) || $value instanceof Arrayable ? $query->whereIn($key, $value) : $query->where($key, $value);
+            match (true) {
+                is_array($value), $value instanceof Arrayable => $query->whereIn($key, $value),
+                $value instanceof Closure => $value($query),
+                default => $query->where($key, $value),
+            };
         }
 
         return $query->first();
@@ -54,6 +64,7 @@ final class TenantUserProvider extends EloquentUserProvider
     /** @param  string  $token */
     public function updateRememberToken(Authenticatable $user, #[SensitiveParameter] $token): void
     {
+        assert($user instanceof User);
         $user->setRememberToken($token);
         $this->writeOwnRow($user, [$user->getRememberTokenName() => $token]);
     }
@@ -77,9 +88,8 @@ final class TenantUserProvider extends EloquentUserProvider
      *
      * @param  array<string, mixed>  $values
      */
-    private function writeOwnRow(Authenticatable $user, array $values): void
+    private function writeOwnRow(User $user, array $values): void
     {
-        assert($user instanceof User);
         User::withoutTimestamps(fn () => User::forSignIn()->whereKey($user->getKey())->update($values));
         $user->syncOriginalAttributes(array_keys($values));
     }

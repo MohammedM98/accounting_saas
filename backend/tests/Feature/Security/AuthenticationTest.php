@@ -117,6 +117,17 @@ it('SB-01 a route of the public list inside the group needs no sign-in', functio
         ->assertOk()->assertExactJson(['data' => ['two_factor' => false]]);
 });
 
+it('SB-01 a route of the public list runs as no company, whatever session the browser holds', function () {
+    $blocked = Tenant::factory()->create();
+    $stale = userOf($blocked);
+    $blocked->forceFill(['status' => TenantStatus::Suspended])->save();
+    $other = userOf(Tenant::factory()->create());
+
+    // The browser still holds the session of a user whose company was suspended since.
+    actingAs($stale, 'web');
+    postJson('/api/v1/login', ['user_id' => $other->id], ['Origin' => config('cors.allowed_origins')[0]])->assertOk();
+});
+
 it('SB-01 a bearer token is no way in', function () {
     getJson('/api/v1/test/context', ['Authorization' => 'Bearer 1|abc'])->assertStatus(401)->assertJsonPath('code', 'unauthenticated');
 });

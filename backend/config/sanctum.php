@@ -4,7 +4,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 
-$frontend = rtrim((string) env('FRONTEND_URL', env('APP_URL', 'http://localhost')), '/');
+$frontend = rtrim((string) (env('FRONTEND_URL') ?: env('APP_URL', 'http://localhost')), '/');
 
 return [
 

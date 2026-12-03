@@ -62,6 +62,7 @@ it('SB-06 CORS and Sanctum trust only the frontend origin from the environment',
 })->with([
     'FRONTEND_URL' => [['APP_URL' => 'https://api.alamal.ps', 'FRONTEND_URL' => 'https://app.alamal.ps'], 'https://app.alamal.ps', 'app.alamal.ps'],
     'APP_URL without it, with a port' => [['APP_URL' => 'http://127.0.0.1:8080', 'FRONTEND_URL' => false], 'http://127.0.0.1:8080', '127.0.0.1:8080'],
+    'FRONTEND_URL left blank, APP_URL with a slash' => [['APP_URL' => 'https://alamal.ps/', 'FRONTEND_URL' => ''], 'https://alamal.ps', 'alamal.ps'],
 ]);
 
 it('SB-12 .env.example holds no secret value', function () {

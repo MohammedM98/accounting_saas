@@ -47,3 +47,25 @@ it('reads and writes a user with no company set', function () {
         ->and(Hash::check('password', $after))->toBeTrue()
         ->and($fresh->isDirty())->toBeFalse();
 });
+
+it('reads no switched-off user, so a session or a remember-me cookie of one signs nobody in', function () {
+    $tenant = Tenant::factory()->create();
+    $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create(['email' => 'sami@alamal.ps']));
+    /** @var TenantUserProvider $provider */
+    $provider = Auth::guard('web')->getProvider();
+    $provider->updateRememberToken($user, 'token-1');
+    User::forSignIn()->whereKey($user->id)->update(['is_active' => false]);
+
+    expect($provider->retrieveById($user->id))->toBeNull()
+        ->and($provider->retrieveByToken($user->id, 'token-1'))->toBeNull();
+});
+
+it('applies a closure credential to the query', function () {
+    $tenant = Tenant::factory()->create();
+    $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create(['email' => 'sami@alamal.ps']));
+    /** @var TenantUserProvider $provider */
+    $provider = Auth::guard('web')->getProvider();
+
+    expect($provider->retrieveByCredentials(['email' => 'sami@alamal.ps', fn ($q) => $q->where('name', $user->name)])?->is($user))->toBeTrue()
+        ->and($provider->retrieveByCredentials(['email' => 'sami@alamal.ps', fn ($q) => $q->where('name', 'nobody')]))->toBeNull();
+});

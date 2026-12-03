@@ -17,7 +17,10 @@ final class PublicRoutes
      * Every /api/v1 route runs, in this order: sign-in, the user's company, the company's status,
      * the api limiter. Route model binding comes after them (bootstrap/app.php sets the priority).
      */
-    public const GROUP = ['auth:sanctum', SetTenantContext::class, EnsureCompanyActive::class, 'throttle:api'];
+    public const GROUP = [...self::SIGNED_IN, 'throttle:api'];
+
+    /** The part of the group about the signed-in user, which a route of the list runs without. */
+    private const SIGNED_IN = ['auth:sanctum', SetTenantContext::class, EnsureCompanyActive::class];
 
     /** "METHOD /path", in the order of docs/rules.md SB-01. */
     public const LIST = [
@@ -31,13 +34,16 @@ final class PublicRoutes
         'GET /up',
     ];
 
-    /** Drops sign-in from the routes of the group that are on the list; every other route keeps it. */
+    /**
+     * Drops sign-in and the user's company from the routes of the group that are on the list, so
+     * they run as no company whatever session the browser holds; every other route keeps them.
+     */
     public static function open(): void
     {
         foreach (Route::getRoutes()->getRoutes() as $route) {
             foreach ($route->methods() as $method) {
                 if (in_array($method.' /'.ltrim($route->uri(), '/'), self::LIST, true)) {
-                    $route->withoutMiddleware('auth:sanctum');
+                    $route->withoutMiddleware(self::SIGNED_IN);
                 }
             }
         }
