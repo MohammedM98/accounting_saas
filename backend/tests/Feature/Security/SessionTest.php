@@ -13,6 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\TestRoutes;
 
 use function Pest\Laravel\call;
+use function Pest\Laravel\freezeSecond;
+use function Pest\Laravel\travel;
 use function Pest\Laravel\withCredentials;
 
 /*
@@ -90,7 +92,7 @@ function signedIn(): Browser
     $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create());
     $browser = new Browser(frontend());
     $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
-    $browser->send('POST', '/api/v1/login', ['user_id' => $user->id])->assertOk();
+    $browser->send('POST', '/api/v1/login', ['email' => $user->email, 'password' => 'password'])->assertOk();
 
     return $browser;
 }
@@ -136,4 +138,51 @@ it('SB-06 the session cookie is HttpOnly, Secure and SameSite=Lax', function () 
     expect($flags(config('session.cookie')))->toBe([true, true, 'lax'])
         // The XSRF cookie is read by the frontend's script, so it is not HttpOnly; it is Secure and Lax.
         ->and($flags('XSRF-TOKEN'))->toBe([false, true, 'lax']);
+});
+
+it('SB-07 locks after five failures', function () {
+    freezeSecond(); // the lock is stored to the second, so the Retry-After below is exact
+    $tenant = Tenant::factory()->create();
+    $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create());
+    $browser = new Browser(frontend());
+    $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+
+    for ($i = 0; $i < 5; $i++) {
+        $browser->send('POST', '/api/v1/login', ['email' => $user->email, 'password' => 'wrong-password'])
+            ->assertStatus(422)->assertJsonPath('code', 'invalid_credentials');
+    }
+    travel(2)->minutes(); // past the per-minute limit of SB-05, so the lock answers, not the limiter
+
+    $browser->send('POST', '/api/v1/login', ['email' => $user->email, 'password' => 'password'])
+        ->assertStatus(429)->assertJsonPath('code', 'account_locked')->assertHeader('Retry-After', '780');
+    $browser->send('GET', '/api/v1/test/context')->assertStatus(401);
+});
+
+it('SB-07 the stored password is a bcrypt hash', function () {
+    $form = ['company' => ['name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'ILS'],
+        'user' => ['name' => 'سامي', 'email' => 'owner@alamal.ps', 'password' => 'amal2026pass', 'password_confirmation' => 'amal2026pass']];
+    $browser = new Browser(frontend());
+    $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+    $browser->send('POST', '/api/v1/register', $form)->assertCreated();
+
+    $hash = (string) User::forSignIn()->where('email', 'owner@alamal.ps')->value('password');
+    expect(password_get_info($hash)['algoName'])->toBe('bcrypt')
+        ->and(password_verify('amal2026pass', $hash))->toBeTrue()
+        ->and($hash)->not->toContain('amal2026pass');
+});
+
+it('SB-07 sign-out ends the session', function () {
+    $browser = signedIn();
+    $stolen = $browser->from(frontend());
+
+    // Without the XSRF token: 419, and the session stays.
+    $browser->send('POST', '/api/v1/logout', xsrf: false)->assertStatus(419)->assertJsonPath('code', 'csrf_mismatch');
+    $browser->send('GET', '/api/v1/test/context')->assertOk();
+
+    $browser->send('POST', '/api/v1/logout')->assertOk()->assertExactJson(['data' => ['signed_out' => true]]);
+    $browser->send('GET', '/api/v1/test/context')->assertStatus(401)->assertJsonPath('code', 'unauthenticated');
+    // The old session cookie, kept by someone else, signs nobody in any more.
+    $stolen->send('GET', '/api/v1/test/context')->assertStatus(401);
+    // A guest cannot sign out.
+    $browser->send('POST', '/api/v1/logout')->assertStatus(401);
 });

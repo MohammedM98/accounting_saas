@@ -113,7 +113,7 @@ it('SB-01 a route of the public list inside the group needs no sign-in', functio
     $user = userOf(Tenant::factory()->create());
 
     // From the frontend's origin, so Sanctum starts the session the sign-in writes to.
-    postJson('/api/v1/login', ['user_id' => $user->id], ['Origin' => config('cors.allowed_origins')[0]])
+    postJson('/api/v1/login', ['email' => $user->email, 'password' => 'password'], ['Origin' => config('cors.allowed_origins')[0]])
         ->assertOk()->assertExactJson(['data' => ['two_factor' => false]]);
 });
 
@@ -125,7 +125,8 @@ it('SB-01 a route of the public list runs as no company, whatever session the br
 
     // The browser still holds the session of a user whose company was suspended since.
     actingAs($stale, 'web');
-    postJson('/api/v1/login', ['user_id' => $other->id], ['Origin' => config('cors.allowed_origins')[0]])->assertOk();
+    postJson('/api/v1/login', ['email' => $other->email, 'password' => 'password'], ['Origin' => config('cors.allowed_origins')[0]])->assertOk();
+    expect(Auth::guard('web')->id())->toBe($other->id);
 });
 
 it('SB-01 a bearer token is no way in', function () {

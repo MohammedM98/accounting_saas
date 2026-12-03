@@ -4,34 +4,93 @@ namespace Tests\Feature\Security\RateLimit;
 
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Support\PublicRoutes;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\TestRoutes;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\travel;
+use function Pest\Laravel\withServerVariables;
 
 /*
 | SB-05: the named limiters of App\Providers\RateLimitServiceProvider. PK-01-P3-01 builds the api
-| limiter (120 a minute per user); PK-01-P3-02 and P3-03 add registration, sign-in and verification.
+| limiter (120 a minute per user), PK-01-P3-02 registration (5 an hour per IP), PK-01-P3-03 sign-in
+| (5 a minute per email and IP) and verification (3 per 15 minutes per user).
 */
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => TestRoutes::company());
+beforeEach(function () {
+    TestRoutes::company();
+    // PK-01-P3-04's resend route, until it exists: a route of the group under the verification limiter.
+    Route::middleware(['api', ...PublicRoutes::GROUP, 'throttle:verification'])
+        ->post('api/v1/test/verification', fn () => new JsonResource(['sent' => true]));
+});
 afterEach(fn () => app(TenantContext::class)->clear());
 
-it('SB-05 limits API calls to 120 a minute per user', function () {
-    $tenant = Tenant::factory()->create();
-    [$sami, $lina] = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->count(2)->create()->all());
+/**
+ * @param  TestResponse<Response>  $response
+ * @return TestResponse<Response>
+ */
+function tooMany(TestResponse $response): TestResponse
+{
+    return $response->assertStatus(429)->assertJsonPath('code', 'too_many_attempts')->assertHeader('Retry-After');
+}
 
+it('SB-05 limits sign-in, registration, verification and API calls', function () {
+    $tenant = Tenant::factory()->create();
+    [$sami, $lina, $omar] = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->count(3)->create()->all());
+
+    // Sign-in: 5 a minute per email and IP, whatever the case of the email and whether it is known
+    // (an unknown email, so the lockout of SB-07 does not answer first).
+    $login = fn (string $email, string $ip = '10.0.0.1') => withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/api/v1/login', ['email' => $email, 'password' => 'wrong-password']);
+    for ($i = 0; $i < 5; $i++) {
+        $login('ghost@alamal.ps')->assertStatus(422);
+    }
+    tooMany($login('Ghost@AlAmal.PS'));
+    $login('other@alamal.ps')->assertStatus(422);              // another email from the same IP
+    $login('ghost@alamal.ps', '10.0.0.2')->assertStatus(422);  // the same email from another IP
+
+    // Registration: 5 an hour per IP, every attempt counted (RegistrationTest has the successful ones).
+    $register = fn () => withServerVariables(['REMOTE_ADDR' => '10.0.0.3'])->postJson('/api/v1/register');
+    for ($i = 0; $i < 5; $i++) {
+        $register()->assertStatus(422);
+    }
+    tooMany($register());
+
+    // Every /api/v1 call: 120 a minute per user.
     for ($i = 0; $i < 120; $i++) {
         actingAs($sami, 'web')->getJson('/api/v1/test/context')->assertOk();
     }
-    actingAs($sami, 'web')->getJson('/api/v1/test/context')
-        ->assertStatus(429)->assertJsonPath('code', 'too_many_attempts')->assertHeader('Retry-After');
-
-    // Per user: another user of the same company is not held back.
+    tooMany(actingAs($sami, 'web')->getJson('/api/v1/test/context'));
     Auth::forgetGuards();
     actingAs($lina, 'web')->getJson('/api/v1/test/context')->assertOk();
+
+    // The verification email: 3 resends per 15 minutes per user.
+    for ($i = 0; $i < 3; $i++) {
+        actingAs($lina, 'web')->postJson('/api/v1/test/verification')->assertOk();
+    }
+    tooMany(actingAs($lina, 'web')->postJson('/api/v1/test/verification'));
+    Auth::forgetGuards();
+    actingAs($omar, 'web')->postJson('/api/v1/test/verification')->assertOk();
+
+    // Each window ends: a minute for sign-in and the API, 15 minutes for verification, an hour for registration.
+    travel(61)->seconds();
+    $login('ghost@alamal.ps')->assertStatus(422);
+    Auth::forgetGuards();
+    actingAs($sami, 'web')->getJson('/api/v1/test/context')->assertOk();
+    Auth::forgetGuards();
+    tooMany(actingAs($lina, 'web')->postJson('/api/v1/test/verification'));
+    travel(15)->minutes();
+    actingAs($lina, 'web')->postJson('/api/v1/test/verification')->assertOk();
+    tooMany($register());
+    travel(45)->minutes();
+    $register()->assertStatus(422);
 });
