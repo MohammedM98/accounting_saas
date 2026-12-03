@@ -2,6 +2,7 @@
 
 use App\Modules\Core\Http\Controllers\EmailVerificationController;
 use App\Modules\Core\Http\Controllers\MeController;
+use App\Modules\Core\Http\Controllers\PasswordResetController;
 use App\Modules\Core\Http\Controllers\RegisterController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\SessionController;
@@ -18,6 +19,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('register', RegisterController::class)->middleware('throttle:register');
 Route::post('login', [SessionController::class, 'store'])->middleware('throttle:login');
+// Public (SB-01): the reset link (S1-03) and the reset (S1-04), on one limiter with two keys.
+Route::post('forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:forgot-password');
+Route::post('reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:forgot-password');
 Route::post('logout', [SessionController::class, 'destroy']);
 Route::get('me', MeController::class);
 Route::get('roles', [RoleController::class, 'index']);

@@ -26,5 +26,12 @@ final class RateLimitServiceProvider extends ServiceProvider
         // Resending the verification email: 3 per 15 minutes per user.
         RateLimiter::for('verification', fn (Request $request) => Limit::perMinutes(15, 3)
             ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        // The reset link: 3 per 15 minutes per email. The reset tries count under their own key (route,
+        // email and IP), so they do not share the link's count and a stranger cannot use up the owner's.
+        RateLimiter::for('forgot-password', function (Request $request) {
+            $email = Str::lower(is_string($email = $request->input('email')) ? $email : '');
+
+            return Limit::perMinutes(15, 3)->by($request->is('api/v1/reset-password') ? 'reset|'.$email.'|'.$request->ip() : $email);
+        });
     }
 }

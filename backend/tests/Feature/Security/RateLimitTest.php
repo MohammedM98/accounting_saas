@@ -19,7 +19,8 @@ use function Pest\Laravel\withServerVariables;
 /*
 | SB-05: the named limiters of App\Providers\RateLimitServiceProvider. PK-01-P3-01 builds the api
 | limiter (120 a minute per user), PK-01-P3-02 registration (5 an hour per IP), PK-01-P3-03 sign-in
-| (5 a minute per email and IP) and verification (3 per 15 minutes per user).
+| (5 a minute per email and IP) and verification (3 per 15 minutes per user); PK-02-P3-03 the
+| password reset (3 per 15 minutes per email; the reset tries under their own key of route, email and IP).
 */
 
 uses(RefreshDatabase::class);
@@ -38,7 +39,7 @@ function tooMany(TestResponse $response): TestResponse
     return $response->assertStatus(429)->assertJsonPath('code', 'too_many_attempts')->assertHeader('Retry-After');
 }
 
-it('SB-05 limits sign-in, registration, verification and API calls', function () {
+it('SB-05 limits sign-in, registration, verification, reset and API calls', function () {
     $tenant = Tenant::factory()->create();
     [$sami, $lina, $omar] = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->count(3)->create()->all());
 
@@ -76,7 +77,24 @@ it('SB-05 limits sign-in, registration, verification and API calls', function ()
     Auth::forgetGuards();
     actingAs($omar, 'web')->postJson('/api/v1/email/verification-notification')->assertOk();
 
-    // Each window ends: a minute for sign-in and the API, 15 minutes for verification, an hour for registration.
+    // The reset link: 3 per 15 minutes per email, whatever the IP and the case; the reset tries count
+    // apart (route, email and IP), so they neither use up the link requests nor a stranger the owner's tries.
+    $forgot = fn (string $email, string $ip = '10.0.0.6') => withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/api/v1/forgot-password', ['email' => $email]);
+    $reset = fn (string $ip = '10.0.0.6') => withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/api/v1/reset-password', ['email' => 'nour@alamal.ps', 'token' => str_repeat('a', 64)]);
+    for ($i = 0; $i < 3; $i++) {
+        $reset()->assertStatus(422);
+    }
+    tooMany($reset());
+    $reset('10.0.0.7')->assertStatus(422);
+    for ($i = 0; $i < 3; $i++) {
+        $forgot('nour@alamal.ps', "10.0.1.{$i}")->assertOk();
+    }
+    tooMany($forgot('Nour@AlAmal.PS'));
+    $forgot('other@alamal.ps')->assertOk();
+
+    // Each window ends: a minute for sign-in and the API, 15 minutes for verification and reset, an hour for registration.
     travel(61)->seconds();
     $login('ghost@alamal.ps')->assertStatus(422);
     Auth::forgetGuards();
@@ -85,6 +103,8 @@ it('SB-05 limits sign-in, registration, verification and API calls', function ()
     tooMany(actingAs($lina, 'web')->postJson('/api/v1/email/verification-notification'));
     travel(15)->minutes();
     actingAs($lina, 'web')->postJson('/api/v1/email/verification-notification')->assertOk();
+    $forgot('nour@alamal.ps')->assertOk();
+    $reset()->assertStatus(422);
     tooMany($register());
     travel(45)->minutes();
     $register()->assertStatus(422);
@@ -95,6 +115,8 @@ const OWN_LIMITER = [
     'POST /api/v1/register' => 'register',
     'POST /api/v1/login' => 'login',
     'POST /api/v1/email/verification-notification' => 'verification',
+    'POST /api/v1/forgot-password' => 'forgot-password',
+    'POST /api/v1/reset-password' => 'forgot-password',
 ];
 
 /**
