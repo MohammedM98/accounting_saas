@@ -6,7 +6,7 @@ import type { LoginValues } from './schema';
 // The call of S1-01 part 5: the CSRF cookie and `POST /api/v1/login` (lib/api fetches the cookie before
 // the first write), then `GET /api/v1/me` for the shell.
 
-export const TWO_FACTOR = '/two-factor';
+const TWO_FACTOR = '/two-factor';
 
 /** Signs in and answers where to go: S1-05 for two-factor, else `to`, with `/me` already loaded. */
 export function useSignIn(to: string) {

@@ -127,6 +127,8 @@ it('a changed or expired link redirects to verified=0 and writes nothing', funct
         // Signed by the app, but the hash is not of the user's current email (an email changed since).
         'an earlier email' => link($sami, sha1('old@alamal.ps')),
         // Signed by the app, but the id is no user.
+        // A link cut or changed by a mail client.
+        'an id that is not a number' => str_replace("/verify/{$sami->id}/", "/verify/{$sami->id}x/", $good),
         'no such user' => URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $lina->id + 1000, 'hash' => sha1('ghost@alamal.ps')]),
     ];
     foreach ($changed as $case => $url) {
