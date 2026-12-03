@@ -488,7 +488,7 @@ Follow section 1.4 part by part: route and guard, `schema.ts`, `api.ts`, `Page.t
 | Screen | Foundation | Shared components | Special cases |
 | --- | --- | --- | --- |
 | S1-01 Login | `AuthPage` | `FormField`, `StateBlock` | The password is cleared after a failed attempt; `429` shows the wait from `Retry-After`; a correct password with two-factor goes to S1-05 |
-| S1-02 Register company | `AuthPage`, two sections | `FormField` | The base currency select states that it cannot change later; F2 starts here |
+| S1-02 Register company | `AuthPage`, two sections | `FormField` | The base currency select states that it can change in S1-12 only until the first posted entry (V-09); F2 starts here |
 | S1-03 Forgot password | `AuthPage` | `FormField` | The same answer whether the email exists or not |
 | S1-04 Reset password | `AuthPage` | `FormField` | Token and email from the URL, never shown |
 | S1-05 Two-factor challenge | `AuthPage` | `FormField` | Code in `dir="ltr"` with `autocomplete="one-time-code"`; the recovery-code switch |

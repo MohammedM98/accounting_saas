@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { RiErrorWarningLine, RiEyeLine, RiEyeOffLine, RiInformationLine, RiMailCheckLine, RiMailCloseLine } from '@remixicon/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { RiEyeLine, RiEyeOffLine, RiInformationLine, RiMailCheckLine, RiMailCloseLine } from '@remixicon/react';
+import { useEffect, useState } from 'react';
 import { Controller, FormProvider, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
@@ -15,6 +15,7 @@ import * as Label from '@/components/ui/label';
 import * as LinkButton from '@/components/ui/link-button';
 import { ApiError } from '@/lib/api';
 import { useMe } from '@/lib/permissions';
+import { FailureAlert, minutes } from '../failure';
 import { useSignIn } from './api';
 import { loginSchema, type LoginValues } from './schema';
 
@@ -46,11 +47,6 @@ const NOTICE = {
   verified: { status: 'success', icon: RiMailCheckLine },
   linkNotUsed: { status: 'warning', icon: RiMailCloseLine },
 } as const;
-
-/** Whole minutes to wait, from `Retry-After` in seconds; at least one. */
-function minutes(seconds: number): number {
-  return Math.max(1, Math.ceil(seconds / 60));
-}
 
 export function LoginPage() {
   const { t } = useTranslation();
@@ -103,33 +99,10 @@ export function LoginPage() {
   // A 422 shows beside its fields; one that names no field of this form shows at the top.
   const besideFields = failure instanceof ApiError && failure.status === 422
     && (failure.code === 'invalid_credentials' || Boolean(failure.errors.email ?? failure.errors.password));
-  const message = (() => {
-    if (!failure || besideFields) return null;
-    let text: ReactNode = t('errors.server.title');
-    if (failure instanceof ApiError) {
-      const wait = failure.retryAfter;
-      if (failure.status === 0) {
-        text = (
-          <span className='flex flex-col'>
-            <span>{t('errors.offline.title')}</span>
-            <span>{t('errors.offline.text')}</span>
-          </span>
-        );
-      } else if (failure.code === 'account_locked' && wait !== null) {
-        text = t('auth.login.locked', { count: minutes(wait) });
-      } else if (failure.code === 'too_many_attempts' && wait !== null) {
-        text = t('auth.login.tooMany', { count: minutes(wait) });
-      } else if (failure.message) {
-        text = failure.message;
-      }
-    }
-    return (
-      <Alert.Root role='alert' variant='lighter' status='error' size='small'>
-        <Alert.Icon as={RiErrorWarningLine} />
-        {text}
-      </Alert.Root>
-    );
-  })();
+  const locked = failure instanceof ApiError && failure.code === 'account_locked' && failure.retryAfter !== null;
+  const message = failure && !besideFields && (
+    <FailureAlert error={failure}>{locked ? t('auth.login.locked', { count: minutes(failure.retryAfter ?? 0) }) : undefined}</FailureAlert>
+  );
 
   return (
     <AuthPage

@@ -110,6 +110,7 @@ Data entry approves invoices and posts vouchers, because those documents build t
 frontend/src/
   app/               providers, router, layout shell
   features/<area>/<screen>/   one folder per screen: Page.tsx, parts, api.ts, schema.ts
+  features/<area>/<part>.tsx  a part two screens of the area share (auth/failure.tsx)
   components/ui/     AlignUI components
   components/shared/ the 14 shared components
   lib/               api client, money and date formatting, permissions
