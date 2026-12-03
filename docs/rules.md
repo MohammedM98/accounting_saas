@@ -451,7 +451,7 @@ Check: The route takes a Form Request whose `rules()` lists every field, and the
 
 ### SB-05 Rate limits
 
-Statement: Sign-in allows 5 tries a minute per email and IP; registration 5 an hour per IP (screens S1, point 6); the email verification link 3 resends per 15 minutes per user (screens S1-06); password reset 3 requests per 15 minutes per email; the two-factor code 5 tries a minute per session; the API 120 requests a minute per user; export 5 a day per company.
+Statement: Sign-in allows 5 tries a minute per email and IP; registration 5 an hour per IP (screens S1, point 6); the email verification link 3 resends per 15 minutes per user (screens S1-06); password reset 3 requests per 15 minutes per email; the two-factor code 5 tries a minute per user (on the sign-in challenge, the user waiting in the session; decision 49); the API 120 requests a minute per user; export 5 a day per company.
 Enforced in: middleware (Laravel `throttle` with named limiters defined in one place).
 Error: 429 `too_many_attempts`, with a Retry-After header; a wrong two-factor code is 422 `two_factor_invalid`, field code.
 Test: `backend/tests/Feature/Security/RateLimitTest.php` › `SB-05 limits sign-in, registration, verification, reset, two-factor and API calls`: sends 6 sign-ins in a minute (the 6th gets 429), and the same for each limiter.
