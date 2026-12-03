@@ -6,10 +6,13 @@ use App\Modules\Core\Enums\TenantStatus;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
+use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Hashing\HashManager;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\TestRoutes;
@@ -144,6 +147,34 @@ it('refuses an unknown email with invalid_credentials, as a wrong password', fun
     sami();
 
     signIn('nobody@alamal.ps', 'password')->assertStatus(422)->assertExactJson(invalidCredentials());
+});
+
+it('checks an unknown email\'s dummy hash after the transaction, so no lock is held while it hashes', function () {
+    $outside = DB::transactionLevel();
+    $levels = [];
+    // The Hash facade (the dummy check) records the transaction level of each check.
+    Hash::swap(new class(app('hash'), function () use (&$levels) {
+        $levels[] = DB::transactionLevel();
+    })
+    {
+        public function __construct(private HashManager $hash, private Closure $seen) {}
+
+        public function check(string $value, string $hashed): bool
+        {
+            ($this->seen)();
+
+            return $this->hash->check($value, $hashed);
+        }
+
+        /** @param  list<mixed>  $arguments */
+        public function __call(string $method, array $arguments): mixed
+        {
+            return $this->hash->{$method}(...$arguments);
+        }
+    });
+
+    signIn('nobody@alamal.ps', 'Alamal-2026')->assertStatus(422)->assertJsonPath('code', 'invalid_credentials');
+    expect($levels)->toBe([$outside]);
 });
 
 it('refuses a switched-off user with invalid_credentials after the right password, counting nothing', function () {

@@ -69,6 +69,16 @@ it('answers the signed-in user and company', function () {
     ]]);
 });
 
+it('reads the company row once per call', function () {
+    $tenant = alamal();
+    $user = userOfCompany($tenant);
+
+    DB::enableQueryLog();
+    actingAs($user, 'web')->getJson('/api/v1/me')->assertOk();
+    $reads = collect(DB::getQueryLog())->filter(fn (array $query) => str_contains($query['query'], 'from `tenants`'));
+    expect($reads)->toHaveCount(1);
+});
+
 it('answers the company header to every signed-in user', function () {
     $tenant = alamal();
     $clerk = userOfCompany($tenant);
