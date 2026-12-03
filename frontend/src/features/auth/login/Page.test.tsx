@@ -256,6 +256,15 @@ describe('S1-01 Login, the rest of the screen file', () => {
     expect(email()).toHaveAccessibleName('البريد الإلكتروني');
   });
 
+  it('puts the cursor in the password field when its box is clicked, as the label did', async () => {
+    api();
+    open();
+
+    await screen.findByRole('heading', { name: 'تسجيل الدخول' });
+    fireEvent.click(password().parentElement as HTMLElement);
+    expect(password()).toHaveFocus();
+  });
+
   it('has the email and password fields as the screen file gives them, and the two links', async () => {
     api();
     open();

@@ -21,10 +21,20 @@ use function Pest\Laravel\seed;
 
 uses(RefreshDatabase::class);
 
-afterEach(fn () => putenv('DEMO_PASSWORD'));
+// Env reads $_SERVER and $_ENV before getenv(), and a DEMO_PASSWORD in backend/.env lands there.
+function demoPassword(?string $value): void
+{
+    unset($_SERVER['DEMO_PASSWORD'], $_ENV['DEMO_PASSWORD']);
+    putenv('DEMO_PASSWORD');
+    if ($value !== null) {
+        $_SERVER['DEMO_PASSWORD'] = $value;
+    }
+}
+
+afterEach(fn () => demoPassword(null));
 
 it('registers the demo company with its currencies, its default branch and its owner', function () {
-    putenv('DEMO_PASSWORD=Demo-Password-2026');
+    demoPassword('Demo-Password-2026');
     seed();
 
     $tenant = Tenant::sole();
@@ -46,9 +56,33 @@ it('registers the demo company with its currencies, its default branch and its o
 });
 
 it('gives the owner a random password when DEMO_PASSWORD is not set', function () {
+    demoPassword(null);
     seed();
 
     $owner = User::forSignIn()->where('email', DemoCompanySeeder::EMAIL)->sole();
     expect(Hash::check('', $owner->password))->toBeFalse()
         ->and(Hash::check('password', $owner->password))->toBeFalse();
+});
+
+it('gives the owner a random password when DEMO_PASSWORD is weaker than the password rule allows', function () {
+    demoPassword('demo');
+    seed();
+
+    $owner = User::forSignIn()->where('email', DemoCompanySeeder::EMAIL)->sole();
+    expect(Hash::check('demo', $owner->password))->toBeFalse();
+});
+
+it('can run again: a second seed adds no company', function () {
+    seed();
+    seed();
+
+    expect(Tenant::count())->toBe(1);
+});
+
+it('adds no demo company in production', function () {
+    app()->detectEnvironment(fn () => 'production');
+    // Called directly: db:seed itself would stop at its production prompt before the seeder runs.
+    app(DemoCompanySeeder::class)->setContainer(app())->__invoke();
+
+    expect(Tenant::count())->toBe(0);
 });
