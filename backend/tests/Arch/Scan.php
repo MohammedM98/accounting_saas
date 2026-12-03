@@ -474,6 +474,85 @@ final class Scan
     }
 
     /**
+     * SB-02: no policy under $modules names a role. A policy asks for an ability; it never reads
+     * role or role_id, compares a key (key, $key), or holds a role key of config/abilities.php in a
+     * string.
+     *
+     * @return list<string>
+     */
+    public static function policies(string $modules): array
+    {
+        /** @var array{roles: array<string, list<string>>} $matrix */
+        $matrix = require self::backend().'/config/abilities.php';
+        $roleKeys = array_keys($matrix['roles']);
+        $comparisons = [T_IS_IDENTICAL, T_IS_NOT_IDENTICAL, T_IS_EQUAL, T_IS_NOT_EQUAL];
+        $isKey = fn (?PhpToken $token): bool => $token !== null && in_array($token->text, ['key', '$key'], true);
+
+        $found = [];
+        foreach (glob($modules.'/*/Policies', GLOB_ONLYDIR) ?: [] as $folder) {
+            $found = [...$found, ...self::scan($folder, function (array $t, int $i) use ($roleKeys, $comparisons, $isKey): ?string {
+                $token = $t[$i];
+                if ($token->is(T_STRING) && in_array($token->text, ['role', 'role_id'], true)) {
+                    return $token->text;
+                }
+                if ($token->is(T_CONSTANT_ENCAPSED_STRING) && in_array(strtolower(substr($token->text, 1, -1)), $roleKeys, true)) {
+                    return $token->text;
+                }
+                if ($token->is($comparisons) && $isKey($t[$i - 1] ?? null)) {
+                    return "key {$token->text}";
+                }
+
+                return $token->is($comparisons) && $isKey($t[$i + 1] ?? null) ? "{$token->text} key" : null;
+            })];
+        }
+        sort($found, SORT_NATURAL);
+
+        return $found;
+    }
+
+    /**
+     * SB-02 and conventions C3: of $actions, each whose body does not start with
+     * `$this->authorize(`, as "path:line  method".
+     *
+     * @param  list<\ReflectionMethod>  $actions
+     * @return list<string>
+     */
+    public static function notAuthorizingFirst(array $actions): array
+    {
+        $found = [];
+        foreach ($actions as $method) {
+            $file = (string) $method->getFileName();
+            $t = array_values(array_filter(PhpToken::tokenize((string) file_get_contents($file)), fn (PhpToken $token): bool => ! $token->isIgnorable()));
+            $first = null;
+            foreach (array_keys($t) as $i) {
+                if ($t[$i]->is(T_FUNCTION) && strcasecmp((string) ($t[$i + 1] ?? null)?->text, $method->name) === 0
+                    && $t[$i]->line >= $method->getStartLine() && $t[$i]->line <= $method->getEndLine()) {
+                    // The body opens at the first { after the parameter list and the return type.
+                    for ($j = $i; isset($t[$j]) && $t[$j]->text !== '{'; $j++);
+                    $first = array_map(fn (PhpToken $token) => $token->text, array_slice($t, $j + 1, 4));
+                    break;
+                }
+            }
+            if ($first !== ['$this', '->', 'authorize', '(']) {
+                $found[] = self::relative($file, self::backend()).":{$method->getStartLine()}  {$method->name}";
+            }
+        }
+        sort($found, SORT_NATURAL);
+
+        return $found;
+    }
+
+    /**
+     * The route actions of the controllers under $folder (see actions()).
+     *
+     * @return list<\ReflectionMethod>
+     */
+    public static function actionsIn(string $folder): array
+    {
+        return array_map(fn (array $action) => $action[1], self::actions($folder));
+    }
+
+    /**
      * The route actions of the controllers under $folder: every public, non-static method a
      * class declares itself, __invoke included, other magic methods not; with the file's path
      * from backend/.

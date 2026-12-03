@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $key
  * @property string $name_ar
  * @property bool $is_system
+ * @property int|null $users_count
  */
 #[UseFactory(RoleFactory::class)]
 class Role extends Model
@@ -42,6 +43,16 @@ class Role extends Model
     public function permissions(): HasMany
     {
         return $this->hasMany(Permission::class);
+    }
+
+    /**
+     * The users with this role.
+     *
+     * @return HasMany<User, $this>
+     */
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class);
     }
 
     protected function casts(): array

@@ -7,12 +7,15 @@ use App\Modules\Core\Models\Permission;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Writes a new company's four fixed roles and their permissions from config/abilities.php (database
  * section 7, PK-02). RegistrationService calls it inside the registration's transaction, after the
  * default branch and before the owner, because the users check refuses a company user without a role.
+ * It also reads them for S1-10.
  */
 final class CompanyRoles
 {
@@ -32,5 +35,18 @@ final class CompanyRoles
 
             return $roles['owner'];
         }));
+    }
+
+    /**
+     * The current company's four roles in the order they were seeded (conventions C5), with their
+     * permissions and the number of their active users (S1-10 part 2).
+     *
+     * @return Collection<int, Role>
+     */
+    public function list(): Collection
+    {
+        return Role::query()->with('permissions')
+            ->withCount(['users' => fn (Builder $users) => $users->where('is_active', true)])
+            ->orderBy('id')->get();
     }
 }

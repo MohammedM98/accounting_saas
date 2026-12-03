@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Models;
 
+use App\Modules\Core\Abilities;
 use App\Support\BelongsToTenant;
 use App\Support\TenantBuilder;
 use Database\Factories\UserFactory;
@@ -55,6 +56,9 @@ class User extends Authenticatable
 
     protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'];
 
+    /** @var array<int, list<string>> the abilities by role_id, read once per role: the signed-in user is one instance per request */
+    private array $abilities = [];
+
     /**
      * The one query without the company scope (R-08 allow-list): a user is read before the company
      * is known, at sign-in and by the email link. Every other scope stays.
@@ -84,6 +88,26 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    /**
+     * The abilities of conventions C5 the user's role holds, in the table's order: the role's
+     * permissions rows, read once per instance and role. The platform owner has no role and holds none. Reads
+     * a company-owned table, so only after the company is set (SetTenantContext).
+     *
+     * @return list<string>
+     */
+    public function abilities(): array
+    {
+        // Keyed by role_id, so a role changed on this instance is read again.
+        return $this->role_id === null ? [] : $this->abilities[$this->role_id]
+            ??= Abilities::inOrder(Permission::where('role_id', $this->role_id)->get(['ability'])->map(fn (Permission $held) => $held->ability)->all());
+    }
+
+    /** SB-02: whether the user's role holds $ability. Policies ask this, never the role's name. */
+    public function hasAbility(string $ability): bool
+    {
+        return in_array($ability, $this->abilities(), true);
     }
 
     protected function casts(): array

@@ -7,8 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The answer of GET /api/v1/me, the fields of S1-06 part 5 with the values of PK-01: no role and
- * no ability until PK-02, no two-factor requirement and no settings part of the header until PK-03,
+ * The answer of GET /api/v1/me, the fields of S1-06 part 5: the role and its abilities (none for the
+ * platform owner, who has no role), no two-factor requirement and no settings part of the header until PK-03,
  * no subscription and never read-only until PK-10. The platform owner has no company, so company
  * and company_header are null. Moments are UTC, ISO 8601.
  *
@@ -38,9 +38,9 @@ final class MeResource extends JsonResource
                 'is_platform_owner' => (bool) $this->is_platform_owner,
                 'email_verified_at' => $this->email_verified_at?->toIso8601ZuluString(),
                 'two_factor_enabled' => $this->two_factor_confirmed_at !== null,
-                'role' => null, // PK-02
+                'role' => $this->role === null ? null : ['key' => $this->role->key, 'name_ar' => $this->role->name_ar],
             ],
-            'abilities' => [], // PK-02
+            'abilities' => $this->resource->abilities(),
             'company' => $tenant === null ? null : [
                 'id' => $tenant->id,
                 'name' => $tenant->name,
