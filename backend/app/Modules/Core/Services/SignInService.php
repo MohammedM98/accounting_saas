@@ -8,6 +8,8 @@ use App\Support\Exceptions\ApiException;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use SensitiveParameter;
 
@@ -23,26 +25,41 @@ final class SignInService
 
     public const LOCK_MINUTES = 15;
 
+    /** A hash checked for an unknown email, so the answer takes as long as for a known one. */
+    private static ?string $unknown = null;
+
     public function attempt(string $email, #[SensitiveParameter] string $password, bool $remember): SignInResult
     {
-        $user = User::forSignIn()->where('email', Str::lower($email))->first();
+        $guard = $this->guard();
 
-        if ($user?->locked_until?->isFuture()) {
+        // The lock is read, the password checked and the failure counted under the user's row lock,
+        // so tries sent at the same moment are taken one after the other and none skips the lock.
+        $outcome = 'wrong';
+        $user = DB::transaction(function () use ($email, $password, $guard, &$outcome): ?User {
+            $user = User::forSignIn()->where('email', Str::lower($email))->lockForUpdate()->first();
+            if ($user === null) {
+                Hash::check($password, self::$unknown ??= Hash::make(Str::random(40))); // as slow as a known email
+
+                return null;
+            }
+            if ($user->locked_until?->isFuture()) {
+                $outcome = 'locked';
+            } elseif ($guard->getProvider()->validateCredentials($user, ['password' => $password])) {
+                $outcome = 'right';
+            } else {
+                $this->countFailure($user);
+            }
+
+            return $user;
+        });
+
+        if ($user?->locked_until !== null && $outcome === 'locked') {
             // 429 account_locked, with the seconds left in Retry-After, as a limiter answers.
             $seconds = (int) ceil(now()->diffInSeconds($user->locked_until, true));
             throw new HttpResponseException((new ApiException('account_locked', 429))->render()->header('Retry-After', (string) $seconds));
         }
-
-        $guard = $this->guard();
-        if ($user === null || ! $guard->getProvider()->validateCredentials($user, ['password' => $password])) {
-            if ($user !== null) {
-                $this->countFailure($user);
-            }
-            throw $this->invalidCredentials();
-        }
-
-        // The password was right: a switched-off user and a blocked company are refused without counting.
-        if (! $user->is_active) {
+        // After the right password, a switched-off user and a blocked company are refused without counting.
+        if ($user === null || $outcome !== 'right' || ! $user->is_active) {
             throw $this->invalidCredentials();
         }
         if ($user->tenant_id !== null && $user->tenant()->first()?->status === TenantStatus::Suspended) {
@@ -52,6 +69,10 @@ final class SignInService
         $this->writeOwnRow($user, ['failed_login_count' => 0, 'locked_until' => null, 'last_login_at' => now()]);
         $guard->getProvider()->rehashPasswordIfRequired($user, ['password' => $password]);
         $guard->login($user, $remember);
+        if (! $remember) {
+            // A remember-me cookie left by an earlier user of this browser must not sign them back in later.
+            $guard->getCookieJar()->queue($guard->getCookieJar()->forget($guard->getRecallerName()));
+        }
         if (request()->hasSession()) {
             request()->session()->regenerate();
         }

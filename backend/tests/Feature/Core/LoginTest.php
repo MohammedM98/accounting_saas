@@ -193,8 +193,12 @@ it('remember sets the remember-me cookie, and none without it', function () {
     $remembered = fn (TestResponse $r) => collect($r->headers->getCookies())
         ->contains(fn ($c) => str_starts_with($c->getName(), 'remember_web_'));
 
-    expect($remembered(signIn('sami@alamal.ps', 'password')))->toBeFalse()
-        ->and($remembered(signIn('sami@alamal.ps', 'password', remember: true)))->toBeTrue();
+    expect($remembered(signIn('sami@alamal.ps', 'password', remember: true)))->toBeTrue();
+
+    // Without it, a remember-me cookie an earlier user left in this browser is removed.
+    $cookie = collect(signIn('sami@alamal.ps', 'password')->headers->getCookies())
+        ->first(fn ($c) => str_starts_with($c->getName(), 'remember_web_'));
+    expect($cookie?->isCleared())->toBeTrue();
 });
 
 it('refuses a form without email or password with validation_failed', function () {
