@@ -5,6 +5,7 @@ import { ErrorBoundary } from './errors/ErrorBoundary';
 import { ErrorPage } from './errors/ErrorPage';
 import { AppShell, GoHome, RequireAbility, type SwitchLists } from './layout/AppShell';
 import { companyNavigation, platformNavigation } from './layout/navigation';
+import { LoginPage } from '@/features/auth/login/Page';
 
 // A screen not built yet: its title, from the navigation item it stands for. Each screen's step
 // replaces its route's element (ui-prompts 1.4) and keeps the guard.
@@ -120,8 +121,13 @@ const companyRoutes: RouteObject[] = [
  */
 export function createRoutes(lists?: SwitchLists): RouteObject[] {
   return [
-    // S1-01, outside the shell: a 401 lands here (PK-01 builds the page).
-    { path: '/login', element: <Pending titleKey='shell.page.signIn' /> },
+    // The public pages of S1-01 to S1-05, outside the shell. A 401 lands on S1-01.
+    { path: '/login', element: <LoginPage /> },
+    // Not built yet: S1-02 (PK-01-P4-02), S1-03 to S1-05 (PK-02).
+    { path: '/register', element: <Pending titleKey='shell.page.register' /> },
+    { path: '/forgot-password', element: <Pending titleKey='shell.page.forgotPassword' /> },
+    { path: '/reset-password', element: <Pending titleKey='shell.page.resetPassword' /> },
+    { path: '/two-factor', element: <Pending titleKey='shell.page.twoFactor' /> },
     {
       element: <AppShell lists={lists} />,
       // The shell itself failed: the variant on a plain page (S1-14).

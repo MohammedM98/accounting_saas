@@ -4,7 +4,6 @@ namespace App\Modules\Core\Services;
 
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Notifications\VerifyEmail;
-use App\Support\Exceptions\ApiException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,19 +15,22 @@ use Illuminate\Support\Facades\DB;
 final class EmailVerificationService
 {
     /**
-     * The signature is checked by the route (signed); here the hash must be the SHA-1 of the user's
-     * current email, so a link sent to an earlier email no longer verifies. A second click keeps
+     * The signature is checked first by the controller; here the hash must be the SHA-1 of the user's
+     * current email, so a link sent to an earlier email no longer verifies. Answers false, writing
+     * nothing, for an id that is no user or another email's hash (decision 46). A second click keeps
      * the first time.
      */
-    public function verify(int $id, string $hash): void
+    public function verify(int $id, string $hash): bool
     {
-        DB::transaction(function () use ($id, $hash) {
+        return DB::transaction(function () use ($id, $hash) {
             $user = User::forSignIn()->lockForUpdate()->find($id);
             if ($user === null || ! hash_equals(sha1($user->email), $hash)) {
-                throw new ApiException('forbidden', 403);
+                return false;
             }
 
             User::forSignIn()->whereKey($user->id)->whereNull('email_verified_at')->update(['email_verified_at' => now()]);
+
+            return true;
         });
     }
 

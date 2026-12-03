@@ -16,6 +16,7 @@ Route::post('login', [SessionController::class, 'store'])->middleware('throttle:
 Route::post('logout', [SessionController::class, 'destroy']);
 Route::get('me', MeController::class);
 Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:verification');
-// Public (SB-01) and signed: the link of the VerifyEmail notification, valid 60 minutes.
+// Public (SB-01) and signed: the link of the VerifyEmail notification, valid 60 minutes. The
+// controller checks the signature, so a bad link redirects instead of answering 403 (decision 46).
 Route::get('email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
-    ->middleware('signed')->whereNumber('id')->name('verification.verify');
+    ->name('verification.verify');

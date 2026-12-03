@@ -22,7 +22,8 @@ use function Pest\Laravel\travel;
 
 /*
 | The email link of S1-02 and S1-06 (docs/packages/PK-01.md, PK-01-P3-04): GET /api/v1/email/verify/{id}/{hash},
-| public and signed for 60 minutes, sets email_verified_at and sends the browser to the frontend;
+| public and signed for 60 minutes, sets email_verified_at and sends the browser to the frontend
+| (`/?verified=1`, or `/?verified=0` for a link it did not use, decision 46);
 | POST /api/v1/email/verification-notification queues the email again, 3 per 15 minutes per user.
 | Verifying never blocks use (screens S1, point 7). The queue runs sync and the mailer is the array
 | one in tests, so a sent email is read back from the transport.
@@ -78,9 +79,10 @@ function linkIn(SentMessage $sent): string
     return $match[1] ?? '';
 }
 
-function frontend(): string
+/** Where the link sends the browser: verified, or the link was not used (decision 46). */
+function frontend(bool $verified = true): string
 {
-    return config('cors.allowed_origins')[0].'/?verified=1';
+    return config('cors.allowed_origins')[0].'/?verified='.($verified ? '1' : '0');
 }
 
 it('a signed link sets email_verified_at and redirects', function () {
@@ -112,32 +114,36 @@ it('works without a session and whoever is signed in', function () {
         ->and(verifiedAt($lina))->toBeNull();
 });
 
-it('a changed link is refused', function () {
+it('a changed or expired link redirects to verified=0 and writes nothing', function () {
     $sami = unverified();
     $lina = colleagueOf($sami, ['email' => 'lina@alamal.ps']);
     $good = link($sami);
-    $forbidden = ['message' => __('errors.forbidden', [], 'ar'), 'code' => 'forbidden'];
 
     $changed = [
         'another id' => str_replace("/verify/{$sami->id}/", "/verify/{$lina->id}/", $good),
         'another hash' => str_replace(sha1('sami@alamal.ps'), sha1('lina@alamal.ps'), $good),
         'a later expiry' => preg_replace('/expires=(\d+)/', 'expires='.now()->addDays(1)->getTimestamp(), $good),
         'no signature' => preg_replace('/&?signature=[0-9a-f]+/', '', $good),
+        // Signed by the app, but the hash is not of the user's current email (an email changed since).
+        'an earlier email' => link($sami, sha1('old@alamal.ps')),
+        // Signed by the app, but the id is no user.
+        // A link cut or changed by a mail client.
+        'an id that is not a number' => str_replace("/verify/{$sami->id}/", "/verify/{$sami->id}x/", $good),
+        'no such user' => URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $lina->id + 1000, 'hash' => sha1('ghost@alamal.ps')]),
     ];
     foreach ($changed as $case => $url) {
         expect($url)->not->toBe($good, $case);
-        get((string) $url, ['Accept' => 'application/json'])->assertForbidden()->assertExactJson($forbidden);
+        // A browser never sees a JSON error, whatever it asks for (decision 46).
+        foreach ([[], ['Accept' => 'application/json']] as $headers) {
+            $response = get((string) $url, $headers)->assertStatus(302)->assertRedirect(frontend(false));
+            expect($response->getContent())->toBe('', $case);
+        }
     }
 
-    // Signed by the app, but the hash is not of the user's current email (an email changed since).
-    get(link($sami, sha1('old@alamal.ps')))->assertForbidden()->assertExactJson($forbidden);
-    // An id that is no user.
-    get(URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $lina->id + 1000, 'hash' => sha1('ghost@alamal.ps')]))
-        ->assertForbidden()->assertJsonPath('code', 'forbidden');
     // Past its 60 minutes.
     $late = link($sami);
     travel(61)->minutes();
-    get($late)->assertForbidden()->assertJsonPath('code', 'forbidden');
+    get($late)->assertStatus(302)->assertRedirect(frontend(false));
 
     expect(verifiedAt($sami))->toBeNull()->and(verifiedAt($lina))->toBeNull();
 });
