@@ -8,7 +8,9 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -34,6 +36,7 @@ use Illuminate\Support\Str;
  * @property Carbon|null $last_login_at
  * @property int $failed_login_count
  * @property Carbon|null $locked_until
+ * @property-read Tenant|null $tenant
  */
 #[UseFactory(UserFactory::class)]
 class User extends Authenticatable
@@ -42,6 +45,8 @@ class User extends Authenticatable
 
     /** @use HasFactory<UserFactory> */
     use HasFactory;
+
+    use Notifiable;
 
     /** is_owner, is_active, the counters and the two-factor columns are set by their services only. */
     protected $fillable = ['branch_id', 'name', 'email', 'phone', 'password'];
@@ -57,6 +62,16 @@ class User extends Authenticatable
     public static function forSignIn(): TenantBuilder
     {
         return static::query()->withoutGlobalScope('tenant');
+    }
+
+    /**
+     * The user's company; none for the platform owner.
+     *
+     * @return BelongsTo<Tenant, $this>
+     */
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
     }
 
     protected function casts(): array

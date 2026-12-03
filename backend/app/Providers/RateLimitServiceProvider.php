@@ -18,5 +18,7 @@ final class RateLimitServiceProvider extends ServiceProvider
     {
         // Every /api/v1 call: 120 a minute per signed-in user; a guest (the public list) per IP.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        // Registering a company: 5 an hour per IP.
+        RateLimiter::for('register', fn (Request $request) => Limit::perHour(5)->by((string) $request->ip()));
     }
 }
