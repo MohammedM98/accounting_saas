@@ -32,6 +32,15 @@
     outline-offset: 2px;
   }
 
+  /*
+   * An input written left to right (an email, a password, a code) reads left to right but sits on
+   * the end edge with the other fields of a right-to-left form (unslop rtl.md). `:where` keeps it
+   * below any class a component sets.
+   */
+  :where(input[dir='ltr']) {
+    text-align: end;
+  }
+
   /* Movement off for whoever asks (ui-prompts 1.5). */
   @media (prefers-reduced-motion: reduce) {
     *,
