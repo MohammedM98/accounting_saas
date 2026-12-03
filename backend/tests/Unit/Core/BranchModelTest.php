@@ -58,7 +58,7 @@ it('refuses a user pointing at another company\'s branch', function () {
 
     asCompany($a, function () use ($ours, $theirs) {
         expect(User::factory()->create(['branch_id' => $ours->id])->branch_id)->toBe($ours->id)
-            ->and(fn () => User::factory()->create(['branch_id' => $theirs->id]))->toThrow(QueryException::class)
+            ->and(fn () => User::factory()->create(['branch_id' => $theirs->id]))->toThrow(QueryException::class, 'foreign key constraint fails')
             ->and(User::count())->toBe(1);
     });
 });
@@ -71,7 +71,7 @@ it('refuses to delete a branch a user points at', function () {
         $unused = Branch::factory()->create();
         User::factory()->create(['branch_id' => $used->id]);
 
-        expect(fn () => $used->delete())->toThrow(QueryException::class)
+        expect(fn () => $used->delete())->toThrow(QueryException::class, 'foreign key constraint fails')
             ->and($unused->delete())->toBeTrue()
             ->and(Branch::pluck('id')->all())->toBe([$used->id]);
     });

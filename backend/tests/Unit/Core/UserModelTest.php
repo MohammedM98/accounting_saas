@@ -65,10 +65,10 @@ it('the platform owner has no company and a company user must have one', functio
     $branch = asCompany($tenant, fn () => Branch::factory()->create());
     insertUser($tenant->id, false, $branch->id);
 
-    expect(fn () => insertUser(null, false))->toThrow(QueryException::class)
-        ->and(fn () => insertUser($tenant->id, true))->toThrow(QueryException::class)
+    expect(fn () => insertUser(null, false))->toThrow(QueryException::class, 'Check constraint')
+        ->and(fn () => insertUser($tenant->id, true))->toThrow(QueryException::class, 'Check constraint')
         // The composite key to branches is not checked while tenant_id is NULL; the check is.
-        ->and(fn () => insertUser(null, true, $branch->id))->toThrow(QueryException::class)
+        ->and(fn () => insertUser(null, true, $branch->id))->toThrow(QueryException::class, 'Check constraint')
         ->and(User::forSignIn()->where('is_platform_owner', true)->sole()->tenant_id)->toBeNull()
         ->and(DB::table('users')->count())->toBe(3);
 });
