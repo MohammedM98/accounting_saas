@@ -17,6 +17,9 @@ use LogicException;
  */
 final class TwoCompanies
 {
+    /** Both owners' password. */
+    public const PASSWORD = 'Nour-Trade-2026!';
+
     /** @param  list<string>  $tables  the tables with a tenant_id column, read once */
     private function __construct(public readonly User $a, public readonly User $b, private readonly array $tables) {}
 
@@ -25,7 +28,7 @@ final class TwoCompanies
         $company = ['name' => 'شركة النور للتجارة', 'legal_name' => 'شركة النور للتجارة م.خ.م',
             'tax_number' => '562345678', 'base_currency_code' => 'ILS'];
         $owner = fn (string $email) => app(RegistrationService::class)->register($company,
-            ['name' => 'سامي خليل', 'email' => $email, 'phone' => '0599123456', 'password' => 'Nour-Trade-2026!']);
+            ['name' => 'سامي خليل', 'email' => $email, 'phone' => '0599123456', 'password' => self::PASSWORD]);
 
         $tables = array_column(DB::select("select TABLE_NAME as name from information_schema.COLUMNS
             where TABLE_SCHEMA = database() and COLUMN_NAME = 'tenant_id' order by TABLE_NAME"), 'name');

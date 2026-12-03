@@ -6,6 +6,8 @@ use App\Modules\Core\Http\Controllers\PasswordResetController;
 use App\Modules\Core\Http\Controllers\RegisterController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\SessionController;
+use App\Modules\Core\Http\Controllers\TwoFactorChallengeController;
+use App\Modules\Core\Http\Controllers\TwoFactorController;
 use App\Modules\Core\Http\Controllers\UserController;
 use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
@@ -22,8 +24,14 @@ Route::post('login', [SessionController::class, 'store'])->middleware('throttle:
 // Public (SB-01): the reset link (S1-03) and the reset (S1-04), on one limiter with two keys.
 Route::post('forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:forgot-password');
 Route::post('reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:forgot-password');
+// Public (SB-01) with the pending sign-in of login (S1-05); the code counts per user (SB-05, decision 49).
+Route::post('two-factor-challenge', TwoFactorChallengeController::class)->middleware('throttle:two-factor');
 Route::post('logout', [SessionController::class, 'destroy']);
 Route::get('me', MeController::class);
+Route::post('me/two-factor', [TwoFactorController::class, 'store']);
+Route::post('me/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:two-factor');
+Route::post('me/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes']);
+Route::delete('me/two-factor', [TwoFactorController::class, 'destroy']);
 Route::get('roles', [RoleController::class, 'index']);
 // A {user} is read inside the company. The platform owner has none and holds no company ability:
 // 403, before the binding would read users without a company (MissingTenant, a 500).

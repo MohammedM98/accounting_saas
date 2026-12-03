@@ -20,7 +20,8 @@ use function Pest\Laravel\withServerVariables;
 | SB-05: the named limiters of App\Providers\RateLimitServiceProvider. PK-01-P3-01 builds the api
 | limiter (120 a minute per user), PK-01-P3-02 registration (5 an hour per IP), PK-01-P3-03 sign-in
 | (5 a minute per email and IP) and verification (3 per 15 minutes per user); PK-02-P3-03 the
-| password reset (3 per 15 minutes per email; the reset tries under their own key of route, email and IP).
+| password reset (3 per 15 minutes per email; the reset tries under their own key of route, email and IP);
+| PK-02-P3-04 the two-factor code (5 a minute per user, the IP with no pending user; decision 49).
 */
 
 uses(RefreshDatabase::class);
@@ -39,9 +40,9 @@ function tooMany(TestResponse $response): TestResponse
     return $response->assertStatus(429)->assertJsonPath('code', 'too_many_attempts')->assertHeader('Retry-After');
 }
 
-it('SB-05 limits sign-in, registration, verification, reset and API calls', function () {
+it('SB-05 limits sign-in, registration, verification, reset, two-factor and API calls', function () {
     $tenant = Tenant::factory()->create();
-    [$sami, $lina, $omar] = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->count(3)->create()->all());
+    [$sami, $lina, $omar, $nour] = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->count(4)->create()->all());
 
     // Sign-in: 5 a minute per email and IP, whatever the case of the email and whether it is known
     // (an unknown email, so the lockout of SB-07 does not answer first).
@@ -99,6 +100,26 @@ it('SB-05 limits sign-in, registration, verification, reset and API calls', func
     }
     $reset('10.0.0.9')->assertStatus(422);
 
+    // The two-factor code: 5 a minute per user on the confirm route (TwoFactorTest walks the challenge
+    // across sessions); a challenge with no pending user counts by IP.
+    Auth::forgetGuards();
+    $confirm = fn (User $user) => actingAs($user, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => '000000']);
+    for ($i = 0; $i < 5; $i++) {
+        $confirm($nour)->assertStatus(422);
+        Auth::forgetGuards();
+    }
+    tooMany($confirm($nour));
+    Auth::forgetGuards();
+    $confirm($omar)->assertStatus(422);
+    Auth::forgetGuards();
+    $challenge = fn (string $ip = '10.0.0.10') => withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/api/v1/two-factor-challenge', ['code' => '000000']);
+    for ($i = 0; $i < 5; $i++) {
+        $challenge()->assertUnauthorized();
+    }
+    tooMany($challenge());
+    $challenge('10.0.0.11')->assertUnauthorized();
+
     // Each window ends: a minute for sign-in and the API, 15 minutes for verification and reset, an hour for registration.
     travel(61)->seconds();
     $login('ghost@alamal.ps')->assertStatus(422);
@@ -122,6 +143,8 @@ const OWN_LIMITER = [
     'POST /api/v1/email/verification-notification' => 'verification',
     'POST /api/v1/forgot-password' => 'forgot-password',
     'POST /api/v1/reset-password' => 'forgot-password',
+    'POST /api/v1/two-factor-challenge' => 'two-factor',
+    'POST /api/v1/me/two-factor/confirm' => 'two-factor',
 ];
 
 /**
