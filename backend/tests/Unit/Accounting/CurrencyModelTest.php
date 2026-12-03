@@ -7,6 +7,7 @@ use App\Modules\Core\Models\Tenant;
 use App\Support\MissingTenant;
 use App\Support\TenantContext;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
@@ -50,7 +51,7 @@ it('allows only one base currency per company', function () {
         Currency::factory()->create(['code' => 'USD']);
         Currency::factory()->create(['code' => 'JOD', 'decimal_places' => 3]);
 
-        expect(fn () => Currency::factory()->base()->create(['code' => 'EUR']))->toThrow(QueryException::class)
+        expect(fn () => Currency::factory()->base()->create(['code' => 'EUR']))->toThrow(UniqueConstraintViolationException::class)
             ->and(DB::table('currencies')->whereNotNull('base_marker')->pluck('code')->all())->toBe(['ILS'])
             ->and($ils->refresh()->is_base)->toBeTrue()
             ->and($ils->decimal_places)->toBe(2);
@@ -70,7 +71,7 @@ it('allows the same code in two companies', function () {
     asCompany($b, fn () => Currency::factory()->base()->create(['code' => 'ILS']));
 
     expect(DB::table('currencies')->where('code', 'ILS')->where('is_base', true)->count())->toBe(2)
-        ->and(fn () => asCompany($a, fn () => Currency::factory()->create(['code' => 'ILS'])))->toThrow(QueryException::class);
+        ->and(fn () => asCompany($a, fn () => Currency::factory()->create(['code' => 'ILS'])))->toThrow(UniqueConstraintViolationException::class);
 });
 
 it('refuses to delete a company that has currencies', function () {
