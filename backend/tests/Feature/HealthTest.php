@@ -26,9 +26,9 @@ it('answers 500 on /up when MySQL is down', function () {
 });
 
 // The tables built so far, in database section 2's order: PK-00 none, PK-01 tenants, currencies, branches,
-// users, sessions and password_reset_tokens.
+// users, sessions and password_reset_tokens; PK-02 roles and permissions.
 it('runs migrate:fresh on an empty database', function () {
     expect(Artisan::call('migrate:fresh'))->toBe(0)
         ->and(DB::connection()->getDriverName())->toBe('mysql')
-        ->and(Schema::getTableListing(DB::connection()->getDatabaseName(), false))->toBe(['branches', 'currencies', 'migrations', 'password_reset_tokens', 'sessions', 'tenants', 'users']);
+        ->and(Schema::getTableListing(DB::connection()->getDatabaseName(), false))->toBe(['branches', 'currencies', 'migrations', 'password_reset_tokens', 'permissions', 'roles', 'sessions', 'tenants', 'users']);
 });

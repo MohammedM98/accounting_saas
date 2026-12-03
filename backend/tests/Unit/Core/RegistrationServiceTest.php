@@ -2,6 +2,8 @@
 
 namespace Tests\Unit\Core\RegistrationService;
 
+use App\Modules\Core\Abilities;
+use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
@@ -71,7 +73,7 @@ function input(string $email = 'owner@alamal.ps'): array
 /** @return array<string, int> */
 function rowCounts(): array
 {
-    return collect(['tenants', 'currencies', 'branches', 'users'])->mapWithKeys(fn ($t) => [$t => DB::table($t)->count()])->all();
+    return collect(['tenants', 'currencies', 'branches', 'roles', 'permissions', 'users'])->mapWithKeys(fn ($t) => [$t => DB::table($t)->count()])->all();
 }
 
 it('leaves no row when a part fails', function () {
@@ -79,9 +81,31 @@ it('leaves no row when a part fails', function () {
     config(['registration.parts' => [RecordingPart::class, FailingPart::class]]);
 
     expect(fn () => app(RegistrationService::class)->register(...input()))->toThrow(RuntimeException::class, 'a later package fails')
-        ->and(rowCounts())->toBe(['tenants' => 0, 'currencies' => 0, 'branches' => 0, 'users' => 0])
+        ->and(rowCounts())->toBe(['tenants' => 0, 'currencies' => 0, 'branches' => 0, 'roles' => 0, 'permissions' => 0, 'users' => 0])
         ->and(app(TenantContext::class)->has())->toBeFalse();
     Notification::assertNothingSent();
+});
+
+it('writes the four roles before the owner, who gets the role owner', function () {
+    Notification::fake();
+    $inserts = [];
+    DB::listen(function ($query) use (&$inserts) {
+        if (preg_match('/^insert into `(roles|permissions|users)`/', $query->sql, $table) === 1) {
+            $inserts[] = $table[1];
+        }
+    });
+
+    $owner = app(RegistrationService::class)->register(...input());
+
+    // The PK-02 users check refuses a company user without a role, so the roles come first.
+    expect(array_values(array_unique($inserts)))->toBe(['roles', 'permissions', 'users']);
+    app(TenantContext::class)->run((int) $owner->tenant_id, function () use ($owner) {
+        expect($owner->role?->key)->toBe('owner');
+        $roles = Role::with('permissions')->orderBy('id')->get();
+        expect($roles->pluck('key')->all())->toBe(Abilities::roles())
+            ->and($roles->map(fn (Role $role) => $role->permissions->pluck('ability')->all())->all())
+            ->toBe(array_map(fn (string $key) => Abilities::forRole($key), Abilities::roles()));
+    });
 });
 
 it('runs every part of config/registration.php in the same transaction', function () {

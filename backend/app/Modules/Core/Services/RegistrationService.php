@@ -16,8 +16,8 @@ use InvalidArgumentException;
 
 /**
  * A company registers itself (S1-02, database section 7): one transaction writes the company, then,
- * as that company, its currencies, its default branch, its owner and every part of
- * config/registration.php. A failure anywhere leaves no row. Then the owner is signed in and the
+ * as that company, its currencies, its default branch, its four roles (CompanyRoles), its owner with
+ * the role owner and every part of config/registration.php. A failure anywhere leaves no row. Then the owner is signed in and the
  * verification email is queued, after the commit.
  */
 final class RegistrationService
@@ -74,8 +74,12 @@ final class RegistrationService
         $branch = __('seed.branch', [], 'ar');
         $branch = Branch::create([...$branch, 'is_default' => true]);
 
+        // Before the owner: the users check refuses a company user without a role (PK-02).
+        $role = app(CompanyRoles::class)->seed($tenant);
+
         $owner = new User($user);
         $owner->branch_id = $branch->id;
+        $owner->role_id = $role->id;
         $owner->is_owner = true;
         $owner->save();
         $owner->setRelation('tenant', $tenant);
