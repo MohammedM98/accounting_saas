@@ -15,6 +15,11 @@ export default defineConfig({
     // The page title is the product name from ar.json, there before any script runs.
     { name: 'app-title', transformIndexHtml: (html) => html.replace('<title></title>', `<title>${ar.app.name}</title>`) },
   ],
+  // The e2e build's preview server (playwright.config.ts) sends the API to the backend of
+  // `php artisan serve`, as the stack's web server does (docs/tests.md section 8).
+  preview: {
+    proxy: { '/api': 'http://127.0.0.1:8000', '/sanctum': 'http://127.0.0.1:8000' },
+  },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
