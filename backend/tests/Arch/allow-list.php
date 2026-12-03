@@ -13,8 +13,8 @@
 
 return [
     'app/Modules/Core/Models/User.php' => ['withoutGlobalScope' => [
-        "User::forSignIn() drops only the 'tenant' scope: the user is read before the company is known "
-        .'(TenantUserProvider, SignInService by email, the email link by id); every caller then works by '
-        .'that user\'s own id, PK-01',
+        "User::forSignIn() drops only the 'tenant' scope: a user is read before the company is known, by "
+        .'id and by remember token (TenantUserProvider), by email (TenantUserProvider, SignInService) and by '
+        .'id (the email link); the writes that follow go by that user\'s own id, PK-01',
     ]],
 ];
