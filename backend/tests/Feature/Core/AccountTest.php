@@ -90,6 +90,16 @@ it('changes the name and the phone and answers the user object of GET /api/v1/me
         ->and(stored($huda)->branch_id)->toBe($huda->branch_id);
 });
 
+it('keeps the stored phone when the body leaves it out, and clears it when it is null', function () {
+    $huda = huda();
+    $browser = browserOf($huda);
+
+    $browser->send('PUT', '/api/v1/me', ['name' => 'هدى'])->assertOk()->assertJsonPath('data.phone', '0599000000');
+    expect(stored($huda)->phone)->toBe('0599000000');
+    $browser->send('PUT', '/api/v1/me', ['name' => 'هدى', 'phone' => null])->assertOk()->assertJsonPath('data.phone', null);
+    expect(stored($huda)->phone)->toBeNull();
+});
+
 it('refuses a profile without a name, or a name over 150 characters, with validation_failed', function () {
     $browser = browserOf(huda());
 
@@ -196,8 +206,8 @@ it('lists the user\'s own sessions, newest first, the current one marked, with t
         ->and($rows[1]['last_activity'])->toBe('2026-12-03T09:00:00Z')
         ->and($rows[0]['id'])->toMatch('/^[0-9a-f]{64}$/')
         ->and($rows[0]['ip_address'])->toBe('127.0.0.1');
-    // The first browser sees the same two rows, its own marked; its activity is written after the answer.
-    expect(array_column($first->send('GET', '/api/v1/me/sessions')->json('data'), 'is_current'))->toBe([false, true]);
+    // The first browser, whose stored activity is older, still sees its own row first and marked.
+    expect(array_column($first->send('GET', '/api/v1/me/sessions')->json('data'), 'is_current'))->toBe([true, false]);
 });
 
 /** A second user in another company, with sessions of their own. */
@@ -219,6 +229,21 @@ it('lists at most 50 sessions', function () {
     $rows = $browser->send('GET', '/api/v1/me/sessions')->assertOk()->json('data');
 
     expect($rows)->toHaveCount(50)->and($rows[0]['is_current'])->toBeTrue();
+});
+
+it('keeps the current session in the list when 50 others are newer', function () {
+    $huda = huda();
+    $browser = browserOf($huda);
+    travel(10)->minutes();
+    foreach (range(1, 55) as $i) {
+        DB::table('sessions')->insert(['id' => "newer-session-{$i}", 'user_id' => $huda->id, 'ip_address' => '10.0.0.1',
+            'user_agent' => null, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+    }
+
+    $rows = $browser->send('GET', '/api/v1/me/sessions')->assertOk()->json('data');
+
+    expect($rows)->toHaveCount(50)->and(array_sum(array_column($rows, 'is_current')))->toBe(1)
+        ->and($rows[0]['is_current'])->toBeTrue();
 });
 
 it('lists no expired session, and an expired one cannot be ended', function () {
@@ -246,6 +271,9 @@ it('reads the browser and the system from the user agent', function (?string $ag
     'Firefox on Linux' => ['Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0', 'Firefox · Linux'],
     'Chrome on Android' => ['Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', 'Chrome · Android'],
     'Safari on a Mac' => ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15', 'Safari · macOS'],
+    'Edge on an iPhone' => ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/131.0.2903.68 Mobile/15E148 Safari/605.1.15', 'Edge · iOS'],
+    'Firefox on an iPhone' => ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15', 'Firefox · iOS'],
+    'Chrome on a Chromebook' => ['Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'Chrome · ChromeOS'],
     'an unknown agent' => ['curl/8.5.0', null],
     'no agent' => [null, null],
 ]);

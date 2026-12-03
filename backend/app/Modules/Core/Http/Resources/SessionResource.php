@@ -16,10 +16,12 @@ use Illuminate\Support\Carbon;
 final class SessionResource extends JsonResource
 {
     /** First match wins: Edge and Opera also name Chrome, and Chrome also names Safari. */
-    private const BROWSERS = ['Edg/' => 'Edge', 'OPR/' => 'Opera', 'Firefox/' => 'Firefox', 'Chrome/' => 'Chrome', 'CriOS/' => 'Chrome', 'Safari/' => 'Safari'];
+    private const BROWSERS = ['Edg/' => 'Edge', 'EdgiOS/' => 'Edge', 'OPR/' => 'Opera', 'Firefox/' => 'Firefox', 'FxiOS/' => 'Firefox',
+        'Chrome/' => 'Chrome', 'CriOS/' => 'Chrome', 'Safari/' => 'Safari'];
 
-    /** iPhones and Android phones also name Mac OS X and Linux. */
-    private const SYSTEMS = ['iPhone' => 'iOS', 'iPad' => 'iOS', 'Android' => 'Android', 'Windows' => 'Windows', 'Mac OS X' => 'macOS', 'Linux' => 'Linux'];
+    /** iPhones and Android phones also name Mac OS X and Linux; an iPad since iPadOS 13 says Macintosh and reads as macOS. */
+    private const SYSTEMS = ['iPhone' => 'iOS', 'iPad' => 'iOS', 'Android' => 'Android', 'CrOS' => 'ChromeOS', 'Windows' => 'Windows',
+        'Mac OS X' => 'macOS', 'Linux' => 'Linux'];
 
     /** @return array<string, mixed> */
     public function toArray(Request $request): array

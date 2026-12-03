@@ -51,14 +51,15 @@ final class SessionTerminator
     }
 
     /**
-     * The user's live sessions for S1-07, newest activity first, at most 50; each id is its hash, so the
+     * The user's live sessions for S1-07, the current one first, then newest activity first, at most 50; each id is its hash, so the
      * session id itself never leaves the server (screens S1, point 16).
      *
      * @return list<array{id: string, user_agent: ?string, ip_address: ?string, last_activity: int, is_current: bool}>
      */
     public function list(User $user, ?string $currentId): array
     {
-        $rows = $this->live($this->sessionsOf($user))->orderByDesc('last_activity')->orderBy('id')->limit(self::LIST_LIMIT)
+        // The current session first, whatever its stored activity, so it is never cut by the limit.
+        $rows = $this->live($this->sessionsOf($user))->orderByRaw('id = ? desc', [(string) $currentId])->orderByDesc('last_activity')->orderBy('id')->limit(self::LIST_LIMIT)
             ->get(['id', 'user_agent', 'ip_address', 'last_activity']);
 
         return array_values($rows->map(fn (object $row) => [

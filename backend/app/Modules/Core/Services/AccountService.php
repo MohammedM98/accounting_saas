@@ -18,8 +18,9 @@ final class AccountService
     /** @param  array{name: string, phone?: ?string}  $data */
     public function updateProfile(User $user, array $data): User
     {
-        $values = ['name' => $data['name'], 'phone' => $data['phone'] ?? null];
-        User::forSignIn()->whereKey($user->id)->update($values); // one statement: atomic by itself
+        // A phone left out of the body keeps the stored one; a null phone clears it.
+        $values = array_intersect_key($data, ['name' => true, 'phone' => true]);
+        DB::transaction(fn () => User::forSignIn()->whereKey($user->id)->update($values));
 
         return $user->forceFill($values);
     }

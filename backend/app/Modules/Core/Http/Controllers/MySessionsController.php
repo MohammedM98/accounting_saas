@@ -27,7 +27,8 @@ final class MySessionsController extends Controller
 
     public function destroyOthers(#[CurrentUser] User $user, SessionTerminator $sessions): SessionEndedResource
     {
-        $sessions->endOthers($user, (string) SessionTerminator::currentId());
+        $current = SessionTerminator::currentId();
+        $current !== null ? $sessions->endOthers($user, $current) : $sessions->endAll($user);
 
         return new SessionEndedResource(null);
     }
