@@ -20,6 +20,7 @@ The owner reads Arabic. Talk to the owner in Arabic. Write code, commit messages
 | The visual reference the interface is modelled on | `docs/ui-references.md` |
 | UI prompts | `docs/ui-prompts.md` |
 | Tests and automation | `docs/tests.md` |
+| What each session built, and where the last one stopped | `docs/progress.md` |
 
 A file that does not exist yet has not been written yet; its step in `docs/steps.md` says so.
 
@@ -37,7 +38,11 @@ No step is done until all three are done, in this order.
 
 1. **Test.** Run `./scripts/check.sh`. It must end with `ALL CHECKS PASSED`. For code steps the test is written first and seen to fail. Start MySQL and Redis with `./scripts/dev-services.sh` when a test needs them.
 2. **Review.** Run `/code-review` on the change, then `/ponytail-review`. Fix what they find and run the test again. A step that touches a screen also gets the `ui-ux-pro-max` pre-delivery checklist and an `unslop` audit (read its `references/rtl.md` first). A package's last step also gets `/security-review`.
-3. **Report.** Tick the step in `docs/steps.md`, commit with the step code first in the message, push, and tell the owner in Arabic: what was done, what the test printed, what the review found and what was fixed, and anything not checked.
+3. **Report.** Tick the step where it is listed (`docs/steps.md` for planning steps, `docs/packages/PK-nn.md` and its Arabic summary for build steps), add the step's entry to `docs/progress.md` (format at the top of that file), commit with the step code first in the message, push, and tell the owner in Arabic: what was done, what the test printed, what the review found and what was fixed, and anything not checked.
+
+## Progress log
+
+`docs/progress.md` is the project's memory between sessions. Read its last entries before starting a step. Every session that finishes a step appends one entry before it opens its pull request: the step, the date, the branch, what was built, the test result, what the review fixed, open points and decisions, and the next step. A session that stops before finishing appends an entry saying where it stopped and what is left. Entries are only added, never rewritten.
 
 Never tick a step whose test failed. Never skip or weaken a test to make it pass.
 
