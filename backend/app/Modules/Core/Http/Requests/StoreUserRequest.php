@@ -29,18 +29,20 @@ final class StoreUserRequest extends FormRequest
 
     /**
      * The fields of S1-09; $password says whether the password is required (new) or optional (edit).
+     * On edit, $user keeps their own email and their branch, even one switched off since.
      *
      * @param  list<string>  $password
      * @return array<string, mixed>
      */
-    public static function fields(array $password, ?int $ignore = null): array
+    public static function fields(array $password, ?User $user = null): array
     {
         return [
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'string', 'email', 'max:191', new UniqueEmail($ignore)],
+            'email' => ['required', 'string', 'email', 'max:191', new UniqueEmail($user?->id)],
             'phone' => ['nullable', 'string', 'max:30'],
             'role_id' => ['required', 'integer', TenantRules::exists('roles')],
-            'branch_id' => ['nullable', 'integer', TenantRules::exists('branches')->where('is_active', true)],
+            'branch_id' => ['nullable', 'integer', TenantRules::exists('branches')
+                ->where(fn ($branches) => $branches->where('is_active', true)->orWhere('id', $user?->branch_id))],
             'password' => [...$password, 'string', 'confirmed', new PasswordRule],
         ];
     }

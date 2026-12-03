@@ -97,9 +97,8 @@ it('R-12 no route deletes a user, a currency or a company', function () {
     $deletes = collect(Route::getRoutes()->getRoutes())
         ->filter(fn ($route) => in_array('DELETE', $route->methods(), true))
         ->map(fn ($route) => $route->uri())
-        ->filter(fn (string $uri) => preg_match('/\b(users?|currenc(y|ies)|tenants?|compan(y|ies)|me)\b/', $uri) === 1)
-        // Clears a user's two-factor columns (S1-09); it deletes no row.
-        ->reject(fn (string $uri) => $uri === 'api/v1/users/{user}/two-factor')
+        // A route deletes the record its path ends on: users/{user}, not users/{user}/two-factor (S1-09).
+        ->filter(fn (string $uri) => preg_match('#(^|/)(users?|currenc(y|ies)|tenants?|compan(y|ies)|me)(/\{\w+\??\})?$#', $uri) === 1)
         ->values()->all();
 
     expect($deletes)->toBe([]);

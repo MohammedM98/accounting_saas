@@ -4,6 +4,7 @@ namespace App\Modules\Core\Services;
 
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Notifications\VerifyEmail;
 use App\Support\Exceptions\ApiException;
 use App\Support\PlanLimits;
 use Closure;
@@ -61,10 +62,11 @@ final class UserService
     /** @param  array<string, mixed>  $data  as create; a password only when it is to change */
     public function update(User $user, array $data): User
     {
-        return $this->write(function () use ($user, $data): User {
+        $newEmail = false;
+        $user = $this->write(function () use ($user, $data, &$newEmail): User {
             $locked = $this->lockUsers();
             $user->refresh()->fill(array_filter($data, fn ($value, $key) => $key !== 'password' || $value !== null, ARRAY_FILTER_USE_BOTH));
-            if ($user->isDirty('email')) {
+            if ($newEmail = $user->isDirty('email')) {
                 $user->email_verified_at = null; // the new address has not been verified
             }
             $this->assertOwnerStays($user, $locked);
@@ -80,6 +82,12 @@ final class UserService
 
             return $user;
         });
+        if ($newEmail) {
+            // After the commit, as registration: a failure to queue is reported; the user can ask again.
+            rescue(fn () => $user->notify(new VerifyEmail));
+        }
+
+        return $user;
     }
 
     public function deactivate(User $user): User
@@ -113,11 +121,16 @@ final class UserService
         });
     }
 
-    /** For a user who lost their phone: two-factor is off until they turn it on again. */
+    /**
+     * For a user who lost their phone: two-factor is off until they turn it on again, and every
+     * session ends, since the lost phone may hold one.
+     */
     public function resetTwoFactor(User $user): User
     {
         return $this->write(function () use ($user): User {
+            $this->lockUsers();
             $user->refresh()->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+            $this->sessions->endAll($user);
 
             return $user;
         });

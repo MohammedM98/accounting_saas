@@ -6,6 +6,7 @@ use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Notifications\VerifyEmail;
 use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Core\Services\UserService;
 use App\Support\Exceptions\ApiException;
@@ -15,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -160,12 +162,13 @@ it('answers email_taken when the unique key refuses an email the form let throug
     $owner = TwoCompanies::make()->a;
     app(TenantContext::class)->set((int) $owner->tenant_id);
 
+    $refusal = null;
     try {
         app(UserService::class)->create(['name' => 'ن', 'email' => 'owner@b.test', 'role_id' => roleOf($owner, 'viewer'), 'password' => 'Race-Pass-2026']);
-        $this->fail('The unique key let a taken email through.');
     } catch (ApiException $e) {
-        expect([$e->errorCode, $e->status, array_keys($e->errors)])->toBe(['email_taken', 422, ['email']]);
+        $refusal = [$e->errorCode, $e->status, array_keys($e->errors)];
     }
+    expect($refusal)->toBe(['email_taken', 422, ['email']]);
 });
 
 it('Given 30 users, when the list opens, then 25 rows show, the pager reads "1–25 من 30", and the call was GET /api/v1/users?page=1&per_page=25&sort=name', function () {
@@ -260,6 +263,9 @@ it('Given an accountant, when they open /users, then the 403 page of S1-14 shows
     $platform = User::forSignIn()->findOrFail($id);
     refusedWith(signedAs($platform)->getJson('/api/v1/users'), 403, 'forbidden');
     refusedWith(signedAs($platform)->postJson('/api/v1/users', layla($owner)), 403, 'forbidden');
+    foreach ($calls as [$method, $uri]) { // a {user} route refuses them before reading a user with no company
+        refusedWith(signedAs($platform)->json($method, $uri, layla($owner)), 403, 'forbidden');
+    }
 });
 
 it('Given a plan with max_users = 2 and two active users, when the owner switches a third on, then it is refused with plan_limit_reached at the top')->todo('PK-10');
@@ -371,12 +377,29 @@ it('Given a role_id of another company, when the owner saves a user with it, the
         ->assertStatus(422)->assertJsonValidationErrors(['filter.role_id']);
 });
 
-it('refuses a switched-off branch', function () {
+it('refuses a switched-off branch, but a user keeps the one they have', function () {
     $owner = TwoCompanies::make()->a;
     $closed = app(TenantContext::class)->run((int) $owner->tenant_id,
         fn () => Branch::create(['code' => 'OLD', 'name' => 'فرع مغلق', 'is_active' => false]));
+    $user = member($owner, 'viewer', ['branch_id' => $closed->id]);
+    $other = member($owner);
+    $edit = fn (User $who) => ['name' => 'خالد عمر', 'email' => $who->email, 'role_id' => roleOf($owner, 'viewer'), 'branch_id' => $closed->id];
 
     signedAs($owner)->postJson('/api/v1/users', layla($owner, ['branch_id' => $closed->id]))->assertStatus(422)->assertJsonValidationErrors(['branch_id']);
+    signedAs($owner)->putJson("/api/v1/users/{$other->id}", $edit($other))->assertStatus(422)->assertJsonValidationErrors(['branch_id']);
+    signedAs($owner)->putJson("/api/v1/users/{$user->id}", $edit($user))->assertOk()->assertJsonPath('data.branch.id', $closed->id);
+});
+
+it('mails a verification link to a changed email, and to no one when it stays', function () {
+    $owner = TwoCompanies::make()->a;
+    $user = member($owner, 'viewer', ['email' => 'old@alamal.ps']);
+    Notification::fake(); // after registration's own mails
+    $body = ['name' => 'خالد عمر', 'email' => 'old@alamal.ps', 'role_id' => roleOf($owner, 'viewer')];
+
+    signedAs($owner)->putJson("/api/v1/users/{$user->id}", $body)->assertOk();
+    Notification::assertNothingSent();
+    signedAs($owner)->putJson("/api/v1/users/{$user->id}", [...$body, 'email' => 'new@alamal.ps'])->assertOk();
+    Notification::assertSentTo(stored($user), VerifyEmail::class);
 });
 
 it('another company\'s user is 404', function () {
@@ -460,17 +483,23 @@ it('an owner who sets their own new password keeps this session and ends the oth
     $here->send('GET', '/api/v1/me')->assertOk()->assertJsonPath('data.user.id', $second->id);
 });
 
-it('resets a lost two-factor: the three columns are cleared', function () {
+it('resets a lost two-factor: the three columns are cleared and the user\'s sessions end', function () {
+    server();
     $owner = TwoCompanies::make()->a;
     $user = member($owner, 'accountant');
     app(TenantContext::class)->run((int) $owner->tenant_id, fn () => $user->forceFill(['two_factor_secret' => 'SECRET',
         'two_factor_recovery_codes' => '["a","b"]', 'two_factor_confirmed_at' => now()])->save());
 
-    $response = signedAs($owner)->deleteJson("/api/v1/users/{$user->id}/two-factor")->assertOk()->assertJsonPath('data.two_factor_enabled', false);
+    $lost = phone($user, remember: true);
+
+    $response = desk($owner)->send('DELETE', "/api/v1/users/{$user->id}/two-factor")->assertOk()->assertJsonPath('data.two_factor_enabled', false);
 
     $row = DB::table('users')->where('id', $user->id)->first(['two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at']);
     expect((array) $row)->toBe(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])
         ->and($response->getContent())->not->toContain('two_factor_secret')->and($response->getContent())->not->toContain('recovery');
+    $lost->send('GET', '/api/v1/me')->assertUnauthorized();
+    unset($lost->cookies[config('session.cookie')]);
+    $lost->send('GET', '/api/v1/me')->assertUnauthorized(); // the remember-me cookie too
 });
 
 it('shows a user with email_verified_at and no secret field', function () {

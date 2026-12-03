@@ -18,6 +18,6 @@ final class UpdateUserRequest extends FormRequest
     {
         $user = $this->route('user');
 
-        return StoreUserRequest::fields(['nullable'], $user instanceof User ? $user->id : null);
+        return StoreUserRequest::fields(['nullable'], $user instanceof User ? $user : null);
     }
 }

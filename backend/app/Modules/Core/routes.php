@@ -6,6 +6,9 @@ use App\Modules\Core\Http\Controllers\RegisterController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\SessionController;
 use App\Modules\Core\Http\Controllers\UserController;
+use App\Modules\Core\Models\User;
+use App\Support\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,6 +21,11 @@ Route::post('login', [SessionController::class, 'store'])->middleware('throttle:
 Route::post('logout', [SessionController::class, 'destroy']);
 Route::get('me', MeController::class);
 Route::get('roles', [RoleController::class, 'index']);
+// A {user} is read inside the company. The platform owner has none and holds no company ability:
+// 403, before the binding would read users without a company (MissingTenant, a 500).
+Route::bind('user', fn (string $id) => app(TenantContext::class)->has()
+    ? User::query()->findOrFail($id)
+    : throw new AuthorizationException);
 Route::get('users', [UserController::class, 'index']);
 Route::post('users', [UserController::class, 'store']);
 Route::get('users/{user}', [UserController::class, 'show']);
