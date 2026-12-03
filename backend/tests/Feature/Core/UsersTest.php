@@ -8,6 +8,7 @@ use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Core\Services\UserService;
+use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -141,6 +142,31 @@ it('V-32 keeps emails unique, the owner in place and the plan limit', function (
 });
 
 it('V-32 adds no third user on a plan with max_users = 2')->todo('PK-10');
+
+it('V-32 a second owner cannot change the registering owner\'s email or password; the registering owner can (decision 51)', function () {
+    $owner = TwoCompanies::make()->a;
+    $second = member($owner, 'owner');
+    $body = ['name' => 'سامي خليل', 'email' => 'owner@a.test', 'role_id' => roleOf($owner, 'owner')];
+
+    refusedWith(signedAs($second)->putJson("/api/v1/users/{$owner->id}", [...$body, 'email' => 'second@alamal.ps']), 409, 'last_owner');
+    refusedWith(signedAs($second)->putJson("/api/v1/users/{$owner->id}", [...$body, 'password' => 'Taken-Over-2026', 'password_confirmation' => 'Taken-Over-2026']), 409, 'last_owner');
+    signedAs($second)->putJson("/api/v1/users/{$owner->id}", [...$body, 'phone' => '0599000111'])->assertOk();
+    expect(stored($owner)->email)->toBe('owner@a.test')->and(Hash::check('Nour-Trade-2026!', stored($owner)->password))->toBeTrue();
+
+    signedAs($owner)->putJson("/api/v1/users/{$owner->id}", [...$body, 'email' => 'sami@alamal.ps'])->assertOk()->assertJsonPath('data.email', 'sami@alamal.ps');
+});
+
+it('answers email_taken when the unique key refuses an email the form let through (two saves at once)', function () {
+    $owner = TwoCompanies::make()->a;
+    app(TenantContext::class)->set((int) $owner->tenant_id);
+
+    try {
+        app(UserService::class)->create(['name' => 'ن', 'email' => 'owner@b.test', 'role_id' => roleOf($owner, 'viewer'), 'password' => 'Race-Pass-2026']);
+        $this->fail('The unique key let a taken email through.');
+    } catch (ApiException $e) {
+        expect([$e->errorCode, $e->status, array_keys($e->errors)])->toBe(['email_taken', 422, ['email']]);
+    }
+});
 
 it('Given 30 users, when the list opens, then 25 rows show, the pager reads "1–25 من 30", and the call was GET /api/v1/users?page=1&per_page=25&sort=name', function () {
     $owner = TwoCompanies::make()->a;

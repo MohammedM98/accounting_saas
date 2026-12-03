@@ -153,7 +153,8 @@ final class UserService
     }
 
     /**
-     * V-32: the registering owner keeps the role owner and stays active, and once $user is saved the
+     * V-32: the registering owner keeps the role owner, stays active and keeps their email and
+     * password from other users, and once $user is saved the
      * company still has an active user with the role owner.
      *
      * @param  Collection<int, User>  $locked
@@ -165,7 +166,10 @@ final class UserService
             ? $user->is_active && (int) $user->role_id === $owner
             : $row->is_active && (int) $row->role_id === $owner);
 
-        if (($user->is_owner && $user->isDirty(['role_id', 'is_active'])) || $owners->isEmpty()) {
+        // Nor does another user change their email or password (decision 51): that would hand them the
+        // founder's sign-in and password reset. The owner changes their own on their own row.
+        $takeover = $user->isDirty(['email', 'password']) && Auth::guard('web')->id() !== $user->id;
+        if (($user->is_owner && ($user->isDirty(['role_id', 'is_active']) || $takeover)) || $owners->isEmpty()) {
             throw new ApiException('last_owner', 409);
         }
     }
