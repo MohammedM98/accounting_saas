@@ -195,7 +195,7 @@ The company of [scenario.json](scenario.json) is built and every report is compa
 
 ## 8. Playwright
 
-`frontend/playwright.config.ts` has two projects, `desktop` (1440 × 900) and `phone` (390 × 844, touch), both Chromium, locale `ar`, time zone `Asia/Hebron`; every spec runs in both. The page is checked to be `lang="ar" dir="rtl"`. Its `webServer` entry builds the frontend with `VITE_SHOW_DEV_PAGES=1` (so the dev pages and the flow wireframes of `PK-00-P4-11` can be opened) and starts it with `npm run preview -- --port 4173 --strictPort`; `baseURL` is `http://127.0.0.1:4173`, so `npx playwright test` needs only the backend to be running already. The backend runs on a fresh database with `php artisan migrate:fresh --seed` (the demo company of section 10), and `frontend/e2e/support/backend.ts` resets it before each file. Traces are off unless a failing test is run again with `--trace on`.
+`frontend/playwright.config.ts` has two projects, `desktop` (1440 × 900) and `phone` (390 × 844, touch), both Chromium, locale `ar`, time zone `Asia/Hebron`; every spec runs in both. The page is checked to be `lang="ar" dir="rtl"`. Its `webServer` entry builds the frontend with `VITE_SHOW_DEV_PAGES=1` (so the dev pages and the flow wireframes of `PK-00-P4-11` can be opened) and starts it with `npm run preview -- --port 4173 --strictPort`; `baseURL` is `http://127.0.0.1:4173`, so `npx playwright test` needs only the backend to be running already, at `http://127.0.0.1:8000` with `FRONTEND_URL=http://127.0.0.1:4173`: the preview server sends `/api` and `/sanctum` there, as the stack's web server does (`frontend/vite.config.ts`). The specs run one at a time (one worker), because they share one database; the reset refuses any database whose name does not end in `_e2e` (`DB_DATABASE=accounting_e2e` for both the backend and Playwright), so a local run never empties the dev database. `design-review.spec.ts` is not a gate, so it is left out when `CI` is set. The backend runs on a fresh database with `php artisan migrate:fresh --seed` (the demo company of section 10), and `frontend/e2e/support/backend.ts` resets it before each file. Traces are off unless a failing test is run again with `--trace on`.
 
 | Flow (plan B11) | Spec files and tests (from the packages) |
 | --- | --- |
@@ -287,11 +287,6 @@ jobs:
       # composer audit, ESLint, tsc, Vitest, the build, npm audit, the secret scan.
       - name: All checks
         run: ./scripts/check.sh
-      # Until PK-01-P6-02: the flow wireframes, the print layout, the pages under the style policy of SB-10
-      # and the shell, which need no backend (PK-00-P4-11, PK-00-P4-19, PK-00-P5-01, PK-00-P6-02).
-      - name: Playwright, flow wireframes, print layout, the policy and the shell
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts e2e/csp.spec.ts e2e/shell.spec.ts --trace off
 
   e2e:
     needs: checks
@@ -318,6 +313,7 @@ jobs:
       DB_USERNAME: root
       DB_PASSWORD: root
       REDIS_HOST: 127.0.0.1
+      FRONTEND_URL: http://127.0.0.1:4173 # the preview server of playwright.config.ts (section 8)
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -334,11 +330,12 @@ jobs:
         run: |
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env && php artisan key:generate
-          php artisan migrate:fresh --seed --force
+          php artisan migrate:fresh --seed --force   # fails fast if the database is not reachable
           php artisan serve --port=8000 > /tmp/backend.log 2>&1 &
+          curl -sSf --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8000/up
       - name: Frontend
         working-directory: frontend
-        run: npm ci && npx playwright install --with-deps chromium && npm run build
+        run: npm ci && npx playwright install --with-deps chromium
       - name: Playwright, desktop and phone
         working-directory: frontend
         run: npx playwright test --trace off
@@ -346,7 +343,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: frontend/playwright-report/
+          path: |
+            frontend/playwright-report/
+            /tmp/backend.log
+            backend/storage/logs/
 ```
 
 The job `stack` is added by `PK-00-P4-20` (owner's decision 2): after `checks`, on `ubuntu-24.04`, it runs `./scripts/stack.sh up`, `./scripts/stack.sh smoke` and `./scripts/stack.sh down`, so the production-like Docker Compose stack that stands in for staging during PK-00 and PK-01 is proven on every push. `smoke` prints `migrate:status` and the tables of the stack's database (gate G2 reads them there), and runs the Pest group `stack` (`HeadersTest` › `SB-10 the frontend index.html carries the headers`, against the stack's address); `backend/phpunit.xml` leaves that group out of the ordinary `php artisan test`, which has no web server to ask, so it is never a skipped test.

@@ -69,12 +69,68 @@ jobs:
       # once frontend/ exists, and the secret scan.
       - name: All checks
         run: ./scripts/check.sh
-      # Until PK-01-P6-02: the flow wireframes, the print layout, the pages under the style policy
-      # of SB-10 and the shell, which need no backend (PK-00-P4-11, PK-00-P4-19, PK-00-P5-01,
-      # PK-00-P6-02, docs/tests.md 9.1).
-      - name: Playwright, flow wireframes, print layout, the policy and the shell
+
+  # Every Playwright spec, desktop and phone, against the real backend on a fresh database
+  # (PK-01-P6-02, docs/tests.md sections 8 and 9.1).
+  e2e:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: accounting_e2e
+          MYSQL_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: --health-cmd="redis-cli ping" --health-interval=5s --health-retries=20
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: accounting_e2e
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      REDIS_HOST: 127.0.0.1
+      FRONTEND_URL: http://127.0.0.1:4173 # the preview server of playwright.config.ts (section 8)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, intl, mbstring, pdo_mysql, redis, zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22" # the web image builds on node:22 (deploy/compose/web.Dockerfile)
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Backend
+        working-directory: backend
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env && php artisan key:generate
+          php artisan migrate:fresh --seed --force   # fails fast if the database is not reachable
+          php artisan serve --port=8000 > /tmp/backend.log 2>&1 &
+          curl -sSf --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8000/up
+      - name: Frontend
         working-directory: frontend
-        run: npx playwright install --with-deps chromium && npx playwright test e2e/flows.spec.ts e2e/print.spec.ts e2e/csp.spec.ts e2e/shell.spec.ts --trace off
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Playwright, desktop and phone
+        working-directory: frontend
+        run: npx playwright test --trace off
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            /tmp/backend.log
+            backend/storage/logs/
 
   # The production-like Docker Compose stack that stands in for staging during PK-00 and PK-01
   # (owner's decision 2, docs/tests.md 9.1): built, started, migrated and smoke-tested on every push.
