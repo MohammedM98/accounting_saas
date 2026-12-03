@@ -145,6 +145,7 @@ Keys and indexes:
 Checks:
 - PK-01: `(is_platform_owner = 1 AND tenant_id IS NULL) OR (is_platform_owner = 0 AND tenant_id IS NOT NULL)`.
 - PK-02 replaces it with: `(is_platform_owner = 1 AND tenant_id IS NULL AND role_id IS NULL) OR (is_platform_owner = 0 AND tenant_id IS NOT NULL AND role_id IS NOT NULL)`.
+- PK-01, kept by PK-02: `is_platform_owner = 0 OR branch_id IS NULL`. The platform owner has no branch; the composite key to `branches` is not checked while `tenant_id` is NULL, so without this check the platform owner's row could point at any company's branch.
 
 Rules: companies are isolated; email unique; the last owner of a company cannot be removed, switched off or given another role; the plan's user limit holds; nothing with history is deleted; every sign-in is audit-logged.
 
