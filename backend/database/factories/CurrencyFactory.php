@@ -16,7 +16,8 @@ class CurrencyFactory extends Factory
 
     public function definition(): array
     {
-        $code = fake()->unique()->currencyCode();
+        // X and two letters: never a real code such as ILS, USD or JOD that registration seeds.
+        $code = 'X'.strtoupper(fake()->unique()->lexify('??'));
 
         return ['code' => $code, 'name_ar' => $code, 'name_en' => $code, 'symbol' => $code, 'decimal_places' => 2];
     }

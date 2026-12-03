@@ -1,5 +1,7 @@
 <?php
 
+namespace Tests\Unit\Accounting;
+
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Core\Models\Tenant;
 use App\Support\MissingTenant;
