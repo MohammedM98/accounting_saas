@@ -281,6 +281,25 @@ flowchart TD
 | 15 | PK-10 Subscriptions and platform owner · PK-11 Data import and export | You can sell it; a company can move in |
 | 16 | PK-12 Production launch | Pilot companies working on it |
 
+**The calendar re-planned at the measured pace (decision 1, 03/12/2026)**
+
+The table above is the first plan. PK-00 and PK-01 (49 steps) were built in 5 working days, about 9.6 steps a working day. The 266 steps left are planned at a safer 8 a working day, five working days a week, week 1 being the week of 30/11/2026. The waits are not in the pace: the staging server (needed from PK-02's gates, decision 2), the accountant's three reviews and the pilot week. A week without the owner's answer moves every later row.
+
+| Week | Package (steps) | Working days at 8 a day |
+| --- | --- | --- |
+| 1 | PK-00 (34), PK-01 (15): done | 5 measured |
+| 2 | PK-02 (20) · PK-03 (19) | 2.5 · 2.5 |
+| 3 | PK-04 (22), then the accountant's review of the chart | 3 |
+| 3–4 | PK-05 (32), then the accountant's review of the entries | 4 |
+| 4–5 | PK-06 (24) | 3 |
+| 5 | PK-07 (29) | 3.5 |
+| 6 | PK-08 (35) | 4.5 |
+| 7 | PK-09 (26), then the accountant's review of the reports | 3.5 |
+| 8 | PK-10 (23) · PK-11 (16) | 3 · 2 |
+| 9–10 | PK-12 (20), then one week of pilot use | 2.5 + 5 |
+
+Milestones at this pace: M1 end of week 2, M2 week 4, M3 week 6, M4 week 7, M5 week 10. The pace is measured again after every package and this table is updated if it moves by more than a week.
+
 **Milestones**
 
 | Milestone | End of week | What you can show |
