@@ -11,6 +11,8 @@ use Database\Seeders\DemoCompanySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 
+use function Pest\Laravel\seed;
+
 /*
 | The demo company (docs/packages/PK-01.md section 1, docs/tests.md section 10): `migrate:fresh --seed`
 | registers one company through RegistrationService. The owner's password comes from DEMO_PASSWORD,
@@ -23,7 +25,7 @@ afterEach(fn () => putenv('DEMO_PASSWORD'));
 
 it('registers the demo company with its currencies, its default branch and its owner', function () {
     putenv('DEMO_PASSWORD=Demo-Password-2026');
-    $this->seed();
+    seed();
 
     $tenant = Tenant::sole();
     expect($tenant->base_currency_code)->toBe('ILS');
@@ -44,7 +46,7 @@ it('registers the demo company with its currencies, its default branch and its o
 });
 
 it('gives the owner a random password when DEMO_PASSWORD is not set', function () {
-    $this->seed();
+    seed();
 
     $owner = User::forSignIn()->where('email', DemoCompanySeeder::EMAIL)->sole();
     expect(Hash::check('', $owner->password))->toBeFalse()
