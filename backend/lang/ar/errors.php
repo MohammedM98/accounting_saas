@@ -80,4 +80,7 @@ return [
 
     // Not a code: the only text of an unexpected error (500), which carries no code (owner's decision 8).
     'unexpected' => 'حدث خطأ غير متوقع',
+
+    // Not a code: the field message of password_weak for a password over 72 bytes (decision 48).
+    'password_too_long' => 'كلمة المرور طويلة جداً، الحد 72 حرفاً إنجليزياً أو 36 حرفاً عربياً',
 ];

@@ -4,9 +4,11 @@ namespace Tests\Support;
 
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
 use App\Support\TenantContext;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use LogicException;
 use PragmaRX\Google2FA\Google2FA;
@@ -67,6 +69,24 @@ final class IsolationMap
 
                 return self::own(fn (TestResponse $r) => $r->json() === ['data' => ['two_factor_enabled' => false]], ['current_password' => TwoCompanies::PASSWORD]);
             },
+            // PK-02: the profile, the password and the sessions of B's owner's own account. A has a session
+            // row of its own, which B's list never shows and B can neither end by its hash nor with the others.
+            'PUT /api/v1/me' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.id') === $c->b->id
+                && $r->json('data.name') === 'B', ['name' => 'B']),
+            'PUT /api/v1/me/password' => fn () => self::own(fn (TestResponse $r) => $r->json() === ['data' => ['changed' => true]],
+                ['current_password' => TwoCompanies::PASSWORD, 'password' => TwoCompanies::PASSWORD, 'password_confirmation' => TwoCompanies::PASSWORD]),
+            'GET /api/v1/me/sessions' => function (TwoCompanies $c) {
+                self::sessionOf($c->a, 'session-of-a');
+                self::sessionOf($c->b, 'session-of-b');
+
+                return self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id') === [SessionTerminator::hash('session-of-b')]);
+            },
+            'DELETE /api/v1/me/sessions/{id}' => fn (TwoCompanies $c) => self::notFound(['id' => SessionTerminator::hash(self::sessionOf($c->a, 'session-of-a'))]),
+            'DELETE /api/v1/me/sessions' => function (TwoCompanies $c) {
+                self::sessionOf($c->a, 'session-of-a');
+
+                return self::own(fn (TestResponse $r) => $r->json() === ['data' => ['ended' => true]]);
+            },
         ];
     }
 
@@ -76,6 +96,15 @@ final class IsolationMap
         app(TenantContext::class)->run((int) $user->tenant_id, fn () => User::query()->findOrFail($user->id)->forceFill([
             'two_factor_secret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', 'two_factor_recovery_codes' => json_encode(['k3v9q-7xw2m']),
             'two_factor_confirmed_at' => now()])->save());
+    }
+
+    /** A row of `sessions` for $user with the session id $id, written once whatever an earlier line left. */
+    private static function sessionOf(User $user, string $id): string
+    {
+        DB::table('sessions')->insertOrIgnore(['id' => $id, 'user_id' => $user->id, 'ip_address' => '10.0.0.1',
+            'user_agent' => null, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+
+        return $id;
     }
 
     /** The code an authenticator app with $secret shows now. */

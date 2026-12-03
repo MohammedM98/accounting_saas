@@ -94,7 +94,7 @@ it('SB-06 the session cookie is HttpOnly, Secure and SameSite=Lax', function () 
         ->and($flags('XSRF-TOKEN'))->toBe([false, true, 'lax']);
 });
 
-it('SB-07 locks after five failures', function () {
+it('SB-07 locks after five failures and ends sessions on password change', function () {
     freezeSecond(); // the lock is stored to the second, so the Retry-After below is exact
     $tenant = Tenant::factory()->create();
     $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create());
@@ -110,6 +110,20 @@ it('SB-07 locks after five failures', function () {
     $browser->send('POST', '/api/v1/login', ['email' => $user->email, 'password' => 'password'])
         ->assertStatus(429)->assertJsonPath('code', 'account_locked')->assertHeader('Retry-After', '780');
     $browser->send('GET', '/api/v1/test/context')->assertStatus(401);
+    // Two browsers signed in, a password change in one: the other gets 401 on its next call (PK-02-P3-05).
+    travel(15)->minutes();
+    $first = new Browser(Browser::frontend());
+    $first->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+    $first->send('POST', '/api/v1/login', ['email' => $user->email, 'password' => 'password'])->assertOk();
+    $second = new Browser(Browser::frontend());
+    $second->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+    $second->send('POST', '/api/v1/login', ['email' => $user->email, 'password' => 'password'])->assertOk();
+
+    $first->send('PUT', '/api/v1/me/password', ['current_password' => 'password', 'password' => 'Changed-Pass-2026',
+        'password_confirmation' => 'Changed-Pass-2026'])->assertOk();
+
+    $second->send('GET', '/api/v1/test/context')->assertStatus(401);
+    $first->send('GET', '/api/v1/test/context')->assertOk();
 });
 
 it('SB-07 the stored password is a bcrypt hash', function () {

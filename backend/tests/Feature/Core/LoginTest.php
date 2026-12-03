@@ -196,18 +196,28 @@ it('reads the email in any case', function () {
     expect(Auth::guard('web')->id())->toBe($sami->id);
 });
 
-it('a failure after the lock ends locks again for 15 minutes', function () {
+it('one wrong password after a lock ends does not lock again', function () {
     $sami = sami();
     travelTo(Carbon::parse('2026-12-03 10:00:00'));
     for ($i = 0; $i < 5; $i++) {
         signIn('sami@alamal.ps', 'wrong-password');
     }
+    expect(stored($sami)->locked_until?->toDateTimeString())->toBe('2026-12-03 10:15:00');
 
+    // The lock has ended: the count starts again from zero (decision 47), so one failure does not lock.
     travelTo(Carbon::parse('2026-12-03 10:20:00'));
     signIn('sami@alamal.ps', 'wrong-password')->assertStatus(422)->assertJsonPath('code', 'invalid_credentials');
+    expect(stored($sami)->failed_login_count)->toBe(1)
+        ->and(stored($sami)->locked_until)->toBeNull();
 
-    expect(stored($sami)->failed_login_count)->toBe(6)
+    // Five failures in a row still lock for 15 minutes.
+    for ($i = 0; $i < 4; $i++) {
+        signIn('sami@alamal.ps', 'wrong-password')->assertStatus(422);
+    }
+    expect(stored($sami)->failed_login_count)->toBe(5)
         ->and(stored($sami)->locked_until?->toDateTimeString())->toBe('2026-12-03 10:35:00');
+    travelTo(Carbon::parse('2026-12-03 10:22:00')); // past the per-minute limit of SB-05, so the lock answers
+    signIn('sami@alamal.ps', 'password')->assertStatus(429)->assertJsonPath('code', 'account_locked');
 });
 
 it('signs in the platform owner, who has no company', function () {
