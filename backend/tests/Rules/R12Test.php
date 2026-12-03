@@ -93,6 +93,7 @@ it('R-12 allows deleting a branch nothing points at', function () {
 });
 
 it('R-12 no route deletes a user, a currency or a company', function () {
+    // A branch is left out on purpose: PK-03 adds its DELETE endpoint behind this guard.
     $deletes = collect(Route::getRoutes()->getRoutes())
         ->filter(fn ($route) => in_array('DELETE', $route->methods(), true))
         ->map(fn ($route) => $route->uri())
@@ -154,5 +155,6 @@ it('R-12 the guard needs a company and refuses another company\'s row', function
     $branch = asCompany($a, fn () => Branch::factory()->create());
 
     expect(fn () => guard($branch))->toThrow(MissingTenant::class)
-        ->and(fn () => asCompany($b, fn () => guard($branch)))->toThrow(LogicException::class);
+        ->and(fn () => asCompany($b, fn () => guard($branch)))->toThrow(LogicException::class)
+        ->and(fn () => asCompany($b, fn () => guard($a)))->toThrow(LogicException::class);
 });

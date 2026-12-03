@@ -3,8 +3,8 @@
 namespace App\Support;
 
 use App\Support\Exceptions\ApiException;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -12,7 +12,9 @@ use LogicException;
  * a row points at answers 409 has_history instead of the restrict key's database error. The keys
  * are read from information_schema, so a table added later is covered without a line here. Rows are
  * counted inside the current company (R-08): in a table with tenant_id, the company's rows and
- * those with no company (platform audit rows); in a table without it, all of them.
+ * those with no company (platform audit rows); in a table without it, all of them. The service locks
+ * the row (lockForUpdate) in its transaction before calling this, so no reference can be added
+ * between the check and the delete.
  */
 final class ReferenceGuard
 {
@@ -20,12 +22,18 @@ final class ReferenceGuard
     public function assertUnused(Model $model): void
     {
         $current = app(TenantContext::class)->id();
-        // A company row is checked only as its own company, as BelongsToTenant writes it.
-        if (in_array(BelongsToTenant::class, class_uses_recursive($model), true) && (int) $model->getAttribute('tenant_id') !== $current) {
+        // A row is checked only as its own company: a company row by its tenant_id, a company by its id.
+        $owner = match (true) {
+            $model->getTable() === 'tenants' => $model->getKey(),
+            in_array(BelongsToTenant::class, class_uses_recursive($model), true) => $model->getAttribute('tenant_id'),
+            default => $current,
+        };
+        if ((int) $owner !== $current) {
             throw new LogicException(sprintf('%s of another company cannot be checked as company %d.', $model::class, $current));
         }
 
-        foreach ($this->referencingColumns($model->getTable(), $model->getKeyName()) as $ref) {
+        $db = $model->getConnection();
+        foreach ($this->referencingColumns($db, $db->getTablePrefix().$model->getTable(), $model->getKeyName()) as $ref) {
             $sql = sprintf('SELECT EXISTS (SELECT 1 FROM `%s` WHERE `%s` = ?', $ref->table_name, $ref->column_name);
             $bindings = [$model->getKey()];
             if ($ref->has_tenant) {
@@ -33,7 +41,7 @@ final class ReferenceGuard
                 $bindings[] = $current;
             }
 
-            if ((bool) DB::selectOne($sql.') AS used', $bindings)->used) {
+            if ((bool) $db->selectOne($sql.') AS used', $bindings)->used) {
                 throw new ApiException('has_history', 409);
             }
         }
@@ -45,9 +53,9 @@ final class ReferenceGuard
      *
      * @return list<object{table_name: string, column_name: string, has_tenant: int}>
      */
-    private function referencingColumns(string $table, string $key): array
+    private function referencingColumns(ConnectionInterface $db, string $table, string $key): array
     {
-        $rows = DB::select(
+        $rows = $db->select(
             'SELECT k.TABLE_NAME AS table_name, k.COLUMN_NAME AS column_name, EXISTS (SELECT 1 FROM information_schema.COLUMNS c '
             ."WHERE c.TABLE_SCHEMA = k.TABLE_SCHEMA AND c.TABLE_NAME = k.TABLE_NAME AND c.COLUMN_NAME = 'tenant_id') AS has_tenant "
             .'FROM information_schema.KEY_COLUMN_USAGE k WHERE k.TABLE_SCHEMA = DATABASE() '
