@@ -35,13 +35,15 @@ it('R-08 roles and permissions are scoped to the company', function () {
     $ours = asCompany($a, fn () => Role::factory()->create(['key' => 'accountant']));
     asCompany($a, fn () => $ours->permissions()->create(['ability' => 'journal.post']));
     $theirs = asCompany($b, fn () => Role::factory()->create(['key' => 'accountant']));
-    asCompany($b, fn () => $theirs->permissions()->create(['ability' => 'journal.view']));
+    asCompany($b, fn () => Permission::factory()->create(['role_id' => $theirs->id, 'ability' => 'journal.view']));
 
     asCompany($a, function () use ($a, $ours, $theirs) {
         expect(Role::pluck('id')->all())->toBe([$ours->id])
             ->and(Role::find($theirs->id))->toBeNull()
             ->and(Permission::pluck('ability')->all())->toBe(['journal.post'])
-            ->and(Role::factory()->create(['key' => 'viewer'])->tenant_id)->toBe($a->id);
+            ->and(Role::factory()->create(['key' => 'viewer'])->tenant_id)->toBe($a->id)
+            // is_system is 1 on the new instance, as the column's default writes it.
+            ->and(Role::factory()->make(['key' => 'data_entry'])->is_system)->toBeTrue();
     });
 
     expect(fn () => Role::count())->toThrow(MissingTenant::class)

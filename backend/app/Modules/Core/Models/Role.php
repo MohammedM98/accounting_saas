@@ -28,8 +28,11 @@ class Role extends Model
     /** @use HasFactory<RoleFactory> */
     use HasFactory;
 
-    /** is_system is always 1 in version 1: the column's default. */
+    /** is_system is always 1 in version 1, never from input. */
     protected $fillable = ['key', 'name_ar'];
+
+    /** The column's default, also on a new instance before it is read back. */
+    protected $attributes = ['is_system' => true];
 
     /**
      * The abilities the role holds, one row each.

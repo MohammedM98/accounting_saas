@@ -69,6 +69,14 @@ it('existing users get the role owner', function () {
         // The PK-02 check is in place once every company user has a role.
         ->and(fn () => DB::table('users')->insert(['tenant_id' => $a, 'name' => 'x', 'email' => 'new@alamal.test', 'password' => 'x']))
         ->toThrow(QueryException::class, 'Check constraint');
+
+    // Back to before 000203 alone and up again: down() took its rows with it, so nothing is seeded twice.
+    $after = count(array_filter(glob(database_path('migrations/*.php')) ?: [], fn (string $file) => basename($file) > '2026_01_01_000203'));
+    Artisan::call('migrate:rollback', ['--step' => $after + 1]);
+    expect(DB::table('roles')->count())->toBe(0)
+        ->and(Artisan::call('migrate'))->toBe(0)
+        ->and(DB::table('roles')->count())->toBe(8)
+        ->and(DB::table('users')->whereNotNull('tenant_id')->whereNull('role_id')->count())->toBe(0);
 });
 
 it('rolls back to PK-01 and migrates again to the same schema', function () {

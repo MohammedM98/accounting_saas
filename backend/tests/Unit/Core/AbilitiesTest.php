@@ -54,5 +54,6 @@ it('the matrix equals the table of conventions C5', function () {
 });
 
 it('refuses a role that is not one of the four', function () {
-    expect(fn () => Abilities::forRole('manager'))->toThrow(InvalidArgumentException::class);
+    expect(fn () => Abilities::forRole('manager'))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Abilities::forRole('owner.0'))->toThrow(InvalidArgumentException::class);
 });

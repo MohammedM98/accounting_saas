@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Hash;
 /**
  * A user of the current company (TenantContext set by the test), with no branch and the role viewer,
  * the one that may do least; role() picks another. The company's role with that key is used, or made
- * when the company has none. The platform owner has no company, so BelongsToTenant refuses to save
+ * when the company has none, so make() needs a company too and may write that role. The platform owner has no company, so BelongsToTenant refuses to save
  * one: tests insert that row directly.
  *
  * @extends Factory<User>

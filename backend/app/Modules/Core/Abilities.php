@@ -29,9 +29,10 @@ final class Abilities
     /** @return list<string> the abilities of the role $key, in the order of conventions C5 */
     public static function forRole(string $key): array
     {
-        /** @var list<string>|null $abilities */
-        $abilities = config("abilities.roles.{$key}");
+        // Read as a whole: a dotted key such as owner.0 must not reach into a role's list.
+        /** @var array<string, list<string>> $roles */
+        $roles = config('abilities.roles');
 
-        return $abilities ?? throw new InvalidArgumentException("No role {$key}: version 1 has the four roles of conventions C5.");
+        return $roles[$key] ?? throw new InvalidArgumentException("No role {$key}: version 1 has the four roles of conventions C5.");
     }
 }

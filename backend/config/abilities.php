@@ -5,7 +5,9 @@
 | table's order. Read through App\Modules\Core\Abilities; tests/Unit/Core/AbilitiesTest.php keeps it
 | equal to the C5 table. CompanyRoles seeds a new company from it, and PK-02's migration seeded the
 | companies that existed then; a later change to the matrix comes with its own migration for the
-| companies already registered (docs/packages/PK-02.md section 7, point 1).
+| companies already registered (docs/packages/PK-02.md section 7, point 1). PK-02's migration reads
+| this file as it stands when it runs, so such a migration writes its rows with insertOrIgnore: a
+| database that jumps both migrations at once already has them.
 */
 
 $views = ['accounts.view', 'journal.view', 'partners.view', 'invoices.view', 'vouchers.view', 'cheques.view'];
