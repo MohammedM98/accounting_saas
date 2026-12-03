@@ -17,6 +17,17 @@ final class Abilities
         return config('abilities.abilities');
     }
 
+    /**
+     * $held in the order of conventions C5; a value that is no ability of C5 is left out.
+     *
+     * @param  array<int, string>  $held
+     * @return list<string>
+     */
+    public static function inOrder(array $held): array
+    {
+        return array_values(array_intersect(self::all(), $held));
+    }
+
     /** @return list<string> the four role keys: owner, accountant, data_entry, viewer */
     public static function roles(): array
     {

@@ -2,33 +2,41 @@
 
 namespace Tests\Feature\Core\Me;
 
+use App\Modules\Core\Abilities;
 use App\Modules\Core\Enums\TenantStatus;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\CompanyRoles;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
+use function Pest\Laravel\postJson;
 
 /*
 | GET /api/v1/me (docs/packages/PK-01.md, PK-01-P3-04): the fields of S1-06 part 5 with the PK-01
-| values of the contract. PK-02 fills role and abilities, PK-03 require_two_factor and the settings
-| part of company_header, PK-10 subscription and read_only.
+| values of the contract, and the role and abilities of PK-02 (PK-02-P3-01). PK-03 fills
+| require_two_factor and the settings part of company_header, PK-10 subscription and read_only.
 */
 
 uses(RefreshDatabase::class);
 
 afterEach(fn () => app(TenantContext::class)->clear());
 
+/** A company with its four roles, as registration seeds them. */
 function alamal(): Tenant
 {
-    return Tenant::factory()->create(['name' => 'شركة الأمل للتجارة', 'legal_name' => 'شركة الأمل للتجارة م.خ.م',
+    $tenant = Tenant::factory()->create(['name' => 'شركة الأمل للتجارة', 'legal_name' => 'شركة الأمل للتجارة م.خ.م',
         'tax_number' => '562345678', 'base_currency_code' => 'USD']);
+    app(CompanyRoles::class)->seed($tenant);
+
+    return $tenant;
 }
 
 /** @param  array<string, mixed>  $attributes */
@@ -58,8 +66,8 @@ it('answers the signed-in user and company', function () {
     actingAs($sami, 'web')->getJson('/api/v1/me')->assertOk()->assertExactJson(['data' => [
         'user' => ['id' => $sami->id, 'name' => 'سامي الخطيب', 'email' => 'sami@alamal.ps', 'phone' => '0599000000',
             'branch_id' => $branch->id, 'is_owner' => true, 'is_platform_owner' => false,
-            'email_verified_at' => '2026-12-03T10:00:00Z', 'two_factor_enabled' => true, 'role' => null],
-        'abilities' => [],
+            'email_verified_at' => '2026-12-03T10:00:00Z', 'two_factor_enabled' => true, 'role' => ['key' => 'viewer', 'name_ar' => 'مشاهد']],
+        'abilities' => Abilities::forRole('viewer'),
         'company' => ['id' => $tenant->id, 'name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'USD',
             'timezone' => 'Asia/Hebron', 'status' => 'active'],
         'subscription' => null,
@@ -67,6 +75,19 @@ it('answers the signed-in user and company', function () {
         'require_two_factor' => false,
         'company_header' => headerOf($tenant),
     ]]);
+});
+
+it('Given a new company, when it registers, then the owner\'s abilities are the 32 of the owner column of C5', function () {
+    Notification::fake();
+    $origin = ['Origin' => config('cors.allowed_origins')[0]];
+    postJson('/api/v1/register', ['company' => ['name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'ILS'],
+        'user' => ['name' => 'سامي', 'email' => 'owner@alamal.ps', 'password' => 'amal2026pass', 'password_confirmation' => 'amal2026pass']], $origin)->assertCreated();
+    Auth::forgetGuards();
+
+    getJson('/api/v1/me', $origin)->assertOk()
+        ->assertJsonPath('data.user.role', ['key' => 'owner', 'name_ar' => 'مالك'])
+        ->assertJsonPath('data.abilities', Abilities::forRole('owner'))
+        ->assertJsonCount(32, 'data.abilities');
 });
 
 it('reads the company row once per call', function () {

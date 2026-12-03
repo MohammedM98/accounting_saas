@@ -2,6 +2,8 @@
 
 namespace Tests\Support;
 
+use App\Modules\Core\Models\Role;
+use App\Support\TenantContext;
 use Closure;
 use Illuminate\Testing\TestResponse;
 use LogicException;
@@ -33,6 +35,10 @@ final class IsolationMap
             'GET /api/v1/me' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.user.id') === $c->b->id
                 && $r->json('data.company.id') === $c->b->tenant_id),
             'POST /api/v1/email/verification-notification' => fn () => self::own(fn (TestResponse $r) => $r->json() === ['data' => ['sent' => true]]),
+            // PK-02: the four roles are B's own, and their counts count B's users only.
+            'GET /api/v1/roles' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id')
+                === app(TenantContext::class)->run((int) $c->b->tenant_id, fn () => Role::query()->orderBy('id')->pluck('id')->all())
+                && array_column((array) $r->json('data'), 'users_count') === [1, 0, 0, 0]),
         ];
     }
 
