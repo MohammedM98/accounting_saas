@@ -10,7 +10,7 @@ import { FormFoundation } from '@/app/dev/foundations/Form';
 import { ReportFoundation } from '@/app/dev/foundations/Report';
 import { SettingsFoundation } from '@/app/dev/foundations/Settings';
 import { TreeFoundation } from '@/app/dev/foundations/Tree';
-import { AuthPage } from './auth-page';
+import { AuthPage, AuthPageAction } from './auth-page';
 import { DashboardPage } from './dashboard-page';
 import { DocumentFormPage } from './document-form-page';
 import { DocumentViewPage, InfoGrid } from './document-view-page';
@@ -355,6 +355,27 @@ describe('the page foundations', () => {
     expect(within(main).getByText('المحاسب')).toBeInTheDocument();
     expect(within(main).getByRole('heading', { level: 1, name: 'تسجيل الدخول' })).toBeInTheDocument();
     expect(within(main).getByRole('link', { name: 'نسيت كلمة المرور؟' })).toBeInTheDocument();
+  });
+
+  it('the wide public card is wider than the sign-in card, and its main action stays in sight at the bottom on a phone (S1-02 part 1)', () => {
+    const { container } = render(
+      withProviders(
+        <AuthPage title='تسجيل شركة جديدة' wide>
+          <form>
+            <AuthPageAction>
+              <button type='submit'>إنشاء الشركة</button>
+            </AuthPageAction>
+          </form>
+        </AuthPage>,
+      ),
+    );
+    expect(container.querySelector('main > div')).toHaveClass('max-w-2xl');
+    const action = container.querySelector('[data-main-action]');
+    expect(action).toContainElement(screen.getByRole('button', { name: 'إنشاء الشركة' }));
+    // It runs out over the card's padding at the card's foot, so it is the last thing in the card.
+    expect(container.querySelector('main > div > div')?.lastElementChild?.lastElementChild).toBe(action);
+    // Fixed to the bottom of the screen below md, in its place in the card from md up.
+    expect(action).toHaveClass('sticky', 'bottom-0', 'md:static');
   });
 
   it('the tree page shows its count line under the tree', () => {
