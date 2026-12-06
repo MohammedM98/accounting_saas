@@ -34,6 +34,8 @@ final class MeResource extends JsonResource
             'email' => $user->email,
             'phone' => $user->phone,
             'branch_id' => $user->branch_id,
+            // The default branch by name for S1-07 (decision 57), also when it is switched off.
+            'branch' => $user->branch === null ? null : ['id' => $user->branch->id, 'name' => $user->branch->name],
             // (bool): a model just saved has no value yet for a column left to its database default.
             'is_owner' => (bool) $user->is_owner,
             'is_platform_owner' => (bool) $user->is_platform_owner,

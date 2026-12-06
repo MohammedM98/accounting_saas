@@ -114,7 +114,7 @@ describe('S1-02 Register company', () => {
     create();
 
     // Signed in as the owner: the shell's home for a user with no ability yet, with the notice.
-    await waitFor(() => expect(router.state.location.pathname).toBe('/account'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account/profile'));
     expect(await screen.findByText('تم إنشاء الشركة')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: new RegExp(owner().data.user.name) })).toBeInTheDocument();
     expect(sent).toEqual([{ company, user }]);
@@ -165,7 +165,7 @@ describe('S1-02 Register company', () => {
     fill();
     create();
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/account'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account/profile'));
     expect(sent[0]?.company.base_currency_code).toBe('USD');
   });
 });

@@ -65,7 +65,7 @@ it('answers the signed-in user and company', function () {
 
     actingAs($sami, 'web')->getJson('/api/v1/me')->assertOk()->assertExactJson(['data' => [
         'user' => ['id' => $sami->id, 'name' => 'سامي الخطيب', 'email' => 'sami@alamal.ps', 'phone' => '0599000000',
-            'branch_id' => $branch->id, 'is_owner' => true, 'is_platform_owner' => false,
+            'branch_id' => $branch->id, 'branch' => ['id' => $branch->id, 'name' => 'الفرع الرئيسي'], 'is_owner' => true, 'is_platform_owner' => false,
             'email_verified_at' => '2026-12-03T10:00:00Z', 'two_factor_enabled' => true, 'role' => ['key' => 'viewer', 'name_ar' => 'مشاهد']],
         'abilities' => Abilities::forRole('viewer'),
         'company' => ['id' => $tenant->id, 'name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'USD',
@@ -128,7 +128,7 @@ it('answers null company for the platform owner', function () {
 
     actingAs(User::forSignIn()->findOrFail($id), 'web')->getJson('/api/v1/me')->assertOk()->assertExactJson(['data' => [
         'user' => ['id' => $id, 'name' => 'Owner', 'email' => 'owner@platform.test', 'phone' => null, 'branch_id' => null,
-            'is_owner' => false, 'is_platform_owner' => true, 'email_verified_at' => null, 'two_factor_enabled' => false, 'role' => null],
+            'branch' => null, 'is_owner' => false, 'is_platform_owner' => true, 'email_verified_at' => null, 'two_factor_enabled' => false, 'role' => null],
         'abilities' => [],
         'company' => null,
         'subscription' => null,
@@ -160,4 +160,21 @@ it('401 without a session', function () {
     Auth::forgetGuards();
 
     getJson('/api/v1/me')->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
+});
+
+it('answers the default branch by name, also when it is switched off (decision 57)', function () {
+    $tenant = alamal();
+    [$branch, $huda] = app(TenantContext::class)->run($tenant->id, function () {
+        $branch = Branch::query()->create(['code' => 'NAB', 'name' => 'فرع نابلس', 'is_default' => false, 'is_active' => false]);
+
+        return [$branch, User::factory()->create(['branch_id' => $branch->id])];
+    });
+
+    actingAs($huda, 'web')->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.user.branch', ['id' => $branch->id, 'name' => 'فرع نابلس']);
+});
+
+it('answers a null branch for a company user without one (decision 57)', function () {
+    $user = app(TenantContext::class)->run(alamal()->id, fn () => User::factory()->create(['branch_id' => null]));
+
+    actingAs($user, 'web')->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.user.branch', null);
 });
