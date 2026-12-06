@@ -154,9 +154,16 @@ test('the owner adds users and each sees their sections', async ({ page, browser
     const { data } = (await answer.json()) as { data: { user: { role: { key: string } }; abilities: string[] } };
     expect(data.user.role.key).toBe(person.key === 'entry' ? 'data_entry' : 'accountant');
     expect(data.abilities).not.toContain('users.manage');
-    // The users page is not theirs: the API refuses it too.
+    // The users page is not theirs. The API refuses the list to data entry and gives the accountant
+    // (audit.view, for the user filter of S1-13) the id and name of each user only.
     const users = await theirs.request.get('/api/v1/users', { headers: { Accept: 'application/json', Referer: theirs.url() } });
-    expect(users.status()).toBe(person.key === 'entry' ? 403 : 200);
+    if (person.key === 'entry') expect(users.status()).toBe(403);
+    else {
+      expect(users.status()).toBe(200);
+      const rows = ((await users.json()) as { data: object[] }).data;
+      expect(rows.length).toBe(3);
+      for (const row of rows) expect(Object.keys(row).sort()).toEqual(['id', 'name']);
+    }
     await theirs.context().close();
   }
 });
@@ -189,7 +196,7 @@ test('F1 with two-factor reaches home', async ({ page, browser }) => {
   // so the code is of a later step: the one now, or the next while still in the same step.
   await signOut(accountant, ACCOUNTANT.name);
   await signIn(accountant, email);
-  await expect(accountant).toHaveURL(/\/two-factor/);
+  await expect(accountant).toHaveURL('/two-factor');
   await expect(accountant.getByRole('heading', { name: 'رمز التحقق' })).toBeVisible();
   await expectArabicPage(accountant);
   await expectNoHorizontalScroll(accountant);
@@ -230,8 +237,11 @@ test('a switched-off user is signed out', async ({ page, browser }) => {
   await expect(entry.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
   expect((await me(entry)).status()).toBe(401);
 
-  // And the password alone no longer signs in.
+  // And the password alone no longer signs in: the backend answers as for a wrong password.
+  const refused = entry.waitForResponse((response) => response.url().endsWith('/api/v1/login'));
   await signIn(entry, email);
+  expect((await refused).status()).toBe(422);
+  await expect(entry.getByText('البريد أو كلمة المرور غير صحيحة')).toBeVisible();
   await expect(entry).toHaveURL(/\/login/);
   expect((await me(entry)).status()).toBe(401);
   await entry.context().close();

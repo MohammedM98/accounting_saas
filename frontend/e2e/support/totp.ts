@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 // The test computes the code from the setup key S1-07 shows, as an authenticator app would.
 export const STEP_SECONDS = 30;
 
-/** The time step of a moment, in milliseconds since the epoch. */
+/** The 30-second step counter of a moment given in milliseconds since the epoch. */
 export function stepAt(ms: number = Date.now()): number {
   return Math.floor(ms / 1000 / STEP_SECONDS);
 }
