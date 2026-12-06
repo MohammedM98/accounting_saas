@@ -130,6 +130,8 @@ describe('S1-07 My account, the two-factor tab', () => {
     expect(within(block).getByRole('button', { name: 'نسخ' })).toBeInTheDocument();
     expect(within(block).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
     expect(await screen.findByText('06/12/2026 10:30')).toBeInTheDocument();
+    // Only a company that requires two-factor goes on to the home page from here.
+    expect(screen.queryByRole('button', { name: 'متابعة' })).not.toBeInTheDocument();
 
     // The reload: a new page with nothing kept but the server's answer.
     cleanup();
@@ -204,7 +206,7 @@ describe('S1-07 My account, the two-factor tab', () => {
     expect(state.user.two_factor_enabled).toBe(false);
   });
 
-  it('a wrong password on turning off is said in the dialog and beside the field', async () => {
+  it('a wrong password on turning off closes the dialog and is shown beside the field', async () => {
     const enabled: Me = { ...owner, user: { ...owner.user, two_factor_enabled: true, two_factor_enabled_at: CONFIRMED_AT } };
     api(enabled);
     open();
@@ -215,10 +217,9 @@ describe('S1-07 My account, the two-factor tab', () => {
     const dialog = await screen.findByRole('alertdialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'إيقاف التحقق الثنائي' }));
 
-    expect(await within(dialog).findByText(INVALID)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(screen.getByText(INVALID)).toBeInTheDocument();
+    await waitFor(() => expect(field(/^كلمة المرور الحالية/)).toHaveFocus());
     expect(field(/^كلمة المرور الحالية/)).toHaveValue('');
     expect(screen.getByRole('button', { name: 'إنشاء رموز استرداد جديدة' })).toBeInTheDocument();
   });

@@ -50,7 +50,8 @@ export function useTwoFactorTab(me: Me): TabParts {
   const enabled = me.user.two_factor_enabled;
   // A company that requires two-factor: `GET /api/v1/me` is read again only after the codes were seen,
   // because the new answer moves the shell to the whole app and this page would be drawn again without them.
-  const held = codes !== null && !enabled;
+  const waiting = codes !== null && !enabled;
+  const held = waiting && me.require_two_factor;
   const mode = enabled ? 'on' : setup ? 'setup' : 'off';
 
   // The refused field takes focus once the fieldset is enabled again (or once it is drawn).
@@ -113,7 +114,13 @@ export function useTwoFactorTab(me: Me): TabParts {
           onError: refused('current_password'),
         });
       } else {
-        newCodes.mutate(current_password, { onSuccess: ({ data }) => showCodes(data.recovery_codes), onError: refused('current_password') });
+        newCodes.mutate(current_password, {
+          onSuccess: ({ data }) => {
+            showCodes(data.recovery_codes);
+            toast.show({ message: t('account.twoFactor.created') });
+          },
+          onError: refused('current_password'),
+        });
       }
     })(event);
   };
@@ -134,8 +141,11 @@ export function useTwoFactorTab(me: Me): TabParts {
     const link = document.createElement('a');
     link.href = url;
     link.download = t('account.twoFactor.fileName');
+    // Attached while clicked, and the address kept a moment, so every browser starts the download.
+    document.body.append(link);
     link.click();
-    URL.revokeObjectURL(url);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // A field in error adds the short summary (S1 section 1.2); else the failure: a 422 with no field of
@@ -144,7 +154,7 @@ export function useTwoFactorTab(me: Me): TabParts {
   const locked = failure instanceof ApiError && failure.code === 'account_locked' && failure.retryAfter !== null;
   const message =
     Object.keys(errors).length > 0 ? (
-      <FailureAlert error={null}>{t('account.summary')}</FailureAlert>
+      <FailureAlert error={null}>{t('account.twoFactor.summary')}</FailureAlert>
     ) : (
       failure !== null && (
         <FailureAlert error={failure}>{locked ? t('auth.login.locked', { count: minutes((failure as ApiError).retryAfter ?? 0) }) : undefined}</FailureAlert>
@@ -168,10 +178,12 @@ export function useTwoFactorTab(me: Me): TabParts {
   const codesBlock = codes && <RecoveryCodes codes={codes} onCopy={() => copy(codes.join('\n'), t('account.twoFactor.copied'))} onDownload={() => download(codes)} />;
 
   let body;
-  let save;
-  if (held) {
+  let save: string | undefined;
+  if (waiting) {
+    // Just confirmed: the codes, and (when the company requires two-factor) "متابعة"; otherwise the
+    // "on" section follows as soon as `GET /api/v1/me` has answered again.
     body = codesBlock;
-    save = t('account.twoFactor.continue');
+    save = held ? t('account.twoFactor.continue') : undefined;
   } else if (mode === 'setup' && setup) {
     save = busy ? t('account.twoFactor.confirming') : t('account.twoFactor.confirm');
     body = (
@@ -258,12 +270,14 @@ export function useTwoFactorTab(me: Me): TabParts {
             try {
               await turnOff.mutateAsync(passwordForm.getValues('current_password'));
             } catch (error) {
-              // Said in the dialog; a wrong password is also marked beside its field.
-              if (error instanceof ApiError && error.errors.current_password?.[0]) {
-                passwordForm.resetField('current_password', { defaultValue: '' });
-                passwordForm.setError('current_password', { type: 'server', message: error.errors.current_password[0] });
-              }
-              throw error;
+              // A wrong password: the dialog closes, the field is cleared, marked and focused, since the
+              // dialog has no field to type it again. Anything else is said in the dialog.
+              const said = error instanceof ApiError && error.status === 422 ? error.errors.current_password?.[0] : undefined;
+              if (!said) throw error;
+              passwordForm.resetField('current_password', { defaultValue: '' });
+              passwordForm.setError('current_password', { type: 'server', message: said });
+              setTimeout(() => passwordForm.setFocus('current_password'));
+              return;
             }
             setCodes(null);
             passwordForm.reset({ current_password: '' });
@@ -287,7 +301,7 @@ export function useTwoFactorTab(me: Me): TabParts {
   return {
     body,
     message,
-    save: (
+    save: save && (
       <Button.Root type='submit' variant='primary' mode='filled' size='small' disabled={busy} aria-busy={busy}>
         {save}
       </Button.Root>

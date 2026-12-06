@@ -79,14 +79,15 @@ function Amount({ value, currency, withCode }: { value: Money; currency: Currenc
 function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<Row>; row: Row; base: Currency; inLink?: boolean }) {
   const value = valueAt(row, column.key);
   if (column.type === 'actions') return null; // The row menu: PK-00-P4-16.
-  if (value === null || value === '' || value === false) return <span className='text-text-soft-400'>—</span>;
+  // A yes/no status (`is_current`): its kind's one word when true, nothing when false.
+  if (column.type === 'status' && value === false) return null;
+  if (value === null || value === '') return <span className='text-text-soft-400'>—</span>;
   if (column.type === 'money') {
     const perRow = typeof column.currency === 'function' ? column.currency(row) : null;
     return <Amount value={value as Money} currency={perRow ?? base} withCode={perRow !== null} />;
   }
   if (column.type === 'date') return <span className='num'>{formatDate(value as string)}</span>;
   if (column.type === 'moment') return <span className='num'>{formatMoment(value as string)}</span>;
-  // A yes/no status (`is_current`) shows its kind's one word when true, "—" when false.
   if (column.type === 'status' && column.status) return <StatusBadge kind={column.status} state={(value === true ? STATUS_STATES[column.status][0] : value) as never} />;
   const text = column.type === 'code' ? (
     <bdi dir='ltr' className='num text-text-strong-950'>

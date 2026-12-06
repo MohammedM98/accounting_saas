@@ -48,9 +48,9 @@ export function useSessionsTab(): TabParts {
   const message = failure && <FailureAlert error={failure} />;
 
   const body = (
-    <FormSection title={t('account.sessions.caption')} line={t('account.sessions.line')}>
+    <FormSection title={t('account.sessions.title')} line={t('account.sessions.line')}>
       <div className='flex justify-start'>
-        <Button.Root type='button' variant='neutral' mode='stroke' size='small' onClick={() => setAsking(true)}>
+        <Button.Root type='button' variant='error' mode='stroke' size='small' onClick={() => setAsking(true)}>
           {t('account.sessions.endOthers')}
         </Button.Root>
       </div>
