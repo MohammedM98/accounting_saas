@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as Alert from '@/components/ui/alert';
 import { ApiError } from '@/lib/api';
 
-// The message at the top of a refused public form (S1-01, S1-02): offline, a 429 with the minutes from
+// The message at the top of a refused public form (S1-01 to S1-05): offline, a 429 with the minutes from
 // `Retry-After`, or the server's own message; anything else is the unexpected error.
 
 /** Whole minutes to wait, from `Retry-After` in seconds; at least one. */

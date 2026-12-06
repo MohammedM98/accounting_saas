@@ -9,6 +9,7 @@ import { ForgotPasswordPage } from '@/features/auth/forgot-password/Page';
 import { ResetPasswordPage } from '@/features/auth/reset-password/Page';
 import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
+import { TwoFactorPage } from '@/features/auth/two-factor/Page';
 
 // A screen not built yet: its title, from the navigation item it stands for. Each screen's step
 // replaces its route's element (ui-prompts 1.4) and keeps the guard.
@@ -129,8 +130,7 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
     { path: '/register', element: <RegisterPage /> },
     { path: '/forgot-password', element: <ForgotPasswordPage /> },
     { path: '/reset-password', element: <ResetPasswordPage /> },
-    // Not built yet: S1-05 (PK-02).
-    { path: '/two-factor', element: <Pending titleKey='shell.page.twoFactor' /> },
+    { path: '/two-factor', element: <TwoFactorPage /> },
     {
       element: <AppShell lists={lists} />,
       // The shell itself failed: the variant on a plain page (S1-14).

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { RiEyeLine, RiEyeOffLine, RiInformationLine, RiLockPasswordLine, RiMailCheckLine, RiMailCloseLine } from '@remixicon/react';
+import { RiEyeLine, RiEyeOffLine, RiInformationLine, RiLockPasswordLine, RiMailCheckLine, RiMailCloseLine, RiTimerLine } from '@remixicon/react';
 import { useEffect, useState } from 'react';
 import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -16,21 +16,13 @@ import * as LinkButton from '@/components/ui/link-button';
 import { ApiError } from '@/lib/api';
 import { useMe } from '@/lib/permissions';
 import { FailureAlert, minutes } from '../failure';
-import { useSignIn } from './api';
+import { returnTarget, useSignIn } from './api';
 import { loginSchema, type LoginValues } from './schema';
 
 // S1-01 Login (docs/screens/S1.md) on AuthPage: the notice that brought the user here, the email, the
 // password with its show button, "تذكرني", "دخول", and the links to S1-03 and S1-02.
 
-type Notice = 'sessionEnded' | 'verified' | 'linkNotUsed' | 'passwordChanged';
-
-/** The page a 401 sent the user from (lib/api), only when it is a page of this app other than this one. */
-function returnTarget(search: string): URL | null {
-  const value = new URLSearchParams(search).get('return');
-  if (!value?.startsWith('/')) return null;
-  const url = new URL(value, window.location.origin);
-  return url.origin === window.location.origin && url.pathname !== '/login' ? url : null;
-}
+type Notice = 'sessionEnded' | 'verified' | 'linkNotUsed' | 'passwordChanged' | 'challengeExpired';
 
 // The email link sends the browser to `/?verified=1` or `/?verified=0` (decision 46), and the shell's 401
 // brings a signed-out user here with that path to return to. Any other page means the session ended.
@@ -42,9 +34,13 @@ function noticeOf(target: URL | null): Notice | null {
   return target.pathname === '/' ? null : 'sessionEnded';
 }
 
-/** S1-04 comes here after a reset with the notice in the history state (S1-04, flow). */
+/**
+ * The notice in the history state: S1-04 after a reset, S1-05 when the pending sign-in has expired
+ * (S1-05 part 3).
+ */
 function stateNotice(state: unknown): Notice | null {
-  return (state as { notice?: unknown } | null)?.notice === 'passwordChanged' ? 'passwordChanged' : null;
+  const notice = (state as { notice?: unknown } | null)?.notice;
+  return notice === 'passwordChanged' || notice === 'challengeExpired' ? notice : null;
 }
 
 const NOTICE = {
@@ -52,6 +48,7 @@ const NOTICE = {
   verified: { status: 'success', icon: RiMailCheckLine },
   linkNotUsed: { status: 'warning', icon: RiMailCloseLine },
   passwordChanged: { status: 'success', icon: RiLockPasswordLine },
+  challengeExpired: { status: 'information', icon: RiTimerLine },
 } as const;
 
 export function LoginPage() {
@@ -60,8 +57,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { data: me } = useMe();
   const target = returnTarget(location.search);
-  // The notice S1-04 sends is read once, then leaves the history entry, so a reload or Back does not
-  // say again that the password just changed.
+  // The notice S1-04 or S1-05 sends is read once, then leaves the history entry, so a reload or Back does not
+  // show the notice again.
   const [changed] = useState(() => stateNotice(location.state));
   const notice = changed ?? noticeOf(target);
   const to = target ? target.pathname + target.search + target.hash : '/';
@@ -93,7 +90,7 @@ export function LoginPage() {
   const submit = form.handleSubmit((values) => {
     setFocusNext(null);
     signIn.mutate(values, {
-      onSuccess: (to) => void navigate(to, { replace: true }),
+      onSuccess: (next) => void navigate(next.path, { replace: true, state: next.state }),
       onError: (error) => {
         if (!(error instanceof ApiError) || error.status !== 422) return;
         if (error.code === 'invalid_credentials') {

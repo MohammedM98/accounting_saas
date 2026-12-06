@@ -76,11 +76,14 @@ describe('S1-01 Login', () => {
     const router = open();
 
     await screen.findByRole('heading', { name: 'تسجيل الدخول' });
-    // This mock answers two_factor: true for this email (PK-02 builds the real branch).
     server.use(http.post('*/api/v1/login', () => HttpResponse.json({ data: { two_factor: true } })));
     signIn('two-factor@alamal.ps');
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/two-factor'));
+    // S1-05 itself, with the pending sign-in in the history state; no page of the app opens.
+    expect(await screen.findByRole('heading', { name: 'رمز التحقق' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/two-factor');
+    expect(router.state.location.state).toEqual({ pending: true });
+    expect(screen.queryByRole('navigation', { name: 'القائمة الرئيسية' })).not.toBeInTheDocument();
   });
 
   it('Given a wrong password, when the user signs in, then the form shows invalid_credentials beside the email, keeps the email and clears the password', async () => {
