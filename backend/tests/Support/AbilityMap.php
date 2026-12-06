@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
  * ability: each package's P6 step adds its routes.
  *
  * The abilities of a line are those its policy method accepts (any of them). A route of the
- * signed-in user's own account needs no ability (tests/Arch/PolicyTest.php, OWN_ROUTES): its line
+ * signed-in user's own account (OWN_ROUTES) needs no ability: its line
  * is signedIn() and every role succeeds.
  *
  * @phpstan-type AbilityCase array{abilities: list<string>, path: array<string, int|string>, body: array<string, mixed>, sees?: Closure(TestResponse<Response>, string): bool}
@@ -29,6 +29,18 @@ final class AbilityMap
 {
     /** The abilities of a route that needs only a session. */
     public const SIGNED_IN = [];
+
+    /**
+     * The signed-in user's own routes ("METHOD /uri", fnmatch): they need a session, not an ability.
+     * tests/Arch/PolicyTest.php lets their controller methods skip authorize, and only they may be
+     * signedIn() here.
+     */
+    public const OWN_ROUTES = [
+        'POST /api/v1/logout',
+        '* /api/v1/me',
+        '* /api/v1/me/*',
+        'POST /api/v1/email/verification-notification',
+    ];
 
     /**
      * Keyed "METHOD /uri" as route:list prints the route. Each line is called with the calling user
@@ -116,6 +128,12 @@ final class AbilityMap
     public static function signedIn(array $path = [], array $body = []): array
     {
         return self::needs(self::SIGNED_IN, $path, $body);
+    }
+
+    /** Whether $name ("METHOD /uri") is a route of the signed-in user's own account. */
+    public static function isOwn(string $name): bool
+    {
+        return array_filter(self::OWN_ROUTES, fn (string $own) => fnmatch($own, $name)) !== [];
     }
 
     private static function roleOf(User $user, string $key): int

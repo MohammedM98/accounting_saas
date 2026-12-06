@@ -3,6 +3,7 @@
 use App\Support\PublicRoutes;
 use Illuminate\Support\Facades\Route;
 use Tests\Arch\Scan;
+use Tests\Support\AbilityMap;
 use Tests\TestCase;
 
 /*
@@ -10,18 +11,10 @@ use Tests\TestCase;
 | folder of a module names a role (role, role_id, a comparison with key, or a role key in a
 | string): a policy asks User::hasAbility through the base Policy. Every controller method a route
 | calls starts with $this->authorize(, except the public list of SB-01 and the signed-in user's own
-| routes below.
+| routes (tests/Support/AbilityMap.php, OWN_ROUTES).
 */
 
 uses(TestCase::class); // the route list needs the application
-
-/** The signed-in user's own routes ("METHOD /uri", fnmatch): they need a session, not an ability. */
-const OWN_ROUTES = [
-    'POST /api/v1/logout',
-    '* /api/v1/me',
-    '* /api/v1/me/*',
-    'POST /api/v1/email/verification-notification',
-];
 
 it('SB-02 no policy names a role (fails on its fixture)', function () {
     $file = 'tests/Arch/fixtures/policy/Modules/Trade/Policies/InvoicePolicy.php';
@@ -57,7 +50,7 @@ it('SB-02 every routed controller method authorizes first, but the public list a
         foreach (array_diff($route->methods(), ['HEAD']) as $method) {
             $name = "{$method} /".ltrim($route->uri(), '/');
             $open = in_array($name, PublicRoutes::LIST, true)
-                || array_filter(OWN_ROUTES, fn (string $own) => fnmatch($own, $name)) !== [];
+                || AbilityMap::isOwn($name);
             if ($open) {
                 $exempt[] = $name;
             } elseif ($controller === null || ! str_starts_with($controller, 'App\\Modules\\')) {

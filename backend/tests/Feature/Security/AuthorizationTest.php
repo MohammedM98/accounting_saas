@@ -5,7 +5,6 @@ namespace Tests\Feature\Security\Authorization;
 use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
-use App\Support\PublicRoutes;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,6 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\AbilityMap;
+use Tests\Support\ApiRoutes;
 use Tests\Support\TwoCompanies;
 
 use function Pest\Laravel\actingAs;
@@ -58,7 +58,7 @@ function oneCompany(): array
 
 /**
  * Walks every route of the test with each of the four roles as $map says, and lists what went wrong:
- * a route with no line, a line with no route or no ability of C5, and each answer that is not the
+ * a route with no line, a line with no route, no ability or no ability on a route not of the user's own account of C5, and each answer that is not the
  * one C5 gives the role.
  *
  * @param  array<string, Closure(User, User): array<string, mixed>>  $map
@@ -69,31 +69,21 @@ function authorizationFailures(array $map): array
     // Four users call every route: the limiters would answer 429 before the walk ends.
     withoutMiddleware(ThrottleRequests::class);
     [$roles, $target] = oneCompany();
-    $failures = $walked = [];
-    foreach (Route::getRoutes()->getRoutes() as $route) {
-        if (! str_starts_with($route->uri(), 'api/v1/') || preg_match('#^api/v1/platform(/|$)#', $route->uri())) {
+    $failures = [];
+    foreach (ApiRoutes::walked() as $name => [$method, $route]) {
+        if (! isset($map[$name])) {
+            $failures[] = "{$name} is missing from tests/Support/AbilityMap.php";
+
             continue;
         }
-        foreach (array_diff($route->methods(), ['HEAD']) as $method) {
-            $name = "{$method} /{$route->uri()}";
-            if (in_array($name, PublicRoutes::LIST, true)) {
-                continue;
-            }
-            $walked[] = $name;
-            if (! isset($map[$name])) {
-                $failures[] = "{$name} is missing from tests/Support/AbilityMap.php";
-
-                continue;
-            }
-            foreach ($roles as $role => $caller) {
-                $failure = callAs($role, $caller, $method, $route->uri(), $map[$name]($caller, $target));
-                if ($failure !== null) {
-                    $failures[] = "{$name} {$failure}";
-                }
+        foreach ($roles as $role => $caller) {
+            $failure = callAs($name, $role, $caller, $method, $route->uri(), $map[$name]($caller, $target));
+            if ($failure !== null) {
+                $failures[] = "{$name} {$failure}";
             }
         }
     }
-    foreach (array_diff(array_keys($map), $walked) as $line) {
+    foreach (array_diff(array_keys($map), array_keys(ApiRoutes::walked())) as $line) {
         $failures[] = "{$line} is in tests/Support/AbilityMap.php but is no route of the test";
     }
 
@@ -105,10 +95,13 @@ function authorizationFailures(array $map): array
  *
  * @param  array<string, mixed>  $case
  */
-function callAs(string $role, User $caller, string $method, string $uri, array $case): ?string
+function callAs(string $name, string $role, User $caller, string $method, string $uri, array $case): ?string
 {
     if ($unknown = array_diff($case['abilities'], Abilities::all())) {
         return 'names '.implode(', ', $unknown).', which is no ability of config/abilities.php';
+    }
+    if ($case['abilities'] === AbilityMap::SIGNED_IN && ! AbilityMap::isOwn($name)) {
+        return 'needs no ability but is no route of the user\'s own account (AbilityMap::OWN_ROUTES)';
     }
     $allowed = $case['abilities'] === AbilityMap::SIGNED_IN || array_intersect($case['abilities'], Abilities::forRole($role)) !== [];
     $path = '/'.preg_replace_callback('/\{(\w+)\??\}/', fn ($m) => (string) ($case['path'][$m[1]] ?? "{{$m[1]}}"), $uri);
@@ -144,14 +137,8 @@ function everyRow(): array
     $tables ??= array_column(DB::select("select TABLE_NAME as name from information_schema.TABLES
         where TABLE_SCHEMA = database() and TABLE_NAME <> 'migrations' order by TABLE_NAME"), 'name');
 
-    return array_combine($tables, array_map(fn (string $table) => DB::table($table)->get()
-        ->map(fn ($row) => (array) $row)->sortBy(fn (array $row) => json_encode($row))->values()->all(), $tables));
-}
-
-/** Routes in the /api/v1 group that live only for this test, built by $routes. */
-function testRoutes(Closure $routes): void
-{
-    Route::middleware('api')->prefix('api/v1')->group(fn () => Route::middleware(PublicRoutes::GROUP)->group($routes));
+    return array_combine($tables, array_map(fn (string $table) => array_values(DB::table($table)->get()
+        ->map(fn ($row) => (array) $row)->sortBy(fn (array $row) => json_encode($row))->all()), $tables));
 }
 
 it('SB-02 every action is refused to a role without the ability', function () {
@@ -159,20 +146,21 @@ it('SB-02 every action is refused to a role without the ability', function () {
 });
 
 it('SB-02 a route missing from the map fails', function () {
-    testRoutes(fn () => Route::get('test/sb02/things', fn () => new JsonResource([])));
+    ApiRoutes::addForTest(fn () => Route::get('test/sb02/things', fn () => new JsonResource([])));
 
     expect(authorizationFailures(AbilityMap::routes()))
         ->toBe(['GET /api/v1/test/sb02/things is missing from tests/Support/AbilityMap.php']);
 });
 
-it('SB-02 finds a route that lets a role without the ability through or writes before refusing, and a line with no route or no ability', function () {
-    testRoutes(function () {
+it('SB-02 finds a role let through, a write before the refusal, and a wrong map line', function () {
+    ApiRoutes::addForTest(function () {
         Route::get('test/sb02/guarded', function () {
             Gate::authorize('viewAny', User::class);
 
             return new JsonResource([]);
         });
         Route::get('test/sb02/open', fn () => new JsonResource([]));
+        Route::get('test/sb02/everyone', fn () => new JsonResource([]));
         Route::post('test/sb02/writes', function () {
             User::query()->whereKey(request()->user()?->id)->update(['phone' => 'written']);
             Gate::authorize('manage', User::class);
@@ -183,6 +171,7 @@ it('SB-02 finds a route that lets a role without the ability through or writes b
     $map = AbilityMap::routes() + [
         'GET /api/v1/test/sb02/guarded' => fn () => AbilityMap::needs(['audit.view']),
         'GET /api/v1/test/sb02/open' => fn () => AbilityMap::needs(['users.manage']),
+        'GET /api/v1/test/sb02/everyone' => fn () => AbilityMap::signedIn(),
         'POST /api/v1/test/sb02/writes' => fn () => AbilityMap::needs(['users.manage']),
         'GET /api/v1/test/sb02/gone' => fn () => AbilityMap::signedIn(),
     ];
@@ -193,6 +182,7 @@ it('SB-02 finds a route that lets a role without the ability through or writes b
         'GET /api/v1/test/sb02/open answered 200 to accountant, not 403 forbidden',
         'GET /api/v1/test/sb02/open answered 200 to data_entry, not 403 forbidden',
         'GET /api/v1/test/sb02/open answered 200 to viewer, not 403 forbidden',
+        "GET /api/v1/test/sb02/everyone needs no ability but is no route of the user's own account (AbilityMap::OWN_ROUTES)",
         'POST /api/v1/test/sb02/writes wrote to the database for accountant, which it refused',
         'POST /api/v1/test/sb02/writes wrote to the database for data_entry, which it refused',
         'POST /api/v1/test/sb02/writes wrote to the database for viewer, which it refused',
