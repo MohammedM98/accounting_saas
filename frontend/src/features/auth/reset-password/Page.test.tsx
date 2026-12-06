@@ -4,13 +4,15 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
+import { meAnswers } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
 // S1-04 Reset password (docs/screens/S1.md, PK-02-P4-02) on the API of PK-02-P3-03, mocked here as it
 // answers: 200 `{ reset: true }` for the right token of the email, single use and 60 minutes old at
 // most, after which the user's sessions end; 422 `validation_failed` on `token` otherwise; 422
-// `password_weak` on `password`; 429 after three tries in 15 minutes. That the old session gets 401 is
-// the server's half of the first example, checked in backend/tests/Feature/Core/PasswordResetTest.php.
+// `password_weak` on `password`; 429 after three tries in 15 minutes. That the reset ends the old
+// session is the server's half of the first example, checked in
+// backend/tests/Feature/Core/PasswordResetTest.php; here `/me` answers as that session would.
 
 const EMAIL = 'sami@alamal.ps';
 const TOKEN = 'a'.repeat(64);
@@ -30,7 +32,9 @@ function api(age = 5) {
   const tokens = new Map([[EMAIL, { token: TOKEN, age }]]);
   const state = { signedIn: true, tries: 0 };
   server.use(
-    http.get('*/api/v1/me', () => HttpResponse.json({ message: 'سجّل الدخول للمتابعة', code: 'unauthenticated' }, { status: 401 })),
+    http.get('*/api/v1/me', () =>
+      state.signedIn ? HttpResponse.json(meAnswers.owner) : HttpResponse.json({ message: 'سجّل الدخول للمتابعة', code: 'unauthenticated' }, { status: 401 }),
+    ),
     http.post('*/api/v1/reset-password', async ({ request }) => {
       const body = (await request.json()) as Reset;
       sent.push(body);
@@ -55,7 +59,7 @@ function api(age = 5) {
   return { sent, state };
 }
 
-function open(path = LINK) {
+function open(path: string | { pathname: string; state: unknown } = LINK) {
   const router = createMemoryRouter(createRoutes(), { initialEntries: [path] });
   const view = render(
     <Providers>
@@ -77,7 +81,7 @@ async function save(value = STRONG, again = value) {
 
 describe('S1-04 Reset password', () => {
   it('Given a valid link, when the user saves a strong password, then they reach S1-01 with the notice, and a browser that was signed in as them gets 401 on its next call', async () => {
-    const { sent, state } = api();
+    const { sent } = api();
     const { router } = open();
 
     await save();
@@ -86,7 +90,11 @@ describe('S1-04 Reset password', () => {
     expect(router.state.location.pathname).toBe('/login');
     expect(screen.getByRole('status')).toHaveTextContent(NOTICE);
     expect(sent).toEqual([{ token: TOKEN, email: EMAIL, password: STRONG, password_confirmation: STRONG }]);
-    expect(state.signedIn).toBe(false);
+    // The session from before the reset is gone: its next call is 401, and S1-01 stays.
+    expect((await fetch(new URL('/api/v1/me', window.location.origin))).status).toBe(401);
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect(router.state.location.pathname).toBe('/login');
+    expect(screen.getByRole('status')).toHaveTextContent(NOTICE);
   });
 
   it('Given a link older than 60 minutes, when the user saves, then it is refused with validation_failed on token and the link to S1-03 shows', async () => {
@@ -96,10 +104,12 @@ describe('S1-04 Reset password', () => {
     await save();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(BAD_LINK);
-    expect(screen.getByRole('link', { name: 'طلب رابط جديد' })).toHaveAttribute('href', '/forgot-password');
-    // The passwords are cleared (S1 section 1.2), and focus goes back to the first.
-    expect(password()).toHaveValue('');
-    await waitFor(() => expect(password()).toHaveFocus());
+    const again = screen.getByRole('link', { name: 'طلب رابط جديد' });
+    expect(again).toHaveAttribute('href', '/forgot-password');
+    // A dead link takes the form away, so no further try of the limiter is spent on it (decision 52).
+    expect(screen.queryByLabelText(/^كلمة المرور الجديدة/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'حفظ كلمة المرور' })).not.toBeInTheDocument();
+    await waitFor(() => expect(again).toHaveFocus());
   });
 
   it('Given a link already used once, when it is used again, then it is refused the same way', async () => {
@@ -127,12 +137,24 @@ describe('S1-04 Reset password', () => {
     expect(sent).toEqual([]);
   });
 
-  it('a link without email shows the error block too', async () => {
+  it('a link without email shows the error block too, and its token leaves the address', async () => {
     api();
-    open(`/reset-password?token=${TOKEN}`);
+    const { router } = open(`/reset-password?token=${TOKEN}`);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('الرابط غير صالح');
     expect(screen.queryByLabelText(/^كلمة المرور الجديدة/)).not.toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(router.state.location.state).toBeNull();
+  });
+
+  it('finds the link in the history state after a reload', async () => {
+    const { sent } = api();
+    open({ pathname: '/reset-password', state: { token: TOKEN, email: EMAIL } });
+
+    await save();
+
+    expect(await screen.findByRole('heading', { name: 'تسجيل الدخول' })).toBeInTheDocument();
+    expect(sent).toEqual([{ token: TOKEN, email: EMAIL, password: STRONG, password_confirmation: STRONG }]);
   });
 
   it('shows the email of the link, focuses the new password, and takes the link out of the address', async () => {
@@ -141,6 +163,9 @@ describe('S1-04 Reset password', () => {
 
     await screen.findByRole('heading', { name: 'تعيين كلمة مرور جديدة' });
     expect(screen.getByText(EMAIL)).toHaveAttribute('dir', 'ltr');
+    expect(screen.getByText(EMAIL).parentElement).toHaveTextContent(`للحساب ${EMAIL}`);
+    // The account the new password is for, for a password manager.
+    expect(document.querySelector('input[autocomplete="username"]')).toHaveValue(EMAIL);
     expect(password()).toHaveFocus();
     expect(password()).toHaveAttribute('type', 'password');
     expect(password()).toHaveAttribute('autocomplete', 'new-password');

@@ -60,7 +60,10 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { data: me } = useMe();
   const target = returnTarget(location.search);
-  const notice = stateNotice(location.state) ?? noticeOf(target);
+  // The notice S1-04 sends is read once, then leaves the history entry, so a reload or Back does not
+  // say again that the password just changed.
+  const [changed] = useState(() => stateNotice(location.state));
+  const notice = changed ?? noticeOf(target);
   const to = target ? target.pathname + target.search + target.hash : '/';
   const signIn = useSignIn(to);
   const [shown, setShown] = useState(false);
@@ -69,6 +72,11 @@ export function LoginPage() {
     defaultValues: { email: '', password: '', remember: false },
   });
   const typedEmail = useWatch({ control: form.control, name: 'email' });
+
+  const carried = stateNotice(location.state) !== null;
+  useEffect(() => {
+    if (carried) void navigate({ search: location.search }, { replace: true, state: null });
+  }, [carried, location.search, navigate]);
 
   // The field to focus after a refusal: only once the fieldset is enabled again, since a disabled
   // input cannot take focus.

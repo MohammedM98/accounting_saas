@@ -1,22 +1,21 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { FormField } from '@/components/shared/form-field';
 import { AuthPage } from '@/components/shared/layout/auth-page';
-import { StateBlock } from '@/components/shared/state-block';
 import * as Button from '@/components/ui/button';
 import * as Input from '@/components/ui/input';
-import * as LinkButton from '@/components/ui/link-button';
 import { ApiError } from '@/lib/api';
 import { FailureAlert } from '../failure';
 import { useResetPassword } from './api';
 import { resetPasswordSchema, type ResetPasswordValues } from './schema';
 
 // S1-04 Reset password (docs/screens/S1.md) on AuthPage: the email of the link as text, the new
-// password and its confirmation, "حفظ كلمة المرور", and "طلب رابط جديد" (S1-03) when the link is bad.
-// On success, S1-01 with the notice that the password changed.
+// password and its confirmation, and "حفظ كلمة المرور". A link without its token or email, or one
+// the server refuses, shows its error and "طلب رابط جديد" (S1-03) in place of the form. On success,
+// S1-01 with the notice that the password changed.
 
 type ResetLink = { token: string; email: string };
 
@@ -31,29 +30,37 @@ function linkOf(search: string, state: unknown): ResetLink {
   return { token: read('token'), email: read('email') };
 }
 
-/** A refused link: a 422 that names no password field (`token`, or a malformed `email` in the link). */
-function badLink(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 422 && !error.errors.password?.[0] && !error.errors.password_confirmation?.[0];
+/** A refused link: a 422 on `token` or on the link's `email`, or one that names no password field. */
+function refusedLink(error: unknown): error is ApiError {
+  if (!(error instanceof ApiError) || error.status !== 422) return false;
+  const { errors } = error;
+  return Boolean(errors.token?.[0] ?? errors.email?.[0]) || !(errors.password?.[0] ?? errors.password_confirmation?.[0]);
 }
 
 export function ResetPasswordPage() {
-  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const [link] = useState(() => linkOf(location.search, location.state));
-  const valid = link.token !== '' && link.email !== '';
-  const resetting = useResetPassword();
-  const form = useForm<ResetPasswordValues>({
-    resolver: zodResolver(resetPasswordSchema(t)),
-    defaultValues: { password: '', password_confirmation: '' },
-  });
+  const link = useMemo(() => linkOf(location.search, location.state), [location.search, location.state]);
 
   // The token leaves the address bar and the history list at once, so it is not sent on as the
   // Referer of the page's own calls into the server's logs, nor seen over a shoulder.
   const inAddress = location.search !== '';
   useEffect(() => {
-    if (inAddress && valid) void navigate('.', { replace: true, state: link });
-  }, [inAddress, valid, link, navigate]);
+    if (inAddress) void navigate('.', { replace: true, state: link.token && link.email ? link : null });
+  }, [inAddress, link, navigate]);
+
+  // A new link opened in the same tab starts the form and its answer afresh.
+  return <ResetForm key={`${link.token}|${link.email}`} link={link} />;
+}
+
+function ResetForm({ link }: { link: ResetLink }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const resetting = useResetPassword();
+  const form = useForm<ResetPasswordValues>({
+    resolver: zodResolver(resetPasswordSchema(t)),
+    defaultValues: { password: '', password_confirmation: '' },
+  });
 
   // The field to focus after a refusal: only once the fieldset is enabled again, since a disabled
   // input cannot take focus.
@@ -62,6 +69,16 @@ export function ResetPasswordPage() {
   useEffect(() => {
     if (!busy && focusNext) form.setFocus('password');
   }, [busy, focusNext, form]);
+
+  const failure = resetting.error;
+  const dead = refusedLink(failure);
+  const valid = link.token !== '' && link.email !== '';
+
+  // A refused link takes the form away with the focused button: "طلب رابط جديد" takes focus.
+  const newLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (dead) newLink.current?.focus();
+  }, [dead]);
 
   const submit = form.handleSubmit((values) => {
     setFocusNext(false);
@@ -72,6 +89,7 @@ export function ResetPasswordPage() {
         onError: (error) => {
           // The passwords are cleared after any refusal (S1 section 1.2); a 422 on them shows beside them.
           form.reset();
+          if (refusedLink(error)) return;
           if (error instanceof ApiError && error.status === 422) {
             (['password', 'password_confirmation'] as const).forEach((name) => {
               const message = error.errors[name]?.[0];
@@ -84,32 +102,32 @@ export function ResetPasswordPage() {
     );
   });
 
-  const failure = resetting.error;
-  const refusedLink = badLink(failure);
-  const newLink = !valid || refusedLink;
-  // A refused link says the server's message, which asks for a new link; a 422 on a password shows
-  // beside it; anything else (429, offline, 500) shows at the top.
-  const besideFields = failure instanceof ApiError && failure.status === 422 && !refusedLink;
-  const message = failure && !besideFields
-    ? <FailureAlert error={failure}>{failure instanceof ApiError && refusedLink ? (failure.errors.token?.[0] ?? t('auth.reset.invalid')) : undefined}</FailureAlert>
-    : undefined;
+  // At the top: the refused link (the server's message, which asks for a new link), a 429, offline
+  // or a 500. A 422 on a password shows beside it.
+  let message;
+  if (!valid) message = <FailureAlert error={null}>{t('auth.reset.invalid')}</FailureAlert>;
+  else if (dead) message = <FailureAlert error={failure}>{failure.errors.token?.[0] ?? t('auth.reset.invalid')}</FailureAlert>;
+  else if (failure && !(failure instanceof ApiError && failure.status === 422)) message = <FailureAlert error={failure} />;
 
   return (
     <AuthPage
       title={t('auth.reset.title')}
-      line={valid ? <bdi dir='ltr'>{link.email}</bdi> : undefined}
+      line={valid && (
+        <>
+          {t('auth.reset.account')} <bdi dir='ltr'>{link.email}</bdi>
+        </>
+      )}
       message={message}
-      footer={
-        newLink && (
-          <LinkButton.Root asChild variant='primary' size='medium'>
-            <Link to='/forgot-password'>{t('auth.reset.newLink')}</Link>
-          </LinkButton.Root>
-        )
-      }
     >
-      {valid ? (
+      {!valid || dead ? (
+        <Button.Root asChild variant='primary' mode='filled' size='medium' className='w-full'>
+          <Link ref={newLink} to='/forgot-password'>{t('auth.reset.newLink')}</Link>
+        </Button.Root>
+      ) : (
         <FormProvider {...form}>
           <form noValidate onSubmit={(event) => void submit(event)} className='flex flex-col gap-4'>
+            {/* The account the new password is for, so a password manager saves it under that email. */}
+            <input type='email' name='email' value={link.email} autoComplete='username' readOnly hidden />
             <fieldset disabled={busy} className='contents'>
               <FormField name='password' label={t('auth.reset.password')} hint={t('auth.reset.passwordHint')} required>
                 {(field) => (
@@ -135,8 +153,6 @@ export function ResetPasswordPage() {
             </Button.Root>
           </form>
         </FormProvider>
-      ) : (
-        <StateBlock state='error' message={t('auth.reset.invalid')} />
       )}
     </AuthPage>
   );
