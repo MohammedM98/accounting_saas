@@ -5,6 +5,7 @@ import { ErrorBoundary } from './errors/ErrorBoundary';
 import { ErrorPage } from './errors/ErrorPage';
 import { AppShell, GoHome, RequireAbility, type SwitchLists } from './layout/AppShell';
 import { companyNavigation, platformNavigation } from './layout/navigation';
+import { ForgotPasswordPage } from '@/features/auth/forgot-password/Page';
 import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
 
@@ -125,8 +126,8 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
     // The public pages of S1-01 to S1-05, outside the shell. A 401 lands on S1-01.
     { path: '/login', element: <LoginPage /> },
     { path: '/register', element: <RegisterPage /> },
-    // Not built yet: S1-03 to S1-05 (PK-02).
-    { path: '/forgot-password', element: <Pending titleKey='shell.page.forgotPassword' /> },
+    // Not built yet: S1-04 and S1-05 (PK-02).
+    { path: '/forgot-password', element: <ForgotPasswordPage /> },
     { path: '/reset-password', element: <Pending titleKey='shell.page.resetPassword' /> },
     { path: '/two-factor', element: <Pending titleKey='shell.page.twoFactor' /> },
     {

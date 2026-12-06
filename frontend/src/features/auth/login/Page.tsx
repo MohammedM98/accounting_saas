@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { RiEyeLine, RiEyeOffLine, RiInformationLine, RiMailCheckLine, RiMailCloseLine } from '@remixicon/react';
 import { useEffect, useState } from 'react';
-import { Controller, FormProvider, useForm } from 'react-hook-form';
+import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { FormField } from '@/components/shared/form-field';
@@ -62,6 +62,7 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema(t)),
     defaultValues: { email: '', password: '', remember: false },
   });
+  const typedEmail = useWatch({ control: form.control, name: 'email' });
 
   // The field to focus after a refusal: only once the fieldset is enabled again, since a disabled
   // input cannot take focus.
@@ -119,7 +120,8 @@ export function LoginPage() {
       footer={
         <>
           <LinkButton.Root asChild variant='primary' size='medium'>
-            <Link to='/forgot-password'>{t('auth.login.forgot')}</Link>
+            {/* The email typed so far goes with it in the history state, not the address (S1-03 part 2). */}
+            <Link to='/forgot-password' state={{ email: typedEmail }}>{t('auth.login.forgot')}</Link>
           </LinkButton.Root>
           <LinkButton.Root asChild variant='gray' size='medium'>
             <Link to='/register'>{t('auth.login.register')}</Link>
