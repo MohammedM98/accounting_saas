@@ -344,7 +344,7 @@ describe('S1-01 Login, the rest of the screen file', () => {
     await screen.findByRole('heading', { name: 'تسجيل الدخول' });
     signIn();
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/account'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account/profile'));
     expect(await screen.findByRole('button', { name: new RegExp(me.data.user.name) })).toBeInTheDocument();
   });
 });

@@ -42,6 +42,8 @@ export function useProfileTab(me: Me): TabParts {
     save.mutate(values, {
       onSuccess: ({ data: user }) => {
         form.reset({ name: user.name, phone: user.phone ?? '' });
+        // The fieldset was disabled while saving: the focus goes back to the first field.
+        setFocusNext('name');
         toast.show({ message: t('account.profile.saved') });
       },
       onError: (error) => {
@@ -53,9 +55,15 @@ export function useProfileTab(me: Me): TabParts {
     });
   });
 
-  // At the top: anything but a 422 beside a field (423, 429, offline, 500).
   const failure = save.error;
-  const message = failure && !(failure instanceof ApiError && failure.status === 422) && <FailureAlert error={failure} />;
+  // A field in error (the browser's check or a 422) adds a short summary here (S1 section 1.2).
+  const invalid = Object.keys(form.formState.errors).length > 0;
+  const message = invalid ? (
+    <FailureAlert error={null}>{t('account.summary')}</FailureAlert>
+  ) : (
+    // A 422 with no field of this tab, a 423, 429, offline or 500.
+    failure && <FailureAlert error={failure} />
+  );
 
   const body = (
     <FormProvider {...form}>

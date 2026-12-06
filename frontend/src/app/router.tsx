@@ -167,7 +167,7 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
               ),
             })),
             // S1-07, open to every signed-in user; its two-factor tab is where require_two_factor sends.
-            { path: '/account/:tab?', element: <AccountPage /> },
+            { path: '/account/:tab?/*', element: <AccountPage /> },
             // An unknown route: the 404 variant (S1-14).
             { path: '*', element: <ErrorPage variant='not_found' /> },
           ],

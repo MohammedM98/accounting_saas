@@ -99,6 +99,7 @@ describe('S1-07 My account, the page and the profile and password tabs', () => {
     expect(field(/^كلمة المرور الحالية/)).toHaveValue('');
     expect(field(/^كلمة المرور الجديدة/)).toHaveValue('');
     expect(field(/^تأكيد كلمة المرور/)).toHaveValue('');
+    await waitFor(() => expect(field(/^كلمة المرور الحالية/)).toHaveFocus());
     expect(go).not.toHaveBeenCalled();
 
     // Browser B's next call answers 401 and it goes to S1-01.
@@ -121,6 +122,7 @@ describe('S1-07 My account, the page and the profile and password tabs', () => {
     expect(current).toHaveValue('');
     await waitFor(() => expect(current).toHaveFocus());
     expect(field(/^كلمة المرور الجديدة/)).toHaveValue(NEW_PASSWORD);
+    expect(screen.getByRole('alert')).toHaveTextContent('صحّح الحقول المعلَّمة');
     expect(sent.password).toHaveLength(1);
   });
 
@@ -168,6 +170,27 @@ describe('S1-07 My account, the page and the profile and password tabs', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'جلساتي' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/account/sessions'));
     expect(screen.queryByRole('button', { name: 'تغيير كلمة المرور' })).not.toBeInTheDocument();
+  });
+
+  it('a 422 on no field of the tab shows its message at the top, and one on the confirmation marks it', async () => {
+    api();
+    server.use(
+      http.put('*/api/v1/me/password', () =>
+        HttpResponse.json({ message: 'كلمتا المرور غير متطابقتين', code: 'validation_failed', errors: { password_confirmation: ['كلمتا المرور غير متطابقتين'] } }, { status: 422 }),
+      ),
+      http.put('*/api/v1/me', () => HttpResponse.json({ message: 'لم يُقبل الطلب', code: 'validation_failed', errors: {} }, { status: 422 })),
+    );
+    open('/account/password');
+
+    await changePassword();
+    const confirmation = field(/^تأكيد كلمة المرور/);
+    await waitFor(() => expect(confirmation).toHaveAttribute('aria-invalid', 'true'));
+    expect(field(/^كلمة المرور الجديدة/)).not.toHaveAttribute('aria-invalid');
+    await waitFor(() => expect(confirmation).toHaveFocus());
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'الملف الشخصي' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'حفظ' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('لم يُقبل الطلب');
   });
 
   it('an unknown tab opens the profile tab', async () => {

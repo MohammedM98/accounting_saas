@@ -38,6 +38,8 @@ export function usePasswordTab(email: string): TabParts {
     change.mutate(values, {
       onSuccess: () => {
         form.reset(EMPTY);
+        // The fieldset was disabled while changing: the focus goes back to the first field.
+        setFocusNext('current_password');
         toast.show({ message: t('account.password.changed') });
       },
       onError: (error) => {
@@ -46,25 +48,28 @@ export function usePasswordTab(email: string): TabParts {
           return;
         }
         // A refused secret is cleared: the current password alone, or the new one with its confirmation.
-        const current = error.errors.current_password?.[0];
-        const weak = error.errors.password?.[0] ?? error.errors.password_confirmation?.[0];
-        if (current) form.resetField('current_password', { defaultValue: '' });
-        if (weak) {
+        const refused = (['current_password', 'password', 'password_confirmation'] as const).filter((name) => error.errors[name]?.[0]);
+        if (refused.length === 0) return;
+        if (refused.includes('current_password')) form.resetField('current_password', { defaultValue: '' });
+        if (refused.some((name) => name !== 'current_password')) {
           form.resetField('password', { defaultValue: '' });
           form.resetField('password_confirmation', { defaultValue: '' });
         }
-        if (current) form.setError('current_password', { type: 'server', message: current });
-        if (weak) form.setError('password', { type: 'server', message: weak });
-        setFocusNext(current ? 'current_password' : 'password');
+        for (const name of refused) form.setError(name, { type: 'server', message: error.errors[name]?.[0] });
+        setFocusNext(refused[0] ?? null);
       },
     });
   });
 
-  // At the top: the lock with its minutes, too many tries, offline, 500.
   const failure = change.error;
   const locked = failure instanceof ApiError && failure.code === 'account_locked' && failure.retryAfter !== null;
-  const message = failure && !(failure instanceof ApiError && failure.status === 422) && (
-    <FailureAlert error={failure}>{locked ? t('auth.login.locked', { count: minutes(failure.retryAfter ?? 0) }) : undefined}</FailureAlert>
+  // A field in error (the browser's check or a 422) adds a short summary here (S1 section 1.2).
+  const invalid = Object.keys(form.formState.errors).length > 0;
+  const message = invalid ? (
+    <FailureAlert error={null}>{t('account.summary')}</FailureAlert>
+  ) : (
+    // A 422 with no field of this tab, the lock with its minutes, too many tries, offline, 500.
+    failure && <FailureAlert error={failure}>{locked ? t('auth.login.locked', { count: minutes(failure.retryAfter ?? 0) }) : undefined}</FailureAlert>
   );
 
   const secret = (name: Name, label: string, autoComplete: string, hint?: string) => (
