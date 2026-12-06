@@ -166,7 +166,7 @@ describe('S1-07 My account, the page and the profile and password tabs', () => {
     expect(field(/^كلمة المرور الجديدة/)).toHaveAttribute('autocomplete', 'new-password');
     expect(field(/^كلمة المرور الجديدة/)).toHaveAttribute('dir', 'ltr');
 
-    // The two-factor and sessions tabs are built by PK-02-P4-05.
+    // The two-factor and sessions tabs are tested in TwoFactorTab.test.tsx and SessionsTab.test.tsx.
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'جلساتي' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/account/sessions'));
     expect(screen.queryByRole('button', { name: 'تغيير كلمة المرور' })).not.toBeInTheDocument();

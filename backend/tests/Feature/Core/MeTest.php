@@ -66,7 +66,8 @@ it('answers the signed-in user and company', function () {
     actingAs($sami, 'web')->getJson('/api/v1/me')->assertOk()->assertExactJson(['data' => [
         'user' => ['id' => $sami->id, 'name' => 'سامي الخطيب', 'email' => 'sami@alamal.ps', 'phone' => '0599000000',
             'branch_id' => $branch->id, 'branch' => ['id' => $branch->id, 'name' => 'الفرع الرئيسي'], 'is_owner' => true, 'is_platform_owner' => false,
-            'email_verified_at' => '2026-12-03T10:00:00Z', 'two_factor_enabled' => true, 'role' => ['key' => 'viewer', 'name_ar' => 'مشاهد']],
+            'email_verified_at' => '2026-12-03T10:00:00Z', 'two_factor_enabled' => true, 'two_factor_enabled_at' => '2026-12-03T10:00:00Z',
+            'role' => ['key' => 'viewer', 'name_ar' => 'مشاهد']],
         'abilities' => Abilities::forRole('viewer'),
         'company' => ['id' => $tenant->id, 'name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'USD',
             'timezone' => 'Asia/Hebron', 'status' => 'active'],
@@ -108,6 +109,7 @@ it('answers the company header to every signed-in user', function () {
         ->assertJsonPath('data.user.is_owner', false)
         ->assertJsonPath('data.user.email_verified_at', null)
         ->assertJsonPath('data.user.two_factor_enabled', false)
+        ->assertJsonPath('data.user.two_factor_enabled_at', null)
         ->assertJsonPath('data.company_header', headerOf($tenant));
 });
 
@@ -128,7 +130,8 @@ it('answers null company for the platform owner', function () {
 
     actingAs(User::forSignIn()->findOrFail($id), 'web')->getJson('/api/v1/me')->assertOk()->assertExactJson(['data' => [
         'user' => ['id' => $id, 'name' => 'Owner', 'email' => 'owner@platform.test', 'phone' => null, 'branch_id' => null,
-            'branch' => null, 'is_owner' => false, 'is_platform_owner' => true, 'email_verified_at' => null, 'two_factor_enabled' => false, 'role' => null],
+            'branch' => null, 'is_owner' => false, 'is_platform_owner' => true, 'email_verified_at' => null, 'two_factor_enabled' => false,
+            'two_factor_enabled_at' => null, 'role' => null],
         'abilities' => [],
         'company' => null,
         'subscription' => null,

@@ -76,6 +76,7 @@ function user(id: number, name: string, role: NonNullable<Me['user']['role']>): 
     is_platform_owner: false,
     email_verified_at: '2026-11-01T08:00:00.000000Z',
     two_factor_enabled: false,
+    two_factor_enabled_at: null,
     role,
   };
 }
@@ -110,6 +111,7 @@ export const meAnswers = {
       is_platform_owner: true,
       email_verified_at: '2026-01-01T08:00:00.000000Z',
       two_factor_enabled: true,
+      two_factor_enabled_at: '2026-01-02T08:00:00.000000Z',
       role: null,
     },
     abilities: [],

@@ -5,7 +5,8 @@ import type { Money } from '@/lib/money';
 // The column list a screen passes to DataTable (ui-prompts UI-4, conventions C6 "Tables"). A screen
 // declares what each column holds; how it looks, aligns and sorts lives in DataTable.
 
-export type ColumnType = 'text' | 'money' | 'date' | 'status' | 'code' | 'actions';
+/** `moment`: a UTC moment shown `dd/mm/yyyy HH:mm` in Asia/Hebron (C1). */
+export type ColumnType = 'text' | 'money' | 'date' | 'moment' | 'status' | 'code' | 'actions';
 
 export type Currency = { code: string; decimal_places: number };
 
@@ -34,6 +35,8 @@ export type RowAction<Row> = {
   /** Translation key. */
   label: string;
   icon?: RemixiconComponentType;
+  /** The icon shows a direction (an arrow out): mirrored in the right-to-left page. */
+  mirror?: boolean;
   tone?: 'neutral' | 'error';
   onSelect: (row: Row) => void;
 };
@@ -52,6 +55,9 @@ export type ListAnswer<Row> = {
   /** `totals`: the sums over the whole filter, by column key, calculated by the server (C6). */
   meta: { page: number; per_page: number; total: number; totals?: Record<string, Money> };
 };
+
+/** A short list the server returns whole, with no `meta` (my sessions, at most 50): shown as one page, without the pager. */
+export type WholeAnswer<Row> = Omit<ListAnswer<Row>, 'meta'> & { meta?: undefined };
 
 export const WIDTH: Record<NonNullable<Column<unknown>['width']>, string> = {
   xs: 'w-16',

@@ -6,11 +6,13 @@ import { SettingsPage } from '@/components/shared/layout/settings-page';
 import { useMe, type Me } from '@/lib/permissions';
 import { usePasswordTab } from './PasswordTab';
 import { useProfileTab } from './ProfileTab';
+import { useSessionsTab } from './SessionsTab';
+import { useTwoFactorTab } from './TwoFactorTab';
 
 // S1-07 My account (docs/screens/S1.md) on SettingsPage: "حسابي", the four tabs, each its own route
 // (`/account/profile` …), and the open tab. Every signed-in user, the platform owner too, on their own
-// account. The two-factor and the sessions tabs are built by PK-02-P4-05. A company that requires
-// two-factor of a user without it shows only the two-factor tab (S1-06 part 4); the shell sends there.
+// account. A company that requires two-factor of a user without it shows only the two-factor tab
+// (S1-06 part 4); the shell sends there.
 
 const TABS = ['profile', 'password', 'two-factor', 'sessions'] as const;
 type Tab = (typeof TABS)[number];
@@ -36,8 +38,9 @@ function Account({ me, tabs, tab }: { me: Me; tabs: readonly Tab[]; tab: Tab }) 
   const navigate = useNavigate();
   const profile = useProfileTab(me);
   const password = usePasswordTab(me.user.email);
-  const pending: TabParts = { body: <p>{t('shell.page.pending')}</p>, onSubmit: (event) => event.preventDefault() };
-  const parts = tab === 'profile' ? profile : tab === 'password' ? password : pending;
+  const twoFactor = useTwoFactorTab(me);
+  const sessions = useSessionsTab();
+  const parts = { profile, password, 'two-factor': twoFactor, sessions }[tab];
 
   return (
     <SettingsPage
