@@ -23,8 +23,9 @@ export function useChangePassword() {
   });
 }
 
-// The calls of the two-factor tab (PK-02-P3-04). Each that changes the state reads `GET /api/v1/me`
-// again, so the tab and `two_factor_enabled_at` follow (decision 58); the confirm leaves that to the tab.
+// The calls of the two-factor tab (PK-02-P3-04). Turning off reads `GET /api/v1/me` again, so the tab
+// and `two_factor_enabled_at` follow (decision 58); after the confirm the tab reads it (in a company that
+// requires two-factor, once the codes were seen). The start and new codes change nothing `/me` shows.
 
 export type TwoFactorSetup = { qr_svg: string; setup_key: string };
 

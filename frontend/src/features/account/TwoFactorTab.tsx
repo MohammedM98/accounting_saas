@@ -226,6 +226,23 @@ export function useTwoFactorTab(me: Me): TabParts {
             </FormField>
           </fieldset>
         </FormProvider>
+        {/* Back to the start, for a user with no authenticator app at hand: nothing is turned on. */}
+        <div className='flex'>
+          <Button.Root
+            type='button'
+            variant='neutral'
+            mode='stroke'
+            size='small'
+            disabled={busy}
+            onClick={() => {
+              setSetup(null);
+              codeForm.reset({ code: '' });
+              setFocusNext('current_password');
+            }}
+          >
+            {t('confirm.cancel')}
+          </Button.Root>
+        </div>
       </FormSection>
     );
   } else if (mode === 'on') {

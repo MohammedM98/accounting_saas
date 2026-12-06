@@ -154,6 +154,17 @@ describe('S1-07 My account, the two-factor tab', () => {
     expect(screen.queryByRole('img', { name: /رمز QR/ })).not.toBeInTheDocument();
   });
 
+  it('"إلغاء" during the setup goes back to the start, with nothing turned on', async () => {
+    const { sent } = api();
+    open();
+    await start();
+    await screen.findByRole('img', { name: /رمز QR/ });
+    click('إلغاء');
+
+    expect(await screen.findByText('التحقق الثنائي غير مفعّل')).toBeInTheDocument();
+    expect(sent.confirm).toEqual([]);
+  });
+
   it('asks the current password before turning on, and six digits before confirming', async () => {
     const { sent } = api();
     open();

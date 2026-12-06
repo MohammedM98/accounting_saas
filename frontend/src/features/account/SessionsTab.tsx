@@ -39,7 +39,8 @@ export function useSessionsTab(): TabParts {
       key: 'actions',
       header: 'account.sessions.actions',
       type: 'actions',
-      actions: (row) => (row.is_current ? [] : [{ key: 'end', label: 'account.sessions.end', icon: RiLogoutBoxRLine, mirror: true, tone: 'error', onSelect: endOne }]),
+      // Nothing to choose while an end is running, so each end has its own answer.
+      actions: (row) => (row.is_current || end.isPending ? [] : [{ key: 'end', label: 'account.sessions.end', icon: RiLogoutBoxRLine, mirror: true, tone: 'error', onSelect: endOne }]),
     },
   ];
 
