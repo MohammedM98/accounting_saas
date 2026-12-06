@@ -190,7 +190,7 @@ function RowMenu<Row>({ column, row, label }: { column: Column<Row>; row: Row; l
       <Dropdown.Content align='end' className='w-56' onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
         {actions.map((action) => (
           <Dropdown.Item key={action.key} onSelect={() => action.onSelect(row)} className={cn(action.tone === 'error' && 'text-error-base')}>
-            {action.icon && <Dropdown.ItemIcon as={action.icon} className={cn(action.tone === 'error' && 'text-error-base')} />}
+            {action.icon && <Dropdown.ItemIcon as={action.icon} className={cn(action.tone === 'error' && 'text-error-base', action.mirror && 'mirror-rtl')} />}
             {t(action.label)}
           </Dropdown.Item>
         ))}

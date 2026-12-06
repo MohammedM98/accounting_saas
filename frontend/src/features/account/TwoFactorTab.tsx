@@ -186,7 +186,7 @@ export function useTwoFactorTab(me: Me): TabParts {
           <Label.Root asChild>
             <dt>{t('account.twoFactor.key')}</dt>
           </Label.Root>
-          <dd className='flex items-center gap-2'>
+          <dd className='flex flex-wrap items-center gap-2'>
             <code dir='ltr'>
               {setup.setup_key}
             </code>
@@ -228,9 +228,7 @@ export function useTwoFactorTab(me: Me): TabParts {
                 <dt>{t('account.twoFactor.since')}</dt>
               </Label.Root>
               <dd>
-                <span dir='ltr'>
-                  {formatMoment(me.user.two_factor_enabled_at)}
-                </span>
+                <bdi dir='ltr'>{formatMoment(me.user.two_factor_enabled_at)}</bdi>
               </dd>
             </dl>
           )}

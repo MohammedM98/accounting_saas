@@ -39,7 +39,7 @@ export function useSessionsTab(): TabParts {
       key: 'actions',
       header: 'account.sessions.actions',
       type: 'actions',
-      actions: (row) => (row.is_current ? [] : [{ key: 'end', label: 'account.sessions.end', icon: RiLogoutBoxRLine, tone: 'error', onSelect: endOne }]),
+      actions: (row) => (row.is_current ? [] : [{ key: 'end', label: 'account.sessions.end', icon: RiLogoutBoxRLine, mirror: true, tone: 'error', onSelect: endOne }]),
     },
   ];
 

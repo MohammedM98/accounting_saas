@@ -35,6 +35,8 @@ export type RowAction<Row> = {
   /** Translation key. */
   label: string;
   icon?: RemixiconComponentType;
+  /** The icon shows a direction (an arrow out): mirrored in the right-to-left page. */
+  mirror?: boolean;
   tone?: 'neutral' | 'error';
   onSelect: (row: Row) => void;
 };
