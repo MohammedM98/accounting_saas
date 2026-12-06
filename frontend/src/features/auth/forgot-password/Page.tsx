@@ -65,10 +65,10 @@ export function ForgotPasswordPage() {
   const submit = form.handleSubmit((values) => {
     setFocusNext(false);
     sending.mutate(values, {
+      // The disabled button lost focus while sending: it goes back to the email after any refusal.
       onError: (error) => {
         const message = fieldMessage(error);
-        if (!message) return;
-        form.setError('email', { type: 'server', message });
+        if (message) form.setError('email', { type: 'server', message });
         setFocusNext(true);
       },
     });

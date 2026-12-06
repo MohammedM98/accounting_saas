@@ -106,8 +106,9 @@ describe('S1-03 Forgot password', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('محاولات كثيرة، حاول بعد 14 دقيقة');
     expect(screen.queryByText(SENT)).not.toBeInTheDocument();
-    // The typed email stays, for a later try.
+    // The typed email stays, for a later try, and takes focus back from the disabled button.
     expect(email()).toHaveValue(KNOWN);
+    await waitFor(() => expect(email()).toHaveFocus());
   });
 
   it('carries over the email typed on S1-01', async () => {
@@ -188,5 +189,6 @@ describe('S1-03 Forgot password', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('لا يوجد اتصال بالإنترنت');
     expect(email()).toHaveValue(KNOWN);
+    await waitFor(() => expect(email()).toHaveFocus());
   });
 });
