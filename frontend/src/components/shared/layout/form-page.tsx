@@ -125,15 +125,16 @@ export type FormFact = {
 };
 
 /**
- * The read-only lines of a form section ("الأمان والحالة" of S1-09): each label at the start, its value
- * and its buttons at the end, divided by hairlines; on a narrow screen the value wraps under its label.
+ * The read-only lines of a form section ("الأمان والحالة" of S1-09): each label at the start, then its
+ * value and its buttons, divided by hairlines; on a narrow screen the value wraps under its label.
  */
 export function FormFacts({ facts }: { facts: FormFact[] }) {
   return (
     <dl className='flex flex-col divide-y divide-stroke-soft-200'>
       {facts.map((fact) => (
-        <div key={fact.label} className='flex flex-wrap items-center justify-between gap-3 py-3'>
-          <dt className='text-paragraph-sm text-text-sub-600'>{fact.label}</dt>
+        <div key={fact.label} className='flex flex-wrap items-center gap-x-6 gap-y-2 py-3 first:pt-0 last:pb-0'>
+          {/* A fixed label width keeps every value, and its badge, starting on one line. */}
+          <dt className='w-32 shrink-0 text-paragraph-sm text-text-sub-600'>{fact.label}</dt>
           <dd dir={fact.ltr ? 'ltr' : undefined} className={cn('flex items-center gap-3 text-paragraph-sm text-text-strong-950', fact.ltr && 'num')}>
             {fact.value}
           </dd>
@@ -146,7 +147,8 @@ export function FormFacts({ facts }: { facts: FormFact[] }) {
 export function FormPage({ header, main, actions, message, onSubmit, onKeyDown, children }: FormPageProps) {
   const phone = usePhone();
   return (
-    <form noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={pageColumn}>
+    // On a phone a focused field scrolls clear of the bottom bar (WCAG 2.4.11).
+    <form noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={cn(pageColumn, 'max-md:**:scroll-mb-24')}>
       <HeaderRow header={header} main={main} actions={actions} phone={phone} />
       {message && <div data-region='message'>{message}</div>}
       {/* One column, at most a comfortable reading width (S1-09 part 1). */}

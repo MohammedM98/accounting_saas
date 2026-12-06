@@ -77,7 +77,8 @@ export function PageHeader({ title, line, status, unsaved = false, mainAction, a
       <div className='flex min-w-0 flex-col gap-1'>
         <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
           <h1 ref={heading} tabIndex={-1} className='text-title-h6 text-balance text-text-strong-950 outline-none'>
-            {title}
+            {/* A title can be a name the user typed (S1 section 1.2). */}
+            <bdi>{title}</bdi>
           </h1>
           {status}
           {unsaved && <span className='text-paragraph-xs text-text-sub-600'>{t('header.unsaved')}</span>}

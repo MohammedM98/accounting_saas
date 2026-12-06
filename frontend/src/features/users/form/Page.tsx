@@ -40,12 +40,15 @@ export function UserFormPage() {
   const roles = useRoles();
   const user = useUser(id);
   const failed = roles.error ?? user.error;
+  const loaded = roles.data && me.data && (id === undefined || user.data);
 
-  if (failed) {
+  // A failed reload after the form opened keeps the form and what was typed.
+  if (failed && !loaded) {
     // A user of another company is a 404: the page of S1-14 in place of the form.
     return <ErrorPage error={failed} onRetry={() => void Promise.all([roles.refetch(), id === undefined ? null : user.refetch()])} retrying={roles.isFetching || user.isFetching} />;
   }
-  if (!roles.data || !me.data || (id !== undefined && !user.data)) {
+  // An edit waits for a fresh read, so a cached copy is never saved back over another owner's change.
+  if (!roles.data || !me.data || (id !== undefined && (!user.data || !user.isFetchedAfterMount))) {
     return (
       <div className='flex flex-col gap-4'>
         <PageHeader title={t(id === undefined ? 'users.form.newTitle' : 'users.form.editTitle')} />
@@ -123,13 +126,14 @@ function UserFormBody({ me, roles, user }: { me: Me; roles: Role[]; user: UserRe
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    // An open select's list and the dialogs sit outside the form in the page: their keys stay theirs.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
       if (!busy) void submit();
       return;
     }
-    // An open select's list sits outside the form in the page; its Escape only closes it.
-    if (event.key === 'Escape' && !busy && event.currentTarget.contains(event.target as Node)) {
+    if (event.key === 'Escape' && !busy) {
       event.preventDefault();
       leave();
     }
@@ -248,31 +252,33 @@ function UserFormBody({ me, roles, user }: { me: Me; roles: Role[]; user: UserRe
               )}
               {choice('branch_id', [[NO_BRANCH, t('users.form.noBranch')], ...branches.map((branch): [string, string] => [String(branch.id), branch.name])], {})}
             </FormSection>
-            <FormSection title={t('users.form.passwordSection')} line={user && !passwordOpen ? t(founderLocked ? 'users.form.founderLocked' : 'users.form.passwordLine') : undefined}>
-              {withPassword ? (
-                <>
-                  {secret('password', t('auth.reset.passwordHint'))}
-                  {secret('password_confirmation')}
-                  {user && (
-                    <LinkButton.Root
-                      type='button'
-                      variant='gray'
-                      size='medium'
-                      className='self-start'
-                      onClick={() => {
-                        form.resetField('password', { defaultValue: '' });
-                        form.resetField('password_confirmation', {
-                          defaultValue: '',
-                        });
-                        setPasswordOpen(false);
-                      }}
-                    >
-                      {t('users.form.keepPassword')}
-                    </LinkButton.Root>
-                  )}
-                </>
-              ) : (
-                !founderLocked && (
+            {/* Another owner never sets the founder's password (decision 51); the email's hint says so. */}
+            {!founderLocked && (
+              <FormSection title={t('users.form.passwordSection')} line={user && !passwordOpen ? t('users.form.passwordLine') : undefined}>
+                {withPassword ? (
+                  <>
+                    {secret('password', t('auth.reset.passwordHint'))}
+                    {secret('password_confirmation')}
+                    {user && (
+                      <LinkButton.Root
+                        type='button'
+                        variant='gray'
+                        size='medium'
+                        className='self-start'
+                        onClick={() => {
+                          form.resetField('password', { defaultValue: '' });
+                          form.resetField('password_confirmation', {
+                            defaultValue: '',
+                          });
+                          setPasswordOpen(false);
+                          setFocusNext(null);
+                        }}
+                      >
+                        {t('users.form.keepPassword')}
+                      </LinkButton.Root>
+                    )}
+                  </>
+                ) : (
                   <div>
                     <Button.Root
                       type='button'
@@ -287,11 +293,11 @@ function UserFormBody({ me, roles, user }: { me: Me; roles: Role[]; user: UserRe
                       {t('users.form.setPassword')}
                     </Button.Root>
                   </div>
-                )
-              )}
-            </FormSection>
+                )}
+              </FormSection>
+            )}
           </fieldset>
-          {user && <Security user={user} />}
+          {user && <Security user={user} founderLocked={founderLocked} />}
         </FormProvider>
       </FormPage>
       <ConfirmDialog
@@ -308,18 +314,24 @@ function UserFormBody({ me, roles, user }: { me: Me; roles: Role[]; user: UserRe
 }
 
 /** "الأمان والحالة" on an existing user: the status and its switch, two-factor and its reset, the last sign-in. */
-function Security({ user }: { user: UserRecord }) {
+function Security({ user, founderLocked }: { user: UserRecord; founderLocked: boolean }) {
   const { t } = useTranslation();
   // Each answer replaces the cached user, so the badges below follow the server.
   const action = useUserAction(String(user.id));
-  const [asking, setAsking] = useState<'deactivate' | 'reset-two-factor' | null>(null);
+  // `kind` outlives `open`, so the dialog keeps its words while it fades out.
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<'deactivate' | 'reset-two-factor'>('deactivate');
+  const ask = (next: typeof kind) => {
+    setKind(next);
+    setOpen(true);
+  };
   const busy = action.isPending;
   const serverMessage = action.error instanceof ApiError && action.error.status !== 0 ? action.error.message : undefined;
 
   return (
     <FormSection title={t('users.form.security')}>
       {/* A switch on refused (`plan_limit_reached`) is said here; the dialogs say their own. */}
-      {action.error && !asking && <FailureAlert error={action.error} />}
+      {action.error && !open && <FailureAlert error={action.error} />}
       <FormFacts
         facts={[
           {
@@ -330,12 +342,12 @@ function Security({ user }: { user: UserRecord }) {
                 {/* The registering owner is never switched off (V-32). */}
                 {user.is_active ? (
                   !user.is_owner && (
-                    <LinkButton.Root type='button' variant='error' size='medium' disabled={busy} onClick={() => setAsking('deactivate')}>
+                    <LinkButton.Root type='button' variant='error' size='medium' disabled={busy} onClick={() => ask('deactivate')}>
                       {t('users.form.deactivate')}
                     </LinkButton.Root>
                   )
                 ) : (
-                  <LinkButton.Root type='button' variant='primary' size='medium' disabled={busy} onClick={() => !busy && action.mutate('activate')}>
+                  <LinkButton.Root type='button' variant='primary' size='medium' disabled={busy} onClick={() => action.mutate('activate')}>
                     {t('users.form.activate')}
                   </LinkButton.Root>
                 )}
@@ -347,38 +359,34 @@ function Security({ user }: { user: UserRecord }) {
             value: (
               <>
                 <StatusBadge kind='two_factor' state={user.two_factor_enabled ? 'enabled' : 'disabled'} />
-                {user.two_factor_enabled && (
-                  <LinkButton.Root type='button' variant='error' size='medium' disabled={busy} onClick={() => setAsking('reset-two-factor')}>
+                {/* Another owner leaves the founder's sign-in alone, as their email and password (decision 51). */}
+                {user.two_factor_enabled && !founderLocked && (
+                  <LinkButton.Root type='button' variant='error' size='medium' disabled={busy} onClick={() => ask('reset-two-factor')}>
                     {t('users.form.resetTwoFactor')}
                   </LinkButton.Root>
                 )}
               </>
             ),
           },
-          user.last_login_at
-            ? {
-                label: t('users.form.lastLogin'),
-                value: formatMoment(user.last_login_at),
-                ltr: true,
-              }
-            : {
-                label: t('users.form.lastLogin'),
-                value: t('users.form.neverSignedIn'),
-              },
+          {
+            label: t('users.form.lastLogin'),
+            value: user.last_login_at ? formatMoment(user.last_login_at) : t('users.form.neverSignedIn'),
+            ltr: Boolean(user.last_login_at),
+          },
         ]}
       />
       <ConfirmDialog
-        open={asking !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setAsking(null);
+        open={open}
+        onOpenChange={(next) => {
+          if (next) return;
+          setOpen(false);
           action.reset();
         }}
-        title={t(asking === 'deactivate' ? 'users.list.deactivateTitle' : 'users.form.resetTitle', { name: user.name })}
-        body={t(asking === 'deactivate' ? 'users.list.deactivateBody' : 'users.form.resetBody')}
-        confirmLabel={t(asking === 'deactivate' ? 'users.form.deactivate' : 'users.form.reset')}
+        title={t(kind === 'deactivate' ? 'users.list.deactivateTitle' : 'users.form.resetTitle', { name: user.name })}
+        body={t(kind === 'deactivate' ? 'users.list.deactivateBody' : 'users.form.resetBody')}
+        confirmLabel={t(kind === 'deactivate' ? 'users.form.deactivate' : 'users.form.reset')}
         tone='error'
-        onConfirm={() => action.mutateAsync(asking!)}
+        onConfirm={() => action.mutateAsync(kind)}
         error={serverMessage}
       />
     </FormSection>

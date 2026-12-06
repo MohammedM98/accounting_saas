@@ -222,7 +222,7 @@ describe('S1-09 User form', () => {
     const email = await field('البريد الإلكتروني');
     await waitFor(() => expect(email).toHaveAttribute('aria-invalid', 'true'));
     expect(email).toHaveAccessibleDescription(expect.stringContaining('هذا البريد مستخدم من قبل'));
-    expect(await screen.findByText('لم يُحفظ المستخدم: صحّح الحقل المعلَّم ثم احفظ')).toBeInTheDocument();
+    expect(await screen.findByText('لم يُحفظ المستخدم: صحّح الحقول المعلَّمة ثم احفظ')).toBeInTheDocument();
     // The summary moves the focus to the field in error, and every typed value stays.
     await waitFor(() => expect(document.activeElement).toBe(email));
     expect(email).toHaveValue('taken@example.test');
@@ -395,6 +395,17 @@ describe('S1-09 User form', () => {
       }),
     ).not.toBeInTheDocument();
     expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(['POST /api/v1/users/2/deactivate', 'DELETE /api/v1/users/2/two-factor']);
+  });
+
+  it("a second owner sees the founder's email locked, no password section and no two-factor reset (decision 51)", async () => {
+    api([{ ...FOUNDER, two_factor_enabled: true }, LAYLA]);
+    server.use(http.get('*/api/v1/me', () => HttpResponse.json({ data: { ...ME.data, user: { ...ME.data.user, id: 5, name: 'رنا عيسى', is_owner: false } } })));
+    open('/users/1/edit');
+    await screen.findByRole('heading', { level: 1, name: 'سامر خليل' });
+    expect(await field('البريد الإلكتروني')).toHaveAttribute('readonly');
+    expect(screen.getByText('لا يغيّر بريد مالك الشركة وكلمة مروره إلا هو')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'تعيين كلمة مرور جديدة' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'إعادة ضبط التحقق الثنائي' })).not.toBeInTheDocument();
   });
 
   it('a user of another company shows the 404 page', async () => {

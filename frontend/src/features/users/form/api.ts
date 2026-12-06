@@ -52,7 +52,7 @@ export type BranchOption = { id: number; name: string };
  * The branches of "الفرع الافتراضي" until PK-03-P4-01 serves `GET /api/v1/branches` (decision 59):
  * the signed-in owner's own branch, the company's default since registration, and the edited user's.
  */
-export function branchOptions(me: Me | undefined, user: UserRecord | undefined): BranchOption[] {
-  const known = [me?.user.branch, user?.branch].filter((branch): branch is BranchOption => Boolean(branch));
+export function branchOptions(me: Me, user: UserRecord | undefined): BranchOption[] {
+  const known = [me.user.branch, user?.branch].filter((branch): branch is BranchOption => Boolean(branch));
   return [...new Map(known.map((branch) => [branch.id, branch])).values()];
 }
