@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { RiEyeLine, RiEyeOffLine, RiInformationLine, RiMailCheckLine, RiMailCloseLine } from '@remixicon/react';
+import { RiEyeLine, RiEyeOffLine, RiInformationLine, RiLockPasswordLine, RiMailCheckLine, RiMailCloseLine } from '@remixicon/react';
 import { useEffect, useState } from 'react';
 import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +22,7 @@ import { loginSchema, type LoginValues } from './schema';
 // S1-01 Login (docs/screens/S1.md) on AuthPage: the notice that brought the user here, the email, the
 // password with its show button, "تذكرني", "دخول", and the links to S1-03 and S1-02.
 
-type Notice = 'sessionEnded' | 'verified' | 'linkNotUsed';
+type Notice = 'sessionEnded' | 'verified' | 'linkNotUsed' | 'passwordChanged';
 
 /** The page a 401 sent the user from (lib/api), only when it is a page of this app other than this one. */
 function returnTarget(search: string): URL | null {
@@ -42,10 +42,16 @@ function noticeOf(target: URL | null): Notice | null {
   return target.pathname === '/' ? null : 'sessionEnded';
 }
 
+/** S1-04 comes here after a reset with the notice in the history state (S1-04, flow). */
+function stateNotice(state: unknown): Notice | null {
+  return (state as { notice?: unknown } | null)?.notice === 'passwordChanged' ? 'passwordChanged' : null;
+}
+
 const NOTICE = {
   sessionEnded: { status: 'information', icon: RiInformationLine },
   verified: { status: 'success', icon: RiMailCheckLine },
   linkNotUsed: { status: 'warning', icon: RiMailCloseLine },
+  passwordChanged: { status: 'success', icon: RiLockPasswordLine },
 } as const;
 
 export function LoginPage() {
@@ -54,7 +60,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { data: me } = useMe();
   const target = returnTarget(location.search);
-  const notice = noticeOf(target);
+  const notice = stateNotice(location.state) ?? noticeOf(target);
   const to = target ? target.pathname + target.search + target.hash : '/';
   const signIn = useSignIn(to);
   const [shown, setShown] = useState(false);
