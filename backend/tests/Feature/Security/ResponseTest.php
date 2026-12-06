@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Core\Enums\TenantStatus;
+use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Support\Exceptions\ApiException;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
@@ -28,6 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\Arch\Scan;
 use Tests\Support\Browser;
+use Tests\Support\TwoCompanies;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\call;
@@ -78,6 +81,12 @@ function secretFields(string $route, array $json): array
     $walk($json);
 
     return $found;
+}
+
+/** A body as its values read, so a secret with a slash (a bcrypt hash) is found though JSON writes it \/. */
+function unescaped(string $body): string
+{
+    return str_replace('\\/', '/', $body);
 }
 
 /** @return array<string, string> code => Arabic message, both tables of docs/rules.md section 6 */
@@ -216,6 +225,7 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     $lines = require lang_path('ar/errors.php');
     unset($lines['unexpected']); // the generic 500 message, not a code (owner's decision 8)
     unset($lines['password_too_long']); // the field message of password_weak over 72 bytes, not a code (decision 48)
+    unset($lines['own_password'], $lines['own_email']); // field messages of validation_failed on the own row, not codes (decision 62)
 
     expect(rulesErrorCodes())->toHaveCount(74)
         ->and($lines)->toBe(rulesErrorCodes())
@@ -349,7 +359,7 @@ it('SB-08 no answer of PK-01 carries a secret field', function () {
         $json = json_decode((string) $response->getContent(), true);
         expect(secretFields($route($key), is_array($json) ? $json : []))->toBe([], $key);
         foreach ($secrets as $secret) {
-            expect($response->getContent().' '.$response->headers->get('Location'))->not->toContain($secret);
+            expect(unescaped($response->getContent().' '.$response->headers->get('Location')))->not->toContain($secret);
         }
     }
 });
@@ -401,6 +411,106 @@ it('SB-08 the two-factor answers carry a secret only where screens S1 point 5 al
             foreach ($maker === $case ? [] : $secrets as $secret) {
                 expect($response->getContent())->not->toContain($secret);
             }
+        }
+    }
+});
+
+it('SB-08 no answer of the user, role and account routes of PK-02 carries a secret field', function () {
+    config(['session.driver' => 'database']);
+    app()['env'] = 'local';
+    Notification::fake();
+    $companies = TwoCompanies::make();
+    $owner = $companies->a;
+    $roles = app(TenantContext::class)->run((int) $owner->tenant_id, fn () => Role::query()->pluck('id', 'key')->all());
+    $guest = function (): Browser {
+        $browser = new Browser(Browser::frontend());
+        $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+
+        return $browser;
+    };
+    $signIn = function (string $email, string $password) use ($guest): Browser {
+        $browser = $guest();
+        $browser->send('POST', '/api/v1/login', ['email' => $email, 'password' => $password, 'remember' => true])->assertOk();
+
+        return $browser;
+    };
+    $layla = ['name' => 'ليلى حداد', 'email' => 'layla@alamal.ps', 'phone' => null, 'role_id' => $roles['accountant'],
+        'branch_id' => null, 'password' => 'Layla-Pass-2026', 'password_confirmation' => 'Layla-Pass-2026'];
+    /** @var array<string, TestResponse<Response>> $answers  "METHOD uri (case)" => the answer */
+    $answers = [];
+    // Every hash, remember token and session id the database held at some point of the walk.
+    $held = [];
+    $hold = function () use (&$held): void {
+        $held = [...$held, ...DB::table('users')->pluck('password')->all(), ...DB::table('users')->whereNotNull('remember_token')->pluck('remember_token')->all(),
+            ...DB::table('sessions')->pluck('id')->all()];
+    };
+
+    try {
+        $browser = $signIn($owner->email, TwoCompanies::PASSWORD);
+        $signIn($owner->email, TwoCompanies::PASSWORD); // a second browser, for the session routes
+        $answers['GET api/v1/roles'] = $browser->send('GET', '/api/v1/roles')->assertOk();
+        $answers['POST api/v1/users'] = $browser->send('POST', '/api/v1/users', $layla)->assertCreated();
+        $id = (int) $answers['POST api/v1/users']->json('data.id');
+        $hold();
+        $answers['GET api/v1/users/{user}'] = $browser->send('GET', "/api/v1/users/{$id}")->assertOk();
+        $answers['PUT api/v1/users/{user}'] = $browser->send('PUT', "/api/v1/users/{$id}", [...$layla,
+            'password' => 'Layla-New-2026', 'password_confirmation' => 'Layla-New-2026'])->assertOk();
+        $answers['PUT api/v1/users/{user} (email taken)'] = $browser->send('PUT', "/api/v1/users/{$id}", [...$layla, 'email' => $owner->email])->assertStatus(422);
+        $laylaBrowser = $signIn('layla@alamal.ps', 'Layla-New-2026');
+        $hold();
+        $answers['GET api/v1/users (names only)'] = $laylaBrowser->send('GET', '/api/v1/users')->assertOk();
+        $answers['POST api/v1/users/{user}/deactivate'] = $browser->send('POST', "/api/v1/users/{$id}/deactivate")->assertOk();
+        $answers['POST api/v1/users/{user}/activate'] = $browser->send('POST', "/api/v1/users/{$id}/activate")->assertOk();
+        app(TenantContext::class)->run((int) $owner->tenant_id, fn () => User::query()->findOrFail($id)->forceFill([
+            'two_factor_secret' => 'LAYLATWOFACTORKEY', 'two_factor_recovery_codes' => json_encode(['laylarecovery-code1']),
+            'two_factor_confirmed_at' => now(),
+        ])->save());
+        $answers['GET api/v1/users (two-factor on)'] = $browser->send('GET', '/api/v1/users')->assertOk();
+        $answers['GET api/v1/users/{user} (two-factor on)'] = $browser->send('GET', "/api/v1/users/{$id}")->assertOk();
+        $answers['DELETE api/v1/users/{user}/two-factor'] = $browser->send('DELETE', "/api/v1/users/{$id}/two-factor")->assertOk();
+        $answers['PUT api/v1/me'] = $browser->send('PUT', '/api/v1/me', ['name' => 'سامي', 'phone' => null])->assertOk();
+        $hold();
+        $answers['GET api/v1/me/sessions'] = $browser->send('GET', '/api/v1/me/sessions')->assertOk();
+        $other = collect((array) $answers['GET api/v1/me/sessions']->json('data'))->firstWhere('is_current', false)['id'];
+        $answers['DELETE api/v1/me/sessions/{id}'] = $browser->send('DELETE', "/api/v1/me/sessions/{$other}")->assertOk();
+        $answers['DELETE api/v1/me/sessions'] = $browser->send('DELETE', '/api/v1/me/sessions')->assertOk();
+        $hold();
+        $answers['PUT api/v1/me/password (wrong current)'] = $browser->send('PUT', '/api/v1/me/password', ['current_password' => 'wrong-pass-1',
+            'password' => 'Owner-New-2026', 'password_confirmation' => 'Owner-New-2026'])->assertStatus(422);
+        $answers['PUT api/v1/me/password'] = $browser->send('PUT', '/api/v1/me/password', ['current_password' => TwoCompanies::PASSWORD,
+            'password' => 'Owner-New-2026', 'password_confirmation' => 'Owner-New-2026'])->assertOk();
+        $hold();
+        $answers['POST api/v1/forgot-password'] = $guest()->send('POST', '/api/v1/forgot-password', ['email' => 'layla@alamal.ps'])->assertOk();
+        $token = Password::broker()->createToken(User::forSignIn()->findOrFail($id));
+        $reset = ['email' => 'layla@alamal.ps', 'password' => 'Layla-Reset-2026', 'password_confirmation' => 'Layla-Reset-2026'];
+        $answers['POST api/v1/reset-password (wrong token)'] = $guest()->send('POST', '/api/v1/reset-password', [...$reset, 'token' => str_repeat('0', 64)])->assertStatus(422);
+        $answers['POST api/v1/reset-password'] = $guest()->send('POST', '/api/v1/reset-password', [...$reset, 'token' => $token])->assertOk();
+        $hold();
+    } finally {
+        app()['env'] = 'testing';
+    }
+
+    // The walk covers the 15 routes of PK-02's contract that the test above does not (the sign-in,
+    // the challenge and the four two-factor routes of my account), and each is a real route.
+    $route = fn (string $key): string => (string) preg_replace('/ \(.*\)$/', '', $key);
+    $walked = array_values(array_unique(array_map($route, array_keys($answers))));
+    $routes = collect(Route::getRoutes()->getRoutes())->flatMap(fn ($r) => array_map(fn ($m) => "{$m} {$r->uri()}", $r->methods()))->all();
+    expect($walked)->toEqualCanonicalizing(['GET api/v1/roles', 'POST api/v1/users', 'GET api/v1/users/{user}', 'PUT api/v1/users/{user}',
+        'GET api/v1/users', 'POST api/v1/users/{user}/deactivate', 'POST api/v1/users/{user}/activate', 'DELETE api/v1/users/{user}/two-factor',
+        'PUT api/v1/me', 'GET api/v1/me/sessions', 'DELETE api/v1/me/sessions/{id}', 'DELETE api/v1/me/sessions', 'PUT api/v1/me/password',
+        'POST api/v1/forgot-password', 'POST api/v1/reset-password'])
+        ->and(array_diff($walked, $routes))->toBe([]);
+
+    // No field named like a secret in the data, and no secret's value anywhere: the passwords, the
+    // hashes, the remember tokens, the session ids, the reset token, the two-factor key and codes, nor
+    // a hidden column by name.
+    $secrets = [TwoCompanies::PASSWORD, 'Layla-Pass-2026', 'Layla-New-2026', 'Owner-New-2026', 'Layla-Reset-2026', $token,
+        'LAYLATWOFACTORKEY', 'laylarecovery-code1', ...array_unique($held), ...array_map(fn (string $field) => "\"{$field}\"", [...$owner->getHidden(), 'failed_login_count', 'locked_until'])];
+    expect(DB::table('sessions')->whereIn('id', $held)->count())->toBeGreaterThan(0); // the walk did hold sessions
+    foreach ($answers as $key => $response) {
+        expect(secretFields($route($key), (array) $response->json('data')))->toBe([], $key);
+        foreach ($secrets as $secret) {
+            expect(unescaped((string) $response->getContent()))->not->toContain((string) $secret);
         }
     }
 });
