@@ -145,7 +145,7 @@ it('V-32 keeps emails unique, the owner in place and the plan limit', function (
 
 it('V-32 adds no third user on a plan with max_users = 2')->todo('PK-10');
 
-it('V-32 a second owner cannot change the registering owner\'s email or password; the registering owner can (decision 51)', function () {
+it('V-32 a second owner cannot change the registering owner\'s email or password (decision 51), nor the registering owner in the user form (decision 62)', function () {
     $owner = TwoCompanies::make()->a;
     $second = member($owner, 'owner');
     $body = ['name' => 'سامي خليل', 'email' => 'owner@a.test', 'role_id' => roleOf($owner, 'owner')];
@@ -155,7 +155,8 @@ it('V-32 a second owner cannot change the registering owner\'s email or password
     signedAs($second)->putJson("/api/v1/users/{$owner->id}", [...$body, 'phone' => '0599000111'])->assertOk();
     expect(stored($owner)->email)->toBe('owner@a.test')->and(Hash::check('Nour-Trade-2026!', stored($owner)->password))->toBeTrue();
 
-    signedAs($owner)->putJson("/api/v1/users/{$owner->id}", [...$body, 'email' => 'sami@alamal.ps'])->assertOk()->assertJsonPath('data.email', 'sami@alamal.ps');
+    signedAs($owner)->putJson("/api/v1/users/{$owner->id}", [...$body, 'email' => 'sami@alamal.ps'])->assertStatus(422)->assertJsonValidationErrors(['email']);
+    expect(stored($owner)->email)->toBe('owner@a.test');
 });
 
 it('answers email_taken when the unique key refuses an email the form let through (two saves at once)', function () {
@@ -465,22 +466,21 @@ it('a new password also stops the user\'s remember-me cookie', function () {
     expect(stored($user)->remember_token)->not->toBe($token)->and(stored($user)->remember_token)->not->toBeNull();
 });
 
-it('an owner who sets their own new password keeps this session and ends the others, the remembered browser with a fresh cookie', function () {
+it('an owner who sends their own new password in the user form is refused and every session stays; «حسابي» changes it (decision 62)', function () {
     server();
     $owner = TwoCompanies::make()->a;
     $second = member($owner, 'owner');
     $here = phone($second, remember: true);
     $there = phone($second);
+    $hash = stored($second)->password;
 
     $here->send('PUT', "/api/v1/users/{$second->id}", ['name' => $second->name, 'email' => $second->email,
-        'role_id' => roleOf($owner, 'owner'), 'password' => 'New-Pass-2026', 'password_confirmation' => 'New-Pass-2026'])->assertOk();
+        'role_id' => roleOf($owner, 'owner'), 'password' => 'New-Pass-2026', 'password_confirmation' => 'New-Pass-2026'])
+        ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonPath('errors.password.0', 'غيّر كلمة مرورك من «حسابي»');
 
     $here->send('GET', '/api/v1/me')->assertOk();
-    $there->send('GET', '/api/v1/me')->assertUnauthorized();
-    expect(sessionsOf($second))->toBe(1);
-    // The remember-me cookie of this browser was renewed with the new token, so it still signs in.
-    unset($here->cookies[config('session.cookie')]);
-    $here->send('GET', '/api/v1/me')->assertOk()->assertJsonPath('data.user.id', $second->id);
+    $there->send('GET', '/api/v1/me')->assertOk();
+    expect(sessionsOf($second))->toBe(2)->and(stored($second)->password)->toBe($hash);
 });
 
 it('resets a lost two-factor: the three columns are cleared and the user\'s sessions end', function () {

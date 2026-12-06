@@ -74,10 +74,7 @@ final class UserService
             $user->save();
 
             if ($newPassword) {
-                // The user's own browser keeps its session (an owner editing their own row); every other ends.
-                Auth::guard('web')->id() === $user->id && request()->hasSession()
-                    ? $this->sessions->endOthers($user, request()->session()->getId())
-                    : $this->sessions->endAll($user);
+                $this->sessions->endAll($user); // never the caller's own row (decision 62)
             }
 
             return $user;
@@ -127,6 +124,10 @@ final class UserService
      */
     public function resetTwoFactor(User $user): User
     {
+        if (Auth::guard('web')->id() === $user->id) {
+            throw new ApiException('forbidden', 403); // the own two-factor is turned off in «حسابي» (decision 62)
+        }
+
         return $this->write(function () use ($user): User {
             $this->lockUsers();
             $user->refresh()->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();

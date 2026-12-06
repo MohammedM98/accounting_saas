@@ -3,17 +3,22 @@
 namespace Tests\Feature\Security\Session;
 
 use App\Modules\Core\Http\Requests\LoginRequest;
+use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Support\Rules\PasswordRule;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Cookie;
 use Tests\Support\Browser;
 use Tests\Support\TestRoutes;
+use Tests\Support\TwoCompanies;
 
+use function Pest\Laravel\actingAs;
 use function Pest\Laravel\call;
 use function Pest\Laravel\freezeSecond;
 use function Pest\Laravel\travel;
@@ -200,15 +205,18 @@ it('SB-07 every form that sets a password uses the shared password rule', functi
     $reads = [LoginRequest::class];
     $sets = [];
     $tenant = Tenant::factory()->create(); // the rules read the company for their exists and unique checks
-    foreach (glob(app_path('Modules/*/Http/Requests/*.php')) ?: [] as $file) {
-        $class = 'App\\Modules\\'.basename(dirname($file, 3)).'\\Http\\Requests\\'.basename($file, '.php');
+    foreach (File::allFiles(app_path('Modules')) as $file) {
+        if (! str_contains($file->getRelativePath(), 'Http/Requests')) {
+            continue;
+        }
+        $class = 'App\\Modules\\'.str_replace('/', '\\', $file->getRelativePath()).'\\'.$file->getFilenameWithoutExtension();
         $request = new $class;
         if (! $request instanceof FormRequest || ! method_exists($request, 'rules')) {
             continue;
         }
         $fields = app(TenantContext::class)->run($tenant->id, fn (): array => (array) $request->rules());
         foreach ($fields as $field => $rules) {
-            if (preg_match('/(^|\.)password$/', (string) $field) === 1 && ! in_array($class, $reads, true)) {
+            if (preg_match('/password$/', (string) $field) === 1 && ! str_ends_with((string) $field, 'current_password') && ! in_array($class, $reads, true)) {
                 $sets[] = class_basename($class);
                 $shared = array_filter((array) $rules, fn ($rule) => $rule instanceof PasswordRule);
                 expect($shared)->not->toBe([], "{$class} {$field}");
@@ -216,4 +224,38 @@ it('SB-07 every form that sets a password uses the shared password rule', functi
         }
     }
     expect($sets)->toEqualCanonicalizing(['ChangePasswordRequest', 'RegisterRequest', 'ResetPasswordRequest', 'StoreUserRequest', 'UpdateUserRequest']);
+});
+
+it('SB-07 the user form sets no password, email or two-factor on the caller\'s own row, which «حسابي» guards with the current password (decision 62)', function () {
+    $companies = TwoCompanies::make();
+    $owner = $companies->a;
+    [$role, $second] = app(TenantContext::class)->run((int) $owner->tenant_id, fn () => [
+        (int) Role::where('key', 'owner')->value('id'),
+        User::factory()->role('owner')->create(['two_factor_secret' => 'SECONDKEY', 'two_factor_confirmed_at' => now()]),
+    ]);
+    app(TenantContext::class)->run((int) $owner->tenant_id, fn () => $owner->forceFill(['two_factor_secret' => 'OWNERKEY', 'two_factor_confirmed_at' => now()])->save());
+    $form = ['name' => $owner->name, 'email' => $owner->email, 'role_id' => $role];
+    $stored = fn (User $user) => User::forSignIn()->findOrFail($user->id);
+    $as = function (User $user) {
+        Auth::forgetGuards();
+
+        return actingAs($user, 'web');
+    };
+    $hash = $stored($owner)->password;
+
+    $as($owner)->putJson("/api/v1/users/{$owner->id}", [...$form, 'password' => 'Taken-Over-2026', 'password_confirmation' => 'Taken-Over-2026'])
+        ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(['password']);
+    $as($owner)->putJson("/api/v1/users/{$owner->id}", [...$form, 'email' => 'thief@evil.test'])
+        ->assertStatus(422)->assertJsonValidationErrors(['email']);
+    $as($owner)->deleteJson("/api/v1/users/{$owner->id}/two-factor")->assertForbidden()->assertJsonPath('code', 'forbidden');
+    expect($stored($owner)->password)->toBe($hash)->and($stored($owner)->email)->toBe($owner->email)
+        ->and($stored($owner)->two_factor_confirmed_at)->not->toBeNull();
+
+    // The same email in another case, and a save without a password, still work on the own row.
+    $as($owner)->putJson("/api/v1/users/{$owner->id}", [...$form, 'name' => 'سامي', 'email' => strtoupper($owner->email)])->assertOk();
+    // Another owner's row is unchanged: a new password and a two-factor reset.
+    $as($owner)->putJson("/api/v1/users/{$second->id}", ['name' => $second->name, 'email' => $second->email, 'role_id' => $role,
+        'password' => 'Nour-Pass-2026', 'password_confirmation' => 'Nour-Pass-2026'])->assertOk();
+    $as($owner)->deleteJson("/api/v1/users/{$second->id}/two-factor")->assertOk();
+    expect($stored($second)->two_factor_confirmed_at)->toBeNull();
 });

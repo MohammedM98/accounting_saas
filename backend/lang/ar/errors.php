@@ -83,4 +83,8 @@ return [
 
     // Not a code: the field message of password_weak for a password over 72 bytes (decision 48).
     'password_too_long' => 'كلمة المرور طويلة جداً، الحد 72 حرفاً إنجليزياً أو 36 حرفاً عربياً',
+
+    // Not codes: the field messages of validation_failed on the caller's own row of the user form (decision 62).
+    'own_password' => 'غيّر كلمة مرورك من «حسابي»',
+    'own_email' => 'لا يتغير بريدك من هنا',
 ];

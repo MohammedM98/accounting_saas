@@ -45,7 +45,7 @@ function row(int $id): array
     return (array) DB::table('users')->where('id', $id)->first([
         'tenant_id', 'is_owner', 'is_platform_owner', 'is_active', 'email_verified_at', 'two_factor_secret',
         'two_factor_recovery_codes', 'two_factor_confirmed_at', 'failed_login_count', 'locked_until', 'remember_token',
-        'last_login_at', 'role_id', 'branch_id', 'email',
+        'last_login_at', 'role_id', 'branch_id', 'email', 'name', 'phone',
     ]);
 }
 
@@ -80,13 +80,13 @@ it('SB-04 ignores tenant_id, is_owner and is_platform_owner on the user routes',
     // PUT /api/v1/users/{id}: only the listed fields change.
     signedAs($owner)->putJson("/api/v1/users/{$id}", [...$form, 'name' => 'ليلى', 'role_id' => $viewer,
         'password' => null, 'password_confirmation' => null, ...planted($companies->b)])->assertOk();
-    expect(row($id))->toBe([...$created, 'role_id' => $viewer]);
+    expect(row($id))->toBe([...$created, 'role_id' => $viewer, 'name' => 'ليلى'])->and(row(999_999))->toBe([]);
 
     // PUT /api/v1/me: the profile takes the name and the phone; not the email, the role, the branch or a flag.
     $before = row($owner->id);
     signedAs($owner)->putJson('/api/v1/me', ['name' => 'سامي', 'phone' => null, 'email' => 'taken@evil.test',
         'role_id' => $viewer, 'branch_id' => null, ...planted($companies->b)])->assertOk();
-    expect(row($owner->id))->toBe($before);
+    expect(row($owner->id))->toBe([...$before, 'name' => 'سامي', 'phone' => null]);
 });
 
 it('SB-04 the user model fills only the fields of the user form', function () {
