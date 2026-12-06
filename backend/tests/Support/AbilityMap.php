@@ -1,0 +1,139 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Modules\Core\Models\Role;
+use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\SessionTerminator;
+use App\Modules\Core\Services\TwoFactorService;
+use App\Support\TenantContext;
+use Closure;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * SB-02 (docs/rules.md): for every route of route:list under /api/v1, but the public list of SB-01
+ * and /api/v1/platform, the abilities of conventions C5 that let a user call it, and a call that
+ * succeeds for a user who holds one. AuthorizationTest calls each route as a user of each of the four
+ * roles: a role holding one of the abilities in config/abilities.php gets success, any other role 403
+ * forbidden. It fails on a route with no line here, so a package cannot add a route without its
+ * ability: each package's P6 step adds its routes.
+ *
+ * The abilities of a line are those its policy method accepts (any of them). A route of the
+ * signed-in user's own account needs no ability (tests/Arch/PolicyTest.php, OWN_ROUTES): its line
+ * is signedIn() and every role succeeds.
+ *
+ * @phpstan-type AbilityCase array{abilities: list<string>, path: array<string, int|string>, body: array<string, mixed>, sees?: Closure(TestResponse<Response>, string): bool}
+ */
+final class AbilityMap
+{
+    /** The abilities of a route that needs only a session. */
+    public const SIGNED_IN = [];
+
+    /**
+     * Keyed "METHOD /uri" as route:list prints the route. Each line is called with the calling user
+     * and another user of the same company (a viewer) that the user routes act on, and sets up the
+     * state its call needs.
+     *
+     * @return array<string, Closure(User, User): AbilityCase>
+     */
+    public static function routes(): array
+    {
+        return [
+            // PK-01: the signed-in user's own account.
+            'POST /api/v1/logout' => fn () => self::signedIn(),
+            'GET /api/v1/me' => fn () => self::signedIn(),
+            'POST /api/v1/email/verification-notification' => fn () => self::signedIn(),
+            // PK-02: the roles are read by S1-10 (roles.view) and by the user form (users.manage).
+            'GET /api/v1/roles' => fn () => self::needs(['roles.view', 'users.manage']),
+            // PK-02: the users list is the owner's, and the accountant reads names for the user filter of S1-13.
+            'GET /api/v1/users' => fn () => self::needs(['users.manage', 'audit.view'], sees: fn (TestResponse $r, string $role) => $role !== 'accountant'
+                || array_filter((array) $r->json('data'), fn (array $row) => array_keys($row) !== ['id', 'name']) === []),
+            'POST /api/v1/users' => fn (User $caller) => self::needs(['users.manage'], body: ['name' => 'ليلى حداد', 'email' => 'layla@nour.test',
+                'role_id' => self::roleOf($caller, 'viewer'), 'password' => 'Layla-Pass-2026', 'password_confirmation' => 'Layla-Pass-2026']),
+            'GET /api/v1/users/{user}' => fn (User $caller, User $target) => self::needs(['users.manage'], ['user' => $target->id]),
+            'PUT /api/v1/users/{user}' => fn (User $caller, User $target) => self::needs(['users.manage'], ['user' => $target->id],
+                ['name' => 'هالة يوسف', 'email' => $target->email, 'role_id' => self::roleOf($caller, 'viewer')]),
+            'POST /api/v1/users/{user}/deactivate' => fn (User $caller, User $target) => self::needs(['users.manage'], ['user' => self::active($target, true)]),
+            'POST /api/v1/users/{user}/activate' => fn (User $caller, User $target) => self::needs(['users.manage'], ['user' => self::active($target, false)]),
+            'DELETE /api/v1/users/{user}/two-factor' => function (User $caller, User $target) {
+                IsolationMap::twoFactorOn($target);
+
+                return self::needs(['users.manage'], ['user' => $target->id]);
+            },
+            // PK-02: two-factor of the caller's own account; each line sets up the state its route needs.
+            'POST /api/v1/me/two-factor' => function (User $caller) {
+                self::twoFactorOff($caller);
+
+                return self::signedIn(body: ['current_password' => TwoCompanies::PASSWORD]);
+            },
+            'POST /api/v1/me/two-factor/confirm' => function (User $caller) {
+                self::twoFactorOff($caller);
+
+                return self::signedIn(body: ['code' => IsolationMap::codeOf(app(TwoFactorService::class)->start($caller)['setup_key'])]);
+            },
+            'POST /api/v1/me/two-factor/recovery-codes' => function (User $caller) {
+                IsolationMap::twoFactorOn($caller);
+
+                return self::signedIn(body: ['current_password' => TwoCompanies::PASSWORD]);
+            },
+            'DELETE /api/v1/me/two-factor' => function (User $caller) {
+                IsolationMap::twoFactorOn($caller);
+
+                return self::signedIn(body: ['current_password' => TwoCompanies::PASSWORD]);
+            },
+            // PK-02: the profile, the password and the sessions of the caller's own account.
+            'PUT /api/v1/me' => fn () => self::signedIn(body: ['name' => 'سامي خليل']),
+            'PUT /api/v1/me/password' => fn () => self::signedIn(body: ['current_password' => TwoCompanies::PASSWORD,
+                'password' => TwoCompanies::PASSWORD, 'password_confirmation' => TwoCompanies::PASSWORD]),
+            'GET /api/v1/me/sessions' => fn () => self::signedIn(),
+            'DELETE /api/v1/me/sessions/{id}' => fn (User $caller) => self::signedIn(['id' => SessionTerminator::hash(IsolationMap::sessionOf($caller, "session-of-{$caller->id}"))]),
+            'DELETE /api/v1/me/sessions' => fn () => self::signedIn(),
+        ];
+    }
+
+    /**
+     * A route that a user holding any of $abilities may call.
+     *
+     * @param  list<string>  $abilities
+     * @param  array<string, int|string>  $path
+     * @param  array<string, mixed>  $body
+     * @param  (Closure(TestResponse<Response>, string): bool)|null  $sees  checks a successful answer, given the caller's role
+     * @return AbilityCase
+     */
+    public static function needs(array $abilities, array $path = [], array $body = [], ?Closure $sees = null): array
+    {
+        return ['abilities' => $abilities, 'path' => $path, 'body' => $body] + ($sees ? ['sees' => $sees] : []);
+    }
+
+    /**
+     * A route of the signed-in user's own account: every role succeeds.
+     *
+     * @param  array<string, int|string>  $path
+     * @param  array<string, mixed>  $body
+     * @return AbilityCase
+     */
+    public static function signedIn(array $path = [], array $body = []): array
+    {
+        return self::needs(self::SIGNED_IN, $path, $body);
+    }
+
+    private static function roleOf(User $user, string $key): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, fn () => (int) Role::query()->where('key', $key)->value('id'));
+    }
+
+    /** Sets $user switched on or off, whatever an earlier line left, and answers the id. */
+    private static function active(User $user, bool $active): int
+    {
+        User::forSignIn()->whereKey($user->id)->update(['is_active' => $active]);
+
+        return $user->id;
+    }
+
+    /** Turns two-factor off for $user, whatever an earlier line left. */
+    private static function twoFactorOff(User $user): void
+    {
+        User::forSignIn()->whereKey($user->id)->update(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null]);
+    }
+}
