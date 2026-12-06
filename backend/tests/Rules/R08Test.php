@@ -5,7 +5,6 @@ namespace Tests\Rules\R08;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Notifications\VerifyEmail;
-use App\Support\PublicRoutes;
 use App\Support\Rules\TenantRules;
 use App\Support\TenantContext;
 use Closure;
@@ -19,6 +18,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use LogicException;
+use Tests\Support\ApiRoutes;
 use Tests\Support\IsolationMap;
 use Tests\Support\TwoCompanies;
 
@@ -58,24 +58,14 @@ function isolationFailures(TwoCompanies $companies, array $map): array
             $mailed[] = $address->getAddress();
         }
     });
-    $failures = $walked = [];
-    foreach (Route::getRoutes()->getRoutes() as $route) {
-        if (! str_starts_with($route->uri(), 'api/v1/') || preg_match('#^api/v1/platform(/|$)#', $route->uri())) {
-            continue;
-        }
-        foreach (array_diff($route->methods(), ['HEAD']) as $method) {
-            $name = "{$method} /{$route->uri()}";
-            if (in_array($name, PublicRoutes::LIST, true)) {
-                continue;
-            }
-            $walked[] = $name;
-            $failure = isset($map[$name]) ? callAsB($companies, $method, $route, $map[$name]($companies), $mailed) : 'is missing from tests/Support/IsolationMap.php';
-            if ($failure !== null) {
-                $failures[] = "{$name} {$failure}";
-            }
+    $failures = [];
+    foreach (ApiRoutes::walked() as $name => [$method, $route]) {
+        $failure = isset($map[$name]) ? callAsB($companies, $method, $route, $map[$name]($companies), $mailed) : 'is missing from tests/Support/IsolationMap.php';
+        if ($failure !== null) {
+            $failures[] = "{$name} {$failure}";
         }
     }
-    foreach (array_diff(array_keys($map), $walked) as $line) {
+    foreach (array_diff(array_keys($map), array_keys(ApiRoutes::walked())) as $line) {
         $failures[] = "{$line} is in tests/Support/IsolationMap.php but is no route of the test";
     }
 
@@ -128,18 +118,12 @@ function callAsB(TwoCompanies $companies, string $method, RouteDefinition $route
     return $problems === [] ? null : implode('; ', $problems);
 }
 
-/** Routes in the /api/v1 group that live only for this test, built by $routes. */
-function testRoutes(Closure $routes): void
-{
-    Route::middleware('api')->prefix('api/v1')->group(fn () => Route::middleware(PublicRoutes::GROUP)->group($routes));
-}
-
 it('R-08 every route answers 404 or empty to another company', function () {
     expect(isolationFailures(TwoCompanies::make(), IsolationMap::routes()))->toBe([]);
 });
 
 it('R-08 a route missing from the map fails', function () {
-    testRoutes(fn () => Route::get('test/r08/branches/{branch}', fn (Branch $branch) => new JsonResource(['id' => $branch->id])));
+    ApiRoutes::addForTest(fn () => Route::get('test/r08/branches/{branch}', fn (Branch $branch) => new JsonResource(['id' => $branch->id])));
 
     expect(isolationFailures(TwoCompanies::make(), IsolationMap::routes()))
         ->toBe(['GET /api/v1/test/r08/branches/{branch} is missing from tests/Support/IsolationMap.php']);
@@ -153,7 +137,7 @@ it('R-08 a map line with no route fails', function () {
 });
 
 it('R-08 checks each kind of answer and finds the routes that answer with company A', function () {
-    testRoutes(function () {
+    ApiRoutes::addForTest(function () {
         // Isolated: bound inside the company, filtered inside it, validated inside it.
         Route::get('test/r08/branches/{branch}', fn (Branch $branch) => new JsonResource(['id' => $branch->id]));
         Route::get('test/r08/branches', fn () => JsonResource::collection(Branch::query()->whereKey(request()->query('filter')['id'] ?? null)->get()));

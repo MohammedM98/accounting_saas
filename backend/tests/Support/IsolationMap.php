@@ -91,7 +91,7 @@ final class IsolationMap
     }
 
     /** Turns two-factor on for $user, whatever an earlier line left. */
-    private static function twoFactorOn(User $user): void
+    public static function twoFactorOn(User $user): void
     {
         app(TenantContext::class)->run((int) $user->tenant_id, fn () => User::query()->findOrFail($user->id)->forceFill([
             'two_factor_secret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', 'two_factor_recovery_codes' => json_encode(['k3v9q-7xw2m']),
@@ -99,7 +99,7 @@ final class IsolationMap
     }
 
     /** A row of `sessions` for $user with the session id $id, written once whatever an earlier line left. */
-    private static function sessionOf(User $user, string $id): string
+    public static function sessionOf(User $user, string $id): string
     {
         DB::table('sessions')->insertOrIgnore(['id' => $id, 'user_id' => $user->id, 'ip_address' => '10.0.0.1',
             'user_agent' => null, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
@@ -108,7 +108,7 @@ final class IsolationMap
     }
 
     /** The code an authenticator app with $secret shows now. */
-    private static function codeOf(string $secret): string
+    public static function codeOf(string $secret): string
     {
         return app(Google2FA::class)->oathTotp($secret, intdiv(now()->getTimestamp(), 30));
     }
