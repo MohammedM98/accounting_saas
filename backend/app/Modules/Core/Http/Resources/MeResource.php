@@ -41,6 +41,9 @@ final class MeResource extends JsonResource
             'is_platform_owner' => (bool) $user->is_platform_owner,
             'email_verified_at' => $user->email_verified_at?->toIso8601ZuluString(),
             'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
+            // The moment it was turned on, which S1-07 shows (decision 58); a date, not a secret, named apart from
+            // the hidden column, which SB-08 keeps out of every answer.
+            'two_factor_enabled_at' => $user->two_factor_confirmed_at?->toIso8601ZuluString(),
             'role' => $user->role === null ? null : ['key' => $user->role->key, 'name_ar' => $user->role->name_ar],
         ];
     }

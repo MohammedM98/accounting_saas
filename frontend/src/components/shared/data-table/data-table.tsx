@@ -13,19 +13,19 @@ import { useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { StateBlock } from '@/components/shared/state-block';
-import { StatusBadge } from '@/components/shared/status-badge';
+import { STATUS_STATES, StatusBadge } from '@/components/shared/status-badge';
 import * as Button from '@/components/ui/button';
 import * as Checkbox from '@/components/ui/checkbox';
 import * as CompactButton from '@/components/ui/compact-button';
 import * as Dropdown from '@/components/ui/dropdown';
 import * as Table from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { formatDate } from '@/lib/date';
+import { formatDate, formatMoment } from '@/lib/date';
 import { formatMoney, type Money } from '@/lib/money';
 import { useMe } from '@/lib/permissions';
 import { cn } from '@/utils/cn';
 import { BulkBar, type BulkAction } from './bulk-bar';
-import { BASE_PLACES, isFilterParam, listQuery, valueAt, WIDTH, type Column, type Currency, type DataSource, type ListAnswer } from './columns';
+import { BASE_PLACES, isFilterParam, listQuery, valueAt, WIDTH, type Column, type Currency, type DataSource, type ListAnswer, type WholeAnswer } from './columns';
 import { Pager, PER_PAGE } from './pager';
 
 // DataTable, part 1 (conventions C6 "Tables", ui-prompts UI-4): AlignUI's table.tsx driven by
@@ -79,13 +79,15 @@ function Amount({ value, currency, withCode }: { value: Money; currency: Currenc
 function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<Row>; row: Row; base: Currency; inLink?: boolean }) {
   const value = valueAt(row, column.key);
   if (column.type === 'actions') return null; // The row menu: PK-00-P4-16.
-  if (value === null || value === '') return <span className='text-text-soft-400'>—</span>;
+  if (value === null || value === '' || value === false) return <span className='text-text-soft-400'>—</span>;
   if (column.type === 'money') {
     const perRow = typeof column.currency === 'function' ? column.currency(row) : null;
     return <Amount value={value as Money} currency={perRow ?? base} withCode={perRow !== null} />;
   }
   if (column.type === 'date') return <span className='num'>{formatDate(value as string)}</span>;
-  if (column.type === 'status' && column.status) return <StatusBadge kind={column.status} state={value as never} />;
+  if (column.type === 'moment') return <span className='num'>{formatMoment(value as string)}</span>;
+  // A yes/no status (`is_current`) shows its kind's one word when true, "—" when false.
+  if (column.type === 'status' && column.status) return <StatusBadge kind={column.status} state={(value === true ? STATUS_STATES[column.status][0] : value) as never} />;
   const text = column.type === 'code' ? (
     <bdi dir='ltr' className='num text-text-strong-950'>
       {String(value)}
@@ -248,9 +250,12 @@ export function DataTable<Row extends { id: number | string }>({
   const page = pagination.pageIndex + 1;
   const list = useQuery({
     queryKey: [...source.queryKey, source.params ?? {}, { page, perPage: pagination.pageSize, sort, filters }],
-    queryFn: () => api.get<ListAnswer<Row>>(`${source.endpoint}?${listQuery(page, pagination.pageSize, sort, source.params, filters)}`),
+    queryFn: () => api.get<ListAnswer<Row> | WholeAnswer<Row>>(`${source.endpoint}?${listQuery(page, pagination.pageSize, sort, source.params, filters)}`),
     placeholderData: keepPreviousData,
   });
+  // A whole list (no `meta`) is one page of all its rows, with no pager.
+  const paged = list.data?.meta !== undefined;
+  const meta: ListAnswer<Row>['meta'] | undefined = list.data && (list.data.meta ?? { page: 1, per_page: Math.max(1, list.data.data.length), total: list.data.data.length });
 
   // Ticking is kept for the current page only: a new page, size, sort or filter starts with none.
   const pageKey = JSON.stringify([page, pagination.pageSize, sort, filterKey]);
@@ -280,7 +285,7 @@ export function DataTable<Row extends { id: number | string }>({
     manualPagination: true,
     enableMultiSort: false,
     enableSortingRemoval: false,
-    rowCount: list.data?.meta.total ?? 0,
+    rowCount: meta?.total ?? 0,
     state: { sorting, pagination },
     // A new sort starts again from the first page.
     onSortingChange: (updater) => {
@@ -291,7 +296,7 @@ export function DataTable<Row extends { id: number | string }>({
   });
 
   // A page past the end (rows were removed meanwhile): back to the last page there is.
-  const answered = list.data?.meta;
+  const answered = meta;
   const last = answered ? Math.max(1, Math.ceil(answered.total / answered.per_page)) : 1;
   if (answered && answered.page > last && pagination.pageIndex === answered.page - 1) setPagination({ ...pagination, pageIndex: last - 1 });
 
@@ -308,8 +313,7 @@ export function DataTable<Row extends { id: number | string }>({
       />
     );
   }
-  const answer = list.data!;
-  if (answer.meta.total === 0) return <StateBlock state='empty' text={t(empty.text)} action={empty.action} />;
+  if (meta!.total === 0) return <StateBlock state='empty' text={t(empty.text)} action={empty.action} />;
 
   const rows = table.getRowModel().rows;
   const header = (column: Column<Row>) => (
@@ -337,7 +341,7 @@ export function DataTable<Row extends { id: number | string }>({
   const shown = visible.filter((c) => c.type !== 'actions');
   const amount = shown.slice(3).find((c) => c.type === 'money');
   const open = (row: Row) => rowHref && void navigate(rowHref(row));
-  const sums = totals ? answer.meta.totals : undefined;
+  const sums = totals ? meta!.totals : undefined;
   // A sum is shown for a money column in the base currency only: a column of mixed currencies has none.
   const summed = (column: Column<Row>) => column.type === 'money' && typeof column.currency !== 'function' && sums?.[column.key] !== undefined;
   const labelAt = visible.findIndex((column) => !summed(column));
@@ -536,13 +540,15 @@ export function DataTable<Row extends { id: number | string }>({
         />
       )}
 
-      <Pager
-        page={page}
-        perPage={pagination.pageSize}
-        total={answer.meta.total}
-        onPage={(n) => table.setPageIndex(n - 1)}
-        onPerPage={(n) => setPagination({ pageIndex: 0, pageSize: n })}
-      />
+      {paged && (
+        <Pager
+          page={page}
+          perPage={pagination.pageSize}
+          total={meta!.total}
+          onPage={(n) => table.setPageIndex(n - 1)}
+          onPerPage={(n) => setPagination({ pageIndex: 0, pageSize: n })}
+        />
+      )}
     </div>
   );
 }

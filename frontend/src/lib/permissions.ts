@@ -52,6 +52,8 @@ export type Me = {
     is_platform_owner: boolean;
     email_verified_at: string | null;
     two_factor_enabled: boolean;
+    /** When two-factor was turned on, a UTC moment; null while it is off (decision 58). */
+    two_factor_enabled_at: string | null;
     /** Null for the platform owner, who has no company role. */
     role: { key: RoleKey; name_ar: string } | null;
   };

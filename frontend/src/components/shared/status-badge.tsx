@@ -17,6 +17,7 @@ export const STATUS_STATES = {
   subscription: ['trial', 'active', 'expired', 'suspended'],
   user: ['active', 'inactive'],
   record: ['active', 'inactive'],
+  session: ['current'],
 } as const;
 
 export type StatusKind = keyof typeof STATUS_STATES;
@@ -49,6 +50,7 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   expired: 'problem',
   suspended: 'problem',
   inactive: 'quiet',
+  current: 'done',
 };
 
 const LOOK = {
