@@ -10,6 +10,7 @@ use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Route as RouteDefinition;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -38,7 +39,8 @@ uses(RefreshDatabase::class);
 afterEach(fn () => app(TenantContext::class)->clear());
 
 /**
- * One company with a user of each role, keyed by role, and a viewer that the user routes act on.
+ * One company with a user of each role of config/abilities.php, keyed by role (the registering owner
+ * for owner), and a viewer that the user routes act on.
  *
  * @return array{0: array<string, User>, 1: User}
  */
@@ -51,9 +53,12 @@ function oneCompany(): array
     $member = fn (string $role, string $email) => app(TenantContext::class)->run((int) $owner->tenant_id,
         fn () => User::factory()->role($role)->create(['email' => $email, 'password' => Hash::make(TwoCompanies::PASSWORD)]));
 
-    return [['owner' => $owner, 'accountant' => $member('accountant', 'accountant@nour.test'),
-        'data_entry' => $member('data_entry', 'entry@nour.test'), 'viewer' => $member('viewer', 'viewer@nour.test')],
-        $member('viewer', 'target@nour.test')];
+    $roles = [];
+    foreach (Abilities::roles() as $role) {
+        $roles[$role] = $role === 'owner' ? $owner : $member($role, "{$role}@nour.test");
+    }
+
+    return [$roles, $member('viewer', 'target@nour.test')];
 }
 
 /**
@@ -77,7 +82,7 @@ function authorizationFailures(array $map): array
             continue;
         }
         foreach ($roles as $role => $caller) {
-            $failure = callAs($name, $role, $caller, $method, $route->uri(), $map[$name]($caller, $target));
+            $failure = callAs($name, $role, $caller, $method, $route, $map[$name]($caller, $target));
             if ($failure !== null) {
                 $failures[] = "{$name} {$failure}";
             }
@@ -91,11 +96,11 @@ function authorizationFailures(array $map): array
 }
 
 /**
- * Calls $uri as $caller, and answers what went wrong, or null.
+ * Calls $route as $caller, and answers what went wrong, or null.
  *
  * @param  array<string, mixed>  $case
  */
-function callAs(string $name, string $role, User $caller, string $method, string $uri, array $case): ?string
+function callAs(string $name, string $role, User $caller, string $method, RouteDefinition $route, array $case): ?string
 {
     if ($unknown = array_diff($case['abilities'], Abilities::all())) {
         return 'names '.implode(', ', $unknown).', which is no ability of config/abilities.php';
@@ -104,7 +109,10 @@ function callAs(string $name, string $role, User $caller, string $method, string
         return 'needs no ability but is no route of the user\'s own account (AbilityMap::OWN_ROUTES)';
     }
     $allowed = $case['abilities'] === AbilityMap::SIGNED_IN || array_intersect($case['abilities'], Abilities::forRole($role)) !== [];
-    $path = '/'.preg_replace_callback('/\{(\w+)\??\}/', fn ($m) => (string) ($case['path'][$m[1]] ?? "{{$m[1]}}"), $uri);
+    if ($missing = array_diff($route->parameterNames(), array_keys($case['path']))) {
+        return 'has no value for {'.implode('}, {', $missing).'}';
+    }
+    $path = '/'.preg_replace_callback('/\{(\w+)\??\}/', fn ($m) => (string) $case['path'][$m[1]], $route->uri());
 
     Auth::forgetGuards();
     actingAs($caller, 'web');

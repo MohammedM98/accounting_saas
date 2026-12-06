@@ -61,6 +61,7 @@ final class AbilityMap
             // PK-02: the users list is the owner's, and the accountant reads names for the user filter of S1-13.
             'GET /api/v1/users' => fn () => self::needs(['users.manage', 'audit.view'], sees: fn (TestResponse $r, string $role) => $role !== 'accountant'
                 || array_filter((array) $r->json('data'), fn (array $row) => array_keys($row) !== ['id', 'name']) === []),
+            // PK-10: the company has five users before this call; a plan limit below six seats would answer 409 here.
             'POST /api/v1/users' => fn (User $caller) => self::needs(['users.manage'], body: ['name' => 'ليلى حداد', 'email' => 'layla@nour.test',
                 'role_id' => self::roleOf($caller, 'viewer'), 'password' => 'Layla-Pass-2026', 'password_confirmation' => 'Layla-Pass-2026']),
             'GET /api/v1/users/{user}' => fn (User $caller, User $target) => self::needs(['users.manage'], ['user' => $target->id]),
