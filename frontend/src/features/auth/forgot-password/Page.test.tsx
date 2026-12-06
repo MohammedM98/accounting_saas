@@ -123,6 +123,10 @@ describe('S1-03 Forgot password', () => {
     // Carried in the history state, not the address: the email stays out of the URL and server logs.
     expect(router.state.location.search).toBe('');
     expect(email()).toHaveValue(KNOWN);
+    // And it leaves the history entry once the field holds it.
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect(router.state.location.pathname).toBe('/forgot-password');
+    expect(email()).toHaveValue(KNOWN);
   });
 
   it('opens with an empty email, focused, when no email was typed on S1-01', async () => {

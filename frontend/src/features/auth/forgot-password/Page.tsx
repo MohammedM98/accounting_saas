@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { RiMailSendLine } from '@remixicon/react';
+import { RiMailLine } from '@remixicon/react';
 import { useEffect, useRef, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { FormField } from '@/components/shared/form-field';
 import { AuthPage } from '@/components/shared/layout/auth-page';
 import * as Alert from '@/components/ui/alert';
@@ -25,14 +25,27 @@ function carriedEmail(state: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+/** A 422 on the email shows beside it; anything else (429, offline, 500) shows at the top. */
+function fieldMessage(error: unknown): string | undefined {
+  return error instanceof ApiError && error.status === 422 ? error.errors.email?.[0] : undefined;
+}
+
 export function ForgotPasswordPage() {
   const { t } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
   const sending = useSendResetLink();
   const form = useForm<ForgotPasswordValues>({
     resolver: zodResolver(forgotPasswordSchema(t)),
     defaultValues: { email: carriedEmail(location.state) },
   });
+
+  // Once the field holds it, the email leaves the history entry, so Back, Forward or a restored
+  // session on a shared computer does not bring it back.
+  const carried = location.state !== null && location.state !== undefined;
+  useEffect(() => {
+    if (carried) void navigate('.', { replace: true, state: null });
+  }, [carried, navigate]);
 
   // The field to focus after a refusal: only once the fieldset is enabled again, since a disabled
   // input cannot take focus.
@@ -53,7 +66,7 @@ export function ForgotPasswordPage() {
     setFocusNext(false);
     sending.mutate(values, {
       onError: (error) => {
-        const message = error instanceof ApiError && error.status === 422 ? error.errors.email?.[0] : undefined;
+        const message = fieldMessage(error);
         if (!message) return;
         form.setError('email', { type: 'server', message });
         setFocusNext(true);
@@ -62,23 +75,21 @@ export function ForgotPasswordPage() {
   });
 
   const failure = sending.error;
-  // A 422 on the email shows beside it; anything else (429, offline, 500) at the top.
-  const besideField = failure instanceof ApiError && failure.status === 422 && Boolean(failure.errors.email?.[0]);
 
   return (
     <AuthPage
       title={t('auth.forgot.title')}
       line={sent ? undefined : t('auth.forgot.line')}
-      message={failure && !besideField && !sent ? <FailureAlert error={failure} /> : undefined}
+      message={failure && !fieldMessage(failure) ? <FailureAlert error={failure} /> : undefined}
       footer={
-        <LinkButton.Root asChild variant='primary' size='medium'>
+        <LinkButton.Root asChild variant='gray' size='medium'>
           <Link to='/login'>{t('auth.forgot.back')}</Link>
         </LinkButton.Root>
       }
     >
       {sent ? (
         <Alert.Root ref={done} tabIndex={-1} role='status' variant='lighter' status='success' size='small'>
-          <Alert.Icon as={RiMailSendLine} />
+          <Alert.Icon as={RiMailLine} />
           {t('auth.forgot.sent')}
         </Alert.Root>
       ) : (
