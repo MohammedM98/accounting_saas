@@ -19,7 +19,7 @@ import { formatMoment } from '@/lib/date';
 import { useMe, type Me } from '@/lib/permissions';
 import { ErrorPage } from '@/app/errors/ErrorPage';
 import { FailureAlert } from '@/features/auth/failure';
-import { useRoles, type Role } from '../list/api';
+import { useRoles, type Role } from '@/features/roles/api';
 import { branchOptions, useSaveUser, useUser, useUserAction, type UserRecord } from './api';
 import { NO_BRANCH, userSchema, type UserForm, type UserValues } from './schema';
 

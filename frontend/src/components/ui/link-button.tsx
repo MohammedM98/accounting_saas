@@ -19,7 +19,7 @@ export const linkButtonVariants = tv({
       // hover
       'hover:decoration-current',
       // focus
-      'focus:outline-hidden focus-visible:underline',
+      'focus:outline-hidden focus-visible:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
       // disabled
       'disabled:pointer-events-none disabled:text-text-disabled-300 disabled:no-underline',
     ],

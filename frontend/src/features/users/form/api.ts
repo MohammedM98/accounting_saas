@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { rolesQueryKey } from '@/features/roles/api';
 import { api } from '@/lib/api';
 import type { Me } from '@/lib/permissions';
 import { usersQueryKey, type User } from '../list/api';
@@ -26,7 +27,7 @@ export function useSaveUser(id: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (values: UserValues) => (id === undefined ? api.post<{ data: UserRecord }>('/api/v1/users', values) : api.put<{ data: UserRecord }>(`/api/v1/users/${id}`, values)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: usersQueryKey }),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: usersQueryKey }), queryClient.invalidateQueries({ queryKey: rolesQueryKey })]),
   });
 }
 
@@ -38,6 +39,7 @@ export function useUserAction(id: string) {
       action === 'reset-two-factor' ? api.delete<{ data: UserRecord }>(`/api/v1/users/${id}/two-factor`) : api.post<{ data: UserRecord }>(`/api/v1/users/${id}/${action}`),
     onSuccess: (answer) => {
       queryClient.setQueryData(userQueryKey(id), answer);
+      void queryClient.invalidateQueries({ queryKey: rolesQueryKey });
       void queryClient.invalidateQueries({
         queryKey: usersQueryKey,
         predicate: (query) => query.queryKey[1] !== 'one',
