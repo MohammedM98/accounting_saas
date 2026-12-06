@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { rolesQueryKey } from '@/features/roles/api';
 
 // The calls of S1-08 part 5. The list itself is DataTable's (`GET /api/v1/users`, paged, sorted and
 // filtered on the server); after switching a user off or on the list is read again, so the badge
@@ -26,6 +27,6 @@ export function useSetActive() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ user, active }: { user: User; active: boolean }) => api.post<{ data: User }>(`/api/v1/users/${user.id}/${active ? 'activate' : 'deactivate'}`),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: usersQueryKey }),
+    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: usersQueryKey }), queryClient.invalidateQueries({ queryKey: rolesQueryKey })]),
   });
 }

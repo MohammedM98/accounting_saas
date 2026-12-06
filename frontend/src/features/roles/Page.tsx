@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { CheckMatrix } from '@/components/shared/layout/check-matrix';
+import { CheckMatrix } from '@/components/shared/data-table/check-matrix';
+import { ListPage } from '@/components/shared/layout/list-page';
 import { PageHeader } from '@/components/shared/page-header';
 import { StateBlock } from '@/components/shared/state-block';
 import * as LinkButton from '@/components/ui/link-button';
@@ -8,7 +9,7 @@ import { holds, useMe, type Ability, type RoleKey } from '@/lib/permissions';
 import { useRoles, type Role } from './api';
 
 // S1-10 Roles and what each may do (docs/screens/S1.md), read-only: a row per ability of conventions
-// C5 under four headings (decision 60), a column per role, each cell "نعم" with a check or "—". The
+// C5 under four headings (decision 60), drawn by CheckMatrix on ListPage (decision 61), a column per role, each cell "نعم" with a check or "—". The
 // header of each role shows its active users, linked to S1-08 filtered by the role for a user who may
 // open that list. A phone shows one card per role with what it may do. Nothing here changes a role
 // (plan A9): there is no write route.
@@ -78,12 +79,14 @@ export function RolesPage() {
   const ordered = roles.data && ROLE_ORDER.flatMap((key) => roles.data.filter((role) => role.key === key));
 
   return (
-    <div className='flex flex-1 flex-col gap-4'>
-      <PageHeader title={t('roles.title')} line={t('roles.line')} />
-      {roles.error ? (
+    <ListPage
+      header={<PageHeader title={t('roles.title')} line={t('roles.line')} />}
+      table={
+        // A failed background read keeps the matrix already shown.
+        !ordered && roles.error ? (
         <StateBlock state='error' message={t('roles.error')} onRetry={() => void roles.refetch()} retrying={roles.isFetching} />
       ) : !ordered ? (
-        <StateBlock state='loading' shape='list' />
+        <StateBlock state='loading' shape='table' />
       ) : (
         <CheckMatrix
           label={t('roles.title')}
@@ -95,7 +98,8 @@ export function RolesPage() {
             rows: abilities.map((ability) => ({ key: ability, label: t(`roles.abilities.${ability}`), cells: ordered.map((role) => role.abilities.includes(ability)) })),
           }))}
         />
-      )}
-    </div>
+      )
+      }
+    />
   );
 }

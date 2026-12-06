@@ -7,7 +7,7 @@ import { cn } from '@/utils/cn';
 // StateBlock (conventions C6, ui-prompts UI-4): the loading, empty and error states every screen
 // shows in place of its data. One of the 14 shared components; the error pages of S1-14 sit on it.
 
-export type SkeletonShape = 'list' | 'form' | 'document' | 'report' | 'tree' | 'cards';
+export type SkeletonShape = 'list' | 'table' | 'form' | 'document' | 'report' | 'tree' | 'cards';
 
 export type StateBlockProps =
   | { state: 'loading'; shape: SkeletonShape }
@@ -66,6 +66,8 @@ const skeletons: Record<SkeletonShape, () => ReactNode> = {
       <Rows count={8} />
     </>
   ),
+  // A table with no search or filter above it (S1-10).
+  table: () => <Rows count={8} />,
   report: () => (
     <>
       <div className={cn(bar, 'h-9 w-full max-w-lg')} />

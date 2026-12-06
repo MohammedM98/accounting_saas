@@ -54,7 +54,7 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `input.tsx` | v4 | `&:not(&:has(input:focus))` written `&:not(:has(input:focus))`, as the line under it already was: the selector the CSS minifier rejected in the prototype (nested `&`); same meaning, and the minifier stays on |
 | `kbd.tsx` | v4 | — |
 | `label.tsx` | client | — |
-| `link-button.tsx` | v4, type, touch | — |
+| `link-button.tsx` | v4, type, touch | A visible focus ring (`PK-02-P4-08`): the starter showed focus only as an underline, which an underlined link already has |
 | `modal.tsx` | v4, rtl | The close button gets the Arabic label `ui.close` (it had none) |
 | `notification.tsx` | v4, rtl | Enters from and is swiped toward its end edge (`slide-in-from-end-full`; swipe left when right to left); the close label `'Close'` comes from `ar.json`; on a phone the closing notification slides out (the starter wrote `data-[state=open]` on that line) |
 | `notification-provider.tsx` | client | — |
