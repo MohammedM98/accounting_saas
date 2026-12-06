@@ -11,6 +11,7 @@ import * as LinkButton from '@/components/ui/link-button';
 import { ApiError } from '@/lib/api';
 import { FailureAlert, minutes } from '../failure';
 import { returnTarget } from '../login/api';
+import { useMe } from '@/lib/permissions';
 import { useChallenge } from './api';
 import { challengeSchema, type ChallengeField, type ChallengeValues } from './schema';
 
@@ -20,12 +21,18 @@ import { challengeSchema, type ChallengeField, type ChallengeValues } from './sc
 
 export function TwoFactorPage() {
   const location = useLocation();
+  const { data: me } = useMe();
   const [field, setField] = useState<ChallengeField>('code');
+  // One answer for both fields, so a 429 at the top stays when the user swaps to the other field.
+  const challenge = useChallenge();
   // The page to return to after the code, which S1-01 passed on; S1-01 gets it back with the user.
   const target = returnTarget(location.search);
   const to = target ? target.pathname + target.search + target.hash : '/';
   const login = target ? `/login?return=${encodeURIComponent(to)}` : '/login';
 
+  // Already signed in (the code was accepted in another tab): on to the page, as S1-01 does. Not while
+  // this page is signing in, which goes itself.
+  if (me && challenge.isIdle) return <Navigate to={to} replace />;
   if ((location.state as { pending?: unknown } | null)?.pending !== true) return <Navigate to={login} replace />;
 
   // Each swap starts its field afresh: empty, no error, focused.
@@ -33,6 +40,7 @@ export function TwoFactorPage() {
     <ChallengeForm
       key={field}
       field={field}
+      challenge={challenge}
       to={to}
       login={login}
       onSwap={() => setField((now) => (now === 'code' ? 'recovery_code' : 'code'))}
@@ -40,12 +48,11 @@ export function TwoFactorPage() {
   );
 }
 
-type FormProps = { field: ChallengeField; to: string; login: string; onSwap: () => void };
+type FormProps = { field: ChallengeField; challenge: ReturnType<typeof useChallenge>; to: string; login: string; onSwap: () => void };
 
-function ChallengeForm({ field, to, login, onSwap }: FormProps) {
+function ChallengeForm({ field, challenge, to, login, onSwap }: FormProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const challenge = useChallenge();
   const form = useForm<ChallengeValues>({
     resolver: zodResolver(challengeSchema(t, field)),
     defaultValues: { value: '' },
@@ -101,7 +108,7 @@ function ChallengeForm({ field, to, login, onSwap }: FormProps) {
             {t(code ? 'auth.twoFactor.useRecovery' : 'auth.twoFactor.useCode')}
           </LinkButton.Root>
           <LinkButton.Root asChild variant='gray' size='medium'>
-            <Link to='/login'>{t('auth.twoFactor.back')}</Link>
+            <Link to={login}>{t('auth.twoFactor.back')}</Link>
           </LinkButton.Root>
         </>
       }
@@ -109,7 +116,7 @@ function ChallengeForm({ field, to, login, onSwap }: FormProps) {
       <FormProvider {...form}>
         <form noValidate onSubmit={(event) => void submit(event)} className='flex flex-col gap-4'>
           <fieldset disabled={busy} className='contents'>
-            <FormField name='value' label={t(code ? 'auth.twoFactor.code' : 'auth.twoFactor.recovery')} required>
+            <FormField name='value' label={t(code ? 'auth.twoFactor.code' : 'auth.twoFactor.recovery')} hint={code ? t('auth.twoFactor.codeHint') : undefined} required>
               {(props) => (
                 <Input.Root hasError={props['aria-invalid']}>
                   <Input.Wrapper>

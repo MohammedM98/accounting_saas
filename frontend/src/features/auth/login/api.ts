@@ -7,13 +7,16 @@ import type { LoginValues } from './schema';
 // the first write), then `GET /api/v1/me` for the shell.
 
 const TWO_FACTOR = '/two-factor';
+// The public pages of S1-01 to S1-05: never a page to return to, or S1-01 and S1-05 would send a
+// signed-in user to each other without end.
+const PUBLIC = ['/login', '/register', '/forgot-password', '/reset-password', TWO_FACTOR];
 
-/** The page a 401 sent the user from (lib/api), only when it is a page of this app other than S1-01. */
+/** The page a 401 sent the user from (lib/api), only when it is a page of this app other than S1-01 to S1-05. */
 export function returnTarget(search: string): URL | null {
   const value = new URLSearchParams(search).get('return');
   if (!value?.startsWith('/')) return null;
   const url = new URL(value, window.location.origin);
-  return url.origin === window.location.origin && url.pathname !== '/login' ? url : null;
+  return url.origin === window.location.origin && !PUBLIC.includes(url.pathname) ? url : null;
 }
 
 /** Where to go next, and the history state that goes with it: S1-05 knows a pending sign-in by it. */

@@ -90,7 +90,7 @@ describe('S1-05 Two-factor challenge', () => {
 
     await verify('654321');
 
-    await waitFor(() => expect(code()).toHaveAccessibleDescription(INVALID));
+    await waitFor(() => expect(code()).toHaveAccessibleDescription(expect.stringContaining(INVALID)));
     expect(code()).toHaveAttribute('aria-invalid', 'true');
     expect(code()).toHaveValue('');
     await waitFor(() => expect(code()).toHaveFocus());
@@ -104,7 +104,7 @@ describe('S1-05 Two-factor challenge', () => {
 
     for (let i = 0; i < 5; i++) {
       await verify('000000');
-      await waitFor(() => expect(code()).toHaveAccessibleDescription(INVALID));
+      await waitFor(() => expect(code()).toHaveAccessibleDescription(expect.stringContaining(INVALID)));
     }
     await verify(CODE);
 
@@ -137,7 +137,7 @@ describe('S1-05 Two-factor challenge', () => {
     await useRecovery();
     await verify(RECOVERY, recovery);
 
-    await waitFor(() => expect(recovery()).toHaveAccessibleDescription(INVALID));
+    await waitFor(() => expect(recovery()).toHaveAccessibleDescription(expect.stringContaining(INVALID)));
     expect(recovery()).toHaveValue('');
     expect(first.sent).toEqual([{ recovery_code: RECOVERY }, { recovery_code: RECOVERY }]);
   });
@@ -155,6 +155,14 @@ describe('S1-05 Two-factor challenge', () => {
     expect(screen.getByRole('link', { name: 'العودة إلى تسجيل الدخول' })).toHaveAttribute('href', '/login');
   });
 
+  it('keeps the page to return to on the link back to S1-01', async () => {
+    api();
+    open({ pathname: '/two-factor', search: `?return=${encodeURIComponent('/accounts')}`, state: PENDING });
+
+    await screen.findByRole('heading', { name: 'رمز التحقق' });
+    expect(screen.getByRole('link', { name: 'العودة إلى تسجيل الدخول' })).toHaveAttribute('href', `/login?return=${encodeURIComponent('/accounts')}`);
+  });
+
   it('accepts a pasted six-digit code with spaces as one value, and Enter submits', async () => {
     const { sent } = api();
     open();
@@ -167,14 +175,58 @@ describe('S1-05 Two-factor challenge', () => {
     expect(sent).toEqual([{ code: CODE }]);
   });
 
+  it('reads a code typed in Arabic-Indic digits', async () => {
+    const { sent } = api();
+    open();
+
+    await verify('١٢٣٤٥٦');
+
+    await screen.findByRole('navigation', { name: 'القائمة الرئيسية' });
+    expect(sent).toEqual([{ code: CODE }]);
+  });
+
+  it('keeps the 429 message at the top when the user swaps to a recovery code', async () => {
+    api();
+    server.use(
+      http.post('*/api/v1/two-factor-challenge', () =>
+        HttpResponse.json({ message: 'محاولات كثيرة', code: 'too_many_attempts' }, { status: 429, headers: { 'Retry-After': '45' } }),
+      ),
+    );
+    open();
+
+    await verify();
+    expect(await screen.findByRole('alert')).toHaveTextContent('محاولات كثيرة، حاول بعد دقيقة واحدة');
+    fireEvent.click(screen.getByRole('button', { name: 'استخدام رمز استرداد' }));
+
+    await waitFor(() => expect(recovery()).toHaveFocus());
+    expect(screen.getByRole('alert')).toHaveTextContent('محاولات كثيرة، حاول بعد دقيقة واحدة');
+  });
+
+  it('sends a user who is already signed in on to the page to return to', async () => {
+    const { state, sent } = api();
+    state.signedIn = true;
+    const { router } = open({ pathname: '/two-factor', search: `?return=${encodeURIComponent('/accounts')}`, state: PENDING });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
+    expect(sent).toEqual([]);
+  });
+
+  it('never takes a public page as the page to return to', async () => {
+    api();
+    const { router } = open(`/two-factor?return=${encodeURIComponent('/two-factor')}`);
+
+    expect(await screen.findByRole('heading', { name: 'تسجيل الدخول' })).toBeInTheDocument();
+    expect(router.state.location.pathname + router.state.location.search).toBe('/login');
+  });
+
   it('checks the code is six digits before sending', async () => {
     const { sent } = api();
     open();
 
     await verify('12345');
-    await waitFor(() => expect(code()).toHaveAccessibleDescription('الرمز 6 أرقام'));
+    await waitFor(() => expect(code()).toHaveAccessibleDescription(expect.stringContaining('الرمز 6 أرقام')));
     await verify('');
-    await waitFor(() => expect(code()).toHaveAccessibleDescription('أدخل رمز التحقق'));
+    await waitFor(() => expect(code()).toHaveAccessibleDescription(expect.stringContaining('أدخل رمز التحقق')));
     expect(sent).toEqual([]);
   });
 
@@ -205,7 +257,7 @@ describe('S1-05 Two-factor challenge', () => {
 
     expect(await screen.findByRole('heading', { name: 'تسجيل الدخول' })).toBeInTheDocument();
     expect(router.state.location.pathname + router.state.location.search).toBe(`/login?return=${encodeURIComponent('/accounts')}`);
-    expect(screen.getByRole('status')).toHaveTextContent('انتهت مهلة رمز التحقق، سجّل الدخول من جديد');
+    expect(screen.getByRole('status')).toHaveTextContent('انتهت مهلة التحقق، سجّل الدخول من جديد');
   });
 
   it('goes on to the page to return to after the code', async () => {
