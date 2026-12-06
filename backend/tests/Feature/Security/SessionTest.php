@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Security\Session;
 
+use App\Modules\Core\Http\Requests\LoginRequest;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Support\Rules\PasswordRule;
 use App\Support\TenantContext;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -191,3 +194,26 @@ it('SB-07 sign-in and registration start a new session, so a session id planted 
         'user' => ['name' => 'سامي', 'email' => 'owner@alamal.ps', 'password' => 'amal2026pass', 'password_confirmation' => 'amal2026pass'],
     ]],
 ]);
+
+it('SB-07 every form that sets a password uses the shared password rule', function () {
+    // Sign-in checks the stored password and sets none; every other password field sets one.
+    $reads = [LoginRequest::class];
+    $sets = [];
+    $tenant = Tenant::factory()->create(); // the rules read the company for their exists and unique checks
+    foreach (glob(app_path('Modules/*/Http/Requests/*.php')) ?: [] as $file) {
+        $class = 'App\\Modules\\'.basename(dirname($file, 3)).'\\Http\\Requests\\'.basename($file, '.php');
+        $request = new $class;
+        if (! $request instanceof FormRequest || ! method_exists($request, 'rules')) {
+            continue;
+        }
+        $fields = app(TenantContext::class)->run($tenant->id, fn (): array => (array) $request->rules());
+        foreach ($fields as $field => $rules) {
+            if (preg_match('/(^|\.)password$/', (string) $field) === 1 && ! in_array($class, $reads, true)) {
+                $sets[] = class_basename($class);
+                $shared = array_filter((array) $rules, fn ($rule) => $rule instanceof PasswordRule);
+                expect($shared)->not->toBe([], "{$class} {$field}");
+            }
+        }
+    }
+    expect($sets)->toEqualCanonicalizing(['ChangePasswordRequest', 'RegisterRequest', 'ResetPasswordRequest', 'StoreUserRequest', 'UpdateUserRequest']);
+});
