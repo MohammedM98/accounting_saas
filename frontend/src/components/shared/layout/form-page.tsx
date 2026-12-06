@@ -1,4 +1,5 @@
 import { useId, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { cn } from '@/utils/cn';
 import { pageColumn } from './list-page';
 
 // The simple-form foundation (ui-prompts 1.3, S1-09 part 1): the page header with the main action,
@@ -115,10 +116,39 @@ export function FormSection({ title, line, children }: { title: string; line?: R
   );
 }
 
+/** One read-only line of a form: its label, and its value with any button beside it. */
+export type FormFact = {
+  label: string;
+  value: ReactNode;
+  /** A moment, number or code: left to right, with tabular figures. */
+  ltr?: boolean;
+};
+
+/**
+ * The read-only lines of a form section ("الأمان والحالة" of S1-09): each label at the start, then its
+ * value and its buttons, divided by hairlines; on a narrow screen the value wraps under its label.
+ */
+export function FormFacts({ facts }: { facts: FormFact[] }) {
+  return (
+    <dl className='flex flex-col divide-y divide-stroke-soft-200'>
+      {facts.map((fact) => (
+        <div key={fact.label} className='flex flex-wrap items-center gap-x-6 gap-y-2 py-3 first:pt-0 last:pb-0'>
+          {/* A fixed label width keeps every value, and its badge, starting on one line. */}
+          <dt className='w-32 shrink-0 text-paragraph-sm text-text-sub-600'>{fact.label}</dt>
+          <dd dir={fact.ltr ? 'ltr' : undefined} className={cn('flex items-center gap-3 text-paragraph-sm text-text-strong-950', fact.ltr && 'num')}>
+            {fact.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function FormPage({ header, main, actions, message, onSubmit, onKeyDown, children }: FormPageProps) {
   const phone = usePhone();
   return (
-    <form noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={pageColumn}>
+    // On a phone a focused field scrolls clear of the bottom bar (WCAG 2.4.11).
+    <form noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={cn(pageColumn, 'max-md:**:scroll-mb-24')}>
       <HeaderRow header={header} main={main} actions={actions} phone={phone} />
       {message && <div data-region='message'>{message}</div>}
       {/* One column, at most a comfortable reading width (S1-09 part 1). */}
