@@ -132,7 +132,7 @@ Each item's Test line of [the rules](rules.md) section 3 is the full description
 
 ## 4. Role test
 
-`backend/tests/Feature/Security/AuthorizationTest.php` › `SB-02 every action is refused to a role without the ability`, `SB-02 a route missing from the map fails` (PK-02, `PK-02-P5-02`), with `backend/tests/Unit/Core/AbilitiesTest.php` › `the matrix equals the table of conventions C5`.
+`backend/tests/Feature/Security/AuthorizationTest.php` › `SB-02 every action is refused to a role without the ability`, `SB-02 a route missing from the map fails` (PK-02, `PK-02-P6-01`), with `backend/tests/Unit/Core/AbilitiesTest.php` › `the matrix equals the table of conventions C5`.
 
 - **Generated from conventions C5.** `AbilitiesTest` parses the abilities table of `docs/conventions.md` and checks the seeded roles hold exactly those abilities, so the table and the code cannot drift.
 - **Every route, every role.** `backend/tests/Support/AbilityMap.php` names the ability each route asks for. For every route of the route list and each of the four roles (owner, accountant, data entry, viewer), the test signs in a user of that role and calls the route with valid data: when the role has the ability the answer is 200 or 201 (or the route's own 409 or 422, never 403); when it has not, 403 `forbidden`, and nothing was written. From PK-10 the platform owner is a fifth column: 403 on every company route, and only the platform owner on `/api/v1/platform`.
