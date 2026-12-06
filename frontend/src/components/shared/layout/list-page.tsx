@@ -2,14 +2,16 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/utils/cn';
 
-// The list foundation (ui-prompts 1.3, R1): from top to bottom the page header, the toolbar, the
-// statistics strip, the table with the bulk bar floating over its bottom, and the pager at the
-// panel's foot. A screen fills the regions; the foundation owns their order, spacing and phone
-// behaviour. A region that is not given leaves nothing behind.
+// The list foundation (ui-prompts 1.3, R1): from top to bottom the page header, a refused action's
+// message, the toolbar, the statistics strip, the table with the bulk bar floating over its bottom,
+// and the pager at the panel's foot. A screen fills the regions; the foundation owns their order,
+// spacing and phone behaviour. A region that is not given leaves nothing behind.
 
 export type ListPageProps = {
   /** `PageHeader` (PK-00-P4-13): the title, and the main action when the toolbar has none. */
   header: ReactNode;
+  /** A refused action of the page (a 409 such as `last_owner`), at the top under the header (conventions C6). */
+  message?: ReactNode;
   /** The start of the toolbar: `FilterBar`, sort, the switch "عرض الإحصاءات". */
   toolbar?: ReactNode;
   /** The end of the toolbar: columns, export, then the one main action. */
@@ -40,11 +42,12 @@ export function PagerFooter({ children }: { children: ReactNode }) {
 /** The page's column: regions 16 px apart, the pager pushed to the panel's foot on a short page. */
 export const pageColumn = 'flex flex-1 flex-col gap-4';
 
-export function ListPage({ header, toolbar, actions, strip, table, bulk, pager }: ListPageProps) {
+export function ListPage({ header, message, toolbar, actions, strip, table, bulk, pager }: ListPageProps) {
   const { t } = useTranslation();
   return (
     <div className={pageColumn}>
       <div data-region='header'>{header}</div>
+      {message && <div data-region='message'>{message}</div>}
       {(Boolean(toolbar) || Boolean(actions)) && (
         <div data-region='toolbar' className='flex flex-wrap items-center gap-2'>
           {toolbar}

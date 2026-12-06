@@ -9,11 +9,12 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { StateBlock } from '@/components/shared/state-block';
 import { STATUS_STATES, StatusBadge } from '@/components/shared/status-badge';
+import * as Badge from '@/components/ui/badge';
 import * as Button from '@/components/ui/button';
 import * as Checkbox from '@/components/ui/checkbox';
 import * as CompactButton from '@/components/ui/compact-button';
@@ -77,11 +78,13 @@ function Amount({ value, currency, withCode }: { value: Money; currency: Currenc
 
 /** `inLink`: the cell sits inside the row's own link (a phone card), so its link shows as text. */
 function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<Row>; row: Row; base: Currency; inLink?: boolean }) {
+  const { t } = useTranslation();
   const value = valueAt(row, column.key);
   if (column.type === 'actions') return null; // The row menu: PK-00-P4-16.
-  // A yes/no status of a one-word kind (`is_current`): the word when true, nothing when false.
-  const yesNo = column.type === 'status' && column.status !== undefined && STATUS_STATES[column.status].length === 1 && typeof value === 'boolean';
-  if (yesNo && value === false) return null;
+  // A yes/no status: the kind's first word when true; when false its second ("معطَّل"), or nothing for a one-word kind (`is_current`).
+  const states: readonly string[] | null = column.type === 'status' && column.status !== undefined ? STATUS_STATES[column.status] : null;
+  const yesNo = states !== null && typeof value === 'boolean';
+  if (yesNo && value === false && states.length === 1) return null;
   if (value === null || value === '') return <span className='text-text-soft-400'>—</span>;
   if (column.type === 'money') {
     const perRow = typeof column.currency === 'function' ? column.currency(row) : null;
@@ -89,7 +92,7 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   }
   if (column.type === 'date') return <span className='num'>{formatDate(value as string)}</span>;
   if (column.type === 'moment') return <span className='num'>{formatMoment(value as string)}</span>;
-  if (column.type === 'status' && column.status) return <StatusBadge kind={column.status} state={(yesNo ? STATUS_STATES[column.status][0] : value) as never} />;
+  if (column.type === 'status' && column.status) return <StatusBadge kind={column.status} state={(yesNo ? states[value ? 0 : 1] : value) as never} />;
   const text = column.type === 'code' ? (
     <bdi dir='ltr' className='num text-text-strong-950'>
       {String(value)}
@@ -97,11 +100,23 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   ) : (
     <bdi className='text-text-strong-950'>{String(value)}</bdi>
   );
-  if (!column.href || inLink) return text;
+  const tag = column.tag?.(row);
+  const shown =
+    !column.href || inLink ? (
+      text
+    ) : (
+      <Link to={column.href(row)} onClick={(event) => event.stopPropagation()} className='rounded underline-offset-4 hover:underline focus-visible:focus-ring'>
+        {text}
+      </Link>
+    );
+  if (!tag) return shown;
   return (
-    <Link to={column.href(row)} onClick={(event) => event.stopPropagation()} className='rounded underline-offset-4 hover:underline focus-visible:focus-ring'>
-      {text}
-    </Link>
+    <span className='inline-flex items-center gap-2'>
+      {shown}
+      <Badge.Root variant='lighter' color='gray' size='small'>
+        {t(tag)}
+      </Badge.Root>
+    </span>
   );
 }
 
@@ -176,13 +191,13 @@ function ColumnsMenu<Row>({ columns, hidden, onToggle }: { columns: Column<Row>[
   );
 }
 
-/** The row menu: the actions the screen gives for this row; none, no button. */
-function RowMenu<Row>({ column, row, label }: { column: Column<Row>; row: Row; label: string }) {
+/** The row menu: the actions the screen gives for this row; none, no button. `open` and `onOpenChange`: Shift+F10 on the row. */
+function RowMenu<Row>({ column, row, label, open, onOpenChange }: { column: Column<Row>; row: Row; label: string; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const { t } = useTranslation();
   const actions = column.actions?.(row) ?? [];
   if (actions.length === 0) return null;
   return (
-    <Dropdown.Root>
+    <Dropdown.Root open={open} onOpenChange={onOpenChange}>
       <Dropdown.Trigger asChild>
         <CompactButton.Root variant='ghost' size='large' aria-label={t('table.rowMenu', { label })} onClick={(event) => event.stopPropagation()}>
           <CompactButton.Icon as={RiMore2Fill} />
@@ -237,6 +252,8 @@ export function DataTable<Row extends { id: number | string }>({
   // Every company's base currency is one of the three it is created with; an unknown one shows the API's four places.
   const base: Currency = { code: code ?? '', decimal_places: (code ? BASE_PLACES[code] : undefined) ?? 4 };
 
+  // The row whose menu is open: by a click on its button, or by Shift+F10 on the row.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [hidden, toggleHidden] = useHiddenColumns(me.data?.user.id, `${source.endpoint}:${caption}`);
   // Hiding the sorted column leaves no header to show or change the order: back to the list's own.
   const toggleColumn = (key: string) => {
@@ -339,10 +356,26 @@ export function DataTable<Row extends { id: number | string }>({
   const toggleRow = (id: string) => tick(tickedIds.has(id) ? [...tickedIds].filter((k) => k !== id) : [...tickedIds, id]);
   const menuColumn = visible.find((c) => c.type === 'actions');
 
-  // The phone's card: the first three columns and the first amount.
+  // The phone's card: the first three columns, and beside the first the first later amount, else the first later status.
   const shown = visible.filter((c) => c.type !== 'actions');
-  const amount = shown.slice(3).find((c) => c.type === 'money');
+  const amount = shown.slice(3).find((c) => c.type === 'money') ?? shown.slice(3).find((c) => c.type === 'status');
   const open = (row: Row) => rowHref && void navigate(rowHref(row));
+  // The row's keys (S1-08 part 7, every list): Up and Down move between rows, Enter opens the row,
+  // Shift+F10 or the menu key opens its row menu. Only on the row itself, not on a control inside it.
+  const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, row: Row) => {
+    if (event.target !== event.currentTarget) return;
+    const step = event.key === 'ArrowDown' ? event.currentTarget.nextElementSibling : event.key === 'ArrowUp' ? event.currentTarget.previousElementSibling : undefined;
+    if (step !== undefined) {
+      event.preventDefault();
+      if (step instanceof HTMLElement) step.focus();
+    } else if (event.key === 'Enter') {
+      open(row);
+    } else if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+      if (!menuColumn?.actions?.(row).length) return;
+      event.preventDefault();
+      setMenuFor(String(row.id));
+    }
+  };
   const sums = totals ? meta!.totals : undefined;
   // A sum is shown for a money column in the base currency only: a column of mixed currencies has none.
   const summed = (column: Column<Row>) => column.type === 'money' && typeof column.currency !== 'function' && sums?.[column.key] !== undefined;
@@ -419,7 +452,7 @@ export function DataTable<Row extends { id: number | string }>({
                   data-selected={isTicked || undefined}
                   tabIndex={rowHref ? 0 : undefined}
                   onClick={rowHref ? () => open(row.original) : undefined}
-                  onKeyDown={rowHref ? (event) => event.key === 'Enter' && event.target === event.currentTarget && open(row.original) : undefined}
+                  onKeyDown={rowHref ? (event) => rowKey(event, row.original) : undefined}
                   className={cn(rowHref && 'cursor-pointer focus-visible:focus-ring')}
                 >
                   {selectable && (
@@ -437,7 +470,13 @@ export function DataTable<Row extends { id: number | string }>({
                         className={cn(cellClass, isTicked && tickedCell)}
                       >
                         {column.type === 'actions' ? (
-                          <RowMenu column={column} row={row.original} label={nameOf(row.original)} />
+                          <RowMenu
+                            column={column}
+                            row={row.original}
+                            label={nameOf(row.original)}
+                            open={menuFor === row.id}
+                            onOpenChange={(on) => setMenuFor(on ? row.id : null)}
+                          />
                         ) : (
                           <CellValue column={column} row={row.original} base={base} />
                         )}
@@ -504,7 +543,12 @@ export function DataTable<Row extends { id: number | string }>({
                 ) : (
                   <div className={card}>{body}</div>
                 )}
-                {menuColumn && <RowMenu column={menuColumn} row={row.original} label={nameOf(row.original)} />}
+                {menuColumn && (
+                  // A fixed slot, so a card whose row has no menu (the registering owner) lines up with the others.
+                  <div className='flex w-6 shrink-0 justify-center'>
+                    <RowMenu column={menuColumn} row={row.original} label={nameOf(row.original)} />
+                  </div>
+                )}
               </li>
             );
           })}

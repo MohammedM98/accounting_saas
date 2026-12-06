@@ -21,8 +21,13 @@ export type Column<Row> = {
   width?: 'xs' | 'sm' | 'md' | 'lg' | 'fill';
   /** money: the base currency of /me, named in the header; or one per row, named beside each figure. */
   currency?: 'base' | ((row: Row) => Currency);
-  /** status: the word set of StatusBadge. */
+  /**
+   * status: the word set of StatusBadge. The value is the state, or a boolean: true is the kind's
+   * first word and false its second ("نشط" / "معطَّل"), or nothing for a one-word kind.
+   */
   status?: StatusKind;
+  /** text: a small badge beside the value, a translation key ("المالك" beside the owner's name); none, no badge. */
+  tag?: (row: Row) => string | null;
   /** code or text: a link inside the cell. */
   href?: (row: Row) => string;
   /** actions: the row menu, already filtered by can() and by the row's state; none, no menu. */

@@ -63,7 +63,7 @@ const skeletons: Record<SkeletonShape, () => ReactNode> = {
   list: () => (
     <>
       <div className={cn(bar, 'h-9 w-full max-w-sm')} />
-      <Rows count={6} />
+      <Rows count={8} />
     </>
   ),
   report: () => (
