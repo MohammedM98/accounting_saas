@@ -12,6 +12,7 @@ import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
 import { TwoFactorPage } from '@/features/auth/two-factor/Page';
 import { AccountPage } from '@/features/account/Page';
+import { UserFormPage } from '@/features/users/form/Page';
 import { UsersListPage } from '@/features/users/list/Page';
 
 // A screen not built yet: its title, from the navigation item it stands for. Each screen's step
@@ -148,17 +149,17 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
             // The form routes open so far; each is the subscription page of S1-14 for a read-only company.
             ...(
               [
-                ['/journal-entries/new', 'journal.create'],
-                ['/sales-invoices/new', 'invoices.create'],
-                // S1-09, built by PK-02-P4-07; S1-08's rows and "مستخدم جديد" open it.
-                ['/users/new', 'users.manage'],
-                ['/users/:id/edit', 'users.manage'],
+                ['/journal-entries/new', 'journal.create', null],
+                ['/sales-invoices/new', 'invoices.create', null],
+                // S1-09; S1-08's rows and "مستخدم جديد" open it.
+                ['/users/new', 'users.manage', <UserFormPage />],
+                ['/users/:id/edit', 'users.manage', <UserFormPage />],
               ] as const
-            ).map(([path, ability]) => ({
+            ).map(([path, ability, page]) => ({
               path,
               element: (
                 <RequireAbility ability={ability} write>
-                  <Pending />
+                  {page ?? <Pending />}
                 </RequireAbility>
               ),
             })),
