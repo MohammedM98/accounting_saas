@@ -11,7 +11,7 @@ import { can, useCan } from './permissions';
 // S1-06 part 5, field for field.
 const fields = {
   data: ['user', 'abilities', 'company', 'subscription', 'read_only', 'require_two_factor'],
-  user: ['id', 'name', 'email', 'phone', 'branch_id', 'is_owner', 'is_platform_owner', 'email_verified_at', 'two_factor_enabled', 'role'],
+  user: ['id', 'name', 'email', 'phone', 'branch_id', 'branch', 'is_owner', 'is_platform_owner', 'email_verified_at', 'two_factor_enabled', 'role'],
   role: ['key', 'name_ar'],
   company: ['id', 'name', 'base_currency_code', 'timezone', 'status'],
   subscription: ['status', 'trial_ends_at', 'current_period_ends_at', 'trial_days_left'],

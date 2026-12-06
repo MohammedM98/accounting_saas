@@ -46,6 +46,8 @@ export type Me = {
     email: string;
     phone: string | null;
     branch_id: number | null;
+    /** The default branch, null when none and for the platform owner (decision 57). */
+    branch: { id: number; name: string } | null;
     is_owner: boolean;
     is_platform_owner: boolean;
     email_verified_at: string | null;

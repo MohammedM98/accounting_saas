@@ -10,10 +10,11 @@ import { ResetPasswordPage } from '@/features/auth/reset-password/Page';
 import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
 import { TwoFactorPage } from '@/features/auth/two-factor/Page';
+import { AccountPage } from '@/features/account/Page';
 
 // A screen not built yet: its title, from the navigation item it stands for. Each screen's step
 // replaces its route's element (ui-prompts 1.4) and keeps the guard.
-function Pending({ titleKey }: { titleKey?: string }) {
+function Pending() {
   const { t } = useTranslation();
   const location = useLocation();
   const entries = [...companyNavigation, ...platformNavigation];
@@ -23,7 +24,7 @@ function Pending({ titleKey }: { titleKey?: string }) {
     entries.find((entry) => isCurrent({ pathname: location.pathname, search: '' }, entry.to.split('?')[0] ?? entry.to));
   return (
     <div className='flex flex-col gap-1'>
-      <h1 className='text-title-h6 text-text-strong-950'>{t(titleKey ?? `shell.nav.items.${item?.key ?? 'dashboard'}`)}</h1>
+      <h1 className='text-title-h6 text-text-strong-950'>{t(`shell.nav.items.${item?.key ?? 'dashboard'}`)}</h1>
       <p className='text-paragraph-sm text-text-sub-600'>{t('shell.page.pending')}</p>
     </div>
   );
@@ -166,7 +167,7 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
               ),
             })),
             // S1-07, open to every signed-in user; its two-factor tab is where require_two_factor sends.
-            { path: '/account/*', element: <Pending titleKey='shell.page.account' /> },
+            { path: '/account/:tab?', element: <AccountPage /> },
             // An unknown route: the 404 variant (S1-14).
             { path: '*', element: <ErrorPage variant='not_found' /> },
           ],
