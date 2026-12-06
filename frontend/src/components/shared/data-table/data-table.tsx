@@ -121,8 +121,9 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   );
 }
 
-// Rows of 44 px with a hairline under each (R1, region 4; the density tokens of ui-references).
-const cellClass = 'h-11 rounded-none border-b border-stroke-soft-200 py-0 text-start whitespace-nowrap text-paragraph-sm text-text-sub-600';
+// Rows of 44 px with a hairline under each (R1, region 4; the density tokens of ui-references). S1-10's
+// read-only matrix, which is not a list, uses it too.
+export const cellClass = 'h-11 rounded-none border-b border-stroke-soft-200 py-0 text-start whitespace-nowrap text-paragraph-sm text-text-sub-600';
 
 // The ticked row's tint and the thin accent bar on its leading edge (R1 region 4).
 const tickedCell = 'bg-primary-alpha-10';

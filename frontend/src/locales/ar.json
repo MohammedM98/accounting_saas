@@ -1605,6 +1605,10 @@
     },
     "view": {
       "print": "طباعة"
+    },
+    "matrix": {
+      "yes": "نعم",
+      "no": "لا"
     }
   },
   "header": {
@@ -1838,6 +1842,59 @@
       "leaveTitle": "ترك التغييرات؟",
       "leaveBody": "لم تُحفظ التغييرات التي أدخلتها في هذا النموذج، وستضيع إن خرجت",
       "leave": "ترك التغييرات"
+    }
+  },
+  "roles": {
+    "title": "الأدوار والصلاحيات",
+    "line": "الأدوار ثابتة في الإصدار الأول ولا تُعدَّل",
+    "ability": "الصلاحية",
+    "error": "تعذّر تحميل الأدوار",
+    "users_zero": "لا مستخدمين نشطين",
+    "users_one": "مستخدم نشط واحد",
+    "users_two": "مستخدمان نشطان",
+    "users_few": "{{count}} مستخدمين نشطين",
+    "users_many": "{{count}} مستخدماً نشطاً",
+    "users_other": "{{count}} مستخدم نشط",
+    "usersOf": "مستخدمو دور {{role}}، {{users}}",
+    "groups": {
+      "system": "النظام والإعدادات",
+      "accounting": "المحاسبة",
+      "trade": "المبيعات والمشتريات والنقد",
+      "reports": "التقارير"
+    },
+    "abilities": {
+      "users.manage": "إدارة المستخدمين",
+      "roles.view": "عرض الأدوار والصلاحيات",
+      "branches.manage": "إدارة الفروع",
+      "settings.manage": "إدارة بيانات الشركة وإعداداتها",
+      "subscription.manage": "إدارة الاشتراك",
+      "data.export": "تصدير البيانات",
+      "audit.view": "عرض سجل التدقيق",
+      "data.import": "استيراد البيانات",
+      "accounts.manage": "إدارة شجرة الحسابات",
+      "cost-centers.manage": "إدارة مراكز التكلفة",
+      "currencies.manage": "إدارة العملات وأسعار الصرف",
+      "periods.manage": "إدارة السنوات المالية والفترات",
+      "periods.lock": "إقفال الفترات",
+      "taxes.manage": "إدارة الضرائب",
+      "journal.create": "إنشاء القيود اليومية",
+      "journal.post": "ترحيل القيود اليومية",
+      "journal.reverse": "عكس القيود المرحّلة",
+      "accounts.view": "عرض شجرة الحسابات",
+      "journal.view": "عرض القيود اليومية",
+      "cash-accounts.manage": "إدارة الصناديق والحسابات البنكية",
+      "vouchers.reverse": "عكس السندات المرحّلة",
+      "partners.manage": "إدارة العملاء والموردين",
+      "invoices.create": "إنشاء الفواتير والمرتجعات",
+      "invoices.approve": "اعتماد الفواتير والمرتجعات",
+      "vouchers.create": "إنشاء سندات القبض والصرف",
+      "vouchers.post": "ترحيل السندات",
+      "cheques.manage": "إدارة الشيكات",
+      "partners.view": "عرض العملاء والموردين",
+      "invoices.view": "عرض الفواتير والمرتجعات",
+      "vouchers.view": "عرض السندات",
+      "cheques.view": "عرض الشيكات",
+      "reports.view": "عرض التقارير"
     }
   }
 }

@@ -14,7 +14,8 @@ import * as LinkButton from '@/components/ui/link-button';
 import { ApiError } from '@/lib/api';
 import { useCan } from '@/lib/permissions';
 import { FailureAlert } from '@/features/auth/failure';
-import { usersQueryKey, useRoles, useSetActive, type User } from './api';
+import { useRoles } from '@/features/roles/api';
+import { usersQueryKey, useSetActive, type User } from './api';
 import { userColumns } from './columns';
 
 // S1-08 Users list (docs/screens/S1.md), the pattern screen for every list (plan B6, conventions C6):

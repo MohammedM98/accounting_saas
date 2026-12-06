@@ -12,6 +12,7 @@ import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
 import { TwoFactorPage } from '@/features/auth/two-factor/Page';
 import { AccountPage } from '@/features/account/Page';
+import { RolesPage } from '@/features/roles/Page';
 import { UserFormPage } from '@/features/users/form/Page';
 import { UsersListPage } from '@/features/users/list/Page';
 
@@ -112,7 +113,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage /> };
+const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage />, '/roles': <RolesPage /> };
 
 // One route per path of the navigation: `/returns` and `/partners` each hold two items of one ability.
 const companyRoutes: RouteObject[] = [
