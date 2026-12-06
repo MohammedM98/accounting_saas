@@ -5,7 +5,7 @@ import type { User } from './api';
 // The columns of S1-08 part 2, in its order. The phone's card shows the name (with "المالك"), the
 // email, the role and the status badge. `menu`: the row menu, or none in a read-only company.
 
-export function userColumns(menu: { off: (user: User) => void; on: (user: User) => void; busy: boolean } | null): Column<User>[] {
+export function userColumns(menu: { off: (user: User) => void; on: (user: User) => void } | null): Column<User>[] {
   const columns: Column<User>[] = [
     { key: 'name', header: 'users.list.name', type: 'text', sortable: true, tag: (user) => (user.is_owner ? 'users.list.owner' : null) },
     { key: 'email', header: 'users.list.email', type: 'code', sortable: true },
@@ -22,15 +22,13 @@ export function userColumns(menu: { off: (user: User) => void; on: (user: User) 
       key: 'actions',
       header: 'users.list.actions',
       type: 'actions',
-      // The registering owner is never switched off (V-32); nothing to choose while a switch runs.
+      // The registering owner is never switched off (V-32).
       actions: (user) =>
-        menu.busy
-          ? []
-          : user.is_active
-            ? user.is_owner
-              ? []
-              : [{ key: 'off', label: 'users.list.deactivate', icon: RiUserForbidLine, tone: 'error', onSelect: menu.off }]
-            : [{ key: 'on', label: 'users.list.activate', icon: RiUserFollowLine, onSelect: menu.on }],
+        user.is_active
+          ? user.is_owner
+            ? []
+            : [{ key: 'off', label: 'users.list.deactivate', icon: RiUserForbidLine, tone: 'error', onSelect: menu.off }]
+          : [{ key: 'on', label: 'users.list.activate', icon: RiUserFollowLine, onSelect: menu.on }],
     },
   ];
 }

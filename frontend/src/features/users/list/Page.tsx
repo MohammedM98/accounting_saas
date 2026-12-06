@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
+import { isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable } from '@/components/shared/data-table/data-table';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { ListPage } from '@/components/shared/layout/list-page';
@@ -24,9 +25,6 @@ import { userColumns } from './columns';
 
 const SOURCE = { queryKey: usersQueryKey, endpoint: '/api/v1/users' };
 
-/** The address's list parameters, all cleared: "مسح التصفية" of the empty state. */
-const LIST_PARAMS = /^(search|filter\[[a-z_]+\])$/;
-
 export function UsersListPage() {
   const { t } = useTranslation();
   const can = useCan();
@@ -36,9 +34,12 @@ export function UsersListPage() {
   const [asking, setAsking] = useState<User | null>(null);
 
   const manage = can('users.manage');
+  // A choice made while a switch runs is ignored, so each switch has its own answer; the menus stay in place.
   const switchOn = (user: User) =>
+    !setActive.isPending &&
     setActive.mutate({ user, active: true }, { onSuccess: () => toast.show({ message: t('users.list.activated', { name: user.name }) }) });
-  const columns = userColumns(manage ? { off: setAsking, on: switchOn, busy: setActive.isPending } : null);
+  const switchOff = (user: User) => !setActive.isPending && setAsking(user);
+  const columns = userColumns(manage ? { off: switchOff, on: switchOn } : null);
 
   const fields: FilterField[] = [
     { kind: 'search', label: 'users.list.search' },
@@ -58,7 +59,7 @@ export function UsersListPage() {
     setAddress(
       (current) => {
         const next = new URLSearchParams(current);
-        for (const name of [...next.keys()]) if (LIST_PARAMS.test(name)) next.delete(name);
+        for (const name of [...next.keys()]) if (isFilterParam(name)) next.delete(name);
         return next;
       },
       { replace: true },
@@ -80,6 +81,7 @@ export function UsersListPage() {
             source={SOURCE}
             defaultSort='name'
             urlFilters
+            // In a read-only company S1-09 sends the row to the subscription page (S1-09 part 4).
             rowHref={(user) => `/users/${user.id}/edit`}
             empty={{
               text: 'users.list.empty',
@@ -95,7 +97,7 @@ export function UsersListPage() {
               <Link to='/import'>
                 {t('users.list.nextStep')}
                 {/* Forward in a right-to-left page; the app has no left-to-right page. */}
-                <LinkButton.Icon as={RiArrowLeftSLine} />
+                <LinkButton.Icon as={RiArrowLeftSLine} aria-hidden />
               </Link>
             </LinkButton.Root>
           )}

@@ -1701,7 +1701,7 @@
   "table": {
     "pager": "التنقّل بين الصفحات",
     "perPage": "الصفوف في الصفحة",
-    "range": "{{from}}–{{to}} من {{total}}",
+    "range": "⁦{{from}}–{{to}}⁩ من ⁦{{total}}⁩",
     "previous": "الصفحة السابقة",
     "next": "الصفحة التالية",
     "page": "الصفحة {{page}}",
@@ -1784,10 +1784,10 @@
       "actions": "إجراءات",
       "deactivate": "تعطيل",
       "activate": "تفعيل",
-      "deactivateTitle": "تعطيل {{name}}",
+      "deactivateTitle": "تعطيل ⁨{{name}}⁩",
       "deactivateBody": "سيُخرج المستخدم من كل جلساته ولن يستطيع الدخول",
-      "deactivated": "عُطِّل {{name}}",
-      "activated": "فُعِّل {{name}}",
+      "deactivated": "عُطِّل ⁨{{name}}⁩",
+      "activated": "فُعِّل ⁨{{name}}⁩",
       "empty": "لا يوجد مستخدمون بهذا البحث",
       "nextStep": "الخطوة التالية: استيراد الأرصدة الافتتاحية"
     }

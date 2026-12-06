@@ -110,10 +110,11 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
       </Link>
     );
   if (!tag) return shown;
+  // The value gives way on a narrow card, never the badge.
   return (
-    <span className='inline-flex items-center gap-2'>
-      {shown}
-      <Badge.Root variant='lighter' color='gray' size='small'>
+    <span className='flex min-w-0 items-center gap-2'>
+      <span className='min-w-0 truncate'>{shown}</span>
+      <Badge.Root variant='lighter' color='gray' size='small' className='shrink-0'>
         {t(tag)}
       </Badge.Root>
     </span>
@@ -192,7 +193,21 @@ function ColumnsMenu<Row>({ columns, hidden, onToggle }: { columns: Column<Row>[
 }
 
 /** The row menu: the actions the screen gives for this row; none, no button. `open` and `onOpenChange`: Shift+F10 on the row. */
-function RowMenu<Row>({ column, row, label, open, onOpenChange }: { column: Column<Row>; row: Row; label: string; open?: boolean; onOpenChange?: (open: boolean) => void }) {
+function RowMenu<Row>({
+  column,
+  row,
+  label,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  column: Column<Row>;
+  row: Row;
+  label: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
   const { t } = useTranslation();
   const actions = column.actions?.(row) ?? [];
   if (actions.length === 0) return null;
@@ -204,10 +219,10 @@ function RowMenu<Row>({ column, row, label, open, onOpenChange }: { column: Colu
         </CompactButton.Root>
       </Dropdown.Trigger>
       {/* The menu renders in a portal, but React events still bubble to the row: they stop here. */}
-      <Dropdown.Content align='end' className='w-56' onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <Dropdown.Content align='end' className='w-56' onCloseAutoFocus={onCloseAutoFocus} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
         {actions.map((action) => (
           <Dropdown.Item key={action.key} onSelect={() => action.onSelect(row)} className={cn(action.tone === 'error' && 'text-error-base')}>
-            {action.icon && <Dropdown.ItemIcon as={action.icon} className={cn(action.tone === 'error' && 'text-error-base', action.mirror && 'mirror-rtl')} />}
+            {action.icon && <Dropdown.ItemIcon as={action.icon} aria-hidden className={cn(action.tone === 'error' && 'text-error-base', action.mirror && 'mirror-rtl')} />}
             {t(action.label)}
           </Dropdown.Item>
         ))}
@@ -254,6 +269,7 @@ export function DataTable<Row extends { id: number | string }>({
 
   // The row whose menu is open: by a click on its button, or by Shift+F10 on the row.
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const byKeyboard = useRef(false);
   const [hidden, toggleHidden] = useHiddenColumns(me.data?.user.id, `${source.endpoint}:${caption}`);
   // Hiding the sorted column leaves no header to show or change the order: back to the list's own.
   const toggleColumn = (key: string) => {
@@ -373,8 +389,16 @@ export function DataTable<Row extends { id: number | string }>({
     } else if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
       if (!menuColumn?.actions?.(row).length) return;
       event.preventDefault();
+      byKeyboard.current = true;
       setMenuFor(String(row.id));
     }
+  };
+  // A menu the keyboard opened gives the focus back to its row, so Up and Down go on working.
+  const backToRow = (id: string) => (event: Event) => {
+    if (!byKeyboard.current) return;
+    byKeyboard.current = false;
+    event.preventDefault();
+    region.current?.querySelector<HTMLElement>(`tr[data-row-id="${CSS.escape(id)}"]`)?.focus();
   };
   const sums = totals ? meta!.totals : undefined;
   // A sum is shown for a money column in the base currency only: a column of mixed currencies has none.
@@ -452,7 +476,10 @@ export function DataTable<Row extends { id: number | string }>({
                   data-selected={isTicked || undefined}
                   tabIndex={rowHref ? 0 : undefined}
                   onClick={rowHref ? () => open(row.original) : undefined}
+                  data-row-id={row.id}
                   onKeyDown={rowHref ? (event) => rowKey(event, row.original) : undefined}
+                  // The menu key also sends the browser's own context menu: not over the row menu.
+                  onContextMenu={rowHref ? (event) => event.target === event.currentTarget && event.preventDefault() : undefined}
                   className={cn(rowHref && 'cursor-pointer focus-visible:focus-ring')}
                 >
                   {selectable && (
@@ -476,6 +503,7 @@ export function DataTable<Row extends { id: number | string }>({
                             label={nameOf(row.original)}
                             open={menuFor === row.id}
                             onOpenChange={(on) => setMenuFor(on ? row.id : null)}
+                            onCloseAutoFocus={backToRow(row.id)}
                           />
                         ) : (
                           <CellValue column={column} row={row.original} base={base} />

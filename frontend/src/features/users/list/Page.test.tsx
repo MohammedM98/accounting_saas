@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { range } from '@/test/range';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
 import { meAnswers } from '@/test/mocks/me';
@@ -115,7 +116,7 @@ describe('S1-08 Users list', () => {
     open();
     expect(await screen.findByRole('heading', { level: 1, name: 'المستخدمون' })).toBeInTheDocument();
     expect(bodyRows(await table())).toHaveLength(25);
-    expect(screen.getByText('1–25 من 30')).toBeInTheDocument();
+    expect(screen.getByText(range('1–25', '30'))).toBeInTheDocument();
     expect(calls[0]).toBe('/api/v1/users?page=1&per_page=25&sort=name');
   });
 
@@ -214,6 +215,7 @@ describe('S1-08 Users list', () => {
     expect(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'تعطيل' })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await waitFor(() => expect(rows[1]).toHaveFocus());
     fireEvent.keyDown(rows[1]!, { key: 'Enter' });
     await waitFor(() => expect(router.state.location.pathname).toBe('/users/2/edit'));
   });
