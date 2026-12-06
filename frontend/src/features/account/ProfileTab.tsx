@@ -7,6 +7,7 @@ import { FormSection } from '@/components/shared/layout/form-page';
 import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
 import * as Input from '@/components/ui/input';
+import * as Label from '@/components/ui/label';
 import { ApiError } from '@/lib/api';
 import type { Me } from '@/lib/permissions';
 import { FailureAlert } from '../auth/failure';
@@ -15,7 +16,7 @@ import { profileSchema, type ProfileForm, type ProfileValues } from './schema';
 import type { TabParts } from './Page';
 
 // The profile tab of S1-07: the name and the phone, which the user changes, and the email and the
-// default branch, shown read-only (screens S1, point 8; decision 57). In a read-only company "حفظ" is
+// default branch, shown as text (screens S1, point 8; decision 57). In a read-only company "حفظ" is
 // hidden and the fields are locked, because `PUT /api/v1/me` answers 423 (V-33, part 4).
 
 const FIELDS = ['name', 'phone'] as const;
@@ -81,27 +82,24 @@ export function useProfileTab(me: Me): TabParts {
         </FormSection>
       </fieldset>
       <FormSection title={t('account.profile.account')} line={t('account.profile.accountLine')}>
-        <FormField name='email' label={t('account.profile.email')}>
-          {(props) => (
-            <Input.Root>
-              <Input.Wrapper>
-                <Input.Input {...props} type='email' dir='ltr' value={me.user.email} readOnly />
-              </Input.Wrapper>
-            </Input.Root>
+        {/* Shown as text, not as fields: the user does not change them here (part 1). */}
+        <dl className='flex flex-col gap-4'>
+          <div className='flex flex-col gap-1'>
+            <Label.Root asChild>
+              <dt>{t('account.profile.email')}</dt>
+            </Label.Root>
+            <dd dir='ltr'>{me.user.email}</dd>
+          </div>
+          {/* The platform owner has no company, so no branch. */}
+          {!me.user.is_platform_owner && (
+            <div className='flex flex-col gap-1'>
+              <Label.Root asChild>
+                <dt>{t('account.profile.branch')}</dt>
+              </Label.Root>
+              <dd>{me.user.branch?.name ?? t('account.profile.noBranch')}</dd>
+            </div>
           )}
-        </FormField>
-        {/* The platform owner has no company, so no branch. */}
-        {!me.user.is_platform_owner && (
-          <FormField name='branch' label={t('account.profile.branch')}>
-            {(props) => (
-              <Input.Root>
-                <Input.Wrapper>
-                  <Input.Input {...props} type='text' value={me.user.branch?.name ?? t('account.profile.noBranch')} readOnly />
-                </Input.Wrapper>
-              </Input.Root>
-            )}
-          </FormField>
-        )}
+        </dl>
       </FormSection>
     </FormProvider>
   );

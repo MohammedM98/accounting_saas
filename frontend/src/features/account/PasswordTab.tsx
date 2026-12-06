@@ -72,7 +72,7 @@ export function usePasswordTab(email: string): TabParts {
       {(props) => (
         <Input.Root hasError={props['aria-invalid']}>
           <Input.Wrapper>
-            <Input.Input {...props} {...form.register(name)} type='password' autoComplete={autoComplete} />
+            <Input.Input {...props} {...form.register(name)} type='password' dir='ltr' autoComplete={autoComplete} />
           </Input.Wrapper>
         </Input.Root>
       )}

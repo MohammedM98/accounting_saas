@@ -128,12 +128,14 @@ describe('S1-07 My account, the page and the profile and password tabs', () => {
     const { sent } = api();
     open('/account/profile');
 
-    const email = await screen.findByLabelText('البريد الإلكتروني');
-    expect(email).toHaveValue(owner.user.email);
-    expect(email).toHaveAttribute('readonly');
+    // Shown as text beside its name, not as a field.
+    const email = await screen.findByText(owner.user.email);
+    expect(email.tagName).toBe('DD');
     expect(email).toHaveAttribute('dir', 'ltr');
-    expect(field('الفرع الافتراضي')).toHaveValue('فرع رام الله');
-    expect(field('الفرع الافتراضي')).toHaveAttribute('readonly');
+    expect(screen.getByText('البريد الإلكتروني').tagName).toBe('DT');
+    expect(screen.getByText('فرع رام الله').tagName).toBe('DD');
+    expect(screen.queryByDisplayValue(owner.user.email)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('textbox').map((box) => box.getAttribute('name'))).toEqual(['name', 'phone']);
 
     type(/^الاسم/, 'سامر خليل الأحمد');
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
@@ -160,6 +162,7 @@ describe('S1-07 My account, the page and the profile and password tabs', () => {
     expect(await screen.findByRole('button', { name: 'تغيير كلمة المرور' })).toBeInTheDocument();
     expect(field(/^كلمة المرور الحالية/)).toHaveAttribute('autocomplete', 'current-password');
     expect(field(/^كلمة المرور الجديدة/)).toHaveAttribute('autocomplete', 'new-password');
+    expect(field(/^كلمة المرور الجديدة/)).toHaveAttribute('dir', 'ltr');
 
     // The two-factor and sessions tabs are built by PK-02-P4-05.
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'جلساتي' }));
@@ -230,8 +233,8 @@ describe('S1-07 My account, the page and the profile and password tabs', () => {
     api(meAnswers.platform_owner.data);
     open('/account/profile');
 
-    expect(await screen.findByLabelText('البريد الإلكتروني')).toHaveValue(meAnswers.platform_owner.data.user.email);
-    expect(screen.queryByLabelText('الفرع الافتراضي')).not.toBeInTheDocument();
+    expect(await screen.findByText(meAnswers.platform_owner.data.user.email)).toBeInTheDocument();
+    expect(screen.queryByText('الفرع الافتراضي')).not.toBeInTheDocument();
   });
 
   it('a company that requires two-factor shows only the two-factor tab', async () => {
