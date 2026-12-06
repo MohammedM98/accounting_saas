@@ -1665,6 +1665,10 @@
     "overdue": "متأخرة",
     "session": {
       "current": "الحالية"
+    },
+    "two_factor": {
+      "enabled": "مفعّل",
+      "disabled": "غير مفعّل"
     }
   },
   "confirm": {
@@ -1697,7 +1701,7 @@
   "table": {
     "pager": "التنقّل بين الصفحات",
     "perPage": "الصفوف في الصفحة",
-    "range": "{{from}}–{{to}} من {{total}}",
+    "range": "⁦{{from}}–{{to}}⁩ من ⁦{{total}}⁩",
     "previous": "الصفحة السابقة",
     "next": "الصفحة التالية",
     "page": "الصفحة {{page}}",
@@ -1762,5 +1766,30 @@
   "print": {
     "taxNumber": "الرقم الضريبي",
     "logo": "شعار {{company}}"
+  },
+  "users": {
+    "list": {
+      "title": "المستخدمون",
+      "caption": "المستخدمون",
+      "new": "مستخدم جديد",
+      "search": "ابحث بالاسم أو البريد",
+      "name": "الاسم",
+      "email": "البريد الإلكتروني",
+      "role": "الدور",
+      "branch": "الفرع الافتراضي",
+      "status": "الحالة",
+      "twoFactor": "التحقق الثنائي",
+      "lastLogin": "آخر دخول",
+      "owner": "المالك",
+      "actions": "إجراءات",
+      "deactivate": "تعطيل",
+      "activate": "تفعيل",
+      "deactivateTitle": "تعطيل ⁨{{name}}⁩",
+      "deactivateBody": "سيُخرج المستخدم من كل جلساته ولن يستطيع الدخول",
+      "deactivated": "عُطِّل ⁨{{name}}⁩",
+      "activated": "فُعِّل ⁨{{name}}⁩",
+      "empty": "لا يوجد مستخدمون بهذا البحث",
+      "nextStep": "الخطوة التالية: استيراد الأرصدة الافتتاحية"
+    }
   }
 }

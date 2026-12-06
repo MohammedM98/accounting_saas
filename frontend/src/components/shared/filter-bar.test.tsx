@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Providers } from "@/app/providers";
+import { range } from "@/test/range";
 import {
   DataTable,
   type Column,
@@ -113,7 +114,7 @@ describe("FilterBar", () => {
     );
 
     // A reload keeps the filter: the first request already carries it, and the select shows it.
-    await screen.findByText("1–25 من 30");
+    await screen.findByText(range('1–25', '30'));
     expect(last()).toEqual({
       page: "1",
       per_page: "25",
@@ -125,7 +126,7 @@ describe("FilterBar", () => {
 
     // On page 2, a new choice writes the URL and asks again from page 1.
     fireEvent.click(screen.getByRole("button", { name: "الصفحة التالية" }));
-    await screen.findByText("26–30 من 30");
+    await screen.findByText(range('26–30', '30'));
     fireEvent.keyDown(screen.getByRole("combobox", { name: "الحالة" }), {
       key: "Enter",
     });
@@ -230,7 +231,7 @@ describe("FilterBar", () => {
       '/users?search=سامر&filter[is_active]=1',
       <DataTable caption='dev.components.table.usersCaption' columns={columns} source={{ queryKey: ['users', 'unfiltered'], endpoint: '/api/v1/users' }} empty={{ text: 'dev.components.table.empty' }} />,
     );
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
     expect(Object.fromEntries(asked.at(-1)!)).toEqual({ page: '1', per_page: '25' });
   });
 

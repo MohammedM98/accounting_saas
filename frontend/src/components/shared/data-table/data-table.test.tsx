@@ -3,6 +3,7 @@ import { delay, http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { range } from '@/test/range';
 import { Providers } from '@/app/providers';
 import componentsSource from '@/app/dev/Components.tsx?raw';
 import { DataTableExample } from '@/app/dev/Components';
@@ -63,7 +64,7 @@ describe('DataTable', () => {
       <DataTable caption='dev.components.table.usersCaption' columns={userColumns} defaultSort='name' source={{ queryKey: ['users'], endpoint: '/api/v1/users' }} empty={{ text: 'dev.components.table.empty' }} />,
     );
 
-    expect(await screen.findByText('1–25 من 30')).toBeInTheDocument();
+    expect(await screen.findByText(range('1–25', '30'))).toBeInTheDocument();
     expect(asked).toEqual(['?page=1&per_page=25&sort=name']);
     expect(bodyRows()).toHaveLength(25);
     // A nested key reads the nested field; the default sort is marked on its header.
@@ -72,14 +73,14 @@ describe('DataTable', () => {
 
     // The next page asks the server for page 2; the server, not the browser, holds the rows.
     fireEvent.click(screen.getByRole('button', { name: 'الصفحة التالية' }));
-    expect(await screen.findByText('26–30 من 30')).toBeInTheDocument();
+    expect(await screen.findByText(range('26–30', '30'))).toBeInTheDocument();
     expect(asked.at(-1)).toBe('?page=2&per_page=25&sort=name');
     await waitFor(() => expect(bodyRows()).toHaveLength(5));
 
     // A second click on the sorted header sends the descending sort and goes back to page 1.
     fireEvent.click(screen.getByRole('button', { name: /الاسم/ }));
     await waitFor(() => expect(asked.at(-1)).toBe('?page=1&per_page=25&sort=-name'));
-    expect(await screen.findByText('1–25 من 30')).toBeInTheDocument();
+    expect(await screen.findByText(range('1–25', '30'))).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: /الاسم/ })).toHaveAttribute('aria-sort', 'descending');
 
     // A column that is not sortable has no sort button.
@@ -153,7 +154,7 @@ describe('DataTable', () => {
     // Data, after the retry.
     answer = 'data';
     fireEvent.click(retry);
-    expect(await screen.findByText('1–25 من 30')).toBeInTheDocument();
+    expect(await screen.findByText(range('1–25', '30'))).toBeInTheDocument();
     expect(bodyRows()).toHaveLength(25);
     view.unmount();
 
@@ -175,7 +176,7 @@ describe('DataTable', () => {
       }),
     );
     renderIn(<DataTable caption='dev.components.table.usersCaption' columns={userColumns} source={{ queryKey: ['users', 'later'], endpoint: '/api/v1/users' }} empty={{ text: 'dev.components.table.empty' }} />);
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
     fireEvent.click(screen.getByRole('button', { name: 'الصفحة التالية' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('تعذّر تحميل القائمة');
     expect(screen.queryByRole('table')).toBeNull();

@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { range } from '@/test/range';
 import { Providers } from '@/app/providers';
 import type { Money } from '@/lib/money';
 import { server } from '@/test/setup';
@@ -72,7 +73,7 @@ describe('DataTable selection and bulk bar', () => {
       { key: 'export', run: exportRows },
     ];
     renderIn(<DataTable caption='dev.components.table.caption' columns={columns} source={source} bulkActions={actions} empty={empty} />);
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
 
     // Nothing ticked: no bar.
     expect(bar()).toBeNull();
@@ -101,14 +102,14 @@ describe('DataTable selection and bulk bar', () => {
     // Ticking is kept for the current page only.
     tick('SI-2026-00003');
     fireEvent.click(screen.getByRole('button', { name: 'الصفحة التالية' }));
-    await screen.findByText('26–30 من 30');
+    await screen.findByText(range('26–30', '30'));
     expect(bar()).toBeNull();
   });
 
   it('no bulk actions, no checkbox column', async () => {
     server.use(http.get('*/api/v1/invoices', ({ request }) => answer(new URL(request.url))));
     renderIn(<DataTable caption='dev.components.table.caption' columns={columns} source={source} empty={empty} />);
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
   });
 
@@ -118,7 +119,7 @@ describe('DataTable selection and bulk bar', () => {
     const run = vi.fn(async (ids: (number | string)[]) => ({ failed: [{ id: ids[1]!, message: 'لم تعد مسودة' }] }));
     const actions: BulkAction<Invoice>[] = [{ key: 'deleteDrafts', enabled: (rows) => rows.every((row) => row.status === 'draft'), run }];
     renderIn(<DataTable caption='dev.components.table.caption' columns={columns} source={source} bulkActions={actions} empty={empty} />);
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
 
     // A ticked approved invoice disables it.
     tick('SI-2026-00001');
@@ -147,7 +148,7 @@ describe('DataTable row actions, totals and columns', () => {
     // The page's rows add up to 2,500.00; the API's figure is for the whole filter, and it is the one shown.
     server.use(http.get('*/api/v1/invoices', ({ request }) => answer(new URL(request.url), { totals: { total: '126480.5000' } })));
     renderIn(<DataTable caption='dev.components.table.caption' columns={columns} source={source} totals empty={empty} />);
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
 
     const foot = screen.getByRole('table').querySelector('tfoot')!;
     expect(foot).not.toBeNull();
@@ -174,7 +175,7 @@ describe('DataTable row actions, totals and columns', () => {
       },
     ];
     renderIn(<DataTable caption='dev.components.table.caption' columns={withActions} source={source} rowHref={rowHref} empty={empty} />);
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
 
     // A row with no action has no menu.
     expect(inTable().queryByRole('button', { name: 'إجراءات SI-2026-00003' })).toBeNull();
@@ -182,7 +183,7 @@ describe('DataTable row actions, totals and columns', () => {
     fireEvent.keyDown(trigger, { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'حذف' }));
     expect(onSelect).toHaveBeenCalledWith(invoices[0]);
-    expect(screen.getByText('1–25 من 30')).toBeInTheDocument();
+    expect(screen.getByText(range('1–25', '30'))).toBeInTheDocument();
     expect(screen.queryByText('فُتح المستند')).toBeNull();
   });
 
@@ -190,7 +191,7 @@ describe('DataTable row actions, totals and columns', () => {
     server.use(http.get('*/api/v1/invoices', ({ request }) => answer(new URL(request.url))));
     const ui = <DataTable caption='dev.components.table.caption' columns={columns} source={source} empty={empty} />;
     const view = renderIn(ui);
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
     expect(screen.getByRole('columnheader', { name: 'العميل' })).toBeInTheDocument();
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'الأعمدة' }), { key: 'Enter' });
@@ -201,7 +202,7 @@ describe('DataTable row actions, totals and columns', () => {
     view.unmount();
 
     renderIn(ui);
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
     expect(screen.queryByRole('columnheader', { name: 'العميل' })).toBeNull();
     expect(screen.getByRole('columnheader', { name: 'رقم الفاتورة' })).toBeInTheDocument();
   });
@@ -211,7 +212,7 @@ describe('DataTable row actions, totals and columns', () => {
     server.use(http.get('*/api/v1/invoices', ({ request }) => (asked.push(new URL(request.url).search), answer(new URL(request.url)))));
     const sortable = columns.map((c) => ({ ...c, sortable: true }));
     renderIn(<DataTable caption='dev.components.table.caption' columns={sortable} defaultSort='number' source={{ ...source, queryKey: ['invoices', 'hide-sorted'] }} empty={empty} />);
-    await screen.findByText('1–25 من 30');
+    await screen.findByText(range('1–25', '30'));
     fireEvent.click(screen.getByRole('button', { name: /العميل/ }));
     await waitFor(() => expect(asked.at(-1)).toContain('sort=partner.name'));
     fireEvent.keyDown(screen.getByRole('button', { name: 'الأعمدة' }), { key: 'Enter' });

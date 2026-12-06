@@ -49,7 +49,8 @@ export function Pager({ page, perPage, total, onPage, onPerPage }: PagerProps) {
             ))}
           </Select.Content>
         </Select.Root>
-        <span className='num' aria-live='polite'>
+        {/* A right-to-left sentence; ar.json isolates each figure left to right, so it reads "1–25 من 30". */}
+        <span className='tabular-nums' aria-live='polite'>
           {t('table.range', { from, to, total })}
         </span>
       </div>

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, createMemoryRouter, useLocation, type RouteObject } from 'react-router';
 import { isCurrent } from '@/components/shared/layout/sidebar';
@@ -11,6 +12,7 @@ import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
 import { TwoFactorPage } from '@/features/auth/two-factor/Page';
 import { AccountPage } from '@/features/account/Page';
+import { UsersListPage } from '@/features/users/list/Page';
 
 // A screen not built yet: its title, from the navigation item it stands for. Each screen's step
 // replaces its route's element (ui-prompts 1.4) and keeps the guard.
@@ -108,16 +110,15 @@ const devRoutes: RouteObject[] = showDevPages
     ]
   : [];
 
+// The screens built so far, by their navigation path; the others are Pending.
+const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage /> };
+
 // One route per path of the navigation: `/returns` and `/partners` each hold two items of one ability.
 const companyRoutes: RouteObject[] = [
   ...new Map(companyNavigation.map((entry) => [new URL(entry.to, 'http://shell').pathname, entry.ability])),
 ].map(([path, ability]) => ({
   path,
-  element: (
-    <RequireAbility ability={ability}>
-      <Pending />
-    </RequireAbility>
-  ),
+  element: <RequireAbility ability={ability}>{BUILT[path] ?? <Pending />}</RequireAbility>,
 }));
 
 /**
@@ -149,6 +150,9 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
               [
                 ['/journal-entries/new', 'journal.create'],
                 ['/sales-invoices/new', 'invoices.create'],
+                // S1-09, built by PK-02-P4-07; S1-08's rows and "مستخدم جديد" open it.
+                ['/users/new', 'users.manage'],
+                ['/users/:id/edit', 'users.manage'],
               ] as const
             ).map(([path, ability]) => ({
               path,

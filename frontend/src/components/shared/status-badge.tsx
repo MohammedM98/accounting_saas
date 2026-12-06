@@ -18,6 +18,7 @@ export const STATUS_STATES = {
   user: ['active', 'inactive'],
   record: ['active', 'inactive'],
   session: ['current'],
+  two_factor: ['enabled', 'disabled'],
 } as const;
 
 export type StatusKind = keyof typeof STATUS_STATES;
@@ -51,6 +52,8 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   suspended: 'problem',
   inactive: 'quiet',
   current: 'done',
+  enabled: 'done',
+  disabled: 'quiet',
 };
 
 const LOOK = {
