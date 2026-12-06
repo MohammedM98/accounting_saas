@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
@@ -23,12 +24,13 @@ use function Pest\Laravel\json;
 use function Pest\Laravel\withoutMiddleware;
 
 /*
-| SB-02: every endpoint is authorized by an ability (docs/rules.md). A user of each of the four roles
-| calls every route of route:list under /api/v1, but the public list of SB-01 and /api/v1/platform,
-| as tests/Support/AbilityMap.php says. A role that holds the route's ability in config/abilities.php
-| (conventions C5), or any role on a "signed in" route, gets success; a role without it gets 403
-| forbidden, also with an empty body, so no rule answers before the ability. A route missing from the
-| map fails, so every later package adds its routes.
+| SB-02: every endpoint is authorized by an ability (docs/rules.md; docs/tests.md section 4). A
+| user of each of the four roles calls every route of route:list under /api/v1, but the public list
+| of SB-01 and /api/v1/platform, as tests/Support/AbilityMap.php says. A role that holds one of the
+| route's abilities in config/abilities.php (conventions C5), or any role on a "signed in" route,
+| gets success; a role without one gets 403 forbidden, with an empty body, so no rule answers before
+| the ability, and nothing is written. A route missing from the map fails, so every later package
+| adds its routes.
 */
 
 uses(RefreshDatabase::class);
@@ -114,14 +116,36 @@ function callAs(string $role, User $caller, string $method, string $uri, array $
     Auth::forgetGuards();
     actingAs($caller, 'web');
     // A role without the ability sends nothing: the refusal comes before any rule reads the body.
+    $before = $allowed ? [] : everyRow();
     $response = json($method, $path, $allowed ? $case['body'] : []);
     $status = $response->status();
 
     if (! $allowed) {
-        return $status === 403 && $response->json('code') === 'forbidden' ? null : "answered {$status} to {$role}, not 403 forbidden";
+        $problems = array_filter([
+            $status === 403 && $response->json('code') === 'forbidden' ? null : "answered {$status} to {$role}, not 403 forbidden",
+            everyRow() === $before ? null : "wrote to the database for {$role}, which it refused",
+        ]);
+
+        return $problems === [] ? null : implode('; ', $problems);
     }
 
     return $response->isSuccessful() && ($case['sees'] ?? fn () => true)($response, $role) ? null : "answered {$status} to {$role}, not success";
+}
+
+/**
+ * Every row of every table but the migrations list, each table's rows in a fixed order: a refused
+ * call writes nothing (docs/tests.md section 4).
+ *
+ * @return array<string, list<array<string, mixed>>>
+ */
+function everyRow(): array
+{
+    static $tables = null;
+    $tables ??= array_column(DB::select("select TABLE_NAME as name from information_schema.TABLES
+        where TABLE_SCHEMA = database() and TABLE_NAME <> 'migrations' order by TABLE_NAME"), 'name');
+
+    return array_combine($tables, array_map(fn (string $table) => DB::table($table)->get()
+        ->map(fn ($row) => (array) $row)->sortBy(fn (array $row) => json_encode($row))->values()->all(), $tables));
 }
 
 /** Routes in the /api/v1 group that live only for this test, built by $routes. */
@@ -141,7 +165,7 @@ it('SB-02 a route missing from the map fails', function () {
         ->toBe(['GET /api/v1/test/sb02/things is missing from tests/Support/AbilityMap.php']);
 });
 
-it('SB-02 finds a route that lets a role without the ability through, and a line with no route or no ability', function () {
+it('SB-02 finds a route that lets a role without the ability through or writes before refusing, and a line with no route or no ability', function () {
     testRoutes(function () {
         Route::get('test/sb02/guarded', function () {
             Gate::authorize('viewAny', User::class);
@@ -149,10 +173,17 @@ it('SB-02 finds a route that lets a role without the ability through, and a line
             return new JsonResource([]);
         });
         Route::get('test/sb02/open', fn () => new JsonResource([]));
+        Route::post('test/sb02/writes', function () {
+            User::query()->whereKey(request()->user()?->id)->update(['phone' => 'written']);
+            Gate::authorize('manage', User::class);
+
+            return new JsonResource([]);
+        });
     });
     $map = AbilityMap::routes() + [
         'GET /api/v1/test/sb02/guarded' => fn () => AbilityMap::needs(['audit.view']),
         'GET /api/v1/test/sb02/open' => fn () => AbilityMap::needs(['users.manage']),
+        'POST /api/v1/test/sb02/writes' => fn () => AbilityMap::needs(['users.manage']),
         'GET /api/v1/test/sb02/gone' => fn () => AbilityMap::signedIn(),
     ];
     $map['GET /api/v1/roles'] = fn () => AbilityMap::needs(['roles.read']);
@@ -162,6 +193,9 @@ it('SB-02 finds a route that lets a role without the ability through, and a line
         'GET /api/v1/test/sb02/open answered 200 to accountant, not 403 forbidden',
         'GET /api/v1/test/sb02/open answered 200 to data_entry, not 403 forbidden',
         'GET /api/v1/test/sb02/open answered 200 to viewer, not 403 forbidden',
+        'POST /api/v1/test/sb02/writes wrote to the database for accountant, which it refused',
+        'POST /api/v1/test/sb02/writes wrote to the database for data_entry, which it refused',
+        'POST /api/v1/test/sb02/writes wrote to the database for viewer, which it refused',
         'GET /api/v1/test/sb02/gone is in tests/Support/AbilityMap.php but is no route of the test',
     ]);
 });
