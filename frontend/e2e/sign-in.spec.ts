@@ -1,6 +1,6 @@
-/// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
+import { expectArabicPage, expectNoHorizontalScroll, field, me } from './support/page';
 
 // PK-01-P6-02: flow F1 without two-factor and the first step of F2 (plan B11) in a browser against
 // the real backend (docs/tests.md section 8): S1-02 registers a company, the shell signs out, S1-01
@@ -15,30 +15,9 @@ function emailOf(key: string) {
   return `${key}-${test.info().project.name}@example.test`;
 }
 
-async function expectArabicPage(page: Page) {
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-}
-
-/** A field by its accessible name. */
-function field(page: Page, name: string) {
-  return page.getByRole('textbox', { name, exact: true });
-}
-
 /** The password field, by its label alone (on S1-01 the show button beside it is not part of its name). */
 function passwordField(page: Page) {
   return field(page, 'كلمة المرور');
-}
-
-/** `GET /api/v1/me` with the browser's session; the Referer makes the request stateful for Sanctum. */
-function me(page: Page) {
-  return page.request.get('/api/v1/me', { headers: { Accept: 'application/json', Referer: page.url() } });
-}
-
-/** No horizontal scroll (390 wide on the phone project). */
-async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
 }
 
 /** S1-02 filled with the company of gate G5, base currency ILS; ends on the shell, signed in. */

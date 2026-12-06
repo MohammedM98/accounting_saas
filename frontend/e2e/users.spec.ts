@@ -1,6 +1,6 @@
-/// <reference lib="dom" />
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
+import { accounting, allSections, cash, expectArabicPage, expectNoHorizontalScroll, field, me, purchases, reports, sales, sidebar } from './support/page';
 import { stepAt, totp } from './support/totp';
 
 // PK-02-P6-02: flow F1 with two-factor and the users step of F2 (plan B11) in a browser against the
@@ -22,26 +22,6 @@ const DATA_ENTRY: Person = { name: 'يوسف ناصر', role: 'مدخل بيان
 /** One address per test, person and project. */
 function emailOf(test_: string, key: string) {
   return `${test_}-${key}-${test.info().project.name}@example.test`;
-}
-
-function field(page: Page, name: string) {
-  return page.getByRole('textbox', { name, exact: true });
-}
-
-/** `GET /api/v1/me` with the browser's session; the Referer makes the request stateful for Sanctum. */
-function me(page: Page) {
-  return page.request.get('/api/v1/me', { headers: { Accept: 'application/json', Referer: page.url() } });
-}
-
-async function expectArabicPage(page: Page) {
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-}
-
-/** No horizontal scroll (390 wide on the phone project). */
-async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
 }
 
 /** S1-02, as in sign-in.spec.ts; ends on the shell, signed in as the owner. */
@@ -96,23 +76,11 @@ async function signOut(page: Page, name: string) {
   await expect(page).toHaveURL(/\/login/);
 }
 
-/** The sidebar: on a phone it is the drawer, opened by the top bar's toggle. */
-async function sidebar(page: Page) {
-  const toggle = page.getByRole('button', { name: 'فتح القائمة' });
-  if (await toggle.isVisible()) await toggle.click();
-  return page.getByRole('navigation', { name: 'القائمة الرئيسية' });
-}
-
-// S1-06 part 1 (as in shell.spec.ts, there on a stubbed /me; here on the backend's own abilities).
-const sales = ['فواتير المبيعات', 'مرتجعات المبيعات', 'العملاء'];
-const purchases = ['فواتير المشتريات', 'مرتجعات المشتريات', 'الموردون'];
-const cash = ['السندات', 'الشيكات', 'كشف حساب عميل أو مورد', 'أعمار الديون'];
-const reports = ['كل التقارير', 'ميزان المراجعة', 'قائمة الدخل', 'الميزانية العمومية', 'كشف حساب', 'تقرير الضريبة'];
-const accounting = ['القيود اليومية', 'دفتر الأستاذ', 'شجرة الحسابات', 'مراكز التكلفة', 'العملات وأسعار الصرف', 'السنوات المالية والفترات', 'الضرائب'];
+// S1-06 part 1 on the backend's own abilities (shell.spec.ts checks it on a stubbed /me).
 const sectionsOf: Record<string, { home: string; sections: string[]; items: string[] }> = {
   accountant: {
     home: '/dashboard',
-    sections: ['المبيعات', 'المشتريات', 'النقد والشيكات', 'المحاسبة', 'التقارير', 'الإعدادات'],
+    sections: allSections,
     items: ['لوحة التحكم', ...sales, ...purchases, ...cash, 'الصناديق والحسابات البنكية', ...accounting, ...reports, 'سجل التدقيق', 'استيراد البيانات'],
   },
   entry: {

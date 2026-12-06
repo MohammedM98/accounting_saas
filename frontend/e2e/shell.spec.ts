@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
+import { accounting, allSections, cash, purchases, reports, sales, sidebar } from './support/page';
 
 // PK-00-P6-02: the shell (S1-06) and the error pages (S1-14) in a browser, on a mocked API. The
 // real routes have no MSW (it answers on the dev pages only), so `page.route` answers
@@ -57,22 +58,8 @@ async function signedIn(page: Page, answer: object | 'offline') {
   await page.route('**/api/v1/me', (route) => (answer === 'offline' ? route.abort('internetdisconnected') : route.fulfill({ json: answer })));
 }
 
-/** The sidebar: on a phone it is the drawer, opened by the top bar's toggle. */
-async function sidebar(page: Page) {
-  const toggle = page.getByRole('button', { name: 'فتح القائمة' });
-  if (await toggle.isVisible()) await toggle.click();
-  return page.getByRole('navigation', { name: 'القائمة الرئيسية' });
-}
-
 // The navigation of S1-06 part 1 that each role may open: the section headings in order, then the
 // items in order. "Home" is the first item; the platform owner's one section has no heading.
-const sales = ['فواتير المبيعات', 'مرتجعات المبيعات', 'العملاء'];
-const purchases = ['فواتير المشتريات', 'مرتجعات المشتريات', 'الموردون'];
-const cash = ['السندات', 'الشيكات', 'كشف حساب عميل أو مورد', 'أعمار الديون'];
-const reports = ['كل التقارير', 'ميزان المراجعة', 'قائمة الدخل', 'الميزانية العمومية', 'كشف حساب', 'تقرير الضريبة'];
-const accounting = ['القيود اليومية', 'دفتر الأستاذ', 'شجرة الحسابات', 'مراكز التكلفة', 'العملات وأسعار الصرف', 'السنوات المالية والفترات', 'الضرائب'];
-const allSections = ['المبيعات', 'المشتريات', 'النقد والشيكات', 'المحاسبة', 'التقارير', 'الإعدادات'];
-
 const roles: { who: string; me: object; home: string; sections: string[]; items: string[] }[] = [
   {
     who: 'owner',

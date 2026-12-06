@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 // RFC 6238 TOTP as the backend checks it (TwoFactorService): HMAC-SHA1, 6 digits, a 30-second step.
 // The test computes the code from the setup key S1-07 shows, as an authenticator app would.
-export const STEP_SECONDS = 30;
+const STEP_SECONDS = 30;
 
 /** The 30-second step counter of a moment given in milliseconds since the epoch. */
 export function stepAt(ms: number = Date.now()): number {
