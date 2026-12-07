@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Modules\Core\Auth\TenantUserProvider;
+use App\Support\Console\SequenceProbe;
 use App\Support\TenantContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Hashing\Hasher;
@@ -31,6 +32,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // R07Test's probe runs real parallel transactions; it never exists outside the tests.
+        if ($this->app->environment('testing')) {
+            $this->commands([SequenceProbe::class]);
+        }
+
         // The 'tenant' users provider of config/auth.php.
         Auth::provider('tenant', fn (Application $app, array $config) => new TenantUserProvider($app->make(Hasher::class), $config['model']));
         // Sign-in is the cookie session only (SB-06, conventions C4): Sanctum never reads a bearer
