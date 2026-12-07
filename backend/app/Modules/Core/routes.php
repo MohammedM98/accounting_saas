@@ -1,7 +1,9 @@
 <?php
 
 use App\Modules\Core\Http\Controllers\AccountController;
+use App\Modules\Core\Http\Controllers\DocumentSequenceController;
 use App\Modules\Core\Http\Controllers\EmailVerificationController;
+use App\Modules\Core\Http\Controllers\LogoController;
 use App\Modules\Core\Http\Controllers\MeController;
 use App\Modules\Core\Http\Controllers\MySessionsController;
 use App\Modules\Core\Http\Controllers\PasswordResetController;
@@ -58,6 +60,12 @@ Route::delete('users/{user}/two-factor', [UserController::class, 'resetTwoFactor
 // The company settings of S1-12 (PK-03).
 Route::get('settings', [SettingsController::class, 'show']);
 Route::put('settings', [SettingsController::class, 'update']);
+// The logo of S1-12, served only here, to the users of the company (screens S1, point 19).
+Route::post('settings/logo', [LogoController::class, 'store']);
+Route::get('settings/logo', [LogoController::class, 'show']);
+Route::delete('settings/logo', [LogoController::class, 'destroy']);
+// The numbering of S1-12, read-only (screens S1, point 14).
+Route::get('document-sequences', [DocumentSequenceController::class, 'index']);
 Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:verification');
 // Public (SB-01) and signed: the link of the VerifyEmail notification, valid 60 minutes. The
 // controller checks the signature, so a bad link redirects instead of answering 403 (decision 46).

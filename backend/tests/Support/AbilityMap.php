@@ -2,12 +2,14 @@
 
 namespace Tests\Support;
 
+use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
 use App\Support\TenantContext;
 use Closure;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -105,6 +107,26 @@ final class AbilityMap
             // PK-03: the company settings of S1-12 are the owner's (decision 45: the header is read from /me).
             'GET /api/v1/settings' => fn () => self::needs(['settings.manage']),
             'PUT /api/v1/settings' => fn () => self::needs(['settings.manage'], body: ['settings' => ['company_phone' => '022951234']]),
+            // PK-03: the logo is changed by the owner and read by every user of the company (decision 45); the files go to a fake disk.
+            'POST /api/v1/settings/logo' => function () {
+                Storage::fake('local');
+
+                return self::needs(['settings.manage'], body: ['file' => IsolationMap::png()]);
+            },
+            'GET /api/v1/settings/logo' => function (User $caller) {
+                Storage::fake('local');
+                IsolationMap::logoOf($caller, true);
+
+                return self::companyUser();
+            },
+            'DELETE /api/v1/settings/logo' => function (User $caller) {
+                Storage::fake('local');
+                IsolationMap::logoOf($caller, true);
+
+                return self::needs(['settings.manage']);
+            },
+            // PK-03: the numbering tab of S1-12, read-only.
+            'GET /api/v1/document-sequences' => fn () => self::needs(['settings.manage']),
         ];
     }
 
@@ -132,6 +154,20 @@ final class AbilityMap
     public static function signedIn(array $path = [], array $body = []): array
     {
         return self::needs(self::SIGNED_IN, $path, $body);
+    }
+
+    /**
+     * A route every user of the company may call, though it is not their own account (the logo, the
+     * branch list; docs/packages/PK-03.md section 1): every role holds at least one ability of C5, so
+     * every role succeeds; the platform owner, who holds none, is refused by its policy.
+     *
+     * @param  array<string, int|string>  $path
+     * @param  array<string, mixed>  $body
+     * @return AbilityCase
+     */
+    public static function companyUser(array $path = [], array $body = []): array
+    {
+        return self::needs(Abilities::all(), $path, $body);
     }
 
     /** Whether $name ("METHOD /uri") is a route of the signed-in user's own account. */

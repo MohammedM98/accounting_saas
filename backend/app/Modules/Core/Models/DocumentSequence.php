@@ -43,6 +43,12 @@ class DocumentSequence extends Model
     /** The columns' defaults, also on a new instance before it is read back. */
     protected $attributes = ['series' => '', 'next_number' => 1, 'padding' => 5];
 
+    /** The number the next document of this row takes: `prefix-series-` and `next_number` padded to `padding` (`SI-2026-00001`). */
+    public function example(): string
+    {
+        return sprintf('%s-%s-%s', $this->prefix, $this->series, str_pad((string) $this->next_number, $this->padding, '0', STR_PAD_LEFT));
+    }
+
     protected function casts(): array
     {
         return ['next_number' => 'integer', 'padding' => 'integer'];
