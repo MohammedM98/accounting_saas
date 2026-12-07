@@ -7,7 +7,8 @@ import { pageColumn } from './list-page';
 // tabs, the tab's sections and "حفظ" at the end of the tab. Each tab is its own route: the screen
 // holds the current tab from its address and the foundation only reports a choice. The tabs follow
 // the page's direction, so Left moves to the next tab in Arabic; on a phone they scroll sideways and
-// "حفظ" moves to the bottom bar.
+// "حفظ" moves to the bottom bar. With `saveShortcut`, Ctrl+S saves the open tab as its "حفظ" would
+// (S1-12 part 7).
 
 export type SettingsTab = { key: string; label: string };
 
@@ -27,12 +28,25 @@ export type SettingsPageProps = {
   children: ReactNode;
   /** The link to the next step of a flow (F2). */
   footer?: ReactNode;
+  /** Ctrl+S presses the tab's "حفظ" (S1-12; S1-07 has no shortcut). */
+  saveShortcut?: boolean;
 };
 
-export function SettingsPage({ header, message, label, tabs, tab, onTabChange, save, onSubmit, children, footer }: SettingsPageProps) {
+export function SettingsPage({ header, message, label, tabs, tab, onTabChange, save, onSubmit, children, footer, saveShortcut = false }: SettingsPageProps) {
   const phone = usePhone();
   return (
-    <form noValidate onSubmit={onSubmit} className={pageColumn}>
+    <form
+      noValidate
+      onSubmit={onSubmit}
+      onKeyDown={(event) => {
+        if (!saveShortcut || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+        event.preventDefault();
+        // Only a "حفظ" that can be pressed: none on a read-only tab, a disabled one while saving.
+        const button = event.currentTarget.querySelector<HTMLButtonElement>('button[type=submit]:not(:disabled)');
+        if (button) event.currentTarget.requestSubmit(button);
+      }}
+      className={pageColumn}
+    >
       <div data-region='header'>{header}</div>
       {message && <div data-region='message'>{message}</div>}
       <TabMenu.Root value={tab} onValueChange={onTabChange} className='flex flex-col gap-6'>

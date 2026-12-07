@@ -118,4 +118,14 @@ describe('S1-12 Company settings, the company data tab', () => {
     await waitFor(() => expect(sent).toEqual([{ method: 'POST logo', body: null }]));
     expect(screen.queryByRole('button', { name: 'إزالة' })).not.toBeInTheDocument();
   });
+
+  it('Ctrl+S saves the open tab', async () => {
+    const { sent } = api();
+    open();
+    const name = await screen.findByLabelText(/اسم الشركة التجاري/);
+    fireEvent.change(name, { target: { value: 'النور' } });
+    fireEvent.keyDown(name, { key: 's', ctrlKey: true });
+    expect(await screen.findByText('تم الحفظ')).toBeInTheDocument();
+    expect(sent[0]?.body).toMatchObject({ company: { name: 'النور' } });
+  });
 });

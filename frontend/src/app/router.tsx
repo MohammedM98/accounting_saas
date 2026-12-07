@@ -14,6 +14,7 @@ import { TwoFactorPage } from '@/features/auth/two-factor/Page';
 import { AccountPage } from '@/features/account/Page';
 import { BranchesPage } from '@/features/branches/Page';
 import { RolesPage } from '@/features/roles/Page';
+import { SettingsScreen } from '@/features/settings/Page';
 import { UserFormPage } from '@/features/users/form/Page';
 import { UsersListPage } from '@/features/users/list/Page';
 
@@ -114,13 +115,15 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage /> };
+const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/settings': <SettingsScreen /> };
+// A screen whose tabs are routes of their own (S1-12).
+const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 
 // One route per path of the navigation: `/returns` and `/partners` each hold two items of one ability.
 const companyRoutes: RouteObject[] = [
   ...new Map(companyNavigation.map((entry) => [new URL(entry.to, 'http://shell').pathname, entry.ability])),
 ].map(([path, ability]) => ({
-  path,
+  path: TABBED[path] ?? path,
   element: <RequireAbility ability={ability}>{BUILT[path] ?? <Pending />}</RequireAbility>,
 }));
 

@@ -48,7 +48,7 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `dropdown.tsx` | v4, client, type, rtl | The four physical `data-[side]:origin-*` classes replaced by Radix's own `--radix-dropdown-menu-content-transform-origin`; the sub-menu chevron mirrored |
 | `fancy-button.tsx` | v4, type | — |
 | `file-format-icon.tsx` | v4, rtl | The drawing's `foreignObject` is set left to right, so the format badge stays on the left edge the shape was drawn for |
-| `file-upload.tsx` | type | — |
+| `file-upload.tsx` | type | `Preview` added (`PK-03-P4-02`): an uploaded image shown whole in an 80 px square, or its children when there is none, for the logo of S1-12, since a screen styles nothing (C6) |
 | `hint.tsx` | type | — |
 | `horizontal-stepper.tsx` | touch | The separator chevron mirrored right to left |
 | `input.tsx` | v4 | `&:not(&:has(input:focus))` written `&:not(:has(input:focus))`, as the line under it already was: the selector the CSS minifier rejected in the prototype (nested `&`); same meaning, and the minifier stays on |
