@@ -39,7 +39,7 @@ it('R-11 update and delete throw', function () {
     $before = $stored();
 
     asCompany($a, function () use ($log) {
-        $fresh = AuditLog::findOrFail($log->id);
+        $fresh = AuditLog::whereKey($log->id)->sole();
         $writes = [
             'update' => fn () => $fresh->update(['event' => 'deleted']),
             'save' => fn () => $fresh->forceFill(['new_values' => ['name' => 'x']])->save(),
