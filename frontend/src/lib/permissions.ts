@@ -73,6 +73,16 @@ export type Me = {
   } | null;
   read_only: boolean;
   require_two_factor: boolean;
+  /** What every printed document carries, for every user of the company (decision 45); null for the platform owner. */
+  company_header: {
+    name: string;
+    legal_name: string | null;
+    tax_number: string | null;
+    address: string | null;
+    phone: string | null;
+    email: string | null;
+    has_logo: boolean;
+  } | null;
 };
 
 export const meQueryKey = ['me'] as const;
