@@ -12,6 +12,7 @@ import * as CompactButton from '@/components/ui/compact-button';
 import * as Drawer from '@/components/ui/drawer';
 import * as LinkButton from '@/components/ui/link-button';
 import { api, ApiError } from '@/lib/api';
+import { useActiveBranches } from '@/features/branches/api';
 import { can, holds, useMe, type Ability, type Me } from '@/lib/permissions';
 import { ErrorPage } from '../errors/ErrorPage';
 import { Content, Ground, Panel, SignOutFailed, useSignOut } from './frame';
@@ -23,8 +24,8 @@ import { navigationFor } from './navigation';
 
 const TWO_FACTOR = '/account/two-factor';
 
-/** The lists of the switches; each is absent until its endpoint exists (PK-03 branches, PK-04 years). */
-export type SwitchLists = { branches?: SwitchOption[]; years?: SwitchOption[] };
+/** The year switch's list, absent until PK-04 serves the years; the shell reads the branches itself (S1-11). */
+export type SwitchLists = { years?: SwitchOption[] };
 
 /** The defaults the shell's switches set for every list, report and new document (S1-06 part 2). */
 export type ShellDefaults = BranchYear & { filters: Record<string, string> };
@@ -168,6 +169,10 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
   // Kept with its user id, so a choice never carries over to another user signing in.
   const [picked, setPicked] = useState<{ userId: number; choice: BranchYear } | null>(null);
   useSearchKey();
+  // The active branches of the branch switch (decision 74): a company user's, never while the company
+  // requires two-factor of a user who has none (S1-06 part 4), never the platform owner's.
+  const blocked = me ? me.require_two_factor && !me.user.two_factor_enabled : true;
+  const branches = useActiveBranches(Boolean(me && !me.user.is_platform_owner && !blocked));
 
   // The drawer closes when a link in it moves to another page.
   const [drawerPath, setDrawerPath] = useState(location.pathname);
@@ -204,7 +209,7 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
   }
 
   const company = !me.user.is_platform_owner;
-  const lists_ = company ? lists : {};
+  const lists_ = company ? { ...lists, branches: branches.data } : {};
   const switchProps = {
     userId: me.user.id,
     branches: lists_.branches,

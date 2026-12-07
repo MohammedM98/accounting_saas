@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { rolesQueryKey } from '@/features/roles/api';
 import { api } from '@/lib/api';
-import type { Me } from '@/lib/permissions';
 import { usersQueryKey, type User } from '../list/api';
 import type { UserValues } from './schema';
 
@@ -51,10 +50,10 @@ export function useUserAction(id: string) {
 export type BranchOption = { id: number; name: string };
 
 /**
- * The branches of "الفرع الافتراضي" until PK-03-P4-01 serves `GET /api/v1/branches` (decision 59):
- * the signed-in owner's own branch, the company's default since registration, and the edited user's.
+ * The branches of "الفرع الافتراضي" (decision 59): the active branches of `GET /api/v1/branches`
+ * (decision 74), and the edited user's own branch even when it is switched off, so a save never drops it.
  */
-export function branchOptions(me: Me, user: UserRecord | undefined): BranchOption[] {
-  const known = [me.user.branch, user?.branch].filter((branch): branch is BranchOption => Boolean(branch));
-  return [...new Map(known.map((branch) => [branch.id, branch])).values()];
+export function branchOptions(active: BranchOption[], user: UserRecord | undefined): BranchOption[] {
+  const own = user?.branch;
+  return own && !active.some((branch) => branch.id === own.id) ? [...active, own] : active;
 }
