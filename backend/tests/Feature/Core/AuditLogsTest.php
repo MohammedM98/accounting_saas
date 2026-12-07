@@ -5,6 +5,7 @@ namespace Tests\Feature\Core\AuditLogs;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\DocumentSequence;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
@@ -157,10 +158,25 @@ it('refuses a filter it cannot read', function (array $filter, string $field) {
 })->with([
     'a record id without its table' => [['auditable_id' => 5], 'filter.auditable_id'],
     'a table name that is no name' => [['auditable_type' => 'branches; drop'], 'filter.auditable_type'],
+    'a table name ending in a new line' => [['auditable_type' => "branches\n"], 'filter.auditable_type'],
     'an event that does not exist' => [['event' => 'viewed'], 'filter.event'],
     'a user of another company' => [['user_id' => 'OTHER_USER'], 'filter.user_id'],
     'an unknown filter' => [['ip_address' => '127.0.0.1'], 'filter'],
 ]);
+
+it('tells which field a record id without its table needs', function () {
+    logs(nour(), ['filter' => period('2026-03-01', '2026-03-31') + ['auditable_id' => 5]])->assertStatus(422)
+        ->assertJsonPath('errors', ['filter.auditable_id' => ['اختر نوع السجل أولاً']]);
+});
+
+it('labels a numbering row with an empty series by its prefix alone', function () {
+    $owner = nour();
+    travelTo('2026-03-10 09:00:00');
+    inCompanyOf($owner, fn () => DocumentSequence::create(['document_type' => 'journal_entry', 'series' => '', 'prefix' => 'JV']));
+
+    expect(logs($owner, ['filter' => period('2026-03-10', '2026-03-10') + ['auditable_type' => 'document_sequences']])
+        ->assertOk()->json('data.*.label'))->toBe(['JV']);
+});
 
 it('reads a day as a whole day in the company time zone', function () {
     $owner = nour();
