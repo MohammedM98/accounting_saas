@@ -37,7 +37,7 @@ afterEach(function () {
     app(TenantContext::class)->clear();
     Schema::dropIfExists('r12_company_probes');
     Schema::dropIfExists('r12_global_probes');
-    foreach (['users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
+    foreach (['tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
 });
