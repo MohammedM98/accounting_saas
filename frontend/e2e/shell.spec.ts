@@ -29,6 +29,9 @@ function companyMe(id: number, key: string, name_ar: string, abilities: string[]
       subscription: null,
       read_only: false,
       require_two_factor: false,
+      company_header: {
+        name: 'شركة النور للتجارة', legal_name: null, tax_number: null, address: null, phone: null, email: null, has_logo: false,
+      },
       ...extra,
     },
   };
@@ -45,6 +48,7 @@ const platformOwner = {
     subscription: null,
     read_only: false,
     require_two_factor: false,
+    company_header: null,
   },
 };
 

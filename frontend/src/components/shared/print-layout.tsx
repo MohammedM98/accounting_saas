@@ -1,8 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '@/lib/api';
-import { holds, useMe } from '@/lib/permissions';
+import { useMe } from '@/lib/permissions';
 
 // The A4 frame of every printed document (ui-prompts 1.5, Print; screens S2-07, S3-09, S3-15): the
 // company header, the title with the number and the state, the body, the footer; `src/styles/print.css`
@@ -10,15 +8,10 @@ import { holds, useMe } from '@/lib/permissions';
 // every page and the totals kept with the last line. On screen it is drawn as a sheet; printing a
 // page that holds one prints the sheet alone.
 //
-// The company header is the settings' (S1-12): the name, the legal name, the tax number, the address,
-// the phone and the email. `GET /api/v1/settings` is for `settings.manage` only, so any other role
-// prints the company's name from `/me` and no details. The logo is `GET /api/v1/settings/logo`,
-// open to every signed-in user; it answers 404 when the company has none.
-
-type Settings = {
-  company: { name: string; legal_name: string | null; tax_number: string | null };
-  settings: { company_address: string | null; company_phone: string | null; company_email: string | null; logo_url: string | null };
-};
+// The company header is `company_header` of `GET /api/v1/me` (decision 45), which every signed-in user
+// of the company reads: the name, the legal name, the tax number, the address, the phone and the email.
+// The logo is `GET /api/v1/settings/logo`, asked for only when `has_logo` is true; a file lost from the
+// disk answers 404 and the header is printed without it.
 
 const LOGO = '/api/v1/settings/logo';
 
@@ -38,23 +31,12 @@ export type PrintLayoutProps = {
 export function PrintLayout({ title, number, status, children, footer }: PrintLayoutProps) {
   const { t } = useTranslation();
   const me = useMe();
-  const readable = holds(me.data, 'settings.manage');
-  const settings = useQuery({
-    queryKey: ['settings'],
-    queryFn: () => api.get<{ data: Settings }>('/api/v1/settings'),
-    select: (answer) => answer.data,
-    enabled: readable,
-  });
   const [logoFailed, setLogoFailed] = useState(false);
 
-  const company = settings.data?.company;
-  const details = settings.data?.settings;
-  const name = company?.name ?? me.data?.company?.name ?? '';
-  // With the settings, their `logo_url` says whether there is one; without them (another role, or
-  // the request failed), the endpoint says so.
-  const fromSettings = readable && !settings.isError;
-  const logo = !logoFailed && (fromSettings ? (settings.isSuccess ? details?.logo_url || null : null) : me.isSuccess ? LOGO : null);
-  const lines = [details?.company_address, details?.company_phone && <bdi dir='ltr'>{details.company_phone}</bdi>, details?.company_email && <bdi dir='ltr'>{details.company_email}</bdi>].filter(Boolean);
+  const company = me.data?.company_header;
+  const name = company?.name ?? '';
+  const logo = company?.has_logo && !logoFailed ? LOGO : null;
+  const lines = [company?.address, company?.phone && <bdi dir='ltr'>{company.phone}</bdi>, company?.email && <bdi dir='ltr'>{company.email}</bdi>].filter(Boolean);
 
   return (
     <article

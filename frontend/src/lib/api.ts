@@ -68,7 +68,9 @@ async function toError(response: Response): Promise<ApiError> {
 
 async function send(method: string, path: string, body: unknown, write: boolean): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  // A file goes as multipart (the logo, SB-09): the browser writes its Content-Type with the boundary.
+  const multipart = body instanceof FormData;
+  if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   if (write) {
     const token = xsrfToken();
     if (token) headers['X-XSRF-TOKEN'] = token;
@@ -78,7 +80,7 @@ async function send(method: string, path: string, body: unknown, write: boolean)
       method,
       headers,
       credentials: 'include',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'network_error', '');

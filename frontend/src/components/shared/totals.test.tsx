@@ -3,13 +3,13 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { Providers } from '@/app/providers';
 import { meHandler } from '@/test/mocks/handlers';
-import { settingsAnswer } from '@/test/mocks/settings';
+import { meAnswers } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 import { PrintLayout } from './print-layout';
 import { TotalsPanel, type TotalsRow } from './totals-panel';
 
 // PK-00-P4-19: TotalsPanel and PrintLayout (ui-prompts UI-4). The panel shows what the API gives and
-// decides nothing from an amount; the print frame takes the company header from the settings.
+// decides nothing from an amount; the print frame takes the company header from `GET /api/v1/me` (decision 45).
 
 const ILS = { code: 'ILS', decimal_places: 2 };
 const JOD = { code: 'JOD', decimal_places: 3 };
@@ -83,7 +83,7 @@ describe('TotalsPanel', () => {
 });
 
 describe('PrintLayout', () => {
-  it('prints the company header from the settings, the title, the number and the footer', async () => {
+  it('prints the company header from /me, the title, the number and the footer', async () => {
     render(
       <PrintLayout title='قيد يومية' number='JE-2026-00042' status={<span>مرحَّل</span>} footer={<p>أعدّه</p>}>
         <p>جسم المستند</p>
@@ -92,16 +92,49 @@ describe('PrintLayout', () => {
     );
     expect(await screen.findByText('شركة النور للتجارة م.خ.م')).toBeInTheDocument();
     expect(screen.getByText('562871234')).toHaveAttribute('dir', 'ltr');
+    expect(screen.getByText('info@alnoor.ps')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: /قيد يومية/ })).toBeInTheDocument();
     expect(screen.getByText('JE-2026-00042')).toHaveAttribute('dir', 'ltr');
     expect(screen.getByText('مرحَّل')).toBeInTheDocument();
     expect(screen.getByText('جسم المستند')).toBeInTheDocument();
     expect(screen.getByText('أعدّه')).toBeInTheDocument();
-    expect(await screen.findByRole('img', { name: /شعار/ })).toHaveAttribute('src', '/api/v1/settings/logo');
+    expect(screen.getByRole('img', { name: /شعار/ })).toHaveAttribute('src', '/api/v1/settings/logo');
     expect(document.querySelector('[data-print-sheet]')).toHaveAttribute('dir', 'rtl');
   });
 
-  it('takes the name from /me for a role without the settings, and drops a logo that does not load', async () => {
+  it("a data-entry user prints the seller's tax number from /me", async () => {
+    const asked: string[] = [];
+    server.use(meHandler('data_entry'), http.get('*/api/v1/settings', () => {
+      asked.push('settings');
+      return HttpResponse.json({ code: 'forbidden', message: '' }, { status: 403 });
+    }));
+    render(
+      <PrintLayout title='فاتورة ضريبية' number='SI-2026-00001'>
+        <p>جسم المستند</p>
+      </PrintLayout>,
+      { wrapper: Providers },
+    );
+    expect(await screen.findByText('562871234')).toHaveAttribute('dir', 'ltr');
+    expect(screen.getByText('شركة النور للتجارة م.خ.م')).toBeInTheDocument();
+    expect(screen.getByText('رام الله، شارع الإرسال، عمارة الريان، الطابق الثالث')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /شعار/ })).toHaveAttribute('src', '/api/v1/settings/logo');
+    // Decision 45: the header is /me's, never the settings', which answer 403 to this role.
+    expect(asked).toEqual([]);
+  });
+
+  it('asks for no logo when /me says there is none, and drops one that does not load', async () => {
+    const { data } = meAnswers.viewer;
+    server.use(http.get('*/api/v1/me', () => HttpResponse.json({ data: { ...data, company_header: { ...data.company_header!, has_logo: false } } })));
+    const { unmount } = render(
+      <PrintLayout title='قيد يومية' number='JE-2026-00042'>
+        <p>جسم المستند</p>
+      </PrintLayout>,
+      { wrapper: Providers },
+    );
+    expect(await screen.findByText('562871234')).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    unmount();
+
     server.use(meHandler('viewer'));
     render(
       <PrintLayout title='قيد يومية' number='JE-2026-00042'>
@@ -109,34 +142,8 @@ describe('PrintLayout', () => {
       </PrintLayout>,
       { wrapper: Providers },
     );
-    expect(await screen.findByText('شركة النور للتجارة')).toBeInTheDocument();
-    expect(screen.queryByText('562871234')).not.toBeInTheDocument();
-    // The logo endpoint answers 404 when the company has none; the browser then fires `error`.
-    fireEvent.error(screen.getByRole('img', { name: /شعار/ }));
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
-  });
-
-  it('falls back to /me and the logo endpoint when the settings do not answer', async () => {
-    server.use(http.get('*/api/v1/settings', () => HttpResponse.json({ code: 'server_error', message: '' }, { status: 500 })));
-    render(
-      <PrintLayout title='قيد يومية' number='JE-2026-00042'>
-        <p>جسم المستند</p>
-      </PrintLayout>,
-      { wrapper: Providers },
-    );
-    expect(await screen.findByRole('img', { name: /شعار/ }, { timeout: 5000 })).toHaveAttribute('src', '/api/v1/settings/logo');
-    expect(screen.getByText('شركة النور للتجارة')).toBeInTheDocument();
-  });
-
-  it('asks for no logo when the settings say there is none', async () => {
-    server.use(http.get('*/api/v1/settings', () => HttpResponse.json({ data: { ...settingsAnswer.data, settings: { ...settingsAnswer.data.settings, logo_url: '' } } })));
-    render(
-      <PrintLayout title='قيد يومية' number='JE-2026-00042'>
-        <p>جسم المستند</p>
-      </PrintLayout>,
-      { wrapper: Providers },
-    );
-    expect(await screen.findByText('شركة النور للتجارة م.خ.م')).toBeInTheDocument();
+    // A file lost from the disk answers 404; the browser then fires `error`.
+    fireEvent.error(await screen.findByRole('img', { name: /شعار/ }));
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 });

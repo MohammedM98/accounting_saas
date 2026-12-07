@@ -1,6 +1,7 @@
 import type { Ability, Me } from '@/lib/permissions';
 
 // One `GET /api/v1/me` answer per role, and one for a read-only company (screens S1-06, part 5).
+// `company_header` is null for the platform owner, who has no company.
 // Abilities per role from conventions C5. `subscription` is null until PK-10 serves it.
 
 const dataEntry: Ability[] = [
@@ -85,6 +86,17 @@ function answer(me: Me): { data: Me } {
   return { data: me };
 }
 
+// The print header every user of the company reads (decision 45), as the settings mock holds it.
+const companyHeader: NonNullable<Me['company_header']> = {
+  name: 'شركة النور للتجارة',
+  legal_name: 'شركة النور للتجارة م.خ.م',
+  tax_number: '562871234',
+  address: 'رام الله، شارع الإرسال، عمارة الريان، الطابق الثالث',
+  phone: '022985544',
+  email: 'info@alnoor.ps',
+  has_logo: true,
+};
+
 const companyMe = (u: Me['user'], abilities: Ability[]): Me => ({
   user: u,
   abilities,
@@ -92,6 +104,7 @@ const companyMe = (u: Me['user'], abilities: Ability[]): Me => ({
   subscription: null,
   read_only: false,
   require_two_factor: false,
+  company_header: companyHeader,
 });
 
 export const meAnswers = {
@@ -119,6 +132,7 @@ export const meAnswers = {
     subscription: null,
     read_only: false,
     require_two_factor: false,
+    company_header: null,
   }),
   // The owner of a company whose subscription expired: read-only (V-33).
   read_only: answer({

@@ -10,11 +10,12 @@ import { can, useCan } from './permissions';
 
 // S1-06 part 5, field for field.
 const fields = {
-  data: ['user', 'abilities', 'company', 'subscription', 'read_only', 'require_two_factor'],
+  data: ['user', 'abilities', 'company', 'subscription', 'read_only', 'require_two_factor', 'company_header'],
   user: ['id', 'name', 'email', 'phone', 'branch_id', 'branch', 'is_owner', 'is_platform_owner', 'email_verified_at', 'two_factor_enabled', 'two_factor_enabled_at', 'role'],
   role: ['key', 'name_ar'],
   company: ['id', 'name', 'base_currency_code', 'timezone', 'status'],
   subscription: ['status', 'trial_ends_at', 'current_period_ends_at', 'trial_days_left'],
+  company_header: ['name', 'legal_name', 'tax_number', 'address', 'phone', 'email', 'has_logo'],
 };
 const keys = (o: object) => Object.keys(o).sort();
 
@@ -31,6 +32,7 @@ describe('the GET /api/v1/me mocks', () => {
     if (data.user.role) expect(keys(data.user.role)).toEqual([...fields.role].sort());
     if (data.company) expect(keys(data.company)).toEqual([...fields.company].sort());
     if (data.subscription) expect(keys(data.subscription)).toEqual([...fields.subscription].sort());
+    if (data.company_header) expect(keys(data.company_header)).toEqual([...fields.company_header].sort());
   });
 
   it('the platform owner has no company, no subscription and no ability', () => {
