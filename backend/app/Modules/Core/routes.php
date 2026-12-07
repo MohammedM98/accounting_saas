@@ -1,6 +1,8 @@
 <?php
 
 use App\Modules\Core\Http\Controllers\AccountController;
+use App\Modules\Core\Http\Controllers\AuditLogController;
+use App\Modules\Core\Http\Controllers\BranchController;
 use App\Modules\Core\Http\Controllers\DocumentSequenceController;
 use App\Modules\Core\Http\Controllers\EmailVerificationController;
 use App\Modules\Core\Http\Controllers\LogoController;
@@ -14,6 +16,7 @@ use App\Modules\Core\Http\Controllers\SettingsController;
 use App\Modules\Core\Http\Controllers\TwoFactorChallengeController;
 use App\Modules\Core\Http\Controllers\TwoFactorController;
 use App\Modules\Core\Http\Controllers\UserController;
+use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -66,6 +69,19 @@ Route::get('settings/logo', [LogoController::class, 'show']);
 Route::delete('settings/logo', [LogoController::class, 'destroy']);
 // The numbering of S1-12, read-only (screens S1, point 14).
 Route::get('document-sequences', [DocumentSequenceController::class, 'index']);
+// The branches of S1-11 (PK-03). A {branch} is read inside the company; the platform owner gets 403, as for {user}.
+Route::bind('branch', fn (string $id) => app(TenantContext::class)->has()
+    ? Branch::query()->findOrFail($id)
+    : throw new AuthorizationException);
+Route::get('branches', [BranchController::class, 'index']);
+Route::post('branches', [BranchController::class, 'store']);
+Route::put('branches/{branch}', [BranchController::class, 'update']);
+Route::post('branches/{branch}/make-default', [BranchController::class, 'makeDefault']);
+Route::post('branches/{branch}/deactivate', [BranchController::class, 'deactivate']);
+Route::post('branches/{branch}/activate', [BranchController::class, 'activate']);
+Route::delete('branches/{branch}', [BranchController::class, 'destroy']);
+// The audit log of S1-13, read-only: no PUT, PATCH or DELETE route (R-11).
+Route::get('audit-logs', [AuditLogController::class, 'index']);
 Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:verification');
 // Public (SB-01) and signed: the link of the VerifyEmail notification, valid 60 minutes. The
 // controller checks the signature, so a bad link redirects instead of answering 403 (decision 46).

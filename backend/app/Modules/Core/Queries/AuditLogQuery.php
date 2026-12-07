@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Modules\Core\Queries;
+
+use App\Modules\Accounting\Models\Currency;
+use App\Modules\Core\Models\AuditLog;
+use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\DocumentSequence;
+use App\Modules\Core\Models\Permission;
+use App\Modules\Core\Models\Role;
+use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\TenantSetting;
+use App\Modules\Core\Models\User;
+use App\Support\TenantContext;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Pagination\LengthAwarePaginator;
+
+/**
+ * The audit log of S1-13 for the current company (R-08): one page of rows with the acting user's name,
+ * then the label of each record with one query per table on the page, never one per row; a count, the
+ * page and one query per table in all.
+ */
+final class AuditLogQuery
+{
+    /**
+     * Table => the model that reads it and the columns of its label, joined by '-' (decision 73). Each
+     * later package adds its tables (a document: its number).
+     *
+     * @var array<string, array{class-string<Model>, list<string>}>
+     */
+    public const LABELS = [
+        'tenants' => [Tenant::class, ['name']],
+        'currencies' => [Currency::class, ['code']],
+        'branches' => [Branch::class, ['name']],
+        'roles' => [Role::class, ['name_ar']],
+        'permissions' => [Permission::class, ['ability']],
+        'users' => [User::class, ['name']],
+        'tenant_settings' => [TenantSetting::class, ['key']],
+        'document_sequences' => [DocumentSequence::class, ['prefix', 'series']],
+    ];
+
+    public function __construct(private readonly TenantContext $context) {}
+
+    /**
+     * $filters['from'] is inclusive and $filters['to'] exclusive, both in UTC.
+     *
+     * @param  array{from: CarbonInterface, to: CarbonInterface, sort?: string, page?: int, per_page?: int, user_id?: int, event?: string, auditable_type?: string, auditable_id?: int}  $filters
+     * @return LengthAwarePaginator<int, AuditLog> each row with `user_name` and `label`
+     */
+    public function list(array $filters): LengthAwarePaginator
+    {
+        $direction = ($filters['sort'] ?? '-created_at') === 'created_at' ? 'asc' : 'desc';
+
+        $page = AuditLog::query()
+            ->leftJoin('users', fn (JoinClause $join) => $join->on('users.id', '=', 'audit_logs.user_id')
+                ->on('users.tenant_id', '=', 'audit_logs.tenant_id'))
+            ->select('audit_logs.*', 'users.name as user_name')
+            ->where('audit_logs.created_at', '>=', $filters['from'])
+            ->where('audit_logs.created_at', '<', $filters['to'])
+            ->when($filters['user_id'] ?? null, fn ($q, int $id) => $q->where('audit_logs.user_id', $id))
+            ->when($filters['event'] ?? null, fn ($q, string $event) => $q->where('audit_logs.event', $event))
+            ->when($filters['auditable_type'] ?? null, fn ($q, string $type) => $q->where('audit_logs.auditable_type', $type))
+            ->when($filters['auditable_id'] ?? null, fn ($q, int $id) => $q->where('audit_logs.auditable_id', $id))
+            ->orderBy('audit_logs.created_at', $direction)
+            ->orderBy('audit_logs.id', $direction)
+            ->paginate($filters['per_page'] ?? 25, ['*'], 'page', $filters['page'] ?? 1);
+
+        $this->label(array_values($page->items()));
+
+        return $page;
+    }
+
+    /**
+     * Sets `label` on each row: the record's label now, its id when its table has no label or the
+     * record no longer exists, null when the row names no record.
+     *
+     * @param  list<AuditLog>  $rows
+     */
+    private function label(array $rows): void
+    {
+        $labels = [];
+        foreach (collect($rows)->whereNotNull('auditable_type')->groupBy('auditable_type') as $table => $ofTable) {
+            if (! isset(self::LABELS[$table])) {
+                continue;
+            }
+            [$class, $columns] = self::LABELS[$table];
+            $ids = $ofTable->pluck('auditable_id')->unique()->values()->all();
+            $query = $class::query()->whereKey($ids);
+            if ($class === Tenant::class) {
+                $query->whereKey($this->context->id()); // tenants has no company scope: only the company's own row
+            }
+            foreach ($query->get(['id', ...$columns]) as $record) {
+                $labels[$table][$record->getKey()] = implode('-', array_filter(array_map(fn (string $column) => (string) $record->getAttribute($column), $columns), fn (string $part) => $part !== ''));
+            }
+        }
+
+        foreach ($rows as $row) {
+            $row->setAttribute('label', $row->auditable_type === null || $row->auditable_id === null
+                ? null
+                : ($labels[$row->auditable_type][$row->auditable_id] ?? (string) $row->auditable_id));
+        }
+    }
+}

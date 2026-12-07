@@ -91,4 +91,12 @@ return [
     // Not a code: the field message of validation_failed on a field PUT /api/v1/settings does not accept (decision 69).
     'field_not_accepted' => 'هذا الحقل لا يُحفظ من هنا',
     'two_factor_first' => 'فعّل التحقق الثنائي لحسابك أولاً',
+
+    // Not codes: the field messages of validation_failed on the default branch (decision 64) and on a switched-off branch made the default (decision 72).
+    'default_branch' => 'لا يُعطَّل الفرع الافتراضي ولا يُحذف، اجعل فرعاً آخر افتراضياً أولاً',
+    'branch_inactive' => 'فعّل الفرع قبل أن تجعله افتراضياً',
+
+    // Not a code: the field message of validation_failed on an audit-log range longer than 92 days (decision 73).
+    'audit_range' => 'الفترة :days يوماً على الأكثر',
+    'audit_record_type' => 'اختر نوع السجل أولاً',
 ];

@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Modules\Core\Abilities;
+use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\SessionTerminator;
@@ -127,6 +128,18 @@ final class AbilityMap
             },
             // PK-03: the numbering tab of S1-12, read-only.
             'GET /api/v1/document-sequences' => fn () => self::needs(['settings.manage']),
+            // PK-03: the branches of S1-11 are read by every user of the company (the switch of S1-06) and written by the owner.
+            'GET /api/v1/branches' => fn () => self::companyUser(),
+            'POST /api/v1/branches' => fn (User $caller) => self::needs(['branches.manage'], body: ['code' => "N{$caller->id}", 'name' => 'نابلس']),
+            'PUT /api/v1/branches/{branch}' => fn (User $caller) => self::needs(['branches.manage'], ['branch' => self::branchOf($caller, true)],
+                ['code' => "J{$caller->id}", 'name' => 'جنين']),
+            'POST /api/v1/branches/{branch}/make-default' => fn (User $caller) => self::needs(['branches.manage'], ['branch' => self::branchOf($caller, true)]),
+            'POST /api/v1/branches/{branch}/deactivate' => fn (User $caller) => self::needs(['branches.manage'], ['branch' => self::branchOf($caller, true)]),
+            'POST /api/v1/branches/{branch}/activate' => fn (User $caller) => self::needs(['branches.manage'], ['branch' => self::branchOf($caller, false)]),
+            'DELETE /api/v1/branches/{branch}' => fn (User $caller) => self::needs(['branches.manage'], ['branch' => self::branchOf($caller, true)]),
+            // PK-03: the audit log of S1-13, read by the owner and the accountant; its range is required (decision 73).
+            'GET /api/v1/audit-logs' => fn () => self::needs(['audit.view'], body: ['filter' => ['date_from' => now('Asia/Hebron')->subDays(6)->toDateString(),
+                'date_to' => now('Asia/Hebron')->toDateString()]]),
         ];
     }
 
@@ -179,6 +192,12 @@ final class AbilityMap
     private static function roleOf(User $user, string $key): int
     {
         return app(TenantContext::class)->run((int) $user->tenant_id, fn () => (int) Role::query()->where('key', $key)->value('id'));
+    }
+
+    /** A new branch of $user's company that nothing points at, switched on or off; its id. */
+    private static function branchOf(User $user, bool $active): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, fn () => Branch::factory()->create(['is_active' => $active])->id);
     }
 
     /** Sets $user switched on or off, whatever an earlier line left, and answers the id. */
