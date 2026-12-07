@@ -220,6 +220,22 @@ function scenario(string $case): array
             return $own($huda, fn () => $browser->send('POST', '/api/v1/two-factor-challenge', ['code' => code()])
                 ->assertUnauthorized(), 'login_failed', $failed($huda));
 
+        case 'login_failed of a blocked company at the two-factor code':
+            $huda = member($owner, twoFactor: true);
+            $browser = signIn($huda);
+            Tenant::query()->whereKey($tenant)->update(['status' => TenantStatus::Suspended]);
+
+            return $own($huda, fn () => $browser->send('POST', '/api/v1/two-factor-challenge', ['code' => code()])
+                ->assertStatus(403), 'login_failed', $failed($huda));
+
+        case 'login_failed of a locked user at the current password':
+            $huda = member($owner);
+            $browser = signIn($huda);
+            setOwnRow($huda, ['failed_login_count' => 5, 'locked_until' => now()->addMinutes(10)]);
+
+            return $own($huda, fn () => $browser->send('PUT', '/api/v1/me/password', ['current_password' => 'password',
+                'password' => NEW_PASSWORD, 'password_confirmation' => NEW_PASSWORD])->assertStatus(429), 'login_failed', $failed($huda));
+
         case 'login_failed of a wrong current password':
             $huda = member($owner);
             $browser = signIn($huda);
@@ -317,6 +333,8 @@ it('SB-11 logs every security event', function (string $case) {
     'login_failed of a blocked company',
     'login_failed of a wrong two-factor code',
     'login_failed of a pending user switched off before the code',
+    'login_failed of a blocked company at the two-factor code',
+    'login_failed of a locked user at the current password',
     'login_failed of a wrong current password',
     'logout',
     'password_changed in «حسابي»',
@@ -327,6 +345,19 @@ it('SB-11 logs every security event', function (string $case) {
     'two_factor_off by the owner\'s reset',
     'recovery_codes_regenerated',
 ]);
+
+it('turning off a two-factor that was never on writes no row', function () {
+    $owner = TwoCompanies::make()->a;
+    $huda = member($owner);
+    $browser = signIn($huda);
+    $browser->send('POST', '/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk(); // an unconfirmed secret
+    $after = lastLogId();
+
+    $browser->send('DELETE', '/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk();
+    signIn($owner, TwoCompanies::PASSWORD)->send('DELETE', "/api/v1/users/{$huda->id}/two-factor")->assertOk();
+
+    expect(rowsAfter($after))->toHaveCount(1)->and(rowsAfter($after)[0]['event'])->toBe('login'); // the owner's sign-in only
+});
 
 it('logs the platform owner\'s sign-in with no company', function () {
     $id = DB::table('users')->insertGetId(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner',

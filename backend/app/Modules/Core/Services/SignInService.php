@@ -201,6 +201,8 @@ final class SignInService
         $guard = $this->guard();
         DB::transaction(function () use ($user): void {
             $this->writeOwnRow($user, ['failed_login_count' => 0, 'locked_until' => null, 'last_login_at' => now()]);
+            // Committed with the counters before the session is started: a session store failing
+            // after it leaves a login row for a sign-in whose password or code was right.
             $this->audit->securityEvent('login', $user);
         });
         $guard->login($user, $remember);

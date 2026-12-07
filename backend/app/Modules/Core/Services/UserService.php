@@ -133,8 +133,11 @@ final class UserService
 
         return $this->write(function () use ($user): User {
             $this->lockUsers();
-            $user->refresh()->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
-            $this->audit->securityEvent('updated', $user, ['action' => 'two_factor_off']); // the save itself writes no row
+            $wasOn = $user->refresh()->two_factor_confirmed_at !== null;
+            $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+            if ($wasOn) {
+                $this->audit->securityEvent('updated', $user, ['action' => 'two_factor_off']); // the save itself writes no row
+            }
             $this->sessions->endAll($user);
 
             return $user;

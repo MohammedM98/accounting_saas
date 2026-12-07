@@ -103,8 +103,11 @@ final class TwoFactorService
     {
         DB::transaction(function () use ($user): void {
             $row = $this->lock($user);
+            $wasOn = $row->two_factor_confirmed_at !== null; // an unconfirmed secret is not logged (section 1)
             $this->write($row, ['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null]);
-            $this->audit->securityEvent('updated', $row, ['action' => 'two_factor_off']);
+            if ($wasOn) {
+                $this->audit->securityEvent('updated', $row, ['action' => 'two_factor_off']);
+            }
         });
     }
 

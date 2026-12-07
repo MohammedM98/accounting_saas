@@ -22,11 +22,13 @@ final class AccountService
         // A phone left out of the body keeps the stored one; a null phone clears it.
         $values = array_intersect_key($data, ['name' => true, 'phone' => true]);
         DB::transaction(function () use ($user, $values): void {
+            // Compared with the stored row under its lock, so two saves at once each log what they replaced.
+            $row = User::forSignIn()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             User::forSignIn()->whereKey($user->id)->update($values);
             // Written through a query, so no model event: the row of what changed is written here (R-11).
-            $changed = array_filter($values, fn ($value, $key) => $value !== $user->getAttribute($key), ARRAY_FILTER_USE_BOTH);
+            $changed = array_filter($values, fn ($value, $key) => $value !== $row->getAttribute($key), ARRAY_FILTER_USE_BOTH);
             if ($changed !== []) {
-                $this->audit->log('updated', $user, $user->only(array_keys($changed)), $changed);
+                $this->audit->log('updated', $row, $row->only(array_keys($changed)), $changed);
             }
         });
 
