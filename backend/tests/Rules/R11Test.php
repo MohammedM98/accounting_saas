@@ -62,17 +62,6 @@ function lastLogId(): int
     return (int) DB::table('audit_logs')->max('id');
 }
 
-/** The three default settings PK-03-P3-04 adds as a registration part; here so the 87 rows can be counted now. */
-final class ThreeSettings
-{
-    public function __invoke(Tenant $tenant, User $owner): void
-    {
-        foreach (['fiscal_year_start_month' => 1, 'require_two_factor' => false, 'default_branch_id' => $owner->branch_id] as $key => $value) {
-            TenantSetting::create(['key' => $key, 'value' => $value]);
-        }
-    }
-}
-
 it('R-11 a created, updated and deleted row each write one row with old and new values', function () {
     $a = Tenant::factory()->create();
 
@@ -131,7 +120,6 @@ it('R-11 a setting saved again with its keys in another order writes no row', fu
 });
 
 it('R-11 registration writes one created row per row created, 87, with no user, even from a browser signed in to another company', function () {
-    config(['registration.parts' => [ThreeSettings::class]]);
     $other = Tenant::factory()->create();
     $signedIn = asCompany($other, fn () => User::factory()->create());
     $before = lastLogId();

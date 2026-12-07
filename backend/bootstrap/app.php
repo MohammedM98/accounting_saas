@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Core\Http\Middleware\EnsureCompanyActive;
+use App\Modules\Core\Http\Middleware\EnsureTwoFactor;
 use App\Modules\Core\Http\Middleware\SetTenantContext;
 use App\Support\Exceptions\ApiException;
 use App\Support\Http\Middleware\SecurityHeaders;
@@ -29,10 +30,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // The /api/v1 group of routes/api.php (docs/packages/PK-01.md section 1): Sanctum's cookie
         // session and CSRF for the frontend's origin; the company and its status right after
         // sign-in, so route model binding runs inside the company (another company's id is a 404,
-        // not the 500 of MissingTenant).
+        // not the 500 of MissingTenant), then the company's two-factor requirement (SB-07).
         $middleware->statefulApi();
         $middleware->appendToPriorityList(AuthenticatesRequests::class, SetTenantContext::class);
         $middleware->appendToPriorityList(SetTenantContext::class, EnsureCompanyActive::class);
+        $middleware->appendToPriorityList(EnsureCompanyActive::class, EnsureTwoFactor::class);
         // A guest gets 401 unauthenticated whatever it asks for: the API has no login page to send it to.
         $middleware->redirectGuestsTo(null);
     })

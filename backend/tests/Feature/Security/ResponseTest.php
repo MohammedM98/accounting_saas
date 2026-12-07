@@ -226,6 +226,8 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     unset($lines['unexpected']); // the generic 500 message, not a code (owner's decision 8)
     unset($lines['password_too_long']); // the field message of password_weak over 72 bytes, not a code (decision 48)
     unset($lines['own_password'], $lines['own_email']); // field messages of validation_failed on the own row, not codes (decision 62)
+    unset($lines['field_not_accepted']); // the field message of validation_failed on a field PUT /api/v1/settings does not accept, not a code (decision 69)
+    unset($lines['two_factor_first']); // the field message of validation_failed on require_two_factor turned on without the user's own two-factor, not a code (decision 70)
 
     expect(rulesErrorCodes())->toHaveCount(74)
         ->and($lines)->toBe(rulesErrorCodes())

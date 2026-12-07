@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Core\Settings\DefaultSettings;
+
 /*
 | The parts a later package adds to registration (database section 7): PK-03 the settings, PK-04 the
 | chart of accounts, PK-06 the tax, PK-10 the trial subscription. Each is a class with
@@ -10,5 +12,7 @@
 */
 
 return [
-    'parts' => [],
+    'parts' => [
+        DefaultSettings::class, // PK-03: fiscal_year_start_month, require_two_factor, default_branch_id
+    ],
 ];

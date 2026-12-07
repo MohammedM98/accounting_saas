@@ -4,23 +4,29 @@ namespace Tests\Feature\Core\TwoFactor;
 
 use App\Modules\Core\Enums\TenantStatus;
 use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\CompanyRoles;
 use App\Modules\Core\Services\TwoFactorService;
 use App\Support\TenantContext;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\ApiRoutes;
 use Tests\Support\Browser;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\json;
 use function Pest\Laravel\travel;
+use function Pest\Laravel\withoutMiddleware;
 
 /*
 | Two-factor (S1-05, S1-07 part 8; docs/packages/PK-02.md PK-02-P3-04). The user turns it on with
@@ -63,6 +69,18 @@ function ahmad(bool $twoFactor = true, string $email = 'ahmad@alamal.ps'): User
 function stored(User $user): User
 {
     return User::forSignIn()->findOrFail($user->id);
+}
+
+/** Turns the company setting require_two_factor of $user's company on. */
+function requireTwoFactor(User $user): void
+{
+    setRequireTwoFactor($user, true);
+}
+
+function setRequireTwoFactor(User $user, bool $on): void
+{
+    app(TenantContext::class)->run((int) $user->tenant_id,
+        fn () => TenantSetting::query()->updateOrCreate(['key' => 'require_two_factor'], ['value' => $on]));
 }
 
 /** The code the authenticator app shows $secondsAgo seconds ago. */
@@ -427,7 +445,98 @@ it('Given two-factor was confirmed, when the user reloads the tab, then the reco
     expect(stored($ahmad)->two_factor_secret)->toBe(SECRET)->and(codesLeft($ahmad))->toBe(RECOVERY);
 });
 
-it('Given a company with require_two_factor on, when the user looks for "إيقاف التحقق الثنائي", then it is not shown, and a direct DELETE /api/v1/me/two-factor is refused with forbidden')->todo('PK-03');
+it('Given a company with require_two_factor on, when the user looks for "إيقاف التحقق الثنائي", then it is not shown, and a direct DELETE /api/v1/me/two-factor is refused with forbidden', function () {
+    $ahmad = ahmad();
+    requireTwoFactor($ahmad);
+
+    // The tab hides the button on this answer (S1-07); the server refuses the call itself.
+    actingAs($ahmad, 'web')->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.require_two_factor', true);
+    actingAs($ahmad, 'web')->deleteJson('/api/v1/me/two-factor', ['current_password' => 'password'])
+        ->assertForbidden()->assertJsonPath('code', 'forbidden');
+    expect(stored($ahmad)->two_factor_confirmed_at)->not->toBeNull();
+});
+
+it('turning two-factor off is forbidden when the company requires it, before the password is checked', function () {
+    $ahmad = ahmad();
+    requireTwoFactor($ahmad);
+    $logs = DB::table('audit_logs')->count();
+
+    foreach (['password', 'wrong-password', null] as $password) {
+        actingAs($ahmad, 'web')->deleteJson('/api/v1/me/two-factor', ['current_password' => $password])
+            ->assertForbidden()->assertJsonPath('code', 'forbidden')->assertJsonMissingPath('errors');
+    }
+
+    // No failed sign-in counted (decision 54), nothing logged, two-factor still on.
+    expect(stored($ahmad)->failed_login_count)->toBe(0)
+        ->and(DB::table('audit_logs')->count())->toBe($logs)
+        ->and(stored($ahmad)->two_factor_secret)->toBe(SECRET)
+        ->and(stored($ahmad)->two_factor_confirmed_at)->not->toBeNull();
+
+    // Without the requirement, the same call turns it off.
+    setRequireTwoFactor($ahmad, false);
+    actingAs($ahmad, 'web')->deleteJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk();
+});
+
+it('SB-07 refuses every company route to a user without two-factor when the company requires it', function () {
+    expect(config('two_factor_exempt'))->toBe(['POST /api/v1/logout', 'GET /api/v1/me', 'POST /api/v1/me/two-factor', 'POST /api/v1/me/two-factor/confirm']);
+
+    withoutMiddleware(ThrottleRequests::class); // one user calls every route
+    $lina = ahmad(twoFactor: false, email: 'lina@alamal.ps');
+    requireTwoFactor($lina);
+    $failures = [];
+    foreach (ApiRoutes::walked() as $name => [$method, $route]) {
+        $uri = preg_replace('/\{[^}]+\}/', '1', $route->uri());
+        $response = actingAs($lina, 'web')->json($method, "/{$uri}");
+        $refused = $response->status() === 403 && $response->json('code') === 'two_factor_required';
+        $exempt = in_array($name, config('two_factor_exempt'), true);
+        if ($refused === $exempt) {
+            $failures[] = "{$name} answered {$response->status()} {$response->json('code')}";
+        }
+        if ($refused) {
+            expect($response->json('message'))->toBe(__('errors.two_factor_required', [], 'ar'));
+        }
+    }
+
+    expect($failures)->toBe([]);
+    // The same user in a company that does not require it is let through.
+    setRequireTwoFactor($lina, false);
+    actingAs($lina, 'web')->getJson('/api/v1/me/sessions')->assertOk();
+});
+
+it('a user who confirms two-factor is let through at once', function () {
+    $tenant = Tenant::factory()->create();
+    app(CompanyRoles::class)->seed($tenant); // the accountant holds audit.view
+    [$owner, $accountant] = app(TenantContext::class)->run($tenant->id, fn () => [
+        User::factory()->role('owner')->create(['email' => 'owner@alamal.ps']),
+        User::factory()->role('accountant')->create(['email' => 'accountant@alamal.ps'])]);
+    requireTwoFactor($owner);
+
+    // GET /api/v1/branches comes with PK-03-P3-06; the accountant's users list (audit.view) stands in for it.
+    actingAs($accountant, 'web')->getJson('/api/v1/users')->assertForbidden()->assertJsonPath('code', 'two_factor_required');
+    actingAs($accountant, 'web')->getJson('/api/v1/me')->assertOk()
+        ->assertJsonPath('data.require_two_factor', true)->assertJsonPath('data.user.two_factor_enabled', false);
+    actingAs($accountant, 'web')->call('HEAD', '/api/v1/me')->assertOk(); // HEAD is the GET route's
+    $key = actingAs($accountant, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk()->json('data.setup_key');
+    actingAs($accountant, 'web')->getJson('/api/v1/users')->assertForbidden()->assertJsonPath('code', 'two_factor_required'); // not yet confirmed
+    actingAs($accountant, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => codeAt(0, $key)])->assertOk();
+
+    Auth::forgetGuards(); // Sanctum's guard keeps the user it read before the confirm
+    actingAs(stored($accountant), 'web')->getJson('/api/v1/users')->assertOk();
+    Auth::forgetGuards();
+    actingAs($owner, 'web')->postJson('/api/v1/logout')->assertOk(); // sign-out is never refused
+});
+
+it('the platform owner is never asked', function () {
+    $company = ahmad(twoFactor: false);
+    requireTwoFactor($company);
+    $id = DB::table('users')->insertGetId(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner',
+        'email' => 'owner@platform.test', 'password' => Hash::make('password')]);
+    $platformOwner = User::forSignIn()->findOrFail($id);
+
+    actingAs($platformOwner, 'web')->getJson('/api/v1/me/sessions')->assertOk();
+    actingAs($platformOwner, 'web')->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.require_two_factor', false);
+    actingAs($platformOwner, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk();
+});
 
 it('new recovery codes need the current password and replace the old ones; refused with state_conflict while two-factor is off', function () {
     $ahmad = ahmad();

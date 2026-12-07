@@ -2,14 +2,15 @@
 
 namespace App\Modules\Core\Http\Resources;
 
+use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * The answer of GET /api/v1/me, the fields of S1-06 part 5: the role and its abilities (none for the
- * platform owner, who has no role), no two-factor requirement and no settings part of the header until PK-03,
- * no subscription and never read-only until PK-10. The platform owner has no company, so company
+ * platform owner, who has no role), the company's two-factor requirement and the settings part of the header
+ * (PK-03, decision 45), no subscription and never read-only until PK-10. The platform owner has no company, so company
  * and company_header are null. Moments are UTC, ISO 8601.
  *
  * @mixin User
@@ -52,6 +53,7 @@ final class MeResource extends JsonResource
     public function toArray(Request $request): array
     {
         $tenant = $this->tenant;
+        $settings = $tenant === null ? [] : TenantSetting::values();
 
         return [
             'user' => self::userOf($this->resource),
@@ -65,16 +67,16 @@ final class MeResource extends JsonResource
             ],
             'subscription' => null, // PK-10
             'read_only' => false, // PK-10
-            'require_two_factor' => false, // PK-03, from tenant_settings
+            'require_two_factor' => ($settings['require_two_factor'] ?? false) === true,
             // Every signed-in user of the company reads it: every printed document carries it (decision 45).
             'company_header' => $tenant === null ? null : [
                 'name' => $tenant->name,
                 'legal_name' => $tenant->legal_name,
                 'tax_number' => $tenant->tax_number,
-                'address' => null, // PK-03, the settings company_address, company_phone, company_email and logo_path
-                'phone' => null,
-                'email' => null,
-                'has_logo' => false,
+                'address' => $settings['company_address'] ?? null,
+                'phone' => $settings['company_phone'] ?? null,
+                'email' => $settings['company_email'] ?? null,
+                'has_logo' => isset($settings['logo_path']),
             ],
         ];
     }
