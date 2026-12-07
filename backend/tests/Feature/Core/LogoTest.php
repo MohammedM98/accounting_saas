@@ -30,6 +30,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     Notification::fake();
     Storage::fake('local');
+    Storage::fake('public');
 });
 afterEach(fn () => app(TenantContext::class)->clear());
 

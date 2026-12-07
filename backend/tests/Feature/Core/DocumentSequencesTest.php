@@ -7,6 +7,7 @@ use App\Modules\Core\Services\RegistrationService;
 use App\Support\DocumentSequences;
 use App\Support\Sequence;
 use App\Support\TenantContext;
+use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -41,21 +42,22 @@ function registered(string $email): User
     return $owner;
 }
 
-/** Runs $fn as $user's company inside one transaction, as PK-04's year and PK-05's posting do. */
-function inTransactionOf(User $user, callable $fn): mixed
+/**
+ * Runs $fn as $user's company inside one transaction, as PK-04's year and PK-05's posting do.
+ *
+ * @param  Closure(): mixed  $fn
+ */
+function inTransactionOf(User $user, Closure $fn): mixed
 {
     return app(TenantContext::class)->run((int) $user->tenant_id, fn () => DB::transaction($fn));
 }
 
-/**
- * @param  array<string, string>  $query
- * @return TestResponse<Response>
- */
-function sequences(User $user, array $query = []): TestResponse
+/** @return TestResponse<Response> the rows of $series, or of the year that contains today */
+function sequences(User $user, ?string $series = null): TestResponse
 {
     Auth::forgetGuards(); // Sanctum's guard keeps the last user between calls of one test
 
-    return actingAs($user, 'web')->getJson('/api/v1/document-sequences'.($query === [] ? '' : '?'.http_build_query($query)));
+    return actingAs($user, 'web')->getJson('/api/v1/document-sequences'.($series === null ? '' : '?'.http_build_query(['filter' => ['series' => $series]])));
 }
 
 it('lists seven rows with SI-2026-00001 as example', function () {
@@ -84,9 +86,9 @@ it('lists seven rows with SI-2026-00001 as example', function () {
                 ->pluck('id')->all()));
 
     // A series by its name; a series with no rows is an empty list.
-    expect(array_column(sequences($owner, ['filter' => ['series' => '2027']])->assertOk()->json('data'), 'example')[0])->toBe('JV-2027-00001');
-    sequences($owner, ['filter' => ['series' => '2030']])->assertOk()->assertExactJson(['data' => []]);
-    sequences($owner, ['filter' => ['series' => str_repeat('9', 21)]])->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+    expect(array_column(sequences($owner, '2027')->assertOk()->json('data'), 'example')[0])->toBe('JV-2027-00001');
+    sequences($owner, '2030')->assertOk()->assertExactJson(['data' => []]);
+    sequences($owner, str_repeat('9', 21))->assertStatus(422)->assertJsonPath('code', 'validation_failed');
 
     // Today in the company's time zone (Asia/Hebron, UTC+2 in winter): 31/12/2026 23:30 UTC is already 2027 there.
     travelTo('2026-12-31 23:30:00');
@@ -95,8 +97,8 @@ it('lists seven rows with SI-2026-00001 as example', function () {
     expect(sequences($owner)->json('data.0.example'))->toBe('JV-2026-00003');
 
     // The other company sees its own numbers only.
-    expect(array_column(sequences($other, ['filter' => ['series' => '2026']])->json('data'), 'example')[1])->toBe('SI-2026-00002')
-        ->and(sequences($other, ['filter' => ['series' => '2027']])->json('data'))->toBe([]);
+    expect(array_column(sequences($other, '2026')->json('data'), 'example')[1])->toBe('SI-2026-00002')
+        ->and(sequences($other, '2027')->json('data'))->toBe([]);
 });
 
 it('is the owner\'s and read-only', function () {

@@ -3,11 +3,15 @@
 namespace App\Support;
 
 use App\Modules\Core\Models\DocumentSequence;
+use App\Modules\Core\Models\Tenant;
+use Illuminate\Database\Eloquent\Collection;
 use LogicException;
 
 /** The seven numbering rows of one fiscal year (database `document_sequences`, R-07). */
 final class DocumentSequences
 {
+    public function __construct(private readonly TenantContext $context) {}
+
     /** Document type => prefix. */
     public const PREFIXES = [
         'journal_entry' => 'JV',
@@ -32,5 +36,28 @@ final class DocumentSequences
         foreach (self::PREFIXES as $type => $prefix) {
             DocumentSequence::create(['document_type' => $type, 'series' => $series, 'prefix' => $prefix]);
         }
+    }
+
+    /**
+     * The current company's rows of $series, in the order of PREFIXES (the database file's order),
+     * none when the series has no rows.
+     *
+     * @return Collection<int, DocumentSequence>
+     */
+    public function ofSeries(string $series): Collection
+    {
+        $order = array_flip(array_keys(self::PREFIXES));
+
+        return DocumentSequence::query()->where('series', $series)->get()
+            ->sortBy(fn (DocumentSequence $row) => $order[$row->document_type] ?? count($order))->values();
+    }
+
+    /**
+     * The series of the year that contains today. Until PK-04 creates fiscal years, the calendar year
+     * of today in the company's time zone (decision 71); PK-04-P3-07 reads the fiscal year instead.
+     */
+    public function currentSeries(): string
+    {
+        return now(Tenant::query()->findOrFail($this->context->id())->timezone)->format('Y');
     }
 }

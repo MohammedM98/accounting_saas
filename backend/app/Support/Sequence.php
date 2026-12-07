@@ -23,10 +23,10 @@ final class Sequence
         $row = $query->where('document_type', $documentType)->where('series', $series)->lockForUpdate()->first()
             ?? throw new LogicException("No sequence for {$documentType} in series '{$series}': the fiscal year creates its rows.");
 
-        $number = $row->next_number;
-        $row->next_number = $number + 1;
+        $number = $row->example();
+        $row->next_number++;
         $row->save();
 
-        return sprintf('%s-%s-%s', $row->prefix, $row->series, str_pad((string) $number, $row->padding, '0', STR_PAD_LEFT));
+        return $number;
     }
 }

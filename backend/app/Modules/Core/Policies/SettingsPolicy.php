@@ -11,4 +11,10 @@ final class SettingsPolicy extends Policy
     {
         return $this->allows($user, 'settings.manage');
     }
+
+    /** The logo is read by every user of the company, never by the platform owner, who has none (screens S1, point 19). */
+    public function viewLogo(User $user): bool
+    {
+        return $user->tenant_id !== null;
+    }
 }
