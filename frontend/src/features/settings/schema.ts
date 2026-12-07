@@ -3,7 +3,8 @@ import { z } from 'zod';
 import type { Settings } from './api';
 
 // The company data tab of S1-12 part 2, by the limits of `UpdateSettingsRequest` and `SettingKeys`
-// (decision 69). An empty optional field is sent as null, which the server stores as null.
+// (decision 69). An empty optional field is sent as null, which the server stores as null. The email
+// check lets an Arabic domain through, as the server's rule does.
 
 const optional = (max: number, long: string) =>
   z
@@ -28,7 +29,7 @@ export function companySchema(t: TFunction) {
         .string()
         .trim()
         .max(191, m('emailLong'))
-        .refine((email) => email === '' || z.email().safeParse(email).success, m('emailInvalid'))
+        .refine((email) => email === '' || z.email({ pattern: z.regexes.unicodeEmail }).safeParse(email).success, m('emailInvalid'))
         .transform((email) => email || null),
       invoice_footer: optional(500, m('footerLong')),
     }),

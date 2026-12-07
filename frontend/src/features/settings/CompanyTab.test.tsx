@@ -20,7 +20,7 @@ beforeAll(() => {
 
 type Answer = typeof settingsAnswer.data;
 
-function api({ locked = false, logo = true } = {}) {
+function api({ locked = false, logo = true, lockOnSave = false } = {}) {
   const state: { answer: Answer } = {
     answer: { ...settingsAnswer.data, settings: { ...settingsAnswer.data.settings, logo_url: logo ? '/api/v1/settings/logo' : '' }, base_currency_locked: locked },
   };
@@ -30,12 +30,22 @@ function api({ locked = false, logo = true } = {}) {
     http.put('*/api/v1/settings', async ({ request }) => {
       const body = (await request.json()) as { company: Partial<Answer['company']>; settings: Partial<Answer['settings']> };
       sent.push({ method: 'PUT', body });
+      // An entry was posted elsewhere after the tab opened (V-09).
+      if (lockOnSave && body.company.base_currency_code !== state.answer.company.base_currency_code) {
+        state.answer = { ...state.answer, base_currency_locked: true };
+        return HttpResponse.json({ message: 'لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد', code: 'base_currency_locked' }, { status: 409 });
+      }
       state.answer = {
         ...state.answer,
         company: { ...state.answer.company, ...body.company },
         settings: { ...state.answer.settings, ...body.settings },
       };
       return HttpResponse.json({ data: state.answer });
+    }),
+    http.delete('*/api/v1/settings/logo', () => {
+      sent.push({ method: 'DELETE logo', body: null });
+      state.answer = { ...state.answer, settings: { ...state.answer.settings, logo_url: '' } };
+      return HttpResponse.json({ data: { deleted: true } });
     }),
     http.post('*/api/v1/settings/logo', () => {
       sent.push({ method: 'POST logo', body: null });
@@ -96,7 +106,8 @@ describe('S1-12 Company settings, the company data tab', () => {
   it('a 6 MB logo shows file_invalid', async () => {
     const { sent } = api();
     open();
-    const input = await screen.findByLabelText('رفع الشعار');
+    await screen.findByRole('button', { name: 'رفع الشعار' });
+    const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
     const big = new File([new Uint8Array(6 * 1024 * 1024)], 'logo.png', { type: 'image/png' });
     fireEvent.change(input, { target: { files: [big] } });
 
@@ -111,7 +122,8 @@ describe('S1-12 Company settings, the company data tab', () => {
   it('a PDF renamed logo.png shows the refusal of the server', async () => {
     const { sent } = api({ logo: false });
     open();
-    const input = await screen.findByLabelText('رفع الشعار');
+    await screen.findByRole('button', { name: 'رفع الشعار' });
+    const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
     const pdf = new File(['%PDF-1.4'], 'logo.png', { type: 'image/png' });
     fireEvent.change(input, { target: { files: [pdf] } });
     expect(await screen.findByText('الشعار صورة PNG أو JPEG بحجم 5 ميغابايت أو أقل')).toBeInTheDocument();
@@ -126,6 +138,58 @@ describe('S1-12 Company settings, the company data tab', () => {
     fireEvent.change(name, { target: { value: 'النور' } });
     fireEvent.keyDown(name, { key: 's', ctrlKey: true });
     expect(await screen.findByText('تم الحفظ')).toBeInTheDocument();
+    expect(sent[0]?.body).toMatchObject({ company: { name: 'النور' } });
+  });
+
+  it('a base currency locked after the tab opened goes back, and the next save keeps the stored one', async () => {
+    const { sent } = api({ lockOnSave: true });
+    open();
+    const select = await currency();
+    fireEvent.click(select);
+    fireEvent.keyDown(select, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: /USD/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    expect(await screen.findByText('لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /^عملة الأساس/ })).toBeDisabled());
+    expect(screen.getByRole('combobox', { name: /^عملة الأساس/ })).toHaveTextContent('ILS');
+
+    fireEvent.change(screen.getByLabelText(/اسم الشركة التجاري/), { target: { value: 'النور' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]?.body).toMatchObject({ company: { name: 'النور', base_currency_code: 'ILS' } });
+  });
+
+  it('removing the logo asks first, empties the preview and gives the focus to "رفع"', async () => {
+    const { sent } = api();
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'إزالة الشعار' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إزالة' }));
+    expect(await screen.findByText('لا يوجد شعار')).toBeInTheDocument();
+    expect(sent).toEqual([{ method: 'DELETE logo', body: null }]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'رفع الشعار' })).toHaveFocus());
+  });
+
+  it('a logo that does not load shows that there is none', async () => {
+    api();
+    open();
+    fireEvent.error(await screen.findByRole('img', { name: /شعار/ }));
+    expect(screen.getByText('لا يوجد شعار')).toBeInTheDocument();
+  });
+
+  it('Ctrl+S on an Arabic layout saves too, and not from a dialog', async () => {
+    const { sent } = api();
+    open();
+    const name = await screen.findByLabelText(/اسم الشركة التجاري/);
+    fireEvent.click(screen.getByRole('button', { name: 'إزالة الشعار' }));
+    fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 's', code: 'KeyS', ctrlKey: true });
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'إلغاء' }));
+    // A save is sent after the cookie request: give a wrong one the time to arrive.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sent).toEqual([]);
+    fireEvent.change(name, { target: { value: 'النور' } });
+    fireEvent.keyDown(name, { key: 'س', code: 'KeyS', ctrlKey: true });
+    await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]?.body).toMatchObject({ company: { name: 'النور' } });
   });
 });

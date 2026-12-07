@@ -21,6 +21,7 @@ export function LogoField({ url, company, readOnly }: { url: string | null; comp
   const { t } = useTranslation();
   const { upload, remove } = useLogo();
   const input = useRef<HTMLInputElement>(null);
+  const uploadButton = useRef<HTMLButtonElement>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   // The address stays the same after a new upload: a new query makes the browser load the new file.
@@ -32,7 +33,8 @@ export function LogoField({ url, company, readOnly }: { url: string | null; comp
     const file = event.target.files?.[0];
     event.target.value = ''; // The same file can be chosen again after a refusal.
     if (!file) return;
-    if (!TYPES.includes(file.type) || file.size > MAX_BYTES) {
+    // A type the browser cannot name (no extension) goes to the server, which reads the content.
+    if ((file.type !== '' && !TYPES.includes(file.type)) || file.size > MAX_BYTES) {
       setRefusal(invalid);
       return;
     }
@@ -56,22 +58,25 @@ export function LogoField({ url, company, readOnly }: { url: string | null; comp
           </FileUpload.Preview>
           {!readOnly && (
             <div className='flex gap-2'>
-              <input
-                ref={input}
+              <input ref={input} type='file' accept={TYPES.join(',')} className='hidden' onChange={send} />
+              <Button.Root
+                ref={uploadButton}
                 id={props.id}
-                type='file'
-                accept={TYPES.join(',')}
+                type='button'
+                variant='neutral'
+                mode='stroke'
+                size='small'
+                disabled={busy}
+                aria-busy={upload.isPending}
                 aria-label={t('settings.company.uploadLabel')}
                 aria-describedby={props['aria-describedby']}
                 aria-invalid={props['aria-invalid']}
-                className='hidden'
-                onChange={send}
-              />
-              <Button.Root type='button' variant='neutral' mode='stroke' size='small' disabled={busy} aria-busy={upload.isPending} aria-describedby={props['aria-describedby']} onClick={() => input.current?.click()}>
+                onClick={() => input.current?.click()}
+              >
                 {upload.isPending ? t('settings.company.uploading') : t('settings.company.upload')}
               </Button.Root>
               {url && (
-                <Button.Root type='button' variant='error' mode='ghost' size='small' disabled={busy} onClick={() => setConfirming(true)}>
+                <Button.Root type='button' variant='error' mode='ghost' size='small' disabled={busy} aria-label={t('settings.company.removeLabel')} onClick={() => setConfirming(true)}>
                   {t('settings.company.remove')}
                 </Button.Root>
               )}
@@ -90,6 +95,8 @@ export function LogoField({ url, company, readOnly }: { url: string | null; comp
                 onSuccess: () => {
                   setRefusal(null);
                   toast.show({ message: t('settings.company.logoRemoved') });
+                  // "إزالة", which opened the dialog, is gone: the focus goes to "رفع", after the dialog's own return.
+                  requestAnimationFrame(() => uploadButton.current?.focus());
                 },
               })
             }

@@ -39,8 +39,12 @@ export function SettingsPage({ header, message, label, tabs, tab, onTabChange, s
       noValidate
       onSubmit={onSubmit}
       onKeyDown={(event) => {
-        if (!saveShortcut || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+        // By the key's place, so an Arabic layout (where it types "س") saves too.
+        if (!saveShortcut || !(event.ctrlKey || event.metaKey) || (event.code !== 'KeyS' && event.key.toLowerCase() !== 's')) return;
+        // A dialog or a select's list sits outside the form in the page: its keys stay its own.
+        if (!event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
+        if (event.repeat) return;
         // Only a "حفظ" that can be pressed: none on a read-only tab, a disabled one while saving.
         const button = event.currentTarget.querySelector<HTMLButtonElement>('button[type=submit]:not(:disabled)');
         if (button) event.currentTarget.requestSubmit(button);

@@ -3,11 +3,10 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Controller, FormProvider, useForm, type FieldPath } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { FormField } from '@/components/shared/form-field';
-import { FormSection } from '@/components/shared/layout/form-page';
+import { FormFacts, FormSection } from '@/components/shared/layout/form-page';
 import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
 import * as Input from '@/components/ui/input';
-import * as Label from '@/components/ui/label';
 import * as Select from '@/components/ui/select';
 import * as Textarea from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api';
@@ -38,6 +37,14 @@ const FIELDS: Field[] = [
   'settings.invoice_footer',
 ];
 
+/** The fields of this tab a refusal names, with their messages: a 422 on its fields, or V-09 on the currency. */
+function refusalsOf(error: unknown): Partial<Record<Field, string>> {
+  if (!(error instanceof ApiError)) return {};
+  if (error.code === 'base_currency_locked') return { 'company.base_currency_code': error.message };
+  if (error.status !== 422) return {};
+  return Object.fromEntries(FIELDS.filter((name) => error.errors[name]?.[0]).map((name) => [name, error.errors[name]?.[0]]));
+}
+
 export function CompanyTab({ data, readOnly, children }: { data: Settings; readOnly: boolean; children: (parts: TabParts) => ReactNode }) {
   const { t } = useTranslation();
   const save = useSaveCompany();
@@ -60,19 +67,23 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
         toast.show({ message: t('settings.saved') });
       },
       onError: (error) => {
-        if (!(error instanceof ApiError)) return;
-        // V-09 after the tab opened: the line shows on the field, and the settings are read again.
-        const errors = error.code === 'base_currency_locked' ? { 'company.base_currency_code': [error.message] } : error.status === 422 ? error.errors : {};
-        const refused = FIELDS.filter((name) => errors[name]?.[0]);
-        for (const name of refused) form.setError(name, { type: 'server', message: errors[name]?.[0] });
-        setFocusNext(refused[0] ?? null);
+        // V-09 after the tab opened: the currency goes back to the stored one (it cannot have moved, and
+        // the select is now locked), the line shows on it, and the settings are read again.
+        if (error instanceof ApiError && error.code === 'base_currency_locked') form.setValue('company.base_currency_code', data.company.base_currency_code);
+        const refused = Object.entries(refusalsOf(error)) as [Field, string][];
+        for (const [name, message] of refused) form.setError(name, { type: 'server', message });
+        setFocusNext(refused[0]?.[0] ?? null);
       },
     });
   });
 
   const invalid = Object.keys(form.formState.errors).length > 0;
-  const fieldRefusal = save.error instanceof ApiError && (save.error.code === 'base_currency_locked' || FIELDS.some((name) => save.error instanceof ApiError && save.error.errors[name]));
-  const message = invalid ? <FailureAlert error={null}>{t('settings.summary')}</FailureAlert> : save.error && !fieldRefusal && <FailureAlert error={save.error} />;
+  // A refusal with no field of this tab (a 423, 429, offline or 500) shows at the top.
+  const message = invalid ? (
+    <FailureAlert error={null}>{t('settings.summary')}</FailureAlert>
+  ) : (
+    save.error && Object.keys(refusalsOf(save.error)).length === 0 && <FailureAlert error={save.error} />
+  );
 
   const text = (name: Field, key: string, { ltr = false, type = 'text', required = false, autoComplete }: { ltr?: boolean; type?: string; required?: boolean; autoComplete?: string } = {}) => (
     <FormField name={name} label={label(key)} required={required}>
@@ -105,23 +116,12 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
             {text('company.tax_number', 'taxNumber', { ltr: true })}
           </div>
           {/* Shown as text: they are fixed at registration (part 2). */}
-          <dl className='grid gap-4 sm:grid-cols-2'>
-            {(
-              [
-                ['country', data.company.country_code],
-                ['timezone', data.company.timezone],
-              ] as const
-            ).map(([key, value]) => (
-              <div key={key} className='flex flex-col gap-1'>
-                <Label.Root asChild>
-                  <dt>{label(key)}</dt>
-                </Label.Root>
-                <dd>
-                  <bdi dir='ltr'>{value}</bdi>
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <FormFacts
+            facts={[
+              { label: label('country'), value: data.company.country_code, ltr: true },
+              { label: label('timezone'), value: data.company.timezone, ltr: true },
+            ]}
+          />
           <FormField name='company.base_currency_code' label={label('baseCurrency')} required hint={locked ? label('currencyLocked') : undefined} disabled={locked}>
             {({ required, ...field }) => (
               <Controller
@@ -164,7 +164,7 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
     body,
     message,
     save: readOnly ? undefined : (
-      <Button.Root type='submit' variant='primary' mode='filled' size='small' disabled={busy} aria-busy={busy}>
+      <Button.Root type='submit' variant='primary' mode='filled' size='small' disabled={busy} aria-busy={busy} aria-keyshortcuts='Control+S'>
         {busy ? t('settings.saving') : t('settings.save')}
       </Button.Root>
     ),

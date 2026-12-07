@@ -67,20 +67,23 @@ function FileUploadIcon<T extends React.ElementType>({
 }
 
 /**
- * An image already uploaded, shown whole in an 80 px square (`PK-03-P4-02`, the logo of S1-12); with no
- * `src`, its children say there is none.
+ * An image already uploaded, shown whole in an 80 px square on white, as it prints (`PK-03-P4-02`, the
+ * logo of S1-12); with no `src`, or one that does not load, its children say there is none.
  */
 function FileUploadPreview({ src, alt, children, className, ...rest }: React.HTMLAttributes<HTMLDivElement> & { src?: string | null; alt?: string }) {
+  const [failed, setFailed] = React.useState<string | null>(null);
+  const shown = src && failed !== src ? src : null;
   return (
     <div
       className={cn(
-        'flex size-20 shrink-0 flex-col items-center justify-center gap-1 rounded-10 bg-bg-white-0 p-2 text-center text-paragraph-xs text-text-soft-400 ring-1 ring-inset ring-stroke-soft-200',
+        'flex size-20 shrink-0 flex-col items-center justify-center gap-1 rounded-10 p-2 text-center text-paragraph-xs text-text-soft-400 ring-1 ring-inset ring-stroke-soft-200',
         '[&_svg]:size-5',
+        shown ? 'bg-static-white' : 'bg-bg-white-0',
         className,
       )}
       {...rest}
     >
-      {src ? <img src={src} alt={alt} className='size-full object-contain' /> : children}
+      {shown ? <img src={shown} alt={alt} onError={() => setFailed(shown)} className='size-full object-contain' /> : children}
     </div>
   );
 }
