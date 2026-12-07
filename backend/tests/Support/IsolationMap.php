@@ -87,6 +87,10 @@ final class IsolationMap
 
                 return self::own(fn (TestResponse $r) => $r->json() === ['data' => ['ended' => true]]);
             },
+            // PK-03: the settings take no id; each answers B's own, told apart by B's default branch.
+            'GET /api/v1/settings' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.settings.default_branch_id') === $c->b->branch_id),
+            'PUT /api/v1/settings' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.settings.default_branch_id') === $c->b->branch_id
+                && $r->json('data.settings.company_phone') === '022951234', ['settings' => ['company_phone' => '022951234']]),
         ];
     }
 

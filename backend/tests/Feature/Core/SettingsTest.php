@@ -1,0 +1,267 @@
+<?php
+
+namespace Tests\Feature\Core\Settings;
+
+use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\TenantSetting;
+use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\RegistrationService;
+use App\Support\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\postJson;
+
+/*
+| The company settings (S1-12 parts 2 and 5; docs/packages/PK-03.md PK-03-P3-04): GET and PUT
+| /api/v1/settings for settings.manage, a rule per key (decision 69), the base currency moved with
+| currencies.is_base, one audit row per changed key and one on tenants, the three default settings
+| written at registration, and the settings part of GET /api/v1/me that every user reads
+| (decision 45).
+*/
+
+uses(RefreshDatabase::class);
+
+beforeEach(fn () => Notification::fake());
+afterEach(fn () => app(TenantContext::class)->clear());
+
+/** A company registered as S1-02 does it; its owner. */
+function nour(string $email = 'owner@nour.test'): User
+{
+    $owner = app(RegistrationService::class)->register(['name' => 'شركة النور للتجارة', 'legal_name' => 'شركة النور للتجارة م.خ.م',
+        'tax_number' => '562345678', 'base_currency_code' => 'ILS'],
+        ['name' => 'سامي خليل', 'email' => $email, 'phone' => '0599123456', 'password' => 'Nour-Trade-2026!']);
+    Auth::forgetGuards(); // registration signs its owner in
+
+    return $owner;
+}
+
+/** @param  callable(): mixed  $fn */
+function inCompanyOf(User $user, callable $fn): mixed
+{
+    return app(TenantContext::class)->run((int) $user->tenant_id, $fn);
+}
+
+function member(User $owner, string $role): User
+{
+    return inCompanyOf($owner, fn () => User::factory()->role($role)->create(['email' => "{$role}@nour.test"]));
+}
+
+/** @return array<string, mixed> the company's settings as stored, key => decoded value */
+function stored(User $owner): array
+{
+    return DB::table('tenant_settings')->where('tenant_id', $owner->tenant_id)->orderBy('key')->pluck('value', 'key')
+        ->map(fn (?string $value) => json_decode($value ?? 'null', true))->all();
+}
+
+/** @return list<array<string, mixed>> the audit rows written after row $after */
+function logsAfter(int $after): array
+{
+    return DB::table('audit_logs')->where('id', '>', $after)->orderBy('id')->get()
+        ->map(fn ($row) => ['event' => $row->event, 'auditable_type' => $row->auditable_type,
+            'old_values' => json_decode($row->old_values ?? 'null', true), 'new_values' => json_decode($row->new_values ?? 'null', true)])->all();
+}
+
+function lastLogId(): int
+{
+    return (int) DB::table('audit_logs')->max('id');
+}
+
+it('a new company has its three default settings', function () {
+    postJson('/api/v1/register', ['company' => ['name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'ILS'],
+        'user' => ['name' => 'سامي', 'email' => 'owner@alamal.ps', 'password' => 'amal2026pass', 'password_confirmation' => 'amal2026pass']])
+        ->assertCreated();
+    $owner = User::forSignIn()->where('email', 'owner@alamal.ps')->sole();
+    $default = inCompanyOf($owner, fn () => Branch::query()->where('is_default', true)->sole());
+
+    expect(stored($owner))->toBe(['default_branch_id' => $default->id, 'fiscal_year_start_month' => 1, 'require_two_factor' => false])
+        ->and($owner->branch_id)->toBe($default->id);
+});
+
+it('answers the company, every setting of S1-12 and base_currency_locked', function () {
+    $owner = nour();
+    $branchId = $owner->branch_id;
+
+    actingAs($owner, 'web')->getJson('/api/v1/settings')->assertOk()->assertExactJson(['data' => [
+        'company' => ['name' => 'شركة النور للتجارة', 'legal_name' => 'شركة النور للتجارة م.خ.م', 'tax_number' => '562345678',
+            'country_code' => 'PS', 'base_currency_code' => 'ILS', 'timezone' => 'Asia/Hebron', 'locale' => 'ar'],
+        'settings' => ['company_address' => null, 'company_phone' => null, 'company_email' => null, 'logo_url' => null,
+            'invoice_footer' => null, 'default_sales_tax_id' => null, 'default_purchase_tax_id' => null,
+            'default_branch_id' => $branchId, 'fiscal_year_start_month' => 1, 'require_two_factor' => false],
+        'base_currency_locked' => false,
+    ]]);
+});
+
+it('saves the company data and the settings, and answers as GET', function () {
+    $owner = nour();
+
+    actingAs($owner, 'web')->putJson('/api/v1/settings', [
+        'company' => ['name' => 'شركة النور', 'legal_name' => null, 'tax_number' => '999888777'],
+        'settings' => ['company_address' => 'رام الله، شارع الإرسال', 'company_phone' => '022951234', 'company_email' => 'info@nour.test',
+            'invoice_footer' => 'شكراً لتعاملكم', 'fiscal_year_start_month' => '4', 'require_two_factor' => true],
+    ])->assertOk()
+        ->assertJsonPath('data.company.name', 'شركة النور')
+        ->assertJsonPath('data.company.legal_name', null)
+        ->assertJsonPath('data.company.tax_number', '999888777')
+        ->assertJsonPath('data.settings.company_address', 'رام الله، شارع الإرسال')
+        ->assertJsonPath('data.settings.fiscal_year_start_month', 4)
+        ->assertJsonPath('data.settings.require_two_factor', true);
+
+    expect(stored($owner))->toMatchArray(['company_address' => 'رام الله، شارع الإرسال', 'company_phone' => '022951234',
+        'company_email' => 'info@nour.test', 'invoice_footer' => 'شكراً لتعاملكم', 'fiscal_year_start_month' => 4, 'require_two_factor' => true])
+        ->and(DB::table('tenants')->where('id', $owner->tenant_id)->first(['name', 'legal_name', 'tax_number']))
+        ->toEqual((object) ['name' => 'شركة النور', 'legal_name' => null, 'tax_number' => '999888777']);
+
+    // An empty value is stored as null (decision 69).
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => ['company_address' => '']])->assertOk()
+        ->assertJsonPath('data.settings.company_address', null);
+    expect(stored($owner)['company_address'])->toBeNull();
+});
+
+it('Given the owner sets the base currency to USD before any entry, when the settings are saved, then tenants.base_currency_code is USD and only USD has is_base = 1', function () {
+    $owner = nour();
+    $before = lastLogId();
+
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['company' => ['base_currency_code' => 'USD']])->assertOk()
+        ->assertJsonPath('data.company.base_currency_code', 'USD');
+
+    expect(DB::table('tenants')->where('id', $owner->tenant_id)->value('base_currency_code'))->toBe('USD')
+        ->and(DB::table('currencies')->where('tenant_id', $owner->tenant_id)->where('is_base', true)->pluck('code')->all())->toBe(['USD'])
+        ->and(logsAfter($before))->toBe([
+            ['event' => 'updated', 'auditable_type' => 'currencies', 'old_values' => ['is_base' => true], 'new_values' => ['is_base' => false]],
+            ['event' => 'updated', 'auditable_type' => 'currencies', 'old_values' => ['is_base' => false], 'new_values' => ['is_base' => true]],
+            ['event' => 'updated', 'auditable_type' => 'tenants', 'old_values' => ['base_currency_code' => 'ILS'], 'new_values' => ['base_currency_code' => 'USD']],
+        ]);
+});
+
+it('refuses a base currency the company does not have, or has switched off, and moves nothing', function () {
+    $owner = nour();
+    DB::table('currencies')->where('tenant_id', $owner->tenant_id)->where('code', 'JOD')->update(['is_active' => false]);
+
+    foreach (['EUR', 'JOD', null] as $code) {
+        actingAs($owner, 'web')->putJson('/api/v1/settings', ['company' => ['base_currency_code' => $code]])
+            ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(['company.base_currency_code']);
+    }
+    expect(DB::table('currencies')->where('tenant_id', $owner->tenant_id)->where('is_base', true)->pluck('code')->all())->toBe(['ILS']);
+});
+
+it('Given default_sales_tax_id set to a tax id of another company, when the settings are saved, then it is refused with 422 validation_failed on that key', function () {
+    $owner = nour();
+    $other = nour('owner@other.test');
+    $before = lastLogId();
+
+    foreach (['default_sales_tax_id', 'default_purchase_tax_id'] as $key) {
+        actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => [$key => $other->tenant_id]])
+            ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(["settings.{$key}"]);
+    }
+    expect(stored($owner))->not->toHaveKeys(['default_sales_tax_id', 'default_purchase_tax_id'])->and(lastLogId())->toBe($before);
+});
+
+it('an unknown key is refused', function () {
+    $owner = nour();
+    $settings = stored($owner);
+    $before = lastLogId();
+
+    $refused = ['company.country_code' => 'JO', 'company.timezone' => 'UTC', 'company.locale' => 'en', 'company.status' => 'suspended',
+        'settings.logo_url' => '/x.png', 'settings.logo_path' => 'tenants/1/x.png', 'settings.default_branch_id' => 1, 'settings.colour' => 'red'];
+    foreach ($refused as $field => $value) {
+        $body = [];
+        data_set($body, $field, $value);
+        actingAs($owner, 'web')->putJson('/api/v1/settings', $body)
+            ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors([$field]);
+    }
+    // A known key beside an unknown one is not saved either.
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => ['company_phone' => '022951234', 'colour' => 'red']])
+        ->assertStatus(422)->assertJsonValidationErrors(['settings.colour']);
+
+    expect(stored($owner))->toBe($settings)->and(lastLogId())->toBe($before)
+        ->and(DB::table('tenants')->where('id', $owner->tenant_id)->first(['country_code', 'timezone', 'locale', 'status']))
+        ->toEqual((object) ['country_code' => 'PS', 'timezone' => 'Asia/Hebron', 'locale' => 'ar', 'status' => 'active']);
+});
+
+it('checks each key by its own rule', function () {
+    $owner = nour();
+    $refused = ['company.name' => '', 'company.legal_name' => str_repeat('ا', 201), 'company.tax_number' => str_repeat('1', 31),
+        'settings.company_address' => str_repeat('ا', 501), 'settings.company_phone' => str_repeat('1', 31),
+        'settings.company_email' => 'not-an-email', 'settings.invoice_footer' => str_repeat('ا', 501),
+        'settings.fiscal_year_start_month' => 13, 'settings.require_two_factor' => 'yes'];
+
+    foreach ($refused as $field => $value) {
+        $body = [];
+        data_set($body, $field, $value);
+        actingAs($owner, 'web')->putJson('/api/v1/settings', $body)
+            ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors([$field]);
+    }
+    foreach (['settings.fiscal_year_start_month' => null, 'settings.require_two_factor' => null, 'settings' => 'x', 'company' => 'x'] as $field => $value) {
+        $body = [];
+        data_set($body, $field, $value);
+        actingAs($owner, 'web')->putJson('/api/v1/settings', $body)->assertStatus(422)->assertJsonValidationErrors([$field]);
+    }
+
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => ['invoice_footer' => str_repeat('ا', 500), 'fiscal_year_start_month' => 12]])->assertOk();
+});
+
+it('one audit row per changed key', function () {
+    $owner = nour();
+    $before = lastLogId();
+
+    actingAs($owner, 'web')->putJson('/api/v1/settings', [
+        'company' => ['name' => 'شركة النور', 'tax_number' => '999888777', 'legal_name' => 'شركة النور للتجارة م.خ.م'],
+        'settings' => ['company_address' => 'رام الله', 'require_two_factor' => true, 'fiscal_year_start_month' => 1, 'company_phone' => null],
+    ])->assertOk();
+
+    expect(logsAfter($before))->toBe([
+        ['event' => 'updated', 'auditable_type' => 'tenants', 'old_values' => ['name' => 'شركة النور للتجارة', 'tax_number' => '562345678'],
+            'new_values' => ['name' => 'شركة النور', 'tax_number' => '999888777']],
+        ['event' => 'created', 'auditable_type' => 'tenant_settings', 'old_values' => null, 'new_values' => ['key' => 'company_address', 'value' => 'رام الله']],
+        ['event' => 'updated', 'auditable_type' => 'tenant_settings', 'old_values' => ['value' => false], 'new_values' => ['value' => true]],
+    ]);
+
+    // The same values again write nothing.
+    $before = lastLogId();
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['company' => ['name' => 'شركة النور'],
+        'settings' => ['company_address' => 'رام الله', 'require_two_factor' => true]])->assertOk();
+    expect(lastLogId())->toBe($before);
+});
+
+it('a data-entry user reads the company header from /me and the logo', function () {
+    $owner = nour();
+    inCompanyOf($owner, function () {
+        foreach (['company_address' => 'رام الله، شارع الإرسال', 'company_phone' => '022951234', 'company_email' => 'info@nour.test',
+            'logo_path' => 'tenants/1/logo.png'] as $key => $value) {
+            TenantSetting::create(['key' => $key, 'value' => $value]);
+        }
+    });
+    $clerk = member($owner, 'data_entry');
+
+    actingAs($clerk, 'web')->getJson('/api/v1/me')->assertOk()
+        ->assertJsonPath('data.require_two_factor', false)
+        ->assertJsonPath('data.company_header', ['name' => 'شركة النور للتجارة', 'legal_name' => 'شركة النور للتجارة م.خ.م',
+            'tax_number' => '562345678', 'address' => 'رام الله، شارع الإرسال', 'phone' => '022951234', 'email' => 'info@nour.test',
+            'has_logo' => true]);
+    // The settings themselves are the owner's (decision 45).
+    actingAs($clerk, 'web')->getJson('/api/v1/settings')->assertForbidden()->assertJsonPath('code', 'forbidden');
+    actingAs($clerk, 'web')->putJson('/api/v1/settings', ['settings' => ['company_phone' => '1']])->assertForbidden();
+
+    // GET /api/v1/settings answers the logo as the path of its own route, never the file's path.
+    actingAs($owner, 'web')->getJson('/api/v1/settings')->assertOk()->assertJsonPath('data.settings.logo_url', '/api/v1/settings/logo')
+        ->assertJsonMissingPath('data.settings.logo_path');
+});
+
+it('GET /api/v1/me answers require_two_factor from the settings', function () {
+    $owner = nour();
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => ['require_two_factor' => true]])->assertOk();
+
+    actingAs($owner, 'web')->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.require_two_factor', true);
+});
+
+it('Given a data-entry user, when they call GET /api/v1/settings, then the answer is 403 forbidden; an accountant and a viewer too', function () {
+    $owner = nour();
+
+    foreach (['data_entry', 'accountant', 'viewer'] as $role) {
+        actingAs(member($owner, $role), 'web')->getJson('/api/v1/settings')->assertForbidden()->assertJsonPath('code', 'forbidden');
+    }
+});

@@ -102,6 +102,9 @@ final class AbilityMap
             'GET /api/v1/me/sessions' => fn () => self::signedIn(),
             'DELETE /api/v1/me/sessions/{id}' => fn (User $caller) => self::signedIn(['id' => SessionTerminator::hash(IsolationMap::sessionOf($caller, "session-of-{$caller->id}"))]),
             'DELETE /api/v1/me/sessions' => fn () => self::signedIn(),
+            // PK-03: the company settings of S1-12 are the owner's (decision 45: the header is read from /me).
+            'GET /api/v1/settings' => fn () => self::needs(['settings.manage']),
+            'PUT /api/v1/settings' => fn () => self::needs(['settings.manage'], body: ['settings' => ['company_phone' => '022951234']]),
         ];
     }
 
