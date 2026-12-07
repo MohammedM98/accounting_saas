@@ -172,6 +172,29 @@ it('answers email_taken when the unique key refuses an email the form let throug
     expect($refusal)->toBe(['email_taken', 422, ['email']]);
 });
 
+it('refuses a branch switched off or deleted after the form checked it, on branch_id (a branch written at the same moment)', function () {
+    $owner = TwoCompanies::make()->a;
+    app(TenantContext::class)->set((int) $owner->tenant_id);
+    $off = Branch::factory()->create(['is_active' => false]);
+    $kept = member($owner, 'viewer', ['branch_id' => $off->id]);
+
+    $refusal = function (callable $save): ?array {
+        try {
+            $save();
+        } catch (ApiException $e) {
+            return [$e->errorCode, $e->status, array_keys($e->errors)];
+        }
+
+        return null;
+    };
+    $new = ['name' => 'ن', 'email' => 'new@a.test', 'role_id' => roleOf($owner, 'viewer'), 'password' => 'Race-Pass-2026'];
+    expect($refusal(fn () => app(UserService::class)->create([...$new, 'branch_id' => $off->id])))->toBe(['validation_failed', 422, ['branch_id']])
+        ->and($refusal(fn () => app(UserService::class)->create([...$new, 'branch_id' => 999999])))->toBe(['validation_failed', 422, ['branch_id']])
+        ->and(DB::table('users')->where('email', 'new@a.test')->exists())->toBeFalse()
+        // A user keeps the switched-off branch they already have (decision 59).
+        ->and($refusal(fn () => app(UserService::class)->update($kept, ['name' => 'هالة', 'branch_id' => $off->id])))->toBeNull();
+});
+
 it('Given 30 users, when the list opens, then 25 rows show, the pager reads "1–25 من 30", and the call was GET /api/v1/users?page=1&per_page=25&sort=name', function () {
     $owner = TwoCompanies::make()->a;
     foreach (range(1, 29) as $n) {

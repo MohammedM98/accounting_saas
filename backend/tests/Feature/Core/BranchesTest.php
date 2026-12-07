@@ -7,6 +7,7 @@ use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\BranchService;
 use App\Modules\Core\Services\RegistrationService;
+use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -347,4 +348,32 @@ it('only branches.manage writes: every other role gets 403 forbidden and nothing
 
     expect(defaults($owner))->toBe(['MAIN' => true, 'RAM' => false])
         ->and(DB::table('branches')->where('id', $ram->id)->value('name'))->toBe('رام الله');
+});
+
+it('answers validation_failed on code when the unique key refuses a code the form let through (two saves at once)', function () {
+    $owner = nour();
+    $form = call($owner, 'POST', '/api/v1/branches', ['code' => 'MAIN', 'name' => 'فرع ثانٍ'])->json('errors.code');
+
+    $refusal = null;
+    try {
+        inCompanyOf($owner, fn () => app(BranchService::class)->create(['code' => 'MAIN', 'name' => 'فرع ثانٍ']));
+    } catch (ApiException $e) {
+        $refusal = [$e->errorCode, $e->status, $e->errors];
+    }
+    expect($refusal)->toBe(['validation_failed', 422, ['code' => $form]]); // the same message as the form's
+});
+
+it('a PUT without address or phone clears them, as a POST would leave them empty', function () {
+    $owner = nour();
+    $ram = branch($owner, 'RAM', 'رام الله', ['address' => 'شارع الإرسال', 'phone' => '022981234']);
+
+    call($owner, 'PUT', "/api/v1/branches/{$ram->id}", ['code' => 'RAM', 'name' => 'رام الله'])->assertOk()
+        ->assertJsonPath('data.address', null)->assertJsonPath('data.phone', null);
+});
+
+it('an empty search lists every branch', function () {
+    $owner = nour();
+    branch($owner, 'RAM', 'رام الله');
+
+    call($owner, 'GET', '/api/v1/branches?search=')->assertOk()->assertJsonPath('data.*.code', ['MAIN', 'RAM']);
 });
