@@ -408,6 +408,27 @@ describe('S1-09 User form', () => {
     expect(screen.queryByRole('button', { name: 'إعادة ضبط التحقق الثنائي' })).not.toBeInTheDocument();
   });
 
+  it("the branch select offers the active branches and keeps the edited user's switched-off branch (decision 59)", async () => {
+    const OLD = { id: 4, name: 'الخليل' };
+    api([FOUNDER, { ...LAYLA, branch: OLD }]);
+    server.use(
+      http.get('*/api/v1/branches', () =>
+        HttpResponse.json({
+          data: [
+            { id: 1, code: 'MAIN', name: 'الفرع الرئيسي', address: null, phone: null, is_default: true, is_active: true },
+            { id: 2, code: 'RAM', name: 'رام الله', address: null, phone: null, is_default: false, is_active: true },
+          ],
+          meta: { page: 1, per_page: 100, total: 2 },
+        }),
+      ),
+    );
+    open('/users/2/edit');
+    const branch = await screen.findByRole('combobox', { name: 'الفرع الافتراضي' });
+    expect(branch).toHaveTextContent('الخليل');
+    fireEvent.keyDown(branch, { key: 'Enter' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['بدون فرع', 'الفرع الرئيسي', 'رام الله', 'الخليل']);
+  });
+
   it('a user of another company shows the 404 page', async () => {
     api();
     open('/users/99/edit');

@@ -19,6 +19,7 @@ import { formatMoment } from '@/lib/date';
 import { useMe, type Me } from '@/lib/permissions';
 import { ErrorPage } from '@/app/errors/ErrorPage';
 import { FailureAlert } from '@/features/auth/failure';
+import { useActiveBranches, type Branch } from '@/features/branches/api';
 import { useRoles, type Role } from '@/features/roles/api';
 import { branchOptions, useSaveUser, useUser, useUserAction, type UserRecord } from './api';
 import { NO_BRANCH, userSchema, type UserForm, type UserValues } from './schema';
@@ -38,17 +39,24 @@ export function UserFormPage() {
   const { id } = useParams();
   const me = useMe();
   const roles = useRoles();
+  const branches = useActiveBranches();
   const user = useUser(id);
-  const failed = roles.error ?? user.error;
-  const loaded = roles.data && me.data && (id === undefined || user.data);
+  const failed = roles.error ?? branches.error ?? user.error;
+  const loaded = roles.data && branches.data && me.data && (id === undefined || user.data);
 
   // A failed reload after the form opened keeps the form and what was typed.
   if (failed && !loaded) {
     // A user of another company is a 404: the page of S1-14 in place of the form.
-    return <ErrorPage error={failed} onRetry={() => void Promise.all([roles.refetch(), id === undefined ? null : user.refetch()])} retrying={roles.isFetching || user.isFetching} />;
+    return (
+      <ErrorPage
+        error={failed}
+        onRetry={() => void Promise.all([roles.refetch(), branches.refetch(), id === undefined ? null : user.refetch()])}
+        retrying={roles.isFetching || branches.isFetching || user.isFetching}
+      />
+    );
   }
   // An edit waits for a fresh read, so a cached copy is never saved back over another owner's change.
-  if (!roles.data || !me.data || (id !== undefined && (!user.data || !user.isFetchedAfterMount))) {
+  if (!roles.data || !branches.data || !me.data || (id !== undefined && (!user.data || !user.isFetchedAfterMount))) {
     return (
       <div className='flex flex-col gap-4'>
         <PageHeader title={t(id === undefined ? 'users.form.newTitle' : 'users.form.editTitle')} />
@@ -56,14 +64,14 @@ export function UserFormPage() {
       </div>
     );
   }
-  return <UserFormBody key={id ?? 'new'} me={me.data} roles={roles.data} user={user.data} />;
+  return <UserFormBody key={id ?? 'new'} me={me.data} roles={roles.data} active={branches.data} user={user.data} />;
 }
 
-function UserFormBody({ me, roles, user }: { me: Me; roles: Role[]; user: UserRecord | undefined }) {
+function UserFormBody({ me, roles, active, user }: { me: Me; roles: Role[]; active: Branch[]; user: UserRecord | undefined }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const save = useSaveUser(user ? String(user.id) : undefined);
-  const branches = branchOptions(me, user);
+  const branches = branchOptions(active, user);
   // The registering owner keeps their role (V-32); only they change their own email and password (decision 51).
   const founder = user?.is_owner === true;
   const founderLocked = founder && user.id !== me.user.id;
@@ -79,7 +87,8 @@ function UserFormBody({ me, roles, user }: { me: Me; roles: Role[]; user: UserRe
       email: user?.email ?? '',
       phone: user?.phone ?? '',
       role_id: String(user?.role?.id ?? roles.find((role) => role.key === 'viewer')?.id ?? ''),
-      branch_id: String((user ? user.branch : me.user.branch)?.id ?? NO_BRANCH),
+      // A new user starts on the company's default branch (S1-09 part 2).
+      branch_id: String((user ? user.branch : active.find((branch) => branch.is_default))?.id ?? NO_BRANCH),
       password: '',
       password_confirmation: '',
     },

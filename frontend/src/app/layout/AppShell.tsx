@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
-import { BranchYearSwitch, readBranchYear, type BranchYear, type SwitchOption } from '@/components/shared/layout/branch-year-switch';
+import { BranchYearSwitch, BranchYearSwitchSkeleton, readBranchYear, type BranchYear, type SwitchOption } from '@/components/shared/layout/branch-year-switch';
 import { Sidebar, SidebarSkeleton, type SidebarSubscription } from '@/components/shared/layout/sidebar';
 import { TopBar, TopBarSkeleton } from '@/components/shared/layout/top-bar';
 import { UserMenu } from '@/components/shared/layout/user-menu';
@@ -12,6 +12,7 @@ import * as CompactButton from '@/components/ui/compact-button';
 import * as Drawer from '@/components/ui/drawer';
 import * as LinkButton from '@/components/ui/link-button';
 import { api, ApiError } from '@/lib/api';
+import { useActiveBranches } from '@/features/branches/api';
 import { can, holds, useMe, type Ability, type Me } from '@/lib/permissions';
 import { ErrorPage } from '../errors/ErrorPage';
 import { Content, Ground, Panel, SignOutFailed, useSignOut } from './frame';
@@ -23,8 +24,8 @@ import { navigationFor } from './navigation';
 
 const TWO_FACTOR = '/account/two-factor';
 
-/** The lists of the switches; each is absent until its endpoint exists (PK-03 branches, PK-04 years). */
-export type SwitchLists = { branches?: SwitchOption[]; years?: SwitchOption[] };
+/** The year switch's list, absent until PK-04 serves the years; the shell reads the branches itself (S1-11). */
+export type SwitchLists = { years?: SwitchOption[] };
 
 /** The defaults the shell's switches set for every list, report and new document (S1-06 part 2). */
 export type ShellDefaults = BranchYear & { filters: Record<string, string> };
@@ -168,6 +169,10 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
   // Kept with its user id, so a choice never carries over to another user signing in.
   const [picked, setPicked] = useState<{ userId: number; choice: BranchYear } | null>(null);
   useSearchKey();
+  // The active branches of the branch switch (decision 74): a company user's, never while the company
+  // requires two-factor of a user who has none (S1-06 part 4), never the platform owner's.
+  const blocked = me ? me.require_two_factor && !me.user.two_factor_enabled : true;
+  const branches = useActiveBranches(Boolean(me && !me.user.is_platform_owner && !blocked));
 
   // The drawer closes when a link in it moves to another page.
   const [drawerPath, setDrawerPath] = useState(location.pathname);
@@ -204,20 +209,29 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
   }
 
   const company = !me.user.is_platform_owner;
-  const lists_ = company ? lists : {};
   const switchProps = {
     userId: me.user.id,
-    branches: lists_.branches,
-    years: lists_.years,
+    branches: company ? branches.data : undefined,
+    years: company ? lists.years : undefined,
     defaultBranchId: me.user.branch_id,
     // The year that contains today, else the latest open year: worked out when the years carry dates (PK-04).
     defaultYearId: null,
   };
-  const choice = picked?.userId === me.user.id ? picked.choice : readBranchYear(me.user.id, switchProps);
+  // A picked branch that has left the list since (switched off on S1-11) gives way to the stored choice, checked again.
+  const pickedBranch = picked?.choice.branchId;
+  const stillListed = pickedBranch === null || pickedBranch === undefined || !switchProps.branches || switchProps.branches.some((b) => b.id === pickedBranch);
+  const choice = picked?.userId === me.user.id && stillListed ? picked.choice : readBranchYear(me.user.id, switchProps);
   const onSwitch = (next: BranchYear) => setPicked({ userId: me.user.id, choice: next });
   // Both copies (top bar, drawer) start again from the stored choice whenever it changes.
   const switchKey = `${choice.branchId}-${choice.yearId}`;
-  const hasSwitches = Boolean(lists_.branches ?? lists_.years);
+  const hasSwitches = Boolean(switchProps.branches ?? switchProps.years);
+  // Holds the switch's place while the branches load, so the top bar does not jump.
+  const switchSlot = (className?: string) =>
+    hasSwitches ? (
+      <BranchYearSwitch key={switchKey} {...switchProps} onChange={onSwitch} className={className} />
+    ) : (
+      company && branches.isLoading && <BranchYearSwitchSkeleton withYear={Boolean(switchProps.years)} />
+    );
 
   const sidebar = {
     sections: navigationFor(me, t),
@@ -248,7 +262,7 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
           <Sidebar
             {...sidebar}
             className='w-full'
-            header={hasSwitches && <BranchYearSwitch key={switchKey} {...switchProps} onChange={onSwitch} className='flex-wrap' />}
+            header={switchSlot('flex-wrap')}
           />
         </Drawer.Content>
       </Drawer.Root>
@@ -261,7 +275,7 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
             setDrawerOpen(true);
           }}
           menuOpen={drawerOpen}
-          switches={hasSwitches && <BranchYearSwitch key={switchKey} {...switchProps} onChange={onSwitch} />}
+          switches={switchSlot()}
           userMenu={userMenu}
         />
         <Banners me={me} signOutFailed={signOut.isError} />

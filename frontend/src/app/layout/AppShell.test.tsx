@@ -165,13 +165,18 @@ describe('the app shell', () => {
         </main>
       );
     }
-    const lists = {
-      branches: [
-        { id: 1, name: 'الفرع الرئيسي' },
-        { id: 2, name: 'رام الله' },
-      ],
-    };
-    open('/journal-entries', [{ element: <AppShell lists={lists} />, children: [{ path: '/journal-entries', element: <JournalEntries /> }] }]);
+    server.use(
+      http.get('*/api/v1/branches', () =>
+        HttpResponse.json({
+          data: [
+            { id: 1, code: 'MAIN', name: 'الفرع الرئيسي', address: null, phone: null, is_default: true, is_active: true },
+            { id: 2, code: 'RAM', name: 'رام الله', address: null, phone: null, is_default: false, is_active: true },
+          ],
+          meta: { page: 1, per_page: 100, total: 2 },
+        }),
+      ),
+    );
+    open('/journal-entries', [{ element: <AppShell />, children: [{ path: '/journal-entries', element: <JournalEntries /> }] }]);
 
     const branch = await screen.findByRole('combobox', { name: 'الفرع' });
     expect(screen.getByTestId('filter')).toHaveTextContent('{}');
@@ -184,11 +189,53 @@ describe('the app shell', () => {
     expect(screen.queryByRole('combobox', { name: 'السنة المالية' })).not.toBeInTheDocument();
   });
 
-  it('the branch and year switches are hidden until their lists exist', async () => {
-    as('owner');
+  it('the branch switch lists the active branches', async () => {
+    as('accountant', (me) => ({ ...me, user: { ...me.user, branch_id: 2, branch: { id: 2, name: 'رام الله' } } }));
+    const reads: string[] = [];
+    server.use(
+      http.get('*/api/v1/branches', ({ request }) => {
+        reads.push(new URL(request.url).search);
+        return HttpResponse.json({
+          data: [
+            { id: 1, code: 'MAIN', name: 'الفرع الرئيسي', address: null, phone: null, is_default: true, is_active: true },
+            { id: 2, code: 'RAM', name: 'رام الله', address: null, phone: null, is_default: false, is_active: true },
+          ],
+          meta: { page: 1, per_page: 100, total: 2 },
+        });
+      }),
+    );
     open('/dashboard');
+
+    // The user's own branch is the default choice (S1-06 part 2).
+    const branch = await screen.findByRole('combobox', { name: 'الفرع' });
+    expect(branch).toHaveTextContent('رام الله');
+    fireEvent.keyDown(branch, { key: 'Enter' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['كل الفروع', 'الفرع الرئيسي', 'رام الله']);
+    // One read of the active branches (decision 74); the year switch waits for PK-04.
+    expect(reads).toEqual([`?${new URLSearchParams({ 'filter[is_active]': '1', per_page: '100', sort: 'name' })}`]);
+    expect(screen.queryByRole('combobox', { name: 'السنة المالية' })).not.toBeInTheDocument();
+  });
+
+  it("a user whose own branch was switched off starts on all branches, not on the missing one", async () => {
+    as('accountant', (me) => ({ ...me, user: { ...me.user, branch_id: 2, branch: { id: 2, name: 'رام الله' } } }));
+    function Defaults() {
+      return <output data-testid='filter'>{JSON.stringify(useShellDefaults().filters)}</output>;
+    }
+    // Only the default branch is active: رام الله was switched off.
+    open('/journal-entries', [{ element: <AppShell />, children: [{ path: '/journal-entries', element: <Defaults /> }] }]);
+    expect(await screen.findByRole('combobox', { name: 'الفرع' })).toHaveTextContent('كل الفروع');
+    expect(screen.getByTestId('filter')).toHaveTextContent('{}');
+  });
+
+  it('the platform owner reads no branches and has no switch', async () => {
+    as('platform_owner');
+    const calls: string[] = [];
+    server.events.on('request:start', ({ request }) => calls.push(new URL(request.url).pathname));
+    open('/platform');
     await sidebar();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(calls).not.toContain('/api/v1/branches');
+    server.events.removeAllListeners();
   });
 
   it('the platform owner gets the platform navigation only', async () => {

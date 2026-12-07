@@ -4,7 +4,7 @@ import { accounting, allSections, cash, purchases, reports, sales, sidebar } fro
 
 // PK-00-P6-02: the shell (S1-06) and the error pages (S1-14) in a browser, on a mocked API. The
 // real routes have no MSW (it answers on the dev pages only), so `page.route` answers
-// `GET /api/v1/me`. The answers follow src/test/mocks/me.ts, with the abilities of conventions C5
+// `GET /api/v1/me` (and the shell's `GET /api/v1/branches`). The answers follow src/test/mocks/me.ts, with the abilities of conventions C5
 // written out here: that file imports through `@/`, which the e2e tsconfig does not resolve.
 
 const dataEntry = ['invoices.create', 'invoices.approve', 'vouchers.create', 'vouchers.post', 'cheques.manage', 'partners.view', 'invoices.view', 'vouchers.view', 'cheques.view'];
@@ -56,6 +56,10 @@ const expired = {
 /** `GET /api/v1/me` answers `answer`, or the connection drops. */
 async function signedIn(page: Page, answer: object | 'offline') {
   await page.route('**/api/v1/me', (route) => (answer === 'offline' ? route.abort('internetdisconnected') : route.fulfill({ json: answer })));
+  // The branch switch reads the active branches (PK-03-P4-01); unanswered, the real backend's 401 would sign the user out.
+  await page.route('**/api/v1/branches?*', (route) =>
+    route.fulfill({ json: { data: [{ id: 1, code: 'MAIN', name: 'الفرع الرئيسي', address: null, phone: null, is_default: true, is_active: true }], meta: { page: 1, per_page: 100, total: 1 } } }),
+  );
 }
 
 // The navigation of S1-06 part 1 that each role may open: the section headings in order, then the

@@ -37,16 +37,28 @@ const ModalContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     overlayClassName?: string;
     showClose?: boolean;
+    /** Below 768 px the dialog takes the whole screen (a dialog form, S1-11). */
+    fullOnPhone?: boolean;
   }
 >(
   (
-    { className, overlayClassName, children, showClose = true, ...rest },
+    {
+      className,
+      overlayClassName,
+      children,
+      showClose = true,
+      fullOnPhone = false,
+      ...rest
+    },
     forwardedRef,
   ) => {
     const { t } = useTranslation();
     return (
       <ModalPortal>
-        <ModalOverlay className={overlayClassName}>
+        <ModalOverlay
+          // Full screen on a phone: no padding, no blur behind an opaque sheet, and the top stays reachable when the keyboard shrinks the view.
+          className={cn(fullOnPhone && 'max-md:justify-start max-md:p-0 max-md:backdrop-blur-none', overlayClassName)}
+        >
           <DialogPrimitive.Content
             ref={forwardedRef}
             className={cn(
@@ -59,6 +71,8 @@ const ModalContent = React.forwardRef<
               'data-[state=open]:animate-in data-[state=closed]:animate-out',
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
               'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+              fullOnPhone &&
+                'max-md:flex max-md:min-h-dvh max-md:max-w-none max-md:flex-col max-md:rounded-none max-md:data-[state=open]:zoom-in-100 max-md:data-[state=closed]:zoom-out-100',
               className,
             )}
             {...rest}

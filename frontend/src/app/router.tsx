@@ -12,6 +12,7 @@ import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
 import { TwoFactorPage } from '@/features/auth/two-factor/Page';
 import { AccountPage } from '@/features/account/Page';
+import { BranchesPage } from '@/features/branches/Page';
 import { RolesPage } from '@/features/roles/Page';
 import { UserFormPage } from '@/features/users/form/Page';
 import { UsersListPage } from '@/features/users/list/Page';
@@ -113,7 +114,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage />, '/roles': <RolesPage /> };
+const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage /> };
 
 // One route per path of the navigation: `/returns` and `/partners` each hold two items of one ability.
 const companyRoutes: RouteObject[] = [
@@ -124,8 +125,8 @@ const companyRoutes: RouteObject[] = [
 }));
 
 /**
- * The routes. Each screen adds or fills its route here (ui-prompts 1.4). `lists` gives the switches
- * their lists until PK-03 and PK-04 serve them.
+ * The routes. Each screen adds or fills its route here (ui-prompts 1.4). `lists` gives the year
+ * switch its list until PK-04 serves it; the shell reads the branches itself.
  */
 export function createRoutes(lists?: SwitchLists): RouteObject[] {
   return [

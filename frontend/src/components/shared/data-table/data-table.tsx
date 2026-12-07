@@ -52,6 +52,8 @@ export type DataTableProps<Row extends { id: number | string }> = {
   defaultSort?: string;
   /** Opens the row's document; the row is then a link (click or Enter). */
   rowHref?: (row: Row) => string;
+  /** Opens the row in place instead (a dialog form, S1-11): click or Enter, the phone's card a button. */
+  onRowOpen?: (row: Row) => void;
   /** The safe bulk actions (print, export, delete drafts); none, no checkbox column. */
   bulkActions?: BulkAction<Row>[];
   /** Sends the page address's `search` and `filter[…]` (written by the screen's FilterBar), and goes back to page 1 when they change. */
@@ -237,6 +239,7 @@ export function DataTable<Row extends { id: number | string }>({
   perPage = 25,
   defaultSort,
   rowHref,
+  onRowOpen,
   bulkActions,
   urlFilters,
   totals,
@@ -374,7 +377,8 @@ export function DataTable<Row extends { id: number | string }>({
   // The phone's card: the first three columns, and beside the first the first later amount, else the first later status.
   const shown = visible.filter((c) => c.type !== 'actions');
   const amount = shown.slice(3).find((c) => c.type === 'money') ?? shown.slice(3).find((c) => c.type === 'status');
-  const open = (row: Row) => rowHref && void navigate(rowHref(row));
+  const opens = Boolean(rowHref ?? onRowOpen);
+  const open = (row: Row) => (onRowOpen ? onRowOpen(row) : rowHref && void navigate(rowHref(row)));
   // The row's keys (S1-08 part 7, every list): Up and Down move between rows, Enter opens the row,
   // Shift+F10 or the menu key opens its row menu. Only on the row itself, not on a control inside it.
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, row: Row) => {
@@ -473,13 +477,13 @@ export function DataTable<Row extends { id: number | string }>({
                 <Table.Row
                   key={row.id}
                   data-selected={isTicked || undefined}
-                  tabIndex={rowHref ? 0 : undefined}
-                  onClick={rowHref ? () => open(row.original) : undefined}
+                  tabIndex={opens ? 0 : undefined}
+                  onClick={opens ? () => open(row.original) : undefined}
                   data-row-id={row.id}
-                  onKeyDown={rowHref ? (event) => rowKey(event, row.original) : undefined}
+                  onKeyDown={opens ? (event) => rowKey(event, row.original) : undefined}
                   // The menu key also sends the browser's own context menu: not over the row menu.
-                  onContextMenu={rowHref ? (event) => event.target === event.currentTarget && event.preventDefault() : undefined}
-                  className={cn(rowHref && 'cursor-pointer focus-visible:focus-ring')}
+                  onContextMenu={opens ? (event) => event.target === event.currentTarget && event.preventDefault() : undefined}
+                  className={cn(opens && 'cursor-pointer focus-visible:focus-ring')}
                 >
                   {selectable && (
                     // A click on the box ticks the row and does not open it.
@@ -532,29 +536,29 @@ export function DataTable<Row extends { id: number | string }>({
         <ul aria-label={t(caption)} className='flex flex-col gap-2 md:hidden'>
           {rows.map((row) => {
             const [lead, ...rest] = shown.slice(0, 3);
-            const inLink = Boolean(rowHref);
             const isTicked = tickedIds.has(row.id);
             const body = (
               <>
-                <div className='flex items-baseline justify-between gap-3'>
+                {/* Spans, not divs: the card may be a button, which holds inline content only. */}
+                <span className='flex items-baseline justify-between gap-3'>
                   {lead && (
                     <span className='min-w-0 truncate text-label-sm'>
-                      <CellValue column={lead} row={row.original} base={base} inLink={inLink} />
+                      <CellValue column={lead} row={row.original} base={base} inLink={opens} />
                     </span>
                   )}
                   {amount && (
                     <span className='text-label-sm text-text-strong-950'>
-                      <CellValue column={amount} row={row.original} base={base} inLink={inLink} />
+                      <CellValue column={amount} row={row.original} base={base} inLink={opens} />
                     </span>
                   )}
-                </div>
-                <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>
+                </span>
+                <span className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>
                   {rest.map((column) => (
                     <span key={column.key}>
-                      <CellValue column={column} row={row.original} base={base} inLink={inLink} />
+                      <CellValue column={column} row={row.original} base={base} inLink={opens} />
                     </span>
                   ))}
-                </div>
+                </span>
               </>
             );
             const card = cn('flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-3 ring-1 ring-stroke-soft-200 ring-inset', isTicked && tickedCell);
@@ -563,8 +567,13 @@ export function DataTable<Row extends { id: number | string }>({
                 {selectable && (
                   <Checkbox.Root aria-label={t('table.selectRow', { label: nameOf(row.original) })} checked={isTicked} onCheckedChange={() => toggleRow(row.id)} />
                 )}
-                {rowHref ? (
-                  <Link to={rowHref(row.original)} className={cn(card, 'hover:bg-bg-weak-50 focus-visible:focus-ring')}>
+                {/* onRowOpen before rowHref, as open() does for the desktop row. */}
+                {onRowOpen ? (
+                  <button type='button' onClick={() => onRowOpen(row.original)} className={cn(card, 'text-start hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
+                    {body}
+                  </button>
+                ) : rowHref ? (
+                  <Link to={rowHref(row.original)} className={cn(card, 'hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
                     {body}
                   </Link>
                 ) : (

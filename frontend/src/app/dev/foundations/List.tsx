@@ -34,7 +34,7 @@ function CustomerDialog() {
           {t('dev.foundations.list.dialog.open')}
         </Button.Root>
       </Modal.Trigger>
-      <Modal.Content>
+      <Modal.Content fullOnPhone>
         <Modal.Header title={t('dev.foundations.list.dialog.title')} />
         <form id='dev-customer-form' className='flex flex-col gap-4 p-5' onSubmit={(event) => event.preventDefault()}>
           <div className='flex flex-col gap-1'>
