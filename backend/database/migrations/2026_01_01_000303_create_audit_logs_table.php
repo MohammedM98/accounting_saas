@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * PK-03, table 3 of 3 (database section 2): audit_logs, database section 3. Append-only: created_at
- * only, set by the database. tenant_id is NULL for a platform event; MySQL checks a composite foreign
+ * only, defaulting to CURRENT_TIMESTAMP (the model sets it on every write). tenant_id is NULL for a platform event; MySQL checks a composite foreign
  * key only when all its columns are set, so the user key is checked only with a company.
  */
 return new class extends Migration

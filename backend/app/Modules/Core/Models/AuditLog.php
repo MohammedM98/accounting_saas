@@ -4,6 +4,7 @@ namespace App\Modules\Core\Models;
 
 use App\Support\AppendOnlyBuilder;
 use App\Support\BelongsToTenant;
+use App\Support\TenantContext;
 use Database\Factories\AuditLogFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -54,17 +55,27 @@ class AuditLog extends Model
     /**
      * Writes one row with no company (tenant_id NULL): a platform event, the platform owner's own
      * event, or a failed sign-in of an unknown email. The company scope cannot write a row without a
-     * company, so this inserts it directly (R-08 allow-list).
+     * company, so this inserts it directly (R-08 allow-list). No foreign key checks user_id without a
+     * company, so it is checked here: none, or a platform user.
      *
-     * @param  array<string, mixed>  $attributes  the fillable columns
+     * @param  array<string, mixed>  $attributes  the fillable columns, and tenant_id only as NULL
      */
     public static function writeWithoutCompany(array $attributes): self
     {
-        if (array_key_exists('tenant_id', $attributes)) {
+        if (($attributes['tenant_id'] ?? null) !== null || app(TenantContext::class)->has()) {
             throw new LogicException('A row of a company is written through the model, not writeWithoutCompany().');
         }
+        unset($attributes['tenant_id']);
 
         $log = new self;
+        $unknown = array_diff(array_keys($attributes), $log->getFillable());
+        if ($unknown !== []) {
+            throw new LogicException('An audit row has no column '.implode(', ', $unknown).'.');
+        }
+        if (isset($attributes['user_id']) && ! User::forSignIn()->whereKey($attributes['user_id'])->whereNull('tenant_id')->exists()) {
+            throw new LogicException('A row with no company names no user or a platform user.');
+        }
+
         $log->fill($attributes)->setCreatedAt($log->freshTimestamp());
         $log->setAttribute('id', DB::table('audit_logs')->insertGetId($log->getAttributes()));
         $log->exists = true;

@@ -99,6 +99,7 @@ it('a platform event has no company', function () {
     $a = Tenant::factory()->create();
     DB::table('users')->insert(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner', 'email' => 'owner@platform.test', 'password' => 'x']);
     $owner = (int) DB::table('users')->where('email', 'owner@platform.test')->value('id');
+    $sami = asCompany($a, fn () => User::factory()->create());
 
     // A platform event of the platform owner, who has no company: the user key is not checked with no company.
     $suspended = AuditLog::writeWithoutCompany(['user_id' => $owner, 'event' => 'updated', 'auditable_type' => 'tenants', 'auditable_id' => $a->id,
@@ -116,6 +117,14 @@ it('a platform event has no company', function () {
         ->toBe(['tenant_id' => null, 'user_id' => null, 'event' => 'login_failed', 'new_values' => '{"email": "nobody@example.com"}'])
         // writeWithoutCompany never takes a company: a company row goes through the model.
         ->and(fn () => AuditLog::writeWithoutCompany(['tenant_id' => $a->id, 'event' => 'created']))->toThrow(LogicException::class)
+        ->and(fn () => asCompany($a, fn () => AuditLog::writeWithoutCompany(['event' => 'created'])))->toThrow(LogicException::class)
+        // It names only a platform user (no key checks it), and loses no misspelled column.
+        ->and(fn () => AuditLog::writeWithoutCompany(['event' => 'updated', 'user_id' => $sami->id]))->toThrow(LogicException::class)
+        ->and(fn () => AuditLog::writeWithoutCompany(['event' => 'updated', 'user_id' => $owner + 1000]))->toThrow(LogicException::class)
+        ->and(fn () => AuditLog::writeWithoutCompany(['event' => 'updated', 'old_value' => ['status' => 'active']]))->toThrow(LogicException::class)
+        // A NULL company, as AuditLogger works it out, is accepted.
+        ->and(AuditLog::writeWithoutCompany(['tenant_id' => null, 'event' => 'login_failed'])->tenant_id)->toBeNull()
+        ->and(DB::table('audit_logs')->count())->toBe(3)
         // A company row still checks its user against the company.
         ->and(fn () => DB::table('audit_logs')->insert(['tenant_id' => $a->id, 'user_id' => $owner, 'event' => 'created']))->toThrow(QueryException::class);
 
