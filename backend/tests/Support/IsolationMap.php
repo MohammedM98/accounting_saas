@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
 use App\Modules\Core\Models\Role;
@@ -146,6 +147,13 @@ final class IsolationMap
             'POST /api/v1/branches/{branch}/deactivate' => fn (TwoCompanies $c) => self::notFound(['branch' => self::branchOfA($c)]),
             'POST /api/v1/branches/{branch}/activate' => fn (TwoCompanies $c) => self::notFound(['branch' => self::branchOfA($c, false)]),
             'DELETE /api/v1/branches/{branch}' => fn (TwoCompanies $c) => self::notFound(['branch' => self::branchOfA($c)]),
+            // PK-03: the audit log of S1-13. A's rows never show, even filtered by an A record (AuditLogsTest refuses A's user).
+            'GET /api/v1/audit-logs' => function (TwoCompanies $c) {
+                $range = ['date_from' => now('Asia/Hebron')->subDay()->toDateString(), 'date_to' => now('Asia/Hebron')->addDay()->toDateString()];
+                $c->inA(fn () => AuditLog::factory()->create(['auditable_type' => 'users', 'auditable_id' => $c->a->id, 'user_id' => $c->a->id]));
+
+                return self::emptyList(['filter' => $range + ['auditable_type' => 'users', 'auditable_id' => $c->a->id]]);
+            },
         ];
     }
 

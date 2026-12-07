@@ -137,6 +137,9 @@ final class AbilityMap
             'POST /api/v1/branches/{branch}/deactivate' => fn (User $caller) => self::needs(['branches.manage'], ['branch' => self::branchOf($caller, true)]),
             'POST /api/v1/branches/{branch}/activate' => fn (User $caller) => self::needs(['branches.manage'], ['branch' => self::branchOf($caller, false)]),
             'DELETE /api/v1/branches/{branch}' => fn (User $caller) => self::needs(['branches.manage'], ['branch' => self::branchOf($caller, true)]),
+            // PK-03: the audit log of S1-13, read by the owner and the accountant; its range is required (decision 73).
+            'GET /api/v1/audit-logs' => fn () => self::needs(['audit.view'], body: ['filter' => ['date_from' => now('Asia/Hebron')->subDays(6)->toDateString(),
+                'date_to' => now('Asia/Hebron')->toDateString()]]),
         ];
     }
 
