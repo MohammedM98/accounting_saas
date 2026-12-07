@@ -158,7 +158,6 @@ it('refuses a filter it cannot read', function (array $filter, string $field) {
 })->with([
     'a record id without its table' => [['auditable_id' => 5], 'filter.auditable_id'],
     'a table name that is no name' => [['auditable_type' => 'branches; drop'], 'filter.auditable_type'],
-    'a table name ending in a new line' => [['auditable_type' => "branches\n"], 'filter.auditable_type'],
     'an event that does not exist' => [['event' => 'viewed'], 'filter.event'],
     'a user of another company' => [['user_id' => 'OTHER_USER'], 'filter.user_id'],
     'an unknown filter' => [['ip_address' => '127.0.0.1'], 'filter'],

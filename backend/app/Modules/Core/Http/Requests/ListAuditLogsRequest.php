@@ -38,7 +38,7 @@ final class ListAuditLogsRequest extends FormRequest
             'filter.date_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:filter.date_from'],
             'filter.user_id' => ['integer', TenantRules::exists('users')],
             'filter.event' => [Rule::in(self::EVENTS)],
-            'filter.auditable_type' => ['string', 'max:100', 'regex:/^[a-z_]+$/'],
+            'filter.auditable_type' => ['string', 'max:100', 'regex:/^[a-z_]+\z/'],
             'filter.auditable_id' => ['integer', 'min:1'],
         ];
     }
@@ -48,7 +48,7 @@ final class ListAuditLogsRequest extends FormRequest
     {
         return [function (Validator $validator): void {
             if ($this->filled('filter.auditable_id') && ! $this->filled('filter.auditable_type')) {
-                $validator->errors()->add('filter.auditable_id', __('errors.validation_failed', [], 'ar'));
+                $validator->errors()->add('filter.auditable_id', __('errors.audit_record_type', [], 'ar'));
             }
             if ($validator->errors()->hasAny(['filter', 'filter.date_from', 'filter.date_to'])) {
                 return;

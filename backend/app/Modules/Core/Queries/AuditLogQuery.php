@@ -92,7 +92,7 @@ final class AuditLogQuery
                 $query->whereKey($this->context->id()); // tenants has no company scope: only the company's own row
             }
             foreach ($query->get(['id', ...$columns]) as $record) {
-                $labels[$table][$record->getKey()] = implode('-', array_map(fn (string $column) => (string) $record->getAttribute($column), $columns));
+                $labels[$table][$record->getKey()] = implode('-', array_filter(array_map(fn (string $column) => (string) $record->getAttribute($column), $columns), fn (string $part) => $part !== ''));
             }
         }
 

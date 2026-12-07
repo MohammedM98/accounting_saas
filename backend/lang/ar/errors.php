@@ -98,4 +98,5 @@ return [
 
     // Not a code: the field message of validation_failed on an audit-log range longer than 92 days (decision 73).
     'audit_range' => 'الفترة :days يوماً على الأكثر',
+    'audit_record_type' => 'اختر نوع السجل أولاً',
 ];
