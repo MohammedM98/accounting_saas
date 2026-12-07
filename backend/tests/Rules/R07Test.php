@@ -58,15 +58,18 @@ function companyWithSequences(): Tenant
  * Starts $processes probe processes at the same moment; each takes $each journal numbers of series
  * 2026, one transaction per number, holding the row lock $holdMs before it commits.
  *
- * @return list<list<string>> the numbers of each process, in the order it took them
+ * @return list<list<array{string, int}>> each process's numbers in the order it took them, each
+ *                                        with the milliseconds it waited for the row lock
  */
 function probe(Tenant $tenant, int $processes, int $each, int $holdMs): array
 {
     // Every process waits for the same moment after it has booted, so their transactions overlap.
-    $startAt = sprintf('%.3f', microtime(true) + 2);
-    $results = Process::pool(function (Pool $pool) use ($tenant, $processes, $each, $holdMs, $startAt) {
+    // The children use the parent's database (a parallel run gives each worker its own).
+    $startAt = sprintf('%.3f', microtime(true) + 3);
+    $database = DB::connection()->getDatabaseName();
+    $results = Process::pool(function (Pool $pool) use ($tenant, $processes, $each, $holdMs, $startAt, $database) {
         for ($i = 0; $i < $processes; $i++) {
-            $pool->path(base_path())->timeout(60)->command([
+            $pool->path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])->command([
                 PHP_BINARY, 'artisan', 'sequence:probe', (string) $tenant->id, 'journal_entry', '2026', (string) $each,
                 "--hold={$holdMs}", "--start-at={$startAt}",
             ]);
@@ -77,9 +80,25 @@ function probe(Tenant $tenant, int $processes, int $each, int $holdMs): array
         if (! $result->successful()) {
             throw new RuntimeException('sequence:probe failed: '.$result->errorOutput().$result->output());
         }
+        // Only the probe's own lines ("JV-2026-00001 12"); a notice on stdout is not a number.
+        preg_match_all('/^([A-Z]{2}-\S+) (\d+)$/m', $result->output(), $lines, PREG_SET_ORDER);
 
-        return array_values(array_filter(explode("\n", trim($result->output()))));
+        return array_map(fn (array $line) => [$line[1], (int) $line[2]], $lines);
     }, array_values($results->collect()->all()));
+}
+
+/**
+ * The numbers of all processes, sorted.
+ *
+ * @param  list<list<array{string, int}>>  $perProcess
+ * @return list<string>
+ */
+function sortedNumbers(array $perProcess): array
+{
+    $all = array_column(array_merge(...$perProcess), 0);
+    sort($all);
+
+    return $all;
 }
 
 /**
@@ -101,12 +120,10 @@ it('R-07 four processes taking five numbers each get 1 to 20 with no gap', funct
     $tenant = companyWithSequences();
 
     $perProcess = probe($tenant, 4, 5, 50);
-    $all = array_merge(...$perProcess);
-    sort($all);
 
     expect($perProcess)->toHaveCount(4)
         ->and(array_map('count', $perProcess))->toBe([5, 5, 5, 5])
-        ->and($all)->toBe(journalNumbers(1, 20))
+        ->and(sortedNumbers($perProcess))->toBe(journalNumbers(1, 20))
         ->and(nextNumber($tenant))->toBe(21);
 
     // books:check query 9 (rules section 5, added by PK-05) reads a number with exactly these expressions.
@@ -121,11 +138,13 @@ it('R-07 four processes taking five numbers each get 1 to 20 with no gap', funct
 it('R-07 two posts at once get two numbers, no gap, no repeat', function () {
     $tenant = companyWithSequences();
 
-    // Each holds the row lock 300 ms, so the second one waits for the first to commit.
-    $all = array_merge(...probe($tenant, 2, 1, 300));
-    sort($all);
+    // Each holds the row lock 300 ms, so the second one waits for the first to commit: the wait
+    // shows the two transactions really overlapped and the lock held the second back.
+    $perProcess = probe($tenant, 2, 1, 300);
+    $waits = array_column(array_merge(...$perProcess), 1);
 
-    expect($all)->toBe(journalNumbers(1, 2))
+    expect(sortedNumbers($perProcess))->toBe(journalNumbers(1, 2))
+        ->and(max([0, ...$waits]))->toBeGreaterThanOrEqual(150)
         ->and(nextNumber($tenant))->toBe(3);
 });
 
@@ -188,5 +207,9 @@ it('R-07 next outside a transaction throws', function () {
 
     expect(fn () => asCompany($tenant, fn () => app(Sequence::class)->next('journal_entry', '2026')))
         ->toThrow(LogicException::class, 'inside')
-        ->and(nextNumber($tenant))->toBe(1);
+        ->and(nextNumber($tenant))->toBe(1)
+        // A year's seven rows are made together or not at all.
+        ->and(fn () => asCompany($tenant, fn () => app(DocumentSequences::class)->createForYear('2027')))
+        ->toThrow(LogicException::class, 'inside')
+        ->and(asCompany($tenant, fn () => DocumentSequence::query()->where('series', '2027')->count()))->toBe(0);
 });

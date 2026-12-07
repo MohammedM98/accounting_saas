@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Modules\Core\Models\DocumentSequence;
+use LogicException;
 
 /** The seven numbering rows of one fiscal year (database `document_sequences`, R-07). */
 final class DocumentSequences
@@ -24,6 +25,10 @@ final class DocumentSequences
      */
     public function createForYear(string $series): void
     {
+        if (DocumentSequence::query()->getConnection()->transactionLevel() === 0) {
+            throw new LogicException('DocumentSequences::createForYear must run inside the transaction that creates the fiscal year.');
+        }
+
         foreach (self::PREFIXES as $type => $prefix) {
             DocumentSequence::create(['document_type' => $type, 'series' => $series, 'prefix' => $prefix]);
         }

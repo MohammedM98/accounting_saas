@@ -10,7 +10,8 @@ use InvalidArgumentException;
 
 /**
  * Test-only (registered in the testing environment): takes numbers in its own PHP process and MySQL
- * connection, so R07Test can race real parallel transactions. Prints one number per line.
+ * connection, so R07Test can race real parallel transactions. Prints one line per number: the
+ * number and the milliseconds Sequence::next waited for the row lock.
  */
 final class SequenceProbe extends Command
 {
@@ -29,13 +30,15 @@ final class SequenceProbe extends Command
 
         $context->run((int) $this->argument('tenant'), function () use ($sequence) {
             for ($i = 0; $i < (int) $this->argument('count'); $i++) {
-                $number = DB::transaction(function () use ($sequence) {
+                [$number, $waited] = DB::transaction(function () use ($sequence) {
+                    $asked = hrtime(true);
                     $number = $sequence->next($this->text('type'), $this->text('series'));
+                    $waited = intdiv(hrtime(true) - $asked, 1_000_000);
                     usleep((int) $this->option('hold') * 1000);
 
-                    return $number;
+                    return [$number, $waited];
                 });
-                $this->line($number);
+                $this->line("{$number} {$waited}");
             }
         });
 
