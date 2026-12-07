@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
 use LogicException;
 use RuntimeException;
 
@@ -28,7 +29,14 @@ uses(DatabaseTruncation::class);
 
 afterEach(function () {
     app(TenantContext::class)->clear();
-    $this->truncateTablesForAllConnections();
+    // DatabaseTruncation empties the tables only before a test; the files after this one expect them empty.
+    Schema::withoutForeignKeyConstraints(function () {
+        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+            if ($table !== 'migrations') {
+                DB::table($table)->truncate();
+            }
+        }
+    });
 });
 
 /** Runs $fn as $tenant. */
@@ -71,10 +79,14 @@ function probe(Tenant $tenant, int $processes, int $each, int $holdMs): array
         }
 
         return array_values(array_filter(explode("\n", trim($result->output()))));
-    }, $results->collect()->values()->all());
+    }, array_values($results->collect()->all()));
 }
 
-/** JV-2026-00001 … JV-2026-000nn. @return list<string> */
+/**
+ * JV-2026-00001 … JV-2026-000nn.
+ *
+ * @return list<string>
+ */
 function journalNumbers(int $from, int $to): array
 {
     return array_map(fn (int $n) => sprintf('JV-2026-%05d', $n), range($from, $to));
