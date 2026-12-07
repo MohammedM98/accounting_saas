@@ -228,6 +228,7 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     unset($lines['own_password'], $lines['own_email']); // field messages of validation_failed on the own row, not codes (decision 62)
     unset($lines['field_not_accepted']); // the field message of validation_failed on a field PUT /api/v1/settings does not accept, not a code (decision 69)
     unset($lines['two_factor_first']); // the field message of validation_failed on require_two_factor turned on without the user's own two-factor, not a code (decision 70)
+    unset($lines['default_branch'], $lines['branch_inactive']); // field messages of validation_failed on the default branch and a switched-off one, not codes (decisions 64, 72)
 
     expect(rulesErrorCodes())->toHaveCount(74)
         ->and($lines)->toBe(rulesErrorCodes())

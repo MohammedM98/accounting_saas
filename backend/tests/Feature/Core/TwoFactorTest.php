@@ -505,23 +505,22 @@ it('SB-07 refuses every company route to a user without two-factor when the comp
 
 it('a user who confirms two-factor is let through at once', function () {
     $tenant = Tenant::factory()->create();
-    app(CompanyRoles::class)->seed($tenant); // the accountant holds audit.view
+    app(CompanyRoles::class)->seed($tenant);
     [$owner, $accountant] = app(TenantContext::class)->run($tenant->id, fn () => [
         User::factory()->role('owner')->create(['email' => 'owner@alamal.ps']),
         User::factory()->role('accountant')->create(['email' => 'accountant@alamal.ps'])]);
     requireTwoFactor($owner);
 
-    // GET /api/v1/branches comes with PK-03-P3-06; the accountant's users list (audit.view) stands in for it.
-    actingAs($accountant, 'web')->getJson('/api/v1/users')->assertForbidden()->assertJsonPath('code', 'two_factor_required');
+    actingAs($accountant, 'web')->getJson('/api/v1/branches')->assertForbidden()->assertJsonPath('code', 'two_factor_required');
     actingAs($accountant, 'web')->getJson('/api/v1/me')->assertOk()
         ->assertJsonPath('data.require_two_factor', true)->assertJsonPath('data.user.two_factor_enabled', false);
     actingAs($accountant, 'web')->call('HEAD', '/api/v1/me')->assertOk(); // HEAD is the GET route's
     $key = actingAs($accountant, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk()->json('data.setup_key');
-    actingAs($accountant, 'web')->getJson('/api/v1/users')->assertForbidden()->assertJsonPath('code', 'two_factor_required'); // not yet confirmed
+    actingAs($accountant, 'web')->getJson('/api/v1/branches')->assertForbidden()->assertJsonPath('code', 'two_factor_required'); // not yet confirmed
     actingAs($accountant, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => codeAt(0, $key)])->assertOk();
 
     Auth::forgetGuards(); // Sanctum's guard keeps the user it read before the confirm
-    actingAs(stored($accountant), 'web')->getJson('/api/v1/users')->assertOk();
+    actingAs(stored($accountant), 'web')->getJson('/api/v1/branches')->assertOk();
     Auth::forgetGuards();
     actingAs($owner, 'web')->postJson('/api/v1/logout')->assertOk(); // sign-out is never refused
 });

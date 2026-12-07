@@ -5,6 +5,7 @@ namespace Tests\Rules\R12;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\CompanyRoles;
 use App\Support\Exceptions\ApiException;
 use App\Support\MissingTenant;
 use App\Support\ReferenceGuard;
@@ -12,10 +13,13 @@ use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
+
+use function Pest\Laravel\actingAs;
 
 /*
 | R-12: nothing with history is deleted. ReferenceGuard::assertUnused reads the foreign keys that
@@ -92,8 +96,26 @@ it('R-12 allows deleting a branch nothing points at', function () {
     });
 });
 
+it('R-12 the branch endpoint answers has_history', function () {
+    $tenant = Tenant::factory()->create();
+    app(CompanyRoles::class)->seed($tenant);
+    [$owner, $used, $unused] = asCompany($tenant, function () {
+        $used = Branch::factory()->create();
+        $owner = User::factory()->role('owner')->create(['branch_id' => $used->id]);
+
+        return [$owner, $used, Branch::factory()->create()];
+    });
+
+    actingAs($owner, 'web')->deleteJson("/api/v1/branches/{$used->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+    expect(DB::table('branches')->where('id', $used->id)->exists())->toBeTrue();
+
+    Auth::forgetGuards();
+    actingAs($owner, 'web')->deleteJson("/api/v1/branches/{$unused->id}")->assertOk();
+    expect(DB::table('branches')->where('id', $unused->id)->exists())->toBeFalse();
+});
+
 it('R-12 no route deletes a user, a currency or a company', function () {
-    // A branch is left out on purpose: PK-03 adds its DELETE endpoint behind this guard.
+    // A branch is left out on purpose: its DELETE endpoint is behind this guard (above).
     $deletes = collect(Route::getRoutes()->getRoutes())
         ->filter(fn ($route) => in_array('DELETE', $route->methods(), true))
         ->map(fn ($route) => $route->uri())

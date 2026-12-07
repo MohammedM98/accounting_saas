@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\TenantSetting;
@@ -131,7 +132,27 @@ final class IsolationMap
 
                 return self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id') === $ids);
             },
+            // PK-03: the branches of S1-11. B lists its own branch only; A's code is free in B; A's branch is not found.
+            'GET /api/v1/branches' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id')
+                === app(TenantContext::class)->run((int) $c->b->tenant_id, fn () => Branch::query()->orderBy('code')->pluck('id')->all())),
+            'POST /api/v1/branches' => function (TwoCompanies $c) {
+                $c->inA(fn () => Branch::factory()->create(['code' => 'RAM']));
+
+                return self::own(fn (TestResponse $r) => $r->json('data.code') === 'RAM'
+                    && DB::table('branches')->where('id', $r->json('data.id'))->value('tenant_id') === $c->b->tenant_id, ['code' => 'RAM', 'name' => 'رام الله']);
+            },
+            'PUT /api/v1/branches/{branch}' => fn (TwoCompanies $c) => self::notFound(['branch' => self::branchOfA($c)], ['code' => 'JNN', 'name' => 'جنين']),
+            'POST /api/v1/branches/{branch}/make-default' => fn (TwoCompanies $c) => self::notFound(['branch' => self::branchOfA($c)]),
+            'POST /api/v1/branches/{branch}/deactivate' => fn (TwoCompanies $c) => self::notFound(['branch' => self::branchOfA($c)]),
+            'POST /api/v1/branches/{branch}/activate' => fn (TwoCompanies $c) => self::notFound(['branch' => self::branchOfA($c, false)]),
+            'DELETE /api/v1/branches/{branch}' => fn (TwoCompanies $c) => self::notFound(['branch' => self::branchOfA($c)]),
         ];
+    }
+
+    /** A new branch of company A that nothing points at, switched on or off; its id. */
+    private static function branchOfA(TwoCompanies $c, bool $active = true): int
+    {
+        return $c->inA(fn () => Branch::factory()->create(['is_active' => $active])->id);
     }
 
     /** A 1×1 PNG upload, a real image. */
