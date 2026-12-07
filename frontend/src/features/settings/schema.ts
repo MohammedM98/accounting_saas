@@ -51,3 +51,17 @@ export function companyForm({ company, settings }: Settings): CompanyForm {
     },
   };
 }
+
+/** The defaults tab of S1-12 part 2: the first month and the switch; the tax pickers join in PK-06. */
+export const defaultsSchema = z.object({
+  settings: z.object({
+    fiscal_year_start_month: z.number().int().min(1).max(12),
+    require_two_factor: z.boolean(),
+  }),
+});
+
+export type DefaultsValues = z.output<typeof defaultsSchema>;
+
+export function defaultsForm({ settings }: Settings): DefaultsValues {
+  return { settings: { fiscal_year_start_month: settings.fiscal_year_start_month, require_two_factor: settings.require_two_factor } };
+}

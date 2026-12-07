@@ -194,7 +194,7 @@ describe('S1-12 Company settings', () => {
     expect(screen.getByText('تُعطى الأرقام عند الترحيل أو الاعتماد فقط، بلا فجوات')).toBeInTheDocument();
     // Read-only (screens S1, point 14): no "حفظ", no year select until PK-04-P4-04 (decision 76).
     expect(screen.queryByRole('button', { name: 'حفظ' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).queryByRole('combobox')).not.toBeInTheDocument();
     const asked = new URL(sent.find((call) => call.url.includes('document-sequences'))!.url);
     expect(asked.searchParams.has('filter[series]')).toBe(false);
   });
@@ -218,7 +218,9 @@ describe('S1-12 Company settings', () => {
 
     await choose(month, 'نيسان');
     save();
-    expect(await screen.findByText('تم الحفظ')).toBeInTheDocument();
+    // The toast store outlives a test: an earlier test's "تم الحفظ" may still be closing.
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect((await screen.findAllByText('تم الحفظ')).length).toBeGreaterThan(0);
     // Only this tab's keys: the tax keys are refused until PK-06 and the branch is S1-11's (decision 69).
     expect(puts()[0]?.body).toEqual({ settings: { fiscal_year_start_month: 4, require_two_factor: false } });
   });
@@ -248,7 +250,8 @@ describe('S1-12 Company settings', () => {
     open('/settings/numbering');
     const next = await screen.findByRole('link', { name: 'الخطوة التالية: شجرة الحسابات' });
     expect(next).toHaveAttribute('href', '/accounts');
-    fireEvent.click(screen.getByRole('tab', { name: 'الإعدادات الافتراضية' }));
+    // Radix opens a tab on the mouse press.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'الإعدادات الافتراضية' }), { button: 0 });
     expect(await screen.findByRole('switch', { name: /إلزام التحقق الثنائي/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'الخطوة التالية: شجرة الحسابات' })).toBeInTheDocument();
   });

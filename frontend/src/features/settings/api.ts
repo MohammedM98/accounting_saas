@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { meQueryKey } from '@/lib/permissions';
-import type { CompanyValues } from './schema';
+import type { CompanyValues, DefaultsValues } from './schema';
 
-// The calls of S1-12 part 5 for the company data tab. Every write puts the server's answer in place
-// and reads `GET /api/v1/me` again: the top bar's name and the print header (`company_header`) follow.
+// The calls of S1-12 part 5. Every write puts the server's answer in place and reads `GET /api/v1/me`
+// again: the top bar's name, the print header (`company_header`) and `require_two_factor` follow.
 
 /** `data` of `GET /api/v1/settings`. */
 export type Settings = {
@@ -43,11 +43,22 @@ export function useSettings() {
   });
 }
 
-/** `PUT /api/v1/settings` with the fields of the company data tab; the answer is as `GET`. */
-export function useSaveCompany() {
+/** A row of `GET /api/v1/document-sequences`; `example` is the server's (`SI-2026-00001`). */
+export type DocumentSequence = {
+  id: number;
+  document_type: string;
+  series: string;
+  prefix: string;
+  next_number: number;
+  padding: number;
+  example: string;
+};
+
+/** `PUT /api/v1/settings` with the fields of one tab, never another's (decision 69); the answer is as `GET`. */
+export function useSaveSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: CompanyValues) => api.put<{ data: Settings }>('/api/v1/settings', body),
+    mutationFn: (body: CompanyValues | DefaultsValues) => api.put<{ data: Settings }>('/api/v1/settings', body),
     onSuccess: (answer) => {
       queryClient.setQueryData(settingsQueryKey, answer);
       void queryClient.invalidateQueries({ queryKey: meQueryKey });
@@ -71,4 +82,10 @@ export function useLogo() {
   });
   const remove = useMutation({ mutationFn: () => api.delete('/api/v1/settings/logo'), onSuccess: settle });
   return { upload, remove };
+}
+
+/** The messages of a 422 for the given fields of a tab; none for any other refusal. */
+export function fieldRefusals<Field extends string>(error: unknown, fields: readonly Field[]): Partial<Record<Field, string>> {
+  if (!(error instanceof ApiError) || error.status !== 422) return {};
+  return Object.fromEntries(fields.filter((name) => error.errors[name]?.[0]).map((name) => [name, error.errors[name]?.[0]])) as Partial<Record<Field, string>>;
 }

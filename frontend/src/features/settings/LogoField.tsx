@@ -1,5 +1,5 @@
 import { RiImageLine } from '@remixicon/react';
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { FormField } from '@/components/shared/form-field';
@@ -24,6 +24,14 @@ export function LogoField({ url, company, readOnly }: { url: string | null; comp
   const uploadButton = useRef<HTMLButtonElement>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // "إزالة", which opened the dialog, is gone after a removal: the focus goes to "رفع" once the dialog
+  // has closed, since its focus trap holds the focus while it is open.
+  const focusUpload = useRef(false);
+  useEffect(() => {
+    if (confirming || !focusUpload.current) return;
+    focusUpload.current = false;
+    requestAnimationFrame(() => uploadButton.current?.focus());
+  }, [confirming]);
   // The address stays the same after a new upload: a new query makes the browser load the new file.
   const [version, setVersion] = useState(0);
   const busy = upload.isPending || remove.isPending;
@@ -95,8 +103,7 @@ export function LogoField({ url, company, readOnly }: { url: string | null; comp
                 onSuccess: () => {
                   setRefusal(null);
                   toast.show({ message: t('settings.company.logoRemoved') });
-                  // "إزالة", which opened the dialog, is gone: the focus goes to "رفع", after the dialog's own return.
-                  requestAnimationFrame(() => uploadButton.current?.focus());
+                  focusUpload.current = true;
                 },
               })
             }

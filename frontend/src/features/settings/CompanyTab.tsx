@@ -12,7 +12,7 @@ import * as Textarea from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api';
 import { FailureAlert } from '@/features/auth/failure';
 import { CURRENCIES } from '@/features/auth/register/schema';
-import { useSaveCompany, type Settings } from './api';
+import { fieldRefusals, useSaveSettings, type Settings } from './api';
 import { LogoField } from './LogoField';
 import { companyForm, companySchema, type CompanyForm, type CompanyValues } from './schema';
 
@@ -41,13 +41,12 @@ const FIELDS: Field[] = [
 function refusalsOf(error: unknown): Partial<Record<Field, string>> {
   if (!(error instanceof ApiError)) return {};
   if (error.code === 'base_currency_locked') return { 'company.base_currency_code': error.message };
-  if (error.status !== 422) return {};
-  return Object.fromEntries(FIELDS.filter((name) => error.errors[name]?.[0]).map((name) => [name, error.errors[name]?.[0]]));
+  return fieldRefusals(error, FIELDS);
 }
 
 export function CompanyTab({ data, readOnly, children }: { data: Settings; readOnly: boolean; children: (parts: TabParts) => ReactNode }) {
   const { t } = useTranslation();
-  const save = useSaveCompany();
+  const save = useSaveSettings();
   const form = useForm<CompanyForm, unknown, CompanyValues>({ resolver: zodResolver(companySchema(t)), defaultValues: companyForm(data) });
   const busy = save.isPending;
   const locked = data.base_currency_locked;

@@ -101,7 +101,7 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
       {String(value)}
     </bdi>
   ) : (
-    <bdi className='text-text-strong-950'>{String(value)}</bdi>
+    <bdi className='text-text-strong-950'>{column.named ? t(`${column.named}.${String(value)}`) : String(value)}</bdi>
   );
   const tag = column.tag?.(row);
   const shown =
