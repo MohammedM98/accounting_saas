@@ -132,9 +132,30 @@ final class Scan
      */
     public static function modelsWithoutTenant(string $root, array $ignoring): array
     {
+        return self::modelsWithout(self::TENANT_TRAIT, $root, $ignoring);
+    }
+
+    /**
+     * R-11: every Eloquent model declared under $root, in any folder, that does not use Audited,
+     * except the $ignoring classes (AuditLog).
+     *
+     * @param  list<string>  $ignoring
+     * @return list<string>
+     */
+    public static function modelsWithoutAudit(string $root, array $ignoring): array
+    {
+        return self::modelsWithout('App\\Support\\Audited', $root, $ignoring);
+    }
+
+    /**
+     * @param  list<string>  $ignoring
+     * @return list<string>
+     */
+    private static function modelsWithout(string $trait, string $root, array $ignoring): array
+    {
         $found = array_values(array_filter(self::classesIn($root), fn (string $class): bool => ! in_array($class, $ignoring, true)
             && is_subclass_of($class, Eloquent\Model::class) && ! (new ReflectionClass($class))->isAbstract()
-            && ! in_array(self::TENANT_TRAIT, class_uses_recursive($class), true)));
+            && ! in_array($trait, class_uses_recursive($class), true)));
         sort($found);
 
         return $found;
