@@ -7,6 +7,7 @@ use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Support\MissingTenant;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -73,10 +74,13 @@ it('R-11 update and delete throw', function () {
 });
 
 it('R-08 a company reads only its rows', function () {
-    $a = Tenant::factory()->create();
-    $b = Tenant::factory()->create();
-    $sami = asCompany($a, fn () => User::factory()->create());
-    $rami = asCompany($b, fn () => User::factory()->create());
+    // Made without model events: the rows Audited would write are not this test's.
+    [$a, $b, $sami, $rami] = Model::withoutEvents(function () {
+        $a = Tenant::factory()->create();
+        $b = Tenant::factory()->create();
+
+        return [$a, $b, asCompany($a, fn () => User::factory()->create()), asCompany($b, fn () => User::factory()->create())];
+    });
     $ours = asCompany($a, fn () => AuditLog::factory()->create(['user_id' => $sami->id]));
     $theirs = asCompany($b, fn () => AuditLog::factory()->create(['user_id' => $rami->id]));
     $platform = AuditLog::writeWithoutCompany(['event' => 'login_failed', 'new_values' => ['email' => 'nobody@example.com']]);
@@ -96,10 +100,14 @@ it('R-08 a company reads only its rows', function () {
 });
 
 it('a platform event has no company', function () {
-    $a = Tenant::factory()->create();
+    // Made without model events: the rows Audited would write are not this test's.
+    [$a, $sami] = Model::withoutEvents(function () {
+        $a = Tenant::factory()->create();
+
+        return [$a, asCompany($a, fn () => User::factory()->create())];
+    });
     DB::table('users')->insert(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner', 'email' => 'owner@platform.test', 'password' => 'x']);
     $owner = (int) DB::table('users')->where('email', 'owner@platform.test')->value('id');
-    $sami = asCompany($a, fn () => User::factory()->create());
 
     // A platform event of the platform owner, who has no company: the user key is not checked with no company.
     $suspended = AuditLog::writeWithoutCompany(['user_id' => $owner, 'event' => 'updated', 'auditable_type' => 'tenants', 'auditable_id' => $a->id,

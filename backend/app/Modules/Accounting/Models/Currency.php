@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Models;
 
+use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use Database\Factories\CurrencyFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -26,6 +27,7 @@ use Illuminate\Database\Eloquent\Model;
 #[UseFactory(CurrencyFactory::class)]
 class Currency extends Model
 {
+    use Audited;
     use BelongsToTenant;
 
     /** @use HasFactory<CurrencyFactory> */

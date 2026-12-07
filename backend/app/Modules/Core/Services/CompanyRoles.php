@@ -25,12 +25,12 @@ final class CompanyRoles
         // Its own transaction (a savepoint inside registration's): all four roles or none.
         return DB::transaction(fn (): Role => app(TenantContext::class)->run($tenant->id, function (): Role {
             $roles = [];
-            $now = now();
             foreach (Abilities::roles() as $key) {
                 $roles[$key] = Role::create(['key' => $key, 'name_ar' => __("seed.roles.{$key}", [], 'ar')]);
-                // One insert per role; TenantBuilder writes tenant_id from the current company.
-                Permission::insert(array_map(fn (string $ability) => ['role_id' => $roles[$key]->id, 'ability' => $ability,
-                    'created_at' => $now, 'updated_at' => $now], Abilities::forRole($key)));
+                // Each through the model, so each writes its audit row (R-11): 74 rows per registration.
+                foreach (Abilities::forRole($key) as $ability) {
+                    Permission::create(['role_id' => $roles[$key]->id, 'ability' => $ability]);
+                }
             }
 
             return $roles['owner'];

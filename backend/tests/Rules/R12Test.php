@@ -141,13 +141,17 @@ it('R-12 counts every row of a table without tenant_id', function () {
     asCompany($tenant, fn () => expect(guard($branch))->toBe(HAS_HISTORY));
 });
 
-it('R-12 a company is in use by its own users only', function () {
+it('R-12 a company is in use by its own rows only', function () {
+    // $b made without model events, so it has no audit row of its own creation (R-11).
     $a = Tenant::factory()->create();
-    $b = Tenant::factory()->create();
+    $b = Model::withoutEvents(fn () => Tenant::factory()->create());
     asCompany($a, fn () => User::factory()->create());
 
     asCompany($a, fn () => expect(guard($a))->toBe(HAS_HISTORY));
     asCompany($b, fn () => expect(guard($b))->toBeNull());
+    // Its audit row is history too: a company never comes out of the log.
+    $c = Tenant::factory()->create();
+    asCompany($c, fn () => expect(guard($c))->toBe(HAS_HISTORY));
 });
 
 it('R-12 the guard needs a company and refuses another company\'s row', function () {

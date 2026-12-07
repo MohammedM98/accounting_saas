@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Models;
 
 use App\Modules\Core\Enums\TenantStatus;
+use App\Support\Audited;
 use Database\Factories\TenantFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -24,6 +25,8 @@ use Illuminate\Database\Eloquent\Model;
 #[UseFactory(TenantFactory::class)]
 class Tenant extends Model
 {
+    use Audited;
+
     /** @use HasFactory<TenantFactory> */
     use HasFactory;
 
