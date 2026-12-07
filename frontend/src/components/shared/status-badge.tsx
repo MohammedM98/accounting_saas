@@ -56,8 +56,7 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   current: 'done',
   enabled: 'done',
   disabled: 'quiet',
-  // An audit event is a record of what happened, not a state to act on: quiet, but a failed sign-in,
-  // and the shared words keep the colour they have on the documents.
+  // The audit events this table does not share with a document (an audit event is quiet: see below).
   created: 'quiet',
   updated: 'quiet',
   deleted: 'quiet',
@@ -88,8 +87,11 @@ export type StatusBadgeProps = {
 
 export function StatusBadge({ kind, state, overdue = false }: StatusBadgeProps) {
   const { t } = useTranslation();
+  // An audit event is a record of what happened, not a state to act on: every one is quiet but a
+  // failed sign-in, whatever colour the same word has on a document.
+  const meaning: Meaning = kind === 'audit_event' ? (state === 'login_failed' ? 'problem' : 'quiet') : MEANING[state];
   const badge = (
-    <Badge.Root {...LOOK[MEANING[state]]}>
+    <Badge.Root {...LOOK[meaning]}>
       <Badge.Dot />
       {t(`status.${kind}.${state}`)}
     </Badge.Root>

@@ -1,5 +1,5 @@
 import { RiFilter3Line, RiSearchLine } from '@remixicon/react';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { DateInput } from '@/components/shared/date-input';
@@ -50,6 +50,7 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
   const [address, setAddress] = useSearchParams();
   const [sheet, setSheet] = useState(false);
   const errorId = useId();
+  const phoneError = fields.flatMap((field) => (field.kind === 'dateRange' && field.error ? [field.error] : []))[0];
 
   // Every write replaces the address, so typing and choosing leave no trail of history entries.
   const write = (values: Record<string, string>) =>
@@ -76,7 +77,7 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
     </Button.Root>
   );
 
-  const control = (field: FilterField) => {
+  const control = (field: FilterField, place: 'bar' | 'sheet') => {
     if (field.kind === 'select') {
       const param = `filter[${field.name}]`;
       return (
@@ -99,7 +100,7 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
     if (field.kind === 'dateRange') {
       const [from, to] = paramsOf(field) as [string, string];
       const group = (
-        <div role='group' aria-label={t(field.label)} aria-describedby={field.error ? errorId : undefined} className='flex flex-wrap items-center gap-2'>
+        <div role='group' aria-label={t(field.label)} aria-describedby={field.error ? `${errorId}-${field.name}-${place}` : undefined} className='flex flex-wrap items-center gap-2'>
           {/* Two dates of ten figures each: a fixed width, so the bar keeps its row on a desktop. */}
           <div className='grid grid-cols-[1fr_auto_1fr] items-center gap-2 md:w-80 max-md:w-full'>
             <DateInput size='xsmall' aria-label={t('filters.from')} value={address.get(from) ?? ''} onChange={(value) => write({ [from]: value })} />
@@ -110,7 +111,7 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
               size='xsmall'
               aria-label={t('filters.to')}
               aria-invalid={field.error ? true : undefined}
-              aria-describedby={field.error ? errorId : undefined}
+              aria-describedby={field.error ? `${errorId}-${field.name}-${place}` : undefined}
               value={address.get(to) ?? ''} onChange={(value) => write({ [to]: value })} />
           </div>
           {field.quick && (
@@ -124,13 +125,13 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
           )}
         </div>
       );
-      if (!field.error) return <Fragment key={field.name}>{group}</Fragment>;
+      // One wrapper with or without the error, so a date being typed keeps its text when the refusal comes.
       return (
         <div key={field.name} className='flex flex-col gap-1'>
           {group}
-          <p id={errorId} className='text-paragraph-xs text-error-base'>
+          {field.error && <p id={`${errorId}-${field.name}-${place}`} role={place === 'bar' ? 'alert' : undefined} className='text-paragraph-xs text-error-base'>
             {field.error}
-          </p>
+          </p>}
         </div>
       );
     }
@@ -167,7 +168,7 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
     <div role='group' aria-label={t('filters.label')} className='flex flex-wrap items-center gap-2'>
       {search && <SearchField label={t(search.label)} value={address.get('search') ?? ''} onSearch={(value) => write({ search: value })} />}
       <div className='flex flex-wrap items-center gap-2 max-md:hidden'>
-        {others.map(control)}
+        {others.map((field) => control(field, 'bar'))}
         {clearButton}
       </div>
       {others.length > 0 && (
@@ -182,7 +183,7 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
             <Drawer.Header>
               <Drawer.Title>{t('filters.label')}</Drawer.Title>
             </Drawer.Header>
-            <Drawer.Body className='flex flex-col items-stretch gap-4 px-5'>{others.map(control)}</Drawer.Body>
+            <Drawer.Body className='flex flex-col items-stretch gap-4 px-5'>{others.map((field) => control(field, 'sheet'))}</Drawer.Body>
             <Drawer.Footer className='justify-between'>
               {clearButton || <span />}
               <Drawer.Close asChild>
@@ -193,6 +194,12 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
             </Drawer.Footer>
           </Drawer.Content>
         </Drawer.Root>
+      )}
+      {/* On a phone the fields sit in the closed sheet: the refusal shows beside its button. */}
+      {phoneError && (
+        <p role='alert' className='w-full text-paragraph-xs text-error-base md:hidden'>
+          {phoneError}
+        </p>
       )}
     </div>
   );

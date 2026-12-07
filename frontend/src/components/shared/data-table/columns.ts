@@ -54,7 +54,7 @@ export type RowAction<Row> = {
 /** A line of a row's view: what changed (a field), with its two values side by side; null shows a dash. */
 export type RowViewLine = { key: string; label: ReactNode; values: [ReactNode, ReactNode] };
 /** A fact under a row's view: a translation key and its text; `ltr` for a value read left to right. */
-export type RowViewFact = { label: string; value: string | null; ltr?: boolean };
+export type RowViewFact = { label: string; value: string | null; ltr?: boolean; href?: string };
 
 /**
  * A row's own view (DataTable `expand`): opened under the row on a desktop, as a sheet on a phone.

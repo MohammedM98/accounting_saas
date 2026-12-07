@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import type { RowViewLine, RowViewFact } from './columns';
 
 // A row's own view, opened under it (DataTable's `expand`, S1-13's before and after): the row's values
@@ -44,7 +45,15 @@ export function RowView({ label, columns, lines, facts, empty }: { label: string
             <div key={fact.label} className='flex flex-wrap gap-x-3'>
               <dt className='text-text-soft-400'>{t(fact.label)}</dt>
               <dd className='min-w-0 break-words text-text-strong-950'>
-                {fact.value === null ? '—' : <bdi dir={fact.ltr ? 'ltr' : undefined}>{fact.value}</bdi>}
+                {fact.value === null ? (
+                  <span className='text-text-soft-400'>—</span>
+                ) : fact.href ? (
+                  <Link to={fact.href} className='rounded underline-offset-4 hover:underline focus-visible:focus-ring'>
+                    <bdi dir={fact.ltr ? 'ltr' : undefined}>{fact.value}</bdi>
+                  </Link>
+                ) : (
+                  <bdi dir={fact.ltr ? 'ltr' : undefined}>{fact.value}</bdi>
+                )}
               </dd>
             </div>
           ))}

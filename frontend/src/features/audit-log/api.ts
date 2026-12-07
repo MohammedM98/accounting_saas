@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { STATUS_STATES } from '@/components/shared/status-badge';
 import { api } from '@/lib/api';
 
 // The calls of S1-13 part 5. The list is DataTable's (`GET /api/v1/audit-logs`, paged and filtered on
@@ -21,8 +22,8 @@ export type AuditRow = {
 
 export const auditLogsQueryKey = ['audit-logs'] as const;
 
-/** The 14 values of `audit_logs.event`, the event filter's choices. */
-export const EVENTS = ['created', 'updated', 'deleted', 'posted', 'reversed', 'approved', 'locked', 'unlocked', 'closed', 'login', 'login_failed', 'logout', 'exported', 'imported'] as const;
+/** The 14 values of `audit_logs.event`, the event filter's choices: the badge's own list. */
+export const EVENTS = STATUS_STATES.audit_event;
 
 const USERS = `/api/v1/users?${new URLSearchParams({ per_page: '100', sort: 'name' })}`;
 

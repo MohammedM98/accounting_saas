@@ -1,5 +1,5 @@
 import { RiCloseLine } from '@remixicon/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { DataTable } from '@/components/shared/data-table/data-table';
@@ -53,19 +53,26 @@ export function AuditLogPage() {
       },
       { replace: true },
     );
-  // Both dates are required (decision 73): a page opened, or cleared, without them gets the default.
-  const missing = !from || !to;
-  const defaultDays = record ? 92 : 7;
+  // Both dates are required (decision 73): a page opened, or cleared, without either gets the default:
+  // the last 92 days on its first opening from a document's link, else the last 7 (decision 77). One
+  // date half-typed is the person's, sent as it is: the server's refusal shows beside the dates.
+  const missing = !from && !to;
+  const opened = useRef(false);
   useEffect(() => {
-    if (missing) setRange(defaultDays);
+    if (missing) setRange(!opened.current && record ? 92 : 7);
+    opened.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setRange reads the address it is given
-  }, [missing, defaultDays]);
+  }, [missing]);
+  const widest = lastDays(92, timeZone);
+  const widened = from === widest.from && to === widest.to;
 
   const removeRecord = () =>
     setAddress(
       (current) => {
         const next = new URLSearchParams(current);
         for (const name of RECORD_PARAMS) next.delete(name);
+        // A type chosen before the chip came would come back hidden: the list is the whole log again.
+        next.delete('filter[auditable_type]');
         return next;
       },
       { replace: true },
@@ -120,7 +127,7 @@ export function AuditLogPage() {
             onFilterRefused={setRefusal}
             empty={{
               text: 'auditLog.empty',
-              action: (
+              action: !widened && (
                 <Button.Root variant='neutral' mode='stroke' size='small' onClick={() => setRange(92)}>
                   {t('auditLog.widen')}
                 </Button.Root>

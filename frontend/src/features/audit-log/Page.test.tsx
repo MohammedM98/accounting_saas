@@ -138,6 +138,32 @@ describe('S1-13 Audit log', () => {
     fireEvent.click(within(chip.closest('[data-chip]') as HTMLElement).getByRole('button', { name: /إزالة/ }));
     await waitFor(() => expect(bodyRows(screen.getByRole('table', { name: 'سجل التدقيق' }))).toHaveLength(4));
     expect(reads.at(-1)!.get('filter[auditable_id]')).toBeNull();
+    // The record-type select is back, and the range stays.
+    expect(screen.getAllByRole('combobox', { name: 'نوع السجل' }).length).toBeGreaterThan(0);
+    expect(reads.at(-1)!.get('filter[date_from]')).toBe(day(91));
+  });
+
+  it('"مسح التصفية" on a document\'s history sets the last 7 days, the record kept (decision 77)', async () => {
+    const reads = api([CREATED, POSTED]);
+    open('/audit-log?auditable_type=journal_entries&auditable_id=12&label=JV-2026-00012&filter%5Bevent%5D=posted');
+    await table();
+    fireEvent.click(screen.getAllByRole('button', { name: 'مسح التصفية' })[0]!);
+    await waitFor(() => expect(reads.at(-1)!.get('filter[date_from]')).toBe(day(6)));
+    expect(reads.at(-1)!.get('filter[event]')).toBeNull();
+    expect(reads.at(-1)!.get('filter[auditable_id]')).toBe('12');
+  });
+
+  it('a date typed by hand is the person\'s: half typed, the other date stays and the server\'s refusal shows', async () => {
+    const reads = api([POSTED]);
+    open();
+    await table();
+    const from = screen.getAllByRole('textbox', { name: 'من' })[0]!;
+    fireEvent.change(from, { target: { value: '01/12/202' } });
+    const range = screen.getAllByRole('group', { name: 'الفترة' })[0]!;
+    expect(await within(range.parentElement!).findByText('التاريخ مطلوب')).toBeInTheDocument();
+    expect(from).toHaveValue('01/12/202');
+    expect(reads.at(-1)!.get('filter[date_from]')).toBeNull();
+    expect(reads.at(-1)!.get('filter[date_to]')).toBe(day(0));
   });
 
   it('Given a range of 120 days, when the filter is applied, then it is refused with validation_failed beside the date range', async () => {
@@ -216,6 +242,18 @@ describe('S1-13 Audit log', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'توسيع الفترة' }));
     await waitFor(() => expect(reads.at(-1)!.get('filter[date_from]')).toBe(day(91)));
     expect(reads.at(-1)!.get('filter[date_to]')).toBe(day(0));
+    // Already the widest range: nothing left to widen.
+    expect(screen.queryByRole('button', { name: 'توسيع الفترة' })).not.toBeInTheDocument();
+  });
+
+  it('a row\'s view names its record, with its link, for the phone\'s card that has no record column', async () => {
+    api([BRANCH]);
+    open();
+    const [row] = bodyRows(await table());
+    fireEvent.click(row!);
+    const view = await screen.findByRole('region', { name: 'التغييرات' });
+    expect(within(view).getByText('فرع')).toBeInTheDocument();
+    expect(within(view).getByRole('link', { name: 'رام الله' })).toHaveAttribute('href', '/branches');
   });
 
   it('filters by user from the users the accountant may read', async () => {

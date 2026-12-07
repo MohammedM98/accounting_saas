@@ -272,7 +272,8 @@ export function DataTable<Row extends { id: number | string }>({
   // The page's filters, as FilterBar wrote them into the address; a change goes back to page 1.
   const [address] = useSearchParams();
   const filters = useMemo(() => (urlFilters ? [...address].filter(([name]) => isFilterParam(name)) : []), [address, urlFilters]);
-  const filterKey = JSON.stringify(filters);
+  // The screen's own params (a record's filter) count as filters too.
+  const filterKey = JSON.stringify([filters, source.params ?? null]);
   const [seenFilters, setSeenFilters] = useState(filterKey);
   if (seenFilters !== filterKey) {
     setSeenFilters(filterKey);
@@ -329,6 +330,13 @@ export function DataTable<Row extends { id: number | string }>({
   const [ticked, setTicked] = useState<{ page: string; ids: Set<string> }>({ page: '', ids: new Set() });
   const tickedIds = ticked.page === pageKey ? ticked.ids : new Set<string>();
   const tick = (ids: Iterable<string>) => setTicked({ page: pageKey, ids: new Set(ids) });
+  // An open view or sheet belongs to the page it was opened on.
+  const [viewPage, setViewPage] = useState(pageKey);
+  if (viewPage !== pageKey) {
+    setViewPage(pageKey);
+    setExpanded(null);
+    setSheet(null);
+  }
 
   const byKey = useMemo(() => new Map(columns.map((c) => [c.key, c])), [columns]);
   const columnDefs = useMemo<ColumnDef<typeof features, Row>[]>(
@@ -524,6 +532,8 @@ export function DataTable<Row extends { id: number | string }>({
                 <Table.Row
                   data-selected={isTicked || undefined}
                   aria-expanded={expand && !onRowOpen && !rowHref ? isOpen : undefined}
+                  aria-controls={isOpen ? `view-${row.id}` : undefined}
+                  data-open={isOpen || undefined}
                   tabIndex={opens ? 0 : undefined}
                   onClick={opens ? () => open(row.original) : undefined}
                   data-row-id={row.id}
@@ -544,7 +554,7 @@ export function DataTable<Row extends { id: number | string }>({
                       <Table.Cell
                         key={cell.id}
                         data-type={column.type}
-                        className={cn(cellClass, isTicked && tickedCell)}
+                        className={cn(cellClass, isTicked && tickedCell, isOpen && 'bg-bg-weak-50')}
                       >
                         {column.type === 'actions' ? (
                           <RowMenu
@@ -563,7 +573,7 @@ export function DataTable<Row extends { id: number | string }>({
                   })}
                 </Table.Row>
                 {isOpen && (
-                  <tr data-view-of={row.id}>
+                  <tr data-view-of={row.id} id={`view-${row.id}`}>
                     <td colSpan={visible.length + (selectable ? 1 : 0)} className='border-b border-stroke-soft-200 bg-bg-weak-50 px-3 py-4'>
                       {view(row.original)}
                     </td>
