@@ -29,16 +29,16 @@ function asCompany(Tenant $tenant, callable $fn): mixed
 }
 
 /**
- * The unique keys and foreign keys of $table, as column lists.
+ * The unique keys of $table as comma-joined column lists, and its foreign keys.
  *
- * @return array{unique: list<list<string>>, foreign: list<array{list<string>, string, string, string}>}
+ * @return array{unique: array<int, string>, foreign: array<int, array{list<string>, string, string|null, string|null}>}
  */
 function keysOf(string $table): array
 {
     return [
-        'unique' => collect(Schema::getIndexes($table))->where('unique', true)->pluck('columns')->sort()->values()->all(),
+        'unique' => collect(Schema::getIndexes($table))->where('unique', true)->map(fn (array $i) => implode(',', $i['columns']))->sort()->values()->all(),
         'foreign' => collect(Schema::getForeignKeys($table))
-            ->map(fn (array $f) => [$f['columns'], $f['foreign_table'], strtolower($f['on_delete']), strtolower($f['on_update'])])->all(),
+            ->map(fn (array $f) => [$f['columns'], $f['foreign_table'], $f['on_delete'], $f['on_update']])->values()->all(),
     ];
 }
 
@@ -89,7 +89,7 @@ it('one row per key per company', function () {
         ->toEqual([(object) ['key' => 'company_email', 'value' => '"a@example.com"']])
         ->and(DB::table('tenant_settings')->count())->toBe(2)
         ->and(keysOf('tenant_settings'))->toBe([
-            'unique' => [['id'], ['tenant_id', 'id'], ['tenant_id', 'key']],
+            'unique' => ['id', 'tenant_id,id', 'tenant_id,key'],
             'foreign' => [[['tenant_id'], 'tenants', 'restrict', 'restrict']],
         ]);
 });
@@ -110,7 +110,7 @@ it('one row per type and series per company', function () {
         ]))->toBe(['series' => '', 'next_number' => 1, 'padding' => 5])
         ->and($first->only('next_number', 'padding'))->toBe(['next_number' => 1, 'padding' => 5])
         ->and(keysOf('document_sequences'))->toBe([
-            'unique' => [['id'], ['tenant_id', 'document_type', 'series'], ['tenant_id', 'id']],
+            'unique' => ['id', 'tenant_id,document_type,series', 'tenant_id,id'],
             'foreign' => [[['tenant_id'], 'tenants', 'restrict', 'restrict']],
         ]);
 });
