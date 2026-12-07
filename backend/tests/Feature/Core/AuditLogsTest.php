@@ -80,7 +80,7 @@ function send(User $user, string $method, string $uri, array $body = []): TestRe
 }
 
 /** @return array{date_from: string, date_to: string} */
-function range(string $from, string $to): array
+function period(string $from, string $to): array
 {
     return ['date_from' => $from, 'date_to' => $to];
 }
@@ -100,7 +100,7 @@ it('filters by user, event and record', function () {
     travelTo('2026-03-11 12:00:00');
 
     // The owner's actions of one day, newest first, with exactly the fields of the contract.
-    $rows = logs($accountant, ['filter' => range('2026-03-10', '2026-03-10') + ['user_id' => $owner->id]])->assertOk()->json();
+    $rows = logs($accountant, ['filter' => period('2026-03-10', '2026-03-10') + ['user_id' => $owner->id]])->assertOk()->json();
     expect($rows['meta'])->toBe(['page' => 1, 'per_page' => 25, 'total' => 3])
         ->and(array_column($rows['data'], 'event'))->toBe(['created', 'updated', 'created'])
         ->and(array_column($rows['data'], 'auditable_type'))->toBe(['tenant_settings', 'branches', 'branches'])
@@ -114,37 +114,37 @@ it('filters by user, event and record', function () {
         ->and($rows['data'][0]['label'])->toBe('company_phone');
 
     // By event.
-    $updated = logs($accountant, ['filter' => range('2026-03-01', '2026-03-11') + ['event' => 'updated']])->assertOk()->json('data');
+    $updated = logs($accountant, ['filter' => period('2026-03-01', '2026-03-11') + ['event' => 'updated']])->assertOk()->json('data');
     expect(array_column($updated, 'auditable_id'))->toBe([$ram]);
 
     // By record (the history link of a document view), oldest first when asked.
-    $record = logs($owner, ['sort' => 'created_at', 'filter' => range('2026-03-01', '2026-03-11') + ['auditable_type' => 'branches', 'auditable_id' => $ram]])
+    $record = logs($owner, ['sort' => 'created_at', 'filter' => period('2026-03-01', '2026-03-11') + ['auditable_type' => 'branches', 'auditable_id' => $ram]])
         ->assertOk()->json('data');
     expect(array_column($record, 'event'))->toBe(['created', 'updated'])
         ->and(array_column($record, 'created_at'))->toBe(['2026-03-10T09:00:00Z', '2026-03-10T09:05:00Z']);
 
     // By record type: the registration's three currencies, written by nobody.
-    $currencies = logs($owner, ['filter' => range('2026-03-01', '2026-03-11') + ['auditable_type' => 'currencies']])->assertOk()->json('data');
+    $currencies = logs($owner, ['filter' => period('2026-03-01', '2026-03-11') + ['auditable_type' => 'currencies']])->assertOk()->json('data');
     expect(array_column($currencies, 'label'))->toEqualCanonicalizing(['ILS', 'USD', 'JOD'])
         ->and(array_unique(array_column($currencies, 'user'), SORT_REGULAR))->toBe([null]);
 
     // Every row of the range is the company's own: 87 of registration, the accountant, the three actions.
-    expect(logs($owner, ['per_page' => 100, 'filter' => range('2026-03-01', '2026-03-11')])->assertOk()->json('meta.total'))->toBe(91);
+    expect(logs($owner, ['per_page' => 100, 'filter' => period('2026-03-01', '2026-03-11')])->assertOk()->json('meta.total'))->toBe(91);
 });
 
 it('refuses a range of 120 days', function () {
     $owner = nour();
 
-    logs($owner, ['filter' => range('2026-01-01', '2026-04-30')])->assertStatus(422)
+    logs($owner, ['filter' => period('2026-01-01', '2026-04-30')])->assertStatus(422)
         ->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(['filter.date_to']);
 
     // Both ends count: 92 days are accepted, 93 refused (decision 73).
-    logs($owner, ['filter' => range('2026-01-01', '2026-04-02')])->assertOk();
-    logs($owner, ['filter' => range('2026-01-01', '2026-04-03')])->assertStatus(422)->assertJsonValidationErrors(['filter.date_to']);
+    logs($owner, ['filter' => period('2026-01-01', '2026-04-02')])->assertOk();
+    logs($owner, ['filter' => period('2026-01-01', '2026-04-03')])->assertStatus(422)->assertJsonValidationErrors(['filter.date_to']);
     // A range that ends before it starts, or with no date.
-    logs($owner, ['filter' => range('2026-03-10', '2026-03-09')])->assertStatus(422)->assertJsonValidationErrors(['filter.date_to']);
+    logs($owner, ['filter' => period('2026-03-10', '2026-03-09')])->assertStatus(422)->assertJsonValidationErrors(['filter.date_to']);
     logs($owner, [])->assertStatus(422)->assertJsonValidationErrors(['filter.date_from', 'filter.date_to']);
-    logs($owner, ['filter' => range('10/03/2026', '2026-03-11')])->assertStatus(422)->assertJsonValidationErrors(['filter.date_from']);
+    logs($owner, ['filter' => period('10/03/2026', '2026-03-11')])->assertStatus(422)->assertJsonValidationErrors(['filter.date_from']);
 });
 
 it('refuses a filter it cannot read', function (array $filter, string $field) {
@@ -152,7 +152,7 @@ it('refuses a filter it cannot read', function (array $filter, string $field) {
     $other = nour('owner@other.test');
     $filter = array_map(fn ($value) => $value === 'OTHER_USER' ? $other->id : $value, $filter);
 
-    logs($owner, ['filter' => range('2026-03-01', '2026-03-31') + $filter])->assertStatus(422)
+    logs($owner, ['filter' => period('2026-03-01', '2026-03-31') + $filter])->assertStatus(422)
         ->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors([$field]);
 })->with([
     'a record id without its table' => [['auditable_id' => 5], 'filter.auditable_id'],
@@ -167,8 +167,8 @@ it('reads a day as a whole day in the company time zone', function () {
     // 22:30 UTC on 9 March is 00:30 on 10 March in Asia/Hebron (UTC+2).
     inCompanyOf($owner, fn () => AuditLog::factory()->create(['created_at' => '2026-03-09 22:30:00']));
 
-    expect(logs($owner, ['filter' => range('2026-03-10', '2026-03-10')])->assertOk()->json('data.*.created_at'))->toBe(['2026-03-09T22:30:00Z'])
-        ->and(logs($owner, ['filter' => range('2026-03-09', '2026-03-09')])->assertOk()->json('data'))->toBe([]);
+    expect(logs($owner, ['filter' => period('2026-03-10', '2026-03-10')])->assertOk()->json('data.*.created_at'))->toBe(['2026-03-09T22:30:00Z'])
+        ->and(logs($owner, ['filter' => period('2026-03-09', '2026-03-09')])->assertOk()->json('data'))->toBe([]);
 });
 
 it('labels a record that no longer exists by its id, and a row with no record or user with null', function () {
@@ -180,7 +180,7 @@ it('labels a record that no longer exists by its id, and a row with no record or
         'auditable_id' => null, 'new_values' => ['email' => 'nobody@nour.test']]));
     inCompanyOf($owner, fn () => AuditLog::factory()->create(['event' => 'closed', 'auditable_type' => 'fiscal_years', 'auditable_id' => 9]));
 
-    $rows = logs($owner, ['filter' => range('2026-03-10', '2026-03-10')])->assertOk()->json('data');
+    $rows = logs($owner, ['filter' => period('2026-03-10', '2026-03-10')])->assertOk()->json('data');
 
     expect(array_column($rows, 'label'))->toBe(['9', null, (string) $ram->id])
         ->and(array_column($rows, 'user'))->toBe([null, null, ['id' => $owner->id, 'name' => 'سامي خليل']]);
@@ -207,7 +207,7 @@ it('reads a page of 25 rows of 5 types with at most 7 queries', function () {
 
     DB::flushQueryLog();
     DB::enableQueryLog();
-    $page = inCompanyOf($owner, fn () => app(AuditLogQuery::class)->paginate([
+    $page = inCompanyOf($owner, fn () => app(AuditLogQuery::class)->list([
         'from' => CarbonImmutable::parse('2026-03-09 22:00:00'), 'to' => CarbonImmutable::parse('2026-03-10 22:00:00'),
         'sort' => '-created_at', 'page' => 1, 'per_page' => 25]));
     $queries = count(DB::getQueryLog());
@@ -225,19 +225,21 @@ it('reads a page of 25 rows of 5 types with at most 7 queries', function () {
         ->and(collect($rows)->mapWithKeys(fn (AuditLog $row) => [$row->auditable_type => $row->getAttribute('label')])->sortKeys()->all())
         ->toBe(['branches' => 'الفرع الرئيسي', 'currencies' => 'USD', 'roles' => $role->name_ar,
             'tenant_settings' => 'fiscal_year_start_month', 'users' => 'ليلى حداد'])
-        ->and(collect($rows)->pluck('user_name')->unique()->sort()->values()->all())->toBe(['ليلى حداد', 'سامي خليل']);
+        ->and(collect($rows)->pluck('user_name')->unique()->values()->all())->toEqualCanonicalizing(['ليلى حداد', 'سامي خليل']);
 
     // The second page holds the other six, none repeated.
-    $next = inCompanyOf($owner, fn () => app(AuditLogQuery::class)->paginate([
+    $next = inCompanyOf($owner, fn () => app(AuditLogQuery::class)->list([
         'from' => CarbonImmutable::parse('2026-03-09 22:00:00'), 'to' => CarbonImmutable::parse('2026-03-10 22:00:00'),
         'sort' => '-created_at', 'page' => 2, 'per_page' => 25]));
-    expect(array_intersect(collect($next->items())->pluck('id')->all(), collect($rows)->pluck('id')->all()))->toBe([])
-        ->and(count($next->items()))->toBe(6);
+    /** @var list<AuditLog> $nextRows */
+    $nextRows = $next->items();
+    expect(array_intersect(collect($nextRows)->pluck('id')->all(), collect($rows)->pluck('id')->all()))->toBe([])
+        ->and(count($nextRows))->toBe(6);
 });
 
 it('data entry gets 403', function () {
     $owner = nour();
-    $range = ['filter' => range('2026-03-01', '2026-03-31')];
+    $range = ['filter' => period('2026-03-01', '2026-03-31')];
 
     foreach (['data_entry' => 'هبة', 'viewer' => 'رامي'] as $role => $name) {
         logs(member($owner, $role, $name), $range)->assertForbidden()->assertJsonPath('code', 'forbidden');

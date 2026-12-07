@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Core\Http\Controllers\AccountController;
+use App\Modules\Core\Http\Controllers\AuditLogController;
 use App\Modules\Core\Http\Controllers\BranchController;
 use App\Modules\Core\Http\Controllers\DocumentSequenceController;
 use App\Modules\Core\Http\Controllers\EmailVerificationController;
@@ -79,6 +80,8 @@ Route::post('branches/{branch}/make-default', [BranchController::class, 'makeDef
 Route::post('branches/{branch}/deactivate', [BranchController::class, 'deactivate']);
 Route::post('branches/{branch}/activate', [BranchController::class, 'activate']);
 Route::delete('branches/{branch}', [BranchController::class, 'destroy']);
+// The audit log of S1-13, read-only: no PUT, PATCH or DELETE route (R-11).
+Route::get('audit-logs', [AuditLogController::class, 'index']);
 Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:verification');
 // Public (SB-01) and signed: the link of the VerifyEmail notification, valid 60 minutes. The
 // controller checks the signature, so a bad link redirects instead of answering 403 (decision 46).

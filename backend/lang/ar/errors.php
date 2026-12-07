@@ -95,4 +95,7 @@ return [
     // Not codes: the field messages of validation_failed on the default branch (decision 64) and on a switched-off branch made the default (decision 72).
     'default_branch' => 'لا يُعطَّل الفرع الافتراضي ولا يُحذف، اجعل فرعاً آخر افتراضياً أولاً',
     'branch_inactive' => 'فعّل الفرع قبل أن تجعله افتراضياً',
+
+    // Not a code: the field message of validation_failed on an audit-log range longer than 92 days (decision 73).
+    'audit_range' => 'الفترة :days يوماً على الأكثر',
 ];
