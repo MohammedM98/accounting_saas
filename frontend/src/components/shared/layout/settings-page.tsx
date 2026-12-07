@@ -1,5 +1,6 @@
-import type { FormEvent, ReactNode } from 'react';
+import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
 import * as TabMenu from '@/components/ui/tab-menu-horizontal';
+import { cn } from '@/utils/cn';
 import { BottomDock, usePhone } from './form-page';
 import { pageColumn } from './list-page';
 
@@ -30,10 +31,19 @@ export type SettingsPageProps = {
   footer?: ReactNode;
   /** Ctrl+S presses the tab's "حفظ" (S1-12; S1-07 has no shortcut). */
   saveShortcut?: boolean;
+  /**
+   * The page was drawn again for a tab just chosen: its tab takes the focus, so the next arrow key
+   * still moves between the tabs (a screen whose tabs are different components remounts the page).
+   */
+  focusTab?: boolean;
 };
 
-export function SettingsPage({ header, message, label, tabs, tab, onTabChange, save, onSubmit, children, footer, saveShortcut = false }: SettingsPageProps) {
+export function SettingsPage({ header, message, label, tabs, tab, onTabChange, save, onSubmit, children, footer, saveShortcut = false, focusTab = false }: SettingsPageProps) {
   const phone = usePhone();
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusTab) list.current?.querySelector<HTMLElement>('[role=tab][data-state=active]')?.focus();
+  }, [focusTab, tab]);
   return (
     <form
       noValidate
@@ -49,12 +59,13 @@ export function SettingsPage({ header, message, label, tabs, tab, onTabChange, s
         const button = event.currentTarget.querySelector<HTMLButtonElement>('button[type=submit]:not(:disabled)');
         if (button) event.currentTarget.requestSubmit(button);
       }}
-      className={pageColumn}
+      // On a phone a focused field scrolls clear of the bottom bar (WCAG 2.4.11), as in FormPage.
+      className={cn(pageColumn, 'max-md:**:scroll-mb-24')}
     >
       <div data-region='header'>{header}</div>
       {message && <div data-region='message'>{message}</div>}
       <TabMenu.Root value={tab} onValueChange={onTabChange} className='flex flex-col gap-6'>
-        <div data-region='tabs'>
+        <div data-region='tabs' ref={list}>
           <TabMenu.List aria-label={label}>
             {tabs.map((item) => (
               <TabMenu.Trigger key={item.key} value={item.key}>
@@ -64,7 +75,7 @@ export function SettingsPage({ header, message, label, tabs, tab, onTabChange, s
           </TabMenu.List>
         </div>
         {/* Only the current tab is drawn: the others are other routes. */}
-        <TabMenu.Content value={tab} data-region='tab' className='outline-none'>
+        <TabMenu.Content value={tab} data-region='tab' className='rounded-lg focus-visible:focus-ring'>
           <div className='flex w-full max-w-2xl flex-col gap-6'>
             {children}
             {save && !phone && (

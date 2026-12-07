@@ -32,7 +32,8 @@ async function register(page: Page, email: string) {
   await passwordField(page).fill(PASSWORD);
   await field(page, 'تأكيد كلمة المرور').fill(PASSWORD);
   await page.getByRole('button', { name: 'إنشاء الشركة' }).click();
-  await expect(page).toHaveURL((url) => !url.pathname.startsWith('/register'));
+  // F2's second step: S1-12 (PK-03-P4-03).
+  await expect(page).toHaveURL(/\/settings\/company$/);
 }
 
 /** The user menu's "تسجيل الخروج"; ends on S1-01. */
@@ -53,9 +54,16 @@ test('F2 registers a company and lands signed in', async ({ page }) => {
   const email = emailOf('f2');
   await register(page, email);
 
-  await expect(page.getByText('تم إنشاء الشركة')).toBeVisible();
+  await expect(page.getByText('تم إنشاء الشركة', { exact: true })).toBeVisible();
   await expect(page.getByText('لم يُؤكَّد بريدك الإلكتروني بعد')).toBeVisible();
   await expect(page.getByText('شركة الأمل للتجارة').first()).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  // S1-12 holds the company registration wrote; the numbering waits for the first fiscal year (PK-04).
+  await expect(page.getByRole('heading', { level: 1, name: 'إعدادات الشركة' })).toBeVisible();
+  await expect(page.getByLabel(/^اسم الشركة التجاري/)).toHaveValue('شركة الأمل للتجارة');
+  await page.getByRole('tab', { name: 'الترقيم' }).click();
+  await expect(page.getByText('تظهر الأرقام بعد إنشاء أول سنة مالية')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'الخطوة التالية: شجرة الحسابات' })).toBeVisible();
   await expectNoHorizontalScroll(page);
 
   // The session is the backend's: /me answers the new owner and company, base currency ILS.

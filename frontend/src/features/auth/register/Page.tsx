@@ -18,8 +18,8 @@ import { useRegister } from './api';
 import { CURRENCIES, registerSchema, type RegisterValues } from './schema';
 
 // S1-02 Register company (docs/screens/S1.md) on AuthPage: the company's section, the owner's section,
-// "إنشاء الشركة", and the link back to S1-01. Until PK-03 builds S1-12, success goes home with the
-// notice (PK-01-P4-02).
+// "إنشاء الشركة", and the link back to S1-01. Success opens S1-12, the next step of F2, with the
+// notice (PK-03-P4-03).
 
 type Name = FieldPath<RegisterValues>;
 
@@ -65,7 +65,7 @@ export function RegisterPage() {
     registration.mutate(values, {
       onSuccess: () => {
         toast.show({ message: t('auth.register.created') });
-        void navigate('/', { replace: true });
+        void navigate('/settings/company', { replace: true });
       },
       onError: (error) => {
         if (!(error instanceof ApiError) || error.status !== 422) return;

@@ -26,6 +26,8 @@ export type Column<Row> = {
    * first word and false its second ("نشط" / "معطَّل"), or nothing for a one-word kind.
    */
   status?: StatusKind;
+  /** text: the value is a key, shown as the translation `<named>.<value>` (the Arabic name of a document type). */
+  named?: string;
   /** text: a small badge beside the value, a translation key ("المالك" beside the owner's name); none, no badge. */
   tag?: (row: Row) => string | null;
   /** code or text: a link inside the cell. */

@@ -24,6 +24,8 @@ export function LogoField({ url, company, readOnly }: { url: string | null; comp
   const uploadButton = useRef<HTMLButtonElement>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // "إزالة", which opened the dialog, is gone after a removal: the focus goes to "رفع" instead.
+  const removed = useRef(false);
   // The address stays the same after a new upload: a new query makes the browser load the new file.
   const [version, setVersion] = useState(0);
   const busy = upload.isPending || remove.isPending;
@@ -68,7 +70,7 @@ export function LogoField({ url, company, readOnly }: { url: string | null; comp
                 size='small'
                 disabled={busy}
                 aria-busy={upload.isPending}
-                aria-label={t('settings.company.uploadLabel')}
+                aria-label={upload.isPending ? t('settings.company.uploading') : t('settings.company.uploadLabel')}
                 aria-describedby={props['aria-describedby']}
                 aria-invalid={props['aria-invalid']}
                 onClick={() => input.current?.click()}
@@ -90,13 +92,17 @@ export function LogoField({ url, company, readOnly }: { url: string | null; comp
             confirmLabel={t('settings.company.remove')}
             tone='error'
             error={remove.error instanceof ApiError && remove.error.message ? remove.error.message : undefined}
+            returnFocus={() => {
+              const target = removed.current ? uploadButton.current : null;
+              removed.current = false;
+              return target;
+            }}
             onConfirm={() =>
               remove.mutateAsync(undefined, {
                 onSuccess: () => {
                   setRefusal(null);
                   toast.show({ message: t('settings.company.logoRemoved') });
-                  // "إزالة", which opened the dialog, is gone: the focus goes to "رفع", after the dialog's own return.
-                  requestAnimationFrame(() => uploadButton.current?.focus());
+                  removed.current = true;
                 },
               })
             }
