@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Models;
 
 use App\Modules\Core\Abilities;
+use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use App\Support\TenantBuilder;
 use Database\Factories\UserFactory;
@@ -45,6 +46,7 @@ use Illuminate\Support\Str;
 #[UseFactory(UserFactory::class)]
 class User extends Authenticatable
 {
+    use Audited;
     use BelongsToTenant;
 
     /** @use HasFactory<UserFactory> */
@@ -54,6 +56,13 @@ class User extends Authenticatable
 
     /** is_owner, is_active, the counters and the two-factor columns are set by their services only. */
     protected $fillable = ['branch_id', 'role_id', 'name', 'email', 'phone', 'password'];
+
+    /**
+     * Not audited as a change: the sign-in writes its own event, and the two-factor events write two_factor_confirmed_at (PK-03).
+     *
+     * @var list<string>
+     */
+    protected array $auditExcept = ['last_login_at', 'failed_login_count', 'locked_until', 'two_factor_confirmed_at'];
 
     protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'];
 

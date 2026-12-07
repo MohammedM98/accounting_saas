@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Models;
 
+use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use Database\Factories\DocumentSequenceFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -23,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 #[UseFactory(DocumentSequenceFactory::class)]
 class DocumentSequence extends Model
 {
+    use Audited;
     use BelongsToTenant;
 
     /** @use HasFactory<DocumentSequenceFactory> */
@@ -30,6 +32,13 @@ class DocumentSequence extends Model
 
     /** next_number and padding are never filled from input: only Sequence moves next_number. */
     protected $fillable = ['document_type', 'series', 'prefix'];
+
+    /**
+     * Not audited: the document that takes the number writes its own row (PK-03).
+     *
+     * @var list<string>
+     */
+    protected array $auditExcept = ['next_number'];
 
     /** The columns' defaults, also on a new instance before it is read back. */
     protected $attributes = ['series' => '', 'next_number' => 1, 'padding' => 5];

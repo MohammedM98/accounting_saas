@@ -11,14 +11,15 @@ use App\Modules\Core\Models\User;
 use App\Support\AuditLogger;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use LogicException;
 use RuntimeException;
+use Tests\Support\TwoCompanies;
 
 use function Pest\Laravel\actingAs;
-use function Pest\Laravel\postJson;
 use function Pest\Laravel\withHeaders;
 
 /*
@@ -43,7 +44,7 @@ function asCompany(Tenant $tenant, callable $fn): mixed
 /**
  * The audit rows written since row $after, read as stored, the JSON decoded.
  *
- * @return list<array<string, mixed>>
+ * @return array<int, array<string, mixed>>
  */
 function logsAfter(int $after = 0): array
 {
@@ -158,6 +159,25 @@ it('R-11 registration writes one created row per row created, 87, with no user, 
         ->toBe(['tenants' => 1, 'currencies' => 3, 'branches' => 1, 'users' => 1, 'roles' => 4, 'permissions' => 74, 'tenant_settings' => 3])
         ->and(json_encode(array_column($logs, 'new_values')))->not->toContain('password')
         ->and(json_encode(array_column($logs, 'new_values')))->not->toContain('amal2026pass');
+});
+
+it('R-11 a write on a signed-in route names its user, the IP and the user agent', function () {
+    $owner = TwoCompanies::make()->a;
+    [$role, $branch] = asCompany(Tenant::findOrFail($owner->tenant_id), fn () => [Role::where('key', 'accountant')->value('id'), $owner->branch_id]);
+    $before = lastLogId();
+
+    Auth::forgetGuards();
+    actingAs($owner, 'web');
+    withHeaders(['User-Agent' => 'Mozilla/5.0 Firefox/128.0'])->postJson('/api/v1/users', ['name' => 'ليلى حداد',
+        'email' => 'layla@alamal.ps', 'phone' => '0599111222', 'role_id' => $role, 'branch_id' => $branch,
+        'password' => 'Layla-Pass-2026', 'password_confirmation' => 'Layla-Pass-2026'])->assertCreated();
+
+    $logs = logsAfter($before);
+    expect($logs)->toHaveCount(1)
+        ->and($logs[0])->toMatchArray(['tenant_id' => $owner->tenant_id, 'user_id' => $owner->id, 'event' => 'created',
+            'auditable_type' => 'users', 'ip_address' => '127.0.0.1', 'user_agent' => 'Mozilla/5.0 Firefox/128.0'])
+        ->and($logs[0]['new_values'])->toMatchArray(['name' => 'ليلى حداد', 'email' => 'layla@alamal.ps', 'role_id' => $role])
+        ->and($logs[0]['new_values'])->not->toHaveKey('password');
 });
 
 it('R-11 a role change writes role_id old and new and no other column', function () {

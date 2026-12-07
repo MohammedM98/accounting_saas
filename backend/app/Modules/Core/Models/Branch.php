@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Models;
 
+use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use Database\Factories\BranchFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -25,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
 #[UseFactory(BranchFactory::class)]
 class Branch extends Model
 {
+    use Audited;
     use BelongsToTenant;
 
     /** @use HasFactory<BranchFactory> */

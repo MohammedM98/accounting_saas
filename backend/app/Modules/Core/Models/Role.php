@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Models;
 
+use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use Database\Factories\RoleFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -24,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[UseFactory(RoleFactory::class)]
 class Role extends Model
 {
+    use Audited;
     use BelongsToTenant;
 
     /** @use HasFactory<RoleFactory> */
