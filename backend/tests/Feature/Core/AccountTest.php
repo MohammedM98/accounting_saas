@@ -372,4 +372,19 @@ it('every own-account route needs a signed-in user', function (string $method, s
     ['DELETE', '/api/v1/me/sessions/'.str_repeat('a', 64)],
 ]);
 
-it('writes the audit rows of the profile and the password change, without the password (SB-11)')->todo('PK-03');
+it('writes the audit rows of the profile and the password change, without the password (SB-11)', function () {
+    $huda = huda();
+    $browser = browserOf($huda);
+    $after = (int) DB::table('audit_logs')->max('id');
+
+    $browser->send('PUT', '/api/v1/me', ['name' => 'هدى سالم', 'phone' => '0599000001'])->assertOk();
+    changePassword($browser)->assertOk();
+
+    $rows = DB::table('audit_logs')->where('id', '>', $after)->orderBy('id')->get();
+    expect($rows)->toHaveCount(2)
+        ->and(json_decode($rows[0]->old_values, true))->toBe(['name' => $huda->name, 'phone' => '0599000000'])
+        ->and(json_decode($rows[0]->new_values, true))->toBe(['name' => 'هدى سالم', 'phone' => '0599000001'])
+        ->and(json_decode($rows[1]->new_values, true))->toBe(['action' => 'password_changed'])
+        ->and($rows->pluck('user_id')->all())->toBe([$huda->id, $huda->id])
+        ->and($rows->pluck('new_values')->implode(''))->not->toContain('Huda-New-Pass-2026')->not->toContain('$2y$');
+});

@@ -189,7 +189,16 @@ it('Given a correct code, when the user submits, then they reach their home page
     $remembered->send('GET', '/api/v1/me')->assertOk()->assertJsonPath('data.user.id', $ahmad->id);
 });
 
-it('writes the login audit row of a correct code')->todo('PK-03');
+it('writes the login audit row of a correct code', function () {
+    $ahmad = ahmad();
+    $browser = signIn($ahmad);
+    expect(DB::table('audit_logs')->where('event', 'login')->count())->toBe(0); // the password alone signs nobody in
+
+    challenge($browser, ['code' => codeAt()])->assertOk();
+
+    $logins = DB::table('audit_logs')->where('event', 'login')->get();
+    expect($logins)->toHaveCount(1)->and($logins[0]->user_id)->toBe($ahmad->id)->and($logins[0]->ip_address)->toBe('127.0.0.1');
+});
 
 it('Given a wrong code, when the user submits, then it is refused with two_factor_invalid and the field is cleared', function () {
     $ahmad = ahmad();
