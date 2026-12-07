@@ -11,7 +11,7 @@ import { server } from '@/test/setup';
 // answers: a guest's `/me` is 401, `POST /register` answers 201 and signs the owner in, and the next
 // `/me` answers the owner. The rows the registration writes (the default branch, the three currencies
 // with the chosen base) are checked on the server by RegistrationTest; here, what the screen sends and
-// shows. Until PK-03 builds S1-12, success goes home with the notice (PK-01-P4-02, "Does").
+// shows. Success opens S1-12, the next step of F2, with the notice (PK-03-P4-03).
 
 // jsdom has no pointer capture and no scrolling into view; Radix Select calls both.
 beforeAll(() => {
@@ -25,13 +25,8 @@ type Register = {
   user: { name: string; email: string; phone: string; password: string; password_confirmation: string };
 };
 
-/** A PK-01 owner: no role and no ability yet, so home is the account page (PK-01, point 3). */
-function owner() {
-  const me = structuredClone(meAnswers.owner);
-  me.data.abilities = [];
-  me.data.user.role = null;
-  return me;
-}
+/** The owner registration signs in, with the owner's role (PK-02). */
+const owner = () => meAnswers.owner;
 
 /** The API of a browser that is signed out until `POST /register` answers `answer`. */
 function api(answer: (body: Register) => Response = () => HttpResponse.json({ data: { tenant: { id: 7, name: 'شركة الأمل للتجارة' }, user: { id: 9, name: 'سامي الخطيب', email: 'sami@alamal.ps' } } }, { status: 201 })) {
@@ -113,8 +108,8 @@ describe('S1-02 Register company', () => {
     fill();
     create();
 
-    // Signed in as the owner: the shell's home for a user with no ability yet, with the notice.
-    await waitFor(() => expect(router.state.location.pathname).toBe('/account/profile'));
+    // Signed in as the owner: S1-12, the second step of F2, with the notice.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/company'));
     expect(await screen.findByText('تم إنشاء الشركة')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: new RegExp(owner().data.user.name) })).toBeInTheDocument();
     expect(sent).toEqual([{ company, user }]);
@@ -165,7 +160,7 @@ describe('S1-02 Register company', () => {
     fill();
     create();
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/account/profile'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/company'));
     expect(sent[0]?.company.base_currency_code).toBe('USD');
   });
 });

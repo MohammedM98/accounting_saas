@@ -33,7 +33,8 @@ async function register(page: Page, email: string) {
   await field(page, 'كلمة المرور').fill(PASSWORD);
   await field(page, 'تأكيد كلمة المرور').fill(PASSWORD);
   await page.getByRole('button', { name: 'إنشاء الشركة' }).click();
-  await expect(page).toHaveURL((url) => !url.pathname.startsWith('/register'));
+  // F2's second step: S1-12 (PK-03-P4-03).
+  await expect(page).toHaveURL(/\/settings\/company$/);
 }
 
 /** S1-08's "مستخدم جديد", then S1-09 filled with a role and a first password; ends back on S1-08. */
