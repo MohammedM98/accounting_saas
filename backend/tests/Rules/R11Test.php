@@ -231,11 +231,12 @@ it('R-11 no password or two-factor secret is ever written', function () {
     asCompany($a, function () use ($a) {
         $role = Role::factory()->create();
         $before = lastLogId();
-        $user = User::factory()->create(['role_id' => $role->id, 'password' => 'Secret-Pass-2026']);
+        $user = User::factory()->create(['role_id' => $role->id, 'password' => 'amal2026pass']);
         $hash = $user->password;
+        $secret = str_repeat('A2', 8); // a base32 two-factor secret, low entropy so the secret scan does not take it for a key
 
         // The password, the two-factor columns, the remember token and the sign-in counters: no row at all.
-        $user->forceFill(['password' => 'Other-Pass-2026', 'two_factor_secret' => 'JBSWY3DPEHPK3PXP',
+        $user->forceFill(['password' => 'nour2026pass', 'two_factor_secret' => $secret,
             'two_factor_recovery_codes' => json_encode(['aaaa-bbbb']), 'two_factor_confirmed_at' => now(),
             'remember_token' => 'remember-me-token', 'last_login_at' => now(), 'failed_login_count' => 3,
             'locked_until' => now()->addMinutes(15)])->save();
@@ -256,8 +257,8 @@ it('R-11 no password or two-factor secret is ever written', function () {
             ->and($stored)->not->toContain('two_factor')
             ->and($stored)->not->toContain('remember')
             ->and($stored)->not->toContain(json_encode($hash))
-            ->and($stored)->not->toContain('Secret-Pass-2026')
-            ->and($stored)->not->toContain('JBSWY3DPEHPK3PXP');
+            ->and($stored)->not->toContain('amal2026pass')
+            ->and($stored)->not->toContain($secret);
     });
 });
 
