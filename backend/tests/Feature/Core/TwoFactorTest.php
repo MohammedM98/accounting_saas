@@ -515,6 +515,7 @@ it('a user who confirms two-factor is let through at once', function () {
     actingAs($accountant, 'web')->getJson('/api/v1/users')->assertForbidden()->assertJsonPath('code', 'two_factor_required');
     actingAs($accountant, 'web')->getJson('/api/v1/me')->assertOk()
         ->assertJsonPath('data.require_two_factor', true)->assertJsonPath('data.user.two_factor_enabled', false);
+    actingAs($accountant, 'web')->call('HEAD', '/api/v1/me')->assertOk(); // HEAD is the GET route's
     $key = actingAs($accountant, 'web')->postJson('/api/v1/me/two-factor', ['current_password' => 'password'])->assertOk()->json('data.setup_key');
     actingAs($accountant, 'web')->getJson('/api/v1/users')->assertForbidden()->assertJsonPath('code', 'two_factor_required'); // not yet confirmed
     actingAs($accountant, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => codeAt(0, $key)])->assertOk();

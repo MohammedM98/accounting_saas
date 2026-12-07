@@ -22,7 +22,7 @@ final class EnsureTwoFactor
     {
         $user = $request->user();
         if (app(TenantContext::class)->has() && $user instanceof User && $user->two_factor_confirmed_at === null
-            && ! in_array($request->method().' /'.$request->route()?->uri(), (array) config('two_factor_exempt'), true)
+            && ! in_array(($request->isMethod('HEAD') ? 'GET' : $request->method()).' /'.$request->route()?->uri(), (array) config('two_factor_exempt'), true)
             && TenantSetting::valueOf('require_two_factor') === true) {
             throw new ApiException('two_factor_required', 403);
         }

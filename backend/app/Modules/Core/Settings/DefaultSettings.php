@@ -15,7 +15,7 @@ final class DefaultSettings
 {
     public function __invoke(Tenant $tenant, User $owner): void
     {
-        foreach (['fiscal_year_start_month' => 1, 'require_two_factor' => false, 'default_branch_id' => $owner->branch_id] as $key => $value) {
+        foreach (SettingKeys::DEFAULTS + ['default_branch_id' => $owner->branch_id] as $key => $value) {
             TenantSetting::create(['key' => $key, 'value' => $value]);
         }
     }

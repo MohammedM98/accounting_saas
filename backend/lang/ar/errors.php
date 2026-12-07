@@ -90,4 +90,5 @@ return [
 
     // Not a code: the field message of validation_failed on a field PUT /api/v1/settings does not accept (decision 69).
     'field_not_accepted' => 'هذا الحقل لا يُحفظ من هنا',
+    'two_factor_first' => 'فعّل التحقق الثنائي لحسابك أولاً',
 ];

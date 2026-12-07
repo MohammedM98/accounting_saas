@@ -263,8 +263,20 @@ it('a data-entry user reads the company header from /me and the logo', function 
         ->assertJsonMissingPath('data.settings.logo_path');
 });
 
-it('GET /api/v1/me answers require_two_factor from the settings', function () {
+it('Given the owner has no two-factor, when they turn require_two_factor on, then it is refused on that key and nothing is written; turning it off is never refused (decision 70)', function () {
     $owner = nour();
+    $before = lastLogId();
+
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => ['require_two_factor' => true, 'invoice_footer' => 'شكراً']])
+        ->assertStatus(422)->assertJsonPath('code', 'validation_failed')
+        ->assertJsonPath('errors', ['settings.require_two_factor' => ['فعّل التحقق الثنائي لحسابك أولاً']]);
+    expect(lastLogId())->toBe($before)->and(stored($owner)['require_two_factor'])->toBeFalse();
+
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => ['require_two_factor' => false]])->assertOk();
+});
+
+it('GET /api/v1/me answers require_two_factor from the settings', function () {
+    $owner = withTwoFactor(nour());
     actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => ['require_two_factor' => true]])->assertOk();
 
     actingAs($owner, 'web')->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.require_two_factor', true);
