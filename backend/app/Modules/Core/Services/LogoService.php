@@ -32,8 +32,7 @@ final class LogoService
     /** Stores $file as the company's logo in place of the old one, and answers its URL. */
     public function store(UploadedFile $file): string
     {
-        $extension = FileCheck::extension($file, FileCheck::IMAGES) ?? throw new ApiException(FileCheck::CODE, 422,
-            ['file' => [__('errors.'.FileCheck::CODE, [], 'ar')]]);
+        $extension = FileCheck::extension($file, FileCheck::IMAGES) ?? throw FileCheck::invalid();
         $path = $this->disk()->putFileAs("tenants/{$this->context->id()}", $file, Str::random(40).".{$extension}");
         if ($path === false) {
             throw new \RuntimeException('The logo could not be written to the private disk.');
@@ -72,9 +71,14 @@ final class LogoService
             throw new ApiException('not_found', 404);
         }
 
-        // private: the logo is the company's, never kept by a shared cache; no-cache: a new logo shows at once.
-        return new Response($content, 200, ['Content-Type' => $type, 'Cache-Control' => 'private, no-cache',
+        // private: the logo is the company's, never kept by a shared cache; no-cache with an ETag (the file's random
+        // name, new at each upload): the browser asks again each time and gets 304 while the logo is the same.
+        $response = new Response($content, 200, ['Content-Type' => $type, 'Cache-Control' => 'private, no-cache',
             'Content-Disposition' => 'inline']);
+        $response->setEtag(pathinfo((string) $path, PATHINFO_FILENAME));
+        $response->isNotModified(app('request'));
+
+        return $response;
     }
 
     /** Sets logo_path to $path (null: none) under the company's lock, and answers the old path. */

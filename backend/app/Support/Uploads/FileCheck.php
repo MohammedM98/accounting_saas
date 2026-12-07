@@ -2,6 +2,7 @@
 
 namespace App\Support\Uploads;
 
+use App\Support\Exceptions\ApiException;
 use Closure;
 use finfo;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -32,6 +33,12 @@ final class FileCheck implements ValidationRule
         if (! $value instanceof UploadedFile || self::extension($value, $this->types) === null) {
             $fail('errors.'.self::CODE)->translate();
         }
+    }
+
+    /** The refusal of SB-09: 422 file_invalid on the field file. */
+    public static function invalid(): ApiException
+    {
+        return new ApiException(self::CODE, 422, ['file' => [__('errors.'.self::CODE, [], 'ar')]]);
     }
 
     /**

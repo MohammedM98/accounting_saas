@@ -88,6 +88,8 @@ it('lists seven rows with SI-2026-00001 as example', function () {
     // A series by its name; a series with no rows is an empty list.
     expect(array_column(sequences($owner, '2027')->assertOk()->json('data'), 'example')[0])->toBe('JV-2027-00001');
     sequences($owner, '2030')->assertOk()->assertExactJson(['data' => []]);
+    // An empty series is the year that contains today.
+    expect(sequences($owner, '')->assertOk()->json('data.0.example'))->toBe('JV-2026-00003');
     sequences($owner, str_repeat('9', 21))->assertStatus(422)->assertJsonPath('code', 'validation_failed');
 
     // Today in the company's time zone (Asia/Hebron, UTC+2 in winter): 31/12/2026 23:30 UTC is already 2027 there.

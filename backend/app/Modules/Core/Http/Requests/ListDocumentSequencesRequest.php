@@ -18,7 +18,7 @@ final class ListDocumentSequencesRequest extends FormRequest
     {
         return [
             'filter' => ['sometimes', 'array:series'],
-            'filter.series' => ['sometimes', 'string', 'max:20'],
+            'filter.series' => ['sometimes', 'nullable', 'string', 'max:20'], // empty: the year that contains today
         ];
     }
 

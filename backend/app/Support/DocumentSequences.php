@@ -49,7 +49,7 @@ final class DocumentSequences
         $order = array_flip(array_keys(self::PREFIXES));
 
         return DocumentSequence::query()->where('series', $series)->get()
-            ->sortBy(fn (DocumentSequence $row) => $order[$row->document_type] ?? count($order))->values();
+            ->sortBy(fn (DocumentSequence $row) => $order[$row->document_type])->values();
     }
 
     /**

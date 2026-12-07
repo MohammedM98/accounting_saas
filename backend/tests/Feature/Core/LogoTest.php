@@ -99,6 +99,9 @@ it('stores a PNG on the private disk under the company', function () {
     send($clerk, 'GET', '/api/v1/me')->assertJsonPath('data.company_header.has_logo', true);
     $file = send($clerk, 'GET', '/api/v1/settings/logo')->assertOk()->assertHeader('Content-Type', 'image/png');
     expect($file->getContent())->toBe($png);
+    // The same logo again is a 304 by its ETag, the file's random name.
+    Auth::forgetGuards();
+    actingAs($clerk, 'web')->get('/api/v1/settings/logo', ['If-None-Match' => (string) $file->headers->get('ETag')])->assertStatus(304);
     send($owner, 'GET', '/api/v1/settings')->assertJsonPath('data.settings.logo_url', '/api/v1/settings/logo');
 
     // A JPEG replaces it: the old file is removed, one audit row for the key.

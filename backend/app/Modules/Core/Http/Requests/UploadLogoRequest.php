@@ -3,7 +3,6 @@
 namespace App\Modules\Core\Http\Requests;
 
 use App\Modules\Core\Models\TenantSetting;
-use App\Support\Exceptions\ApiException;
 use App\Support\Uploads\FileCheck;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
@@ -27,6 +26,6 @@ final class UploadLogoRequest extends FormRequest
     {
         $file = $this->file('file');
 
-        return $file instanceof UploadedFile ? $file : throw new ApiException(FileCheck::CODE, 422);
+        return $file instanceof UploadedFile ? $file : throw FileCheck::invalid();
     }
 }
