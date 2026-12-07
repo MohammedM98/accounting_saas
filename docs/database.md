@@ -459,7 +459,7 @@ A row is one fiscal year of a company.
 | --- | --- | --- | --- | --- |
 | `id` | id | no | auto | |
 | `tenant_id` | id | no | | → `tenants` |
-| `name` | varchar(50) | no | | For example `2026`. Also the `series` of its document numbers |
+| `name` | varchar(20) | no | | For example `2026`. Also the `series` of its document numbers, so no longer than `document_sequences.series` (decision 68) |
 | `start_date` | date | no | | |
 | `end_date` | date | no | | |
 | `status` | state | no | `'open'` | `open`, `closed` |
