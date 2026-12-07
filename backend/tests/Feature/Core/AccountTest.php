@@ -380,11 +380,12 @@ it('writes the audit rows of the profile and the password change, without the pa
     $browser->send('PUT', '/api/v1/me', ['name' => 'هدى سالم', 'phone' => '0599000001'])->assertOk();
     changePassword($browser)->assertOk();
 
-    $rows = DB::table('audit_logs')->where('id', '>', $after)->orderBy('id')->get();
-    expect($rows)->toHaveCount(2)
-        ->and(json_decode($rows[0]->old_values, true))->toBe(['name' => $huda->name, 'phone' => '0599000000'])
-        ->and(json_decode($rows[0]->new_values, true))->toBe(['name' => 'هدى سالم', 'phone' => '0599000001'])
-        ->and(json_decode($rows[1]->new_values, true))->toBe(['action' => 'password_changed'])
-        ->and($rows->pluck('user_id')->all())->toBe([$huda->id, $huda->id])
-        ->and($rows->pluck('new_values')->implode(''))->not->toContain('Huda-New-Pass-2026')->not->toContain('$2y$');
+    $rows = DB::table('audit_logs')->where('id', '>', $after)->orderBy('id')->get(['user_id', 'old_values', 'new_values']);
+    $values = $rows->map(fn ($row) => [json_decode((string) $row->old_values, true), json_decode((string) $row->new_values, true)])->all();
+    expect($values)->toBe([
+        [['name' => $huda->name, 'phone' => '0599000000'], ['name' => 'هدى سالم', 'phone' => '0599000001']],
+        [null, ['action' => 'password_changed']],
+    ])->and($rows->pluck('user_id')->all())->toBe([$huda->id, $huda->id]);
+    expect($rows->pluck('new_values')->implode(''))->not->toContain('Huda-New-Pass-2026');
+    expect($rows->pluck('new_values')->implode(''))->not->toContain('$2y$');
 });

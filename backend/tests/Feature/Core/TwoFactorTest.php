@@ -196,8 +196,8 @@ it('writes the login audit row of a correct code', function () {
 
     challenge($browser, ['code' => codeAt()])->assertOk();
 
-    $logins = DB::table('audit_logs')->where('event', 'login')->get();
-    expect($logins)->toHaveCount(1)->and($logins[0]->user_id)->toBe($ahmad->id)->and($logins[0]->ip_address)->toBe('127.0.0.1');
+    $login = DB::table('audit_logs')->where('event', 'login')->sole(); // exactly one
+    expect($login->user_id)->toBe($ahmad->id)->and($login->ip_address)->toBe('127.0.0.1');
 });
 
 it('Given a wrong code, when the user submits, then it is refused with two_factor_invalid and the field is cleared', function () {

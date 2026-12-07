@@ -17,6 +17,8 @@ use PragmaRX\Google2FA\Google2FA;
 use Tests\Support\Browser;
 use Tests\Support\TwoCompanies;
 
+use function Pest\Laravel\withServerVariables;
+
 /*
 | SB-11: every security event writes one audit_logs row through AuditLogger::securityEvent, inside
 | the action's transaction, with the IP, the user agent and the user who acts, and never a password,
@@ -40,7 +42,7 @@ beforeEach(function () {
     Notification::fake();
     config(['session.driver' => 'database']);
     app()['env'] = 'local'; // Laravel skips CSRF under tests; the Browser sends the XSRF token as the frontend does
-    $this->withServerVariables(['REMOTE_ADDR' => IP, 'HTTP_USER_AGENT' => AGENT]);
+    withServerVariables(['REMOTE_ADDR' => IP, 'HTTP_USER_AGENT' => AGENT]);
 });
 afterEach(function () {
     app()['env'] = 'testing';
@@ -61,6 +63,7 @@ function member(User $owner, bool $twoFactor = false): User
     });
 }
 
+/** @param  array<string, mixed>  $values  written to the user's own row */
 function setOwnRow(User $user, array $values): void
 {
     User::forSignIn()->whereKey($user->id)->update($values);
@@ -98,7 +101,7 @@ function lastLogId(): int
 /**
  * The audit rows written since row $after, as stored, the JSON decoded.
  *
- * @return list<array<string, mixed>>
+ * @return array<int, array<string, mixed>>
  */
 function rowsAfter(int $after): array
 {
