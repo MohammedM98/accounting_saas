@@ -255,4 +255,20 @@ describe('S1-12 Company settings', () => {
     expect(await screen.findByRole('switch', { name: /إلزام التحقق الثنائي/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'الخطوة التالية: شجرة الحسابات' })).toBeInTheDocument();
   });
+
+  it('a tab chosen from the keyboard keeps the focus on the tab list', async () => {
+    api();
+    const router = open('/settings/company');
+    await screen.findByLabelText(/اسم الشركة التجاري/);
+    // An arrow key moves the focus to the next tab, which opens it (automatic activation): the
+    // page of the new tab must give the focus back to its tab, or the next arrow key is lost.
+    act(() => screen.getByRole('tab', { name: 'الترقيم' }).focus());
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/numbering'));
+    await screen.findByRole('table', { name: 'ترقيم المستندات' });
+    expect(screen.getByRole('tab', { name: 'الترقيم' })).toHaveFocus();
+    act(() => screen.getByRole('tab', { name: 'الإعدادات الافتراضية' }).focus());
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/defaults'));
+    await screen.findByRole('switch', { name: /إلزام التحقق الثنائي/ });
+    expect(screen.getByRole('tab', { name: 'الإعدادات الافتراضية' })).toHaveFocus();
+  });
 });

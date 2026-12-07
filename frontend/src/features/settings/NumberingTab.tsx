@@ -13,16 +13,17 @@ import type { TabParts } from './CompanyTab';
 // database file's order, as the server answers it (screens S1, point 14: no write route). Until
 // PK-04-P4-04 lists the fiscal years there is no year select: the server answers the year that
 // contains today (decisions 71 and 76). Before the first fiscal year the list is empty, and says so
-// with the link to S2-04 (part 4). No "حفظ".
+// with the link to S2-04 (part 4). No "حفظ". The example and the next number come right after the type,
+// so a phone's card, which shows three columns, holds them.
 
 const SOURCE: DataSource = { queryKey: ['document-sequences'], endpoint: '/api/v1/document-sequences' };
 
 const COLUMNS: Column<DocumentSequence>[] = [
   { key: 'document_type', header: 'settings.numbering.type', type: 'text', named: 'settings.numbering.types', width: 'md' },
-  { key: 'prefix', header: 'settings.numbering.prefix', type: 'code', width: 'xs' },
-  { key: 'series', header: 'settings.numbering.series', type: 'code', width: 'sm' },
+  { key: 'example', header: 'settings.numbering.example', type: 'code', width: 'md' },
   { key: 'next_number', header: 'settings.numbering.next', type: 'code', width: 'sm' },
-  { key: 'example', header: 'settings.numbering.example', type: 'code' },
+  { key: 'prefix', header: 'settings.numbering.prefix', type: 'code', width: 'sm' },
+  { key: 'series', header: 'settings.numbering.series', type: 'code' },
 ];
 
 export function NumberingTab({ children }: { children: (parts: TabParts) => ReactNode }) {
@@ -30,7 +31,7 @@ export function NumberingTab({ children }: { children: (parts: TabParts) => Reac
   const can = useCan();
   return children({
     body: (
-      <FormSection title={t('settings.tab.numbering')} line={t('settings.numbering.line')}>
+      <FormSection title={t('settings.numbering.caption')} line={t('settings.numbering.line')}>
         <DataTable<DocumentSequence>
           caption='settings.numbering.caption'
           columns={COLUMNS}

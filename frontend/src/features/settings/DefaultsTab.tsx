@@ -12,7 +12,7 @@ import * as Select from '@/components/ui/select';
 import * as Switch from '@/components/ui/switch';
 import { FailureAlert } from '@/features/auth/failure';
 import { useActiveBranches } from '@/features/branches/api';
-import { useMe } from '@/lib/permissions';
+import { useCan, useMe } from '@/lib/permissions';
 import { fieldRefusals, useSaveSettings, type Settings } from './api';
 import type { TabParts } from './CompanyTab';
 import { defaultsForm, defaultsSchema, type DefaultsValues } from './schema';
@@ -29,6 +29,7 @@ const FIELDS: Field[] = ['settings.fiscal_year_start_month', 'settings.require_t
 export function DefaultsTab({ data, readOnly, children }: { data: Settings; readOnly: boolean; children: (parts: TabParts) => ReactNode }) {
   const { t } = useTranslation();
   const { data: me } = useMe();
+  const can = useCan();
   const branches = useActiveBranches();
   const save = useSaveSettings();
   const form = useForm<DefaultsValues>({ resolver: zodResolver(defaultsSchema), defaultValues: defaultsForm(data) });
@@ -64,6 +65,8 @@ export function DefaultsTab({ data, readOnly, children }: { data: Settings; read
   );
 
   const branch = branches.data?.find((row) => row.id === data.settings.default_branch_id);
+  // While the list loads, nothing; a failed read says so, never "no branch".
+  const branchText = branches.isPending ? '' : branches.isError ? label('branchError') : '—';
   const locked = busy || readOnly;
 
   const body = (
@@ -75,17 +78,19 @@ export function DefaultsTab({ data, readOnly, children }: { data: Settings; read
             facts={[
               {
                 label: label('branch'),
-                value: branch ? (
-                  <LinkButton.Root variant='primary' size='medium' underline asChild>
+                value: !branch ? (
+                  branchText
+                ) : can('branches.manage') ? (
+                  <LinkButton.Root variant='black' size='medium' underline asChild>
                     <Link to='/branches'>{branch.name}</Link>
                   </LinkButton.Root>
                 ) : (
-                  '—'
+                  branch.name
                 ),
               },
             ]}
           />
-          <FormField name='settings.fiscal_year_start_month' label={label('firstMonth')} required hint={label('firstMonthHint')} disabled={locked}>
+          <FormField name='settings.fiscal_year_start_month' label={label('firstMonth')} required hint={label('firstMonthHint')}>
             {({ required, ...field }) => (
               <Controller
                 control={form.control}
@@ -112,14 +117,13 @@ export function DefaultsTab({ data, readOnly, children }: { data: Settings; read
           <FormField
             name='settings.require_two_factor'
             label={label('requireTwoFactor')}
-            disabled={locked}
             hint={
               me?.user.two_factor_enabled ? (
                 label('requireHint')
               ) : (
                 <span>
                   {label('ownFirst')}{' '}
-                  <LinkButton.Root variant='primary' size='small' underline asChild>
+                  <LinkButton.Root variant='black' size='small' underline asChild>
                     <Link to='/account/two-factor'>{label('ownLink')}</Link>
                   </LinkButton.Root>
                 </span>

@@ -101,7 +101,7 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
       {String(value)}
     </bdi>
   ) : (
-    <bdi className='text-text-strong-950'>{column.named ? t(`${column.named}.${String(value)}`) : String(value)}</bdi>
+    <bdi className='text-text-strong-950'>{column.named ? t(`${column.named}.${String(value)}`, { defaultValue: String(value) }) : String(value)}</bdi>
   );
   const tag = column.tag?.(row);
   const shown =
@@ -367,7 +367,12 @@ export function DataTable<Row extends { id: number | string }>({
   // The row's name, for its checkbox, its menu and the bulk report: its first column, or its first
   // text when that is empty (a draft has no number yet), else its id.
   const nameColumns = [columns[0]!, ...columns.filter((c) => c.type === 'text')];
-  const nameOf = (row: Row) => String(nameColumns.map((c) => valueAt(row, c.key)).find((v) => v !== null && v !== '') ?? row.id);
+  const nameOf = (row: Row) => {
+    const column = nameColumns.find((c) => valueAt(row, c.key) !== null && valueAt(row, c.key) !== '');
+    if (!column) return String(row.id);
+    const value = String(valueAt(row, column.key));
+    return column.named ? t(`${column.named}.${value}`, { defaultValue: value }) : value;
+  };
   const selectable = Boolean(bulkActions?.length);
   const tickedRows = rows.filter((row) => tickedIds.has(row.id)).map((row) => row.original);
   const allTicked = rows.length > 0 && tickedRows.length === rows.length;

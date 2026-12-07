@@ -26,9 +26,11 @@ export type ConfirmDialogProps = {
   typeToConfirm?: string;
   /** The server's answer when the action failed, shown inside the dialog; a general line when not given. */
   error?: ReactNode;
+  /** Where the focus goes once the dialog has closed, when not back to what opened it (that may be gone). */
+  returnFocus?: () => HTMLElement | null;
 };
 
-export function ConfirmDialog({ open, onOpenChange, title, body, confirmLabel, tone = 'neutral', onConfirm, typeToConfirm, error }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, onOpenChange, title, body, confirmLabel, tone = 'neutral', onConfirm, typeToConfirm, error, returnFocus }: ConfirmDialogProps) {
   const { t } = useTranslation();
   const cancel = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -80,7 +82,7 @@ export function ConfirmDialog({ open, onOpenChange, title, body, confirmLabel, t
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          opener.current?.focus();
+          (returnFocus?.() ?? opener.current)?.focus();
         }}
         onEscapeKeyDown={(event) => {
           if (busy) event.preventDefault();

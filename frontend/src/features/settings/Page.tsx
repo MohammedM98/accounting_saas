@@ -1,6 +1,6 @@
 import { RiArrowLeftSLine } from '@remixicon/react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/shared/page-header';
 import { SettingsPage } from '@/components/shared/layout/settings-page';
 import { StateBlock } from '@/components/shared/state-block';
@@ -26,11 +26,13 @@ export function SettingsScreen() {
   return <Settings tab={open} />;
 }
 
-// One page for every tab: the header and the tab list stay mounted, so the focus stays on the tab
-// that was chosen.
+// One page for every tab. Each tab is its own component around the page, so a tab change draws the
+// page again; the chosen tab takes the focus back (`focusTab`).
 function Settings({ tab }: { tab: Tab }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  // Each tab is its own component, so a new tab draws the page again: its tab takes the focus back.
+  const focusTab = (useLocation().state as { tabFocus?: boolean } | null)?.tabFocus === true;
   const { data: me } = useMe();
   const can = useCan();
   const settings = useSettings();
@@ -53,7 +55,8 @@ function Settings({ tab }: { tab: Tab }) {
       label={t('settings.tabs')}
       tabs={TABS.map((key) => ({ key, label: t(`settings.tab.${key}`) }))}
       tab={tab}
-      onTabChange={(next) => void navigate(`/settings/${next}`)}
+      onTabChange={(next) => void navigate(`/settings/${next}`, { state: { tabFocus: true } })}
+      focusTab={focusTab}
       save={save}
       saveShortcut
       onSubmit={onSubmit ?? ((event) => event.preventDefault())}

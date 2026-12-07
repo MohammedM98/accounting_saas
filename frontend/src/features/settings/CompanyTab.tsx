@@ -121,7 +121,7 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
               { label: label('timezone'), value: data.company.timezone, ltr: true },
             ]}
           />
-          <FormField name='company.base_currency_code' label={label('baseCurrency')} required hint={locked ? label('currencyLocked') : undefined} disabled={locked}>
+          <FormField name='company.base_currency_code' label={label('baseCurrency')} required hint={locked ? label('currencyLocked') : undefined}>
             {({ required, ...field }) => (
               <Controller
                 control={form.control}
