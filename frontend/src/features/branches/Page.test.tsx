@@ -168,7 +168,8 @@ describe('S1-11 Branches', () => {
     open();
     const ramallah = (await rowOf('رام الله'))!;
     expect(within(ramallah).getByText('معطَّل')).toBeInTheDocument();
-    expect(reads[0]).toBe('page=1&per_page=25&sort=code');
+    // The list's own read, whichever comes first with the shell's switch (filter[is_active]=1).
+    expect(reads.filter((query) => !query.includes('filter%5Bis_active%5D'))).toEqual(['page=1&per_page=25&sort=code']);
     await choose('رام الله', 'تفعيل');
     await waitFor(async () => expect(within((await rowOf('رام الله'))!).getByText('نشط')).toBeInTheDocument());
     expect(sent).toEqual(['activate 2']);
