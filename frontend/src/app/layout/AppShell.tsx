@@ -209,7 +209,7 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
   }
 
   const company = !me.user.is_platform_owner;
-  const lists_ = company ? { ...lists, branches: branches.data } : {};
+  const lists_: SwitchLists & { branches?: SwitchOption[] } = company ? { ...lists, branches: branches.data } : {};
   const switchProps = {
     userId: me.user.id,
     branches: lists_.branches,

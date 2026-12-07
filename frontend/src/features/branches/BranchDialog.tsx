@@ -76,8 +76,7 @@ export function BranchDialog({ branch, onClose }: { branch: Branch | undefined; 
       <Modal.Root open onOpenChange={(open) => !open && leave()}>
         <Modal.Content
           aria-describedby={undefined}
-          overlayClassName='max-md:p-0'
-          className='max-w-[480px] max-md:flex max-md:min-h-dvh max-md:max-w-none max-md:flex-col max-md:rounded-none'
+          fullOnPhone
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             if (opener?.isConnected) opener.focus();
@@ -87,17 +86,19 @@ export function BranchDialog({ branch, onClose }: { branch: Branch | undefined; 
         >
           <Modal.Header title={t(branch ? 'branches.form.editTitle' : 'branches.form.newTitle')} />
           <FormProvider {...form}>
-            <form id={FORM_ID} noValidate className='flex flex-col gap-4 p-5 max-md:flex-1' onSubmit={(event) => void submit(event)}>
-              {message}
-              <fieldset disabled={busy} className='contents'>
-                {text('code', { ltr: true, required: true })}
-                {text('name', { required: true })}
-                <FormField name='address' label={t('branches.form.address')}>
-                  {(props) => <Textarea.Root simple {...props} {...form.register('address')} rows={2} hasError={props['aria-invalid']} />}
-                </FormField>
-                {text('phone', { ltr: true, type: 'tel' })}
-              </fieldset>
-            </form>
+            <Modal.Body className='max-md:flex-1'>
+              <form id={FORM_ID} noValidate className='flex flex-col gap-4' onSubmit={(event) => void submit(event)}>
+                {message}
+                <fieldset disabled={busy} className='contents'>
+                  {text('code', { ltr: true, required: true })}
+                  {text('name', { required: true })}
+                  <FormField name='address' label={t('branches.form.address')}>
+                    {(props) => <Textarea.Root simple {...props} {...form.register('address')} rows={2} hasError={props['aria-invalid']} />}
+                  </FormField>
+                  {text('phone', { ltr: true, type: 'tel' })}
+                </fieldset>
+              </form>
+            </Modal.Body>
           </FormProvider>
           {/* The main action first, at the start side, then "إلغاء". */}
           <Modal.Footer>

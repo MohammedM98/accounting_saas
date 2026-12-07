@@ -37,16 +37,27 @@ const ModalContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     overlayClassName?: string;
     showClose?: boolean;
+    /** Below 768 px the dialog takes the whole screen (a dialog form, S1-11). */
+    fullOnPhone?: boolean;
   }
 >(
   (
-    { className, overlayClassName, children, showClose = true, ...rest },
+    {
+      className,
+      overlayClassName,
+      children,
+      showClose = true,
+      fullOnPhone = false,
+      ...rest
+    },
     forwardedRef,
   ) => {
     const { t } = useTranslation();
     return (
       <ModalPortal>
-        <ModalOverlay className={overlayClassName}>
+        <ModalOverlay
+          className={cn(fullOnPhone && 'max-md:p-0', overlayClassName)}
+        >
           <DialogPrimitive.Content
             ref={forwardedRef}
             className={cn(
@@ -59,6 +70,8 @@ const ModalContent = React.forwardRef<
               'data-[state=open]:animate-in data-[state=closed]:animate-out',
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
               'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+              fullOnPhone &&
+                'max-md:flex max-md:min-h-dvh max-md:max-w-none max-md:flex-col max-md:rounded-none',
               className,
             )}
             {...rest}
