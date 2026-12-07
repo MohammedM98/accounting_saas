@@ -134,7 +134,7 @@ describe('S1-13 Audit log', () => {
     // Decision 77: a document's history opens on the widest range the API allows.
     expect(q.get('filter[date_from]')).toBe(day(91));
     // The chip names the document and removes the filter.
-    const chip = screen.getByText('سجل المستند JV-2026-00012');
+    const chip = screen.getByText(/^سجل المستند \u2068?JV-2026-00012\u2069?$/u);
     fireEvent.click(within(chip.closest('[data-chip]') as HTMLElement).getByRole('button', { name: /إزالة/ }));
     await waitFor(() => expect(bodyRows(screen.getByRole('table', { name: 'سجل التدقيق' }))).toHaveLength(4));
     expect(reads.at(-1)!.get('filter[auditable_id]')).toBeNull();

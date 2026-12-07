@@ -19,6 +19,8 @@ export const STATUS_STATES = {
   record: ['active', 'inactive'],
   session: ['current'],
   two_factor: ['enabled', 'disabled'],
+  /** The 14 values of `audit_logs.event` (S1-13). */
+  audit_event: ['created', 'updated', 'deleted', 'posted', 'reversed', 'approved', 'locked', 'unlocked', 'closed', 'login', 'login_failed', 'logout', 'exported', 'imported'],
 } as const;
 
 export type StatusKind = keyof typeof STATUS_STATES;
@@ -54,6 +56,17 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   current: 'done',
   enabled: 'done',
   disabled: 'quiet',
+  // An audit event is a record of what happened, not a state to act on: quiet, but a failed sign-in,
+  // and the shared words keep the colour they have on the documents.
+  created: 'quiet',
+  updated: 'quiet',
+  deleted: 'quiet',
+  unlocked: 'quiet',
+  login: 'quiet',
+  login_failed: 'problem',
+  logout: 'quiet',
+  exported: 'quiet',
+  imported: 'quiet',
 };
 
 const LOOK = {

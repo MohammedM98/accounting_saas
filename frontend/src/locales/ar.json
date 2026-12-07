@@ -1674,6 +1674,22 @@
     "two_factor": {
       "enabled": "مفعّل",
       "disabled": "غير مفعّل"
+    },
+    "audit_event": {
+      "created": "إنشاء",
+      "updated": "تعديل",
+      "deleted": "حذف",
+      "posted": "ترحيل",
+      "reversed": "عكس",
+      "approved": "اعتماد",
+      "locked": "إقفال",
+      "unlocked": "فتح",
+      "closed": "إغلاق",
+      "login": "تسجيل دخول",
+      "login_failed": "دخول فاشل",
+      "logout": "تسجيل خروج",
+      "exported": "تصدير",
+      "imported": "استيراد"
     }
   },
   "confirm": {
@@ -1730,7 +1746,8 @@
       "deleted": "حُذفت {{count}} مسودة",
       "report": "تمّ {{done}}، وتعذّر {{failed}}",
       "failed": "تعذّر تنفيذ الإجراء. أعد المحاولة"
-    }
+    },
+    "refused": "صحّح التصفية أعلاه لعرض القائمة"
   },
   "filters": {
     "label": "تصفية",
@@ -2029,6 +2046,103 @@
       "ownFirst": "فعّله لحسابك أولاً من",
       "ownLink": "التحقق الثنائي",
       "branchError": "تعذّر تحميل الفروع"
+    }
+  },
+  "auditLog": {
+    "title": "سجل التدقيق",
+    "line": "السجل لا يُعدَّل ولا يُحذف",
+    "caption": "سجل التدقيق",
+    "time": "الوقت",
+    "user": "المستخدم",
+    "event": "الحدث",
+    "type": "نوع السجل",
+    "record": "السجل",
+    "ip": "عنوان IP",
+    "system": "النظام",
+    "range": "الفترة",
+    "chip": "سجل المستند ⁨{{label}}⁩",
+    "chipOf": "سجل {{type}} رقم ⁨{{id}}⁩",
+    "removeChip": "إزالة تصفية المستند",
+    "empty": "لا أحداث في هذه الفترة",
+    "widen": "توسيع الفترة",
+    "view": {
+      "label": "التغييرات",
+      "field": "الحقل",
+      "before": "قبل",
+      "after": "بعد",
+      "browser": "المتصفح",
+      "none": "لا قيم مسجّلة لهذا الحدث",
+      "yes": "نعم",
+      "no": "لا",
+      "title": "{{event}} · {{time}}"
+    },
+    "types": {
+      "tenants": "الشركة",
+      "users": "مستخدم",
+      "branches": "فرع",
+      "roles": "دور",
+      "permissions": "صلاحية",
+      "tenant_settings": "إعداد",
+      "document_sequences": "ترقيم",
+      "attachments": "مرفق",
+      "subscriptions": "اشتراك",
+      "currencies": "عملة",
+      "exchange_rates": "سعر صرف",
+      "fiscal_years": "سنة مالية",
+      "periods": "فترة",
+      "accounts": "حساب",
+      "cost_centers": "مركز تكلفة",
+      "journal_entries": "قيد يومية",
+      "journal_lines": "سطر قيد",
+      "taxes": "ضريبة",
+      "partners": "عميل أو مورد",
+      "cash_accounts": "صندوق أو حساب بنكي",
+      "invoices": "فاتورة",
+      "invoice_items": "سطر فاتورة",
+      "vouchers": "سند",
+      "voucher_allocations": "تخصيص سند",
+      "cheques": "شيك",
+      "cheque_events": "حركة شيك"
+    },
+    "actions": {
+      "password_changed": "تغيير كلمة المرور",
+      "password_reset": "إعادة تعيين كلمة المرور",
+      "two_factor_on": "تفعيل التحقق الثنائي",
+      "two_factor_off": "إيقاف التحقق الثنائي",
+      "recovery_codes_regenerated": "إنشاء رموز استرداد جديدة"
+    },
+    "fields": {
+      "action": "الإجراء",
+      "name": "الاسم",
+      "name_ar": "الاسم",
+      "legal_name": "الاسم القانوني",
+      "tax_number": "الرقم الضريبي",
+      "base_currency_code": "عملة الأساس",
+      "country_code": "الدولة",
+      "timezone": "المنطقة الزمنية",
+      "email": "البريد الإلكتروني",
+      "phone": "الهاتف",
+      "address": "العنوان",
+      "code": "الرمز",
+      "is_active": "نشط",
+      "is_default": "الافتراضي",
+      "is_base": "عملة الأساس",
+      "is_owner": "مالك الشركة",
+      "branch_id": "الفرع",
+      "role_id": "الدور",
+      "email_verified_at": "تأكيد البريد",
+      "key": "الإعداد",
+      "value": "القيمة",
+      "status": "الحالة",
+      "description": "الوصف",
+      "number": "الرقم",
+      "ability": "الصلاحية",
+      "prefix": "البادئة",
+      "series": "السلسلة",
+      "padding": "عدد الخانات",
+      "document_type": "نوع المستند",
+      "decimal_places": "المنازل العشرية",
+      "symbol": "الرمز المختصر"
     }
   }
 }

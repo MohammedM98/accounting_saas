@@ -31,3 +31,11 @@ export function formatMoment(moment: string): string {
   const part = Object.fromEntries(hebron.formatToParts(time).map((p) => [p.type, p.value]));
   return `${part.day}/${part.month}/${part.year} ${part.hour}:${part.minute}`;
 }
+
+/** The last `count` days ending today in `timeZone`, both ends counted, as `YYYY-MM-DD` (a default filter range). */
+export function lastDays(count: number, timeZone: string): { from: string; to: string } {
+  const to = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const start = new Date(`${to}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - (count - 1));
+  return { from: start.toISOString().slice(0, 10), to };
+}
