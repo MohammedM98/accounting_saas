@@ -54,7 +54,7 @@ test('F2 registers a company and lands signed in', async ({ page }) => {
   const email = emailOf('f2');
   await register(page, email);
 
-  await expect(page.getByText('تم إنشاء الشركة')).toBeVisible();
+  await expect(page.getByText('تم إنشاء الشركة', { exact: true })).toBeVisible();
   await expect(page.getByText('لم يُؤكَّد بريدك الإلكتروني بعد')).toBeVisible();
   await expect(page.getByText('شركة الأمل للتجارة').first()).toBeVisible();
   await expectNoHorizontalScroll(page);
