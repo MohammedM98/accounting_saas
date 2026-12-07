@@ -71,6 +71,9 @@ it('signs in with the right email and password: two_factor false, last_login_at 
 
     expect(stored($sami)->last_login_at?->toDateTimeString())->toBe('2026-12-03 10:00:00')
         ->and(Auth::guard('web')->id())->toBe($sami->id);
+    // S1-01: one login row with the IP (SB-11).
+    $login = DB::table('audit_logs')->where('event', 'login')->sole(); // exactly one
+    expect($login->user_id)->toBe($sami->id)->and($login->ip_address)->toBe('127.0.0.1');
     getJson('/api/v1/test/context')->assertOk()->assertExactJson(['data' => ['tenant_id' => $sami->tenant_id]]);
     getJson('/api/v1/me')->assertOk()->assertJsonPath('data.company.name', 'شركة الأمل للتجارة')
         ->assertJsonPath('data.user.id', $sami->id);

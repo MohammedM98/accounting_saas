@@ -4,6 +4,7 @@ namespace App\Modules\Core\Services;
 
 use App\Modules\Core\Enums\TenantStatus;
 use App\Modules\Core\Models\User;
+use App\Support\AuditLogger;
 use App\Support\Exceptions\ApiException;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -20,7 +21,8 @@ use SensitiveParameter;
  * refused before the password is checked, so it neither counts nor lengthens, and once it has ended
  * the count starts again from zero (decision 47). With two-factor on,
  * the right password keeps a pending sign-in in the session and the challenge finishes it; a wrong
- * code is a failure like a wrong password (decisions 49 and 53).
+ * code is a failure like a wrong password (decisions 49 and 53). Every refused attempt writes
+ * login_failed, a finished sign-in login and a sign-out logout (SB-11, docs/packages/PK-03.md section 1).
  */
 final class SignInService
 {
@@ -36,7 +38,7 @@ final class SignInService
     /** A hash checked for an unknown email, so the answer takes as long as for a known one. */
     private static ?string $unknown = null;
 
-    public function __construct(private readonly TwoFactorService $twoFactor) {}
+    public function __construct(private readonly TwoFactorService $twoFactor, private readonly AuditLogger $audit) {}
 
     public function attempt(string $email, #[SensitiveParameter] string $password, bool $remember): SignInResult
     {
@@ -64,16 +66,22 @@ final class SignInService
             // As slow as a known email. After the transaction: the empty read locked a gap of the email
             // index, which would keep a registration with a nearby email waiting while this hashes.
             Hash::check($password, self::$unknown ??= Hash::make(Str::random(40)));
+            $this->audit->securityEvent('login_failed', null, ['email' => Str::lower($email)]);
         }
 
         if ($user !== null && $outcome === 'locked') {
             $this->refuseLocked($user);
         }
         // After the right password, a switched-off user and a blocked company are refused without counting.
-        if ($user === null || $outcome !== 'right' || ! $user->is_active) {
+        if ($user === null || $outcome !== 'right') {
+            throw $this->invalidCredentials(); // logged above, or by countFailure
+        }
+        if (! $user->is_active) {
+            $this->failed($user);
             throw $this->invalidCredentials();
         }
         if ($this->companyBlocked($user)) {
+            $this->failed($user);
             throw new ApiException('company_blocked', 403);
         }
 
@@ -126,12 +134,18 @@ final class SignInService
         });
 
         if ($user === null || $outcome === 'gone') {
+            if ($user !== null) {
+                $this->failed($user); // switched off, two-factor or password changed since the password step
+            }
             $session->forget(self::PENDING);
             throw new ApiException('unauthenticated', 401);
         }
+        if ($outcome === 'blocked') {
+            $this->failed($user);
+            throw new ApiException('company_blocked', 403);
+        }
         match ($outcome) {
             'locked' => $this->refuseLocked($user),
-            'blocked' => throw new ApiException('company_blocked', 403),
             'wrong' => throw TwoFactorService::invalid($recovery !== null ? 'recovery_code' : 'code'),
             default => null,
         };
@@ -142,6 +156,10 @@ final class SignInService
     /** Ends the session: the user is signed out, the session's data and its CSRF token are replaced. */
     public function signOut(): void
     {
+        $user = $this->guard()->user();
+        if ($user instanceof User) {
+            $this->audit->securityEvent('logout', $user);
+        }
         $this->guard()->logout();
         if (request()->hasSession()) {
             request()->session()->invalidate();
@@ -155,10 +173,13 @@ final class SignInService
      */
     public function checkCurrentPassword(User $user, #[SensitiveParameter] string $password): bool
     {
-        return DB::transaction(function () use ($user, $password): bool {
+        $locked = null;
+        $right = DB::transaction(function () use ($user, $password, &$locked): bool {
             $row = User::forSignIn()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             if ($row->locked_until?->isFuture()) {
-                $this->refuseLocked($row);
+                $locked = $row;
+
+                return false;
             }
             if (Hash::check($password, $row->getAuthPassword())) {
                 return true;
@@ -167,13 +188,23 @@ final class SignInService
 
             return false;
         });
+        if ($locked !== null) {
+            $this->refuseLocked($locked); // after the transaction, so its login_failed row stays
+        }
+
+        return $right;
     }
 
     /** Signs $user in: the counts reset, last_login_at written, the session regenerated. */
     private function finish(User $user, bool $remember): void
     {
         $guard = $this->guard();
-        $this->writeOwnRow($user, ['failed_login_count' => 0, 'locked_until' => null, 'last_login_at' => now()]);
+        DB::transaction(function () use ($user): void {
+            $this->writeOwnRow($user, ['failed_login_count' => 0, 'locked_until' => null, 'last_login_at' => now()]);
+            // Committed with the counters before the session is started: a session store failing
+            // after it leaves a login row for a sign-in whose password or code was right.
+            $this->audit->securityEvent('login', $user);
+        });
         $guard->login($user, $remember);
         if (! $remember) {
             // A remember-me cookie left by an earlier user of this browser must not sign them back in later.
@@ -216,9 +247,10 @@ final class SignInService
         return $user->tenant_id !== null && $user->tenant()->first()?->status === TenantStatus::Suspended;
     }
 
-    /** 429 account_locked, with the seconds left in Retry-After, as a limiter answers. */
+    /** 429 account_locked, with the seconds left in Retry-After, as a limiter answers; logged as login_failed. */
     private function refuseLocked(User $user): never
     {
+        $this->failed($user);
         $seconds = (int) ceil(now()->diffInSeconds($user->locked_until, true));
         throw new HttpResponseException((new ApiException('account_locked', 429))->render()->header('Retry-After', (string) $seconds));
     }
@@ -237,6 +269,13 @@ final class SignInService
         User::withoutTimestamps(fn () => User::forSignIn()->whereKey($user->id)
             ->where('failed_login_count', '>=', self::MAX_FAILURES)
             ->update(['locked_until' => now()->addMinutes(self::LOCK_MINUTES)]));
+        $this->failed($user); // in the caller's transaction, which commits before the refusal is thrown
+    }
+
+    /** The login_failed row of a refused attempt of $user, with the email tried (their own). */
+    private function failed(User $user): void
+    {
+        $this->audit->securityEvent('login_failed', $user, ['email' => $user->email]);
     }
 
     /** @param  array<string, mixed>  $values  written to the user's own row, without touching updated_at */

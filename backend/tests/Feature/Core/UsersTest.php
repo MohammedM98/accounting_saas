@@ -325,7 +325,11 @@ it('Given valid values, when the owner saves a new user, then the answer is 201,
         ->and(array_column(signedAs($owner)->getJson('/api/v1/users')->json('data'), 'name'))->toContain('ليلى حداد');
     // On sign-in her abilities are the accountant column of C5 (docs/packages/PK-02.md section 2).
     expect(signedAs($layla)->getJson('/api/v1/me')->assertOk()->json('data.abilities'))->toBe(Abilities::forRole('accountant'));
-    // The audit row of SB-11 and R-11 is PK-03's.
+    // Its created row (R-11, SB-11) is written as the owner and holds no password, hash or two-factor secret.
+    $row = DB::table('audit_logs')->where('event', 'created')->where('auditable_type', 'users')->where('auditable_id', $layla->id)->sole();
+    expect($row->user_id)->toBe($owner->id)->and($row->new_values)->toContain('ليلى حداد')
+        ->and($row->new_values)->not->toContain('password')->and($row->new_values)->not->toContain('Layla-Pass-2026')
+        ->and($row->new_values)->not->toContain('$2y$');
 });
 
 it('refuses a missing or wrong field with validation_failed and a weak password with password_weak', function () {
