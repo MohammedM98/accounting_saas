@@ -93,7 +93,7 @@ function lastLogId(): int
     return (int) DB::table('audit_logs')->max('id');
 }
 
-/** @return list<array{event: string, auditable_type: string, old_values: mixed, new_values: mixed}> the audit rows after row $after */
+/** @return array<int, array<string, mixed>> the audit rows written after row $after */
 function logsAfter(int $after): array
 {
     return DB::table('audit_logs')->where('id', '>', $after)->orderBy('id')->get()
@@ -101,7 +101,11 @@ function logsAfter(int $after): array
             'old_values' => json_decode($row->old_values ?? 'null', true), 'new_values' => json_decode($row->new_values ?? 'null', true)])->all();
 }
 
-/** The answer of a refusal with validation_failed on $field alone. */
+/**
+ * The answer of a refusal with validation_failed on $field alone.
+ *
+ * @param  TestResponse<Response>  $response
+ */
 function refusedOn(TestResponse $response, string $field): void
 {
     $response->assertStatus(422)->assertJsonPath('code', 'validation_failed');
@@ -223,8 +227,8 @@ it('Given branch B is made the default, when the list reloads, then only B has t
 
     call($owner, 'POST', "/api/v1/branches/{$b->id}/make-default")->assertOk();
 
-    $rows = collect(call($owner, 'GET', '/api/v1/branches')->assertOk()->json('data'));
-    expect($rows->where('is_default', true)->pluck('id')->all())->toBe([$b->id])
+    $rows = (array) call($owner, 'GET', '/api/v1/branches')->assertOk()->json('data');
+    expect(array_column(array_filter($rows, fn (array $row) => $row['is_default']), 'id'))->toBe([$b->id])
         ->and(defaultSetting($owner))->toBe($b->id)
         // One row per change: the old default cleared, the new one set, the setting moved (R-11).
         ->and(array_map(fn (array $log) => [$log['auditable_type'], $log['old_values'], $log['new_values']], logsAfter($before)))->toBe([
