@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Services;
 
 use App\Modules\Core\Models\User;
+use App\Support\AuditLogger;
 use App\Support\Exceptions\ApiException;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -31,7 +32,7 @@ final class TwoFactorService
 
     private const STEP_SECONDS = 30;
 
-    public function __construct(private readonly Google2FA $google2fa) {}
+    public function __construct(private readonly Google2FA $google2fa, private readonly AuditLogger $audit) {}
 
     /**
      * A new unconfirmed secret, replacing an earlier unconfirmed one. Refused while two-factor is on.
@@ -71,6 +72,7 @@ final class TwoFactorService
             }
             $codes = $this->newCodes();
             $this->write($row, ['two_factor_recovery_codes' => json_encode($codes), 'two_factor_confirmed_at' => now()]);
+            $this->audit->securityEvent('updated', $row, ['action' => 'two_factor_on']);
 
             return $codes;
         });
@@ -90,6 +92,7 @@ final class TwoFactorService
             }
             $codes = $this->newCodes();
             $this->write($row, ['two_factor_recovery_codes' => json_encode($codes)]);
+            $this->audit->securityEvent('updated', $row, ['action' => 'recovery_codes_regenerated']);
 
             return $codes;
         });
@@ -98,8 +101,11 @@ final class TwoFactorService
     /** Clears the three two-factor columns. */
     public function disable(User $user): void
     {
-        DB::transaction(fn () => $this->write($this->lock($user),
-            ['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null]));
+        DB::transaction(function () use ($user): void {
+            $row = $this->lock($user);
+            $this->write($row, ['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null]);
+            $this->audit->securityEvent('updated', $row, ['action' => 'two_factor_off']);
+        });
     }
 
     /**

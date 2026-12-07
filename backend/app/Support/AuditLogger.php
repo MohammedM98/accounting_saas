@@ -39,15 +39,16 @@ final class AuditLogger
     }
 
     /**
-     * A security event (login, login_failed, logout, updated with an action) of $user, who is also
-     * the row's user; null for a failed sign-in of an unknown email. Wired by PK-03-P3-02.
+     * A security event (login, login_failed, logout, updated with an action) about $user; null for a
+     * failed sign-in of an unknown email. The row's user is who acts: the route's signed-in user (the
+     * owner resetting another user's two-factor), else $user (a sign-in, on a public route).
      *
      * @param  array<string, mixed>  $values  the new values, such as ['action' => 'password_changed'] or the email tried
      */
     public function securityEvent(string $event, ?User $user, array $values = []): AuditLog
     {
         // The user's company, never the current one: the platform owner and an unknown email have none.
-        return $this->write($user?->tenant_id, $user, $event, $user, null, $values === [] ? null : $values);
+        return $this->write($user?->tenant_id, $this->routeUser() ?? $user, $event, $user, null, $values === [] ? null : $values);
     }
 
     /**

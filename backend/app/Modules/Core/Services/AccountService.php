@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Services;
 
 use App\Modules\Core\Models\User;
+use App\Support\AuditLogger;
 use Illuminate\Support\Facades\DB;
 use SensitiveParameter;
 
@@ -13,14 +14,21 @@ use SensitiveParameter;
  */
 final class AccountService
 {
-    public function __construct(private readonly SessionTerminator $sessions) {}
+    public function __construct(private readonly SessionTerminator $sessions, private readonly AuditLogger $audit) {}
 
     /** @param  array{name: string, phone?: ?string}  $data */
     public function updateProfile(User $user, array $data): User
     {
         // A phone left out of the body keeps the stored one; a null phone clears it.
         $values = array_intersect_key($data, ['name' => true, 'phone' => true]);
-        DB::transaction(fn () => User::forSignIn()->whereKey($user->id)->update($values));
+        DB::transaction(function () use ($user, $values): void {
+            User::forSignIn()->whereKey($user->id)->update($values);
+            // Written through a query, so no model event: the row of what changed is written here (R-11).
+            $changed = array_filter($values, fn ($value, $key) => $value !== $user->getAttribute($key), ARRAY_FILTER_USE_BOTH);
+            if ($changed !== []) {
+                $this->audit->log('updated', $user, $user->only(array_keys($changed)), $changed);
+            }
+        });
 
         return $user->forceFill($values);
     }
@@ -35,6 +43,7 @@ final class AccountService
         DB::transaction(function () use ($user, $password): void {
             $user->forceFill(['password' => $password]); // hashed by the model's cast
             User::forSignIn()->whereKey($user->id)->update(['password' => $user->getAuthPassword()]);
+            $this->audit->securityEvent('updated', $user, ['action' => 'password_changed']);
 
             $current = SessionTerminator::currentId();
             $current !== null ? $this->sessions->endOthers($user, $current) : $this->sessions->endAll($user);

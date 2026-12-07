@@ -5,6 +5,7 @@ namespace App\Modules\Core\Services;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Notifications\VerifyEmail;
+use App\Support\AuditLogger;
 use App\Support\Exceptions\ApiException;
 use App\Support\PlanLimits;
 use Closure;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class UserService
 {
-    public function __construct(private readonly PlanLimits $limits, private readonly SessionTerminator $sessions) {}
+    public function __construct(private readonly PlanLimits $limits, private readonly SessionTerminator $sessions, private readonly AuditLogger $audit) {}
 
     /**
      * A page of the company's users. $namesOnly (audit.view without users.manage) searches the name alone.
@@ -74,6 +75,8 @@ final class UserService
             $user->save();
 
             if ($newPassword) {
+                // Audited leaves the password out; the change is its own action and row (SB-11).
+                $this->audit->securityEvent('updated', $user, ['action' => 'password_changed']);
                 $this->sessions->endAll($user); // never the caller's own row (decision 62)
             }
 
@@ -131,6 +134,7 @@ final class UserService
         return $this->write(function () use ($user): User {
             $this->lockUsers();
             $user->refresh()->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+            $this->audit->securityEvent('updated', $user, ['action' => 'two_factor_off']); // the save itself writes no row
             $this->sessions->endAll($user);
 
             return $user;

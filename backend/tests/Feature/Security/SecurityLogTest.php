@@ -360,7 +360,7 @@ it('the own profile and the email link each write one updated row', function () 
     setOwnRow($huda, ['email_verified_at' => null]);
     $link = URL::temporarySignedRoute('verification.verify', now()->addMinutes(60), ['id' => $huda->id, 'hash' => sha1($huda->email)]);
     $after = lastLogId();
-    browser()->send('GET', $link)->assertOk();
+    browser()->send('GET', $link)->assertRedirect(Browser::frontend().'/?verified=1');
     $row = oneRowAfter($after);
     expect($row)->toMatchArray(['event' => 'updated', 'tenant_id' => $owner->tenant_id, 'user_id' => null,
         'auditable_type' => 'users', 'auditable_id' => $huda->id])
@@ -369,7 +369,7 @@ it('the own profile and the email link each write one updated row', function () 
 
     // A second click keeps the first time and writes nothing.
     $after = lastLogId();
-    browser()->send('GET', $link)->assertOk();
+    browser()->send('GET', $link)->assertRedirect(Browser::frontend().'/?verified=1');
     expect(rowsAfter($after))->toBe([]);
 });
 

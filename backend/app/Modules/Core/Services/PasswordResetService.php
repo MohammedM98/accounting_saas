@@ -5,6 +5,7 @@ namespace App\Modules\Core\Services;
 use App\Modules\Core\Jobs\SendPasswordResetLink;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Notifications\ResetPassword;
+use App\Support\AuditLogger;
 use App\Support\Exceptions\ApiException;
 use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Auth\Passwords\TokenRepositoryInterface;
@@ -25,7 +26,7 @@ final class PasswordResetService
     /** The hash a token is checked against when the email has no link, so every reset checks one hash. */
     private static ?string $unknown = null;
 
-    public function __construct(private readonly SessionTerminator $sessions) {}
+    public function __construct(private readonly SessionTerminator $sessions, private readonly AuditLogger $audit) {}
 
     /**
      * Queues the lookup, the token and the email, so neither the answer nor its time says whether
@@ -52,7 +53,7 @@ final class PasswordResetService
      * Sets the password with a token less than 60 minutes old, once, under the user's row lock so one
      * token sent twice at the same moment passes once; then ends every session (and remember-me) and
      * clears the lockout. A wrong, used or expired token, an unknown email or a switched-off user is
-     * validation_failed on token (screens S1, point 4). The audit row of SB-11 joins this transaction in PK-03.
+     * validation_failed on token (screens S1, point 4). Its SB-11 audit row is written in the same transaction.
      */
     public function reset(#[SensitiveParameter] string $token, string $email, #[SensitiveParameter] string $password): void
     {
@@ -71,6 +72,7 @@ final class PasswordResetService
             User::forSignIn()->whereKey($user->id)->update(['password' => Hash::make($password), 'failed_login_count' => 0, 'locked_until' => null]);
             $this->tokens()->delete($user);
             $this->sessions->endAll($user);
+            $this->audit->securityEvent('updated', $user, ['action' => 'password_reset']);
 
             return true;
         });
