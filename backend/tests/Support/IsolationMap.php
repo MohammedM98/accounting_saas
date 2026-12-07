@@ -2,13 +2,19 @@
 
 namespace Tests\Support;
 
+use App\Modules\Core\Models\DocumentSequence;
 use App\Modules\Core\Models\Role;
+use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\LogoService;
 use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
+use App\Support\DocumentSequences;
 use App\Support\TenantContext;
 use Closure;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use LogicException;
 use PragmaRX\Google2FA\Google2FA;
@@ -91,7 +97,54 @@ final class IsolationMap
             'GET /api/v1/settings' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.settings.default_branch_id') === $c->b->branch_id),
             'PUT /api/v1/settings' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.settings.default_branch_id') === $c->b->branch_id
                 && $r->json('data.settings.company_phone') === '022951234', ['settings' => ['company_phone' => '022951234']]),
+            // PK-03: the logo takes no id. B uploads and removes its own; with no logo of its own, B finds none, though A has one.
+            'POST /api/v1/settings/logo' => function (TwoCompanies $c) {
+                Storage::fake('local');
+                $logoOfB = fn () => app(TenantContext::class)->run((int) $c->b->tenant_id, fn () => TenantSetting::valueOf('logo_path'));
+
+                return self::own(fn (TestResponse $r) => $r->json() === ['data' => ['logo_url' => '/api/v1/settings/logo']]
+                    && str_starts_with((string) $logoOfB(), "tenants/{$c->b->tenant_id}/"), ['file' => self::png()]);
+            },
+            'GET /api/v1/settings/logo' => function (TwoCompanies $c) {
+                Storage::fake('local');
+                self::logoOf($c->a, true);
+                self::logoOf($c->b, false);
+
+                return self::notFound([]);
+            },
+            'DELETE /api/v1/settings/logo' => function (TwoCompanies $c) {
+                Storage::fake('local');
+                self::logoOf($c->a, true);
+                self::logoOf($c->b, true);
+
+                return self::own(fn (TestResponse $r) => $r->json() === ['data' => ['logo_url' => null]]);
+            },
+            // PK-03: the numbering of this year, B's seven rows only.
+            'GET /api/v1/document-sequences' => function (TwoCompanies $c) {
+                $year = now('Asia/Hebron')->format('Y');
+                $c->inA(fn () => DB::transaction(fn () => app(DocumentSequences::class)->createForYear($year)));
+                $ids = app(TenantContext::class)->run((int) $c->b->tenant_id, fn () => DB::transaction(function () use ($year) {
+                    app(DocumentSequences::class)->createForYear($year);
+
+                    return DocumentSequence::query()->orderBy('id')->pluck('id')->all();
+                }));
+
+                return self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id') === $ids);
+            },
         ];
+    }
+
+    /** A 1×1 PNG upload, a real image. */
+    public static function png(): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent('logo.png', (string) base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+    }
+
+    /** Gives $user's company a logo, or none, whatever an earlier line left; the line fakes the private disk first. */
+    public static function logoOf(User $user, bool $has): void
+    {
+        app(TenantContext::class)->run((int) $user->tenant_id, fn () => $has ? app(LogoService::class)->store(self::png()) : app(LogoService::class)->delete());
     }
 
     /** Turns two-factor on for $user, whatever an earlier line left. */
