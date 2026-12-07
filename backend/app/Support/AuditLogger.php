@@ -46,9 +46,8 @@ final class AuditLogger
      */
     public function securityEvent(string $event, ?User $user, array $values = []): AuditLog
     {
-        $tenantId = $user !== null ? $user->tenant_id : ($this->context->has() ? $this->context->id() : null);
-
-        return $this->write($tenantId, $user, $event, $user, null, $values === [] ? null : $values);
+        // The user's company, never the current one: the platform owner and an unknown email have none.
+        return $this->write($user?->tenant_id, $user, $event, $user, null, $values === [] ? null : $values);
     }
 
     /**
@@ -58,7 +57,9 @@ final class AuditLogger
     private function write(?int $tenantId, ?User $user, string $event, ?Model $record, ?array $old, ?array $new): AuditLog
     {
         $request = request();
-        $http = $request->route() !== null; // the console and a queued job have no route: no IP, no user agent
+        // The console and a queued job have no route: no IP, no user agent. A job run on the sync queue or
+        // Artisan::call inside a request still sees the request's route, and takes its IP and user agent.
+        $http = $request->route() !== null;
         $agent = $http ? $request->userAgent() : null;
 
         $attributes = [
@@ -73,9 +74,21 @@ final class AuditLogger
             'user_agent' => $agent === null ? null : mb_substr($agent, 0, 255),
         ];
 
-        return $tenantId === null
-            ? AuditLog::writeWithoutCompany($attributes)
-            : $this->context->run($tenantId, fn (): AuditLog => AuditLog::create($attributes));
+        if ($tenantId !== null) {
+            return $this->context->run($tenantId, fn (): AuditLog => AuditLog::create($attributes));
+        }
+
+        // A row with no company is written as no company, even inside a company's context (a platform
+        // owner's action on a company, PK-10), so the log never refuses the action it records.
+        $before = $this->context->has() ? $this->context->id() : null;
+        $this->context->clear();
+        try {
+            return AuditLog::writeWithoutCompany($attributes);
+        } finally {
+            if ($before !== null) {
+                $this->context->set($before);
+            }
+        }
     }
 
     /**

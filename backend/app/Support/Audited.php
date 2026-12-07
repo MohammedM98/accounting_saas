@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use BackedEnum;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -22,11 +24,11 @@ trait Audited
 
         static::updated(function (Model $model): void {
             /** @var Model&self $model */
-            $keys = array_values(array_filter(array_keys($model->getChanges()),
-                fn (string $key): bool => json_encode(self::normalised($model->getOriginal($key))) !== json_encode(self::normalised($model->getAttribute($key)))));
-            $new = $model->auditValues($keys, false);
-            if ($new !== []) {
-                app(AuditLogger::class)->log('updated', $model, $model->auditValues(array_keys($new), true), $new);
+            // The skipped columns are dropped before they are read: an encrypted secret is never decrypted here.
+            $keys = array_values(array_filter(array_keys($model->auditValues(array_keys($model->getChanges()), null)),
+                fn (string $key): bool => self::normalised($model->getOriginal($key)) !== self::normalised($model->getAttribute($key))));
+            if ($keys !== []) {
+                app(AuditLogger::class)->log('updated', $model, $model->auditValues($keys, true), $model->auditValues($keys, false));
             }
         });
 
@@ -37,29 +39,41 @@ trait Audited
     }
 
     /**
-     * The values of $keys as the model reads them (casts applied), without the columns never logged.
+     * The values of $keys as the model reads them (casts applied: the original ones, or the current
+     * ones), without the columns never logged; with $original null, the kept keys only, nothing read.
      *
      * @param  list<string>  $keys
      * @return array<string, mixed>
      */
-    private function auditValues(array $keys, bool $original): array
+    private function auditValues(array $keys, ?bool $original): array
     {
         $skip = [$this->getCreatedAtColumn(), $this->getUpdatedAtColumn(), ...AuditLogger::SECRETS,
             ...(property_exists($this, 'auditExcept') ? $this->auditExcept : [])];
         $values = [];
         foreach (array_diff($keys, $skip) as $key) {
-            $values[$key] = $original ? $this->getOriginal($key) : $this->getAttribute($key);
+            $values[$key] = match ($original) {
+                null => null,
+                true => $this->getOriginal($key),
+                false => $this->getAttribute($key),
+            };
         }
 
         return $values;
     }
 
     /**
-     * A JSON object's keys sorted at every level, so key order is no change; a list keeps its order.
-     * Compared as JSON, so a date read twice is the same date.
+     * A value as compared for a change: a JSON object's keys sorted at every level (key order is no
+     * change, a list keeps its order), a date as its moment, an enum as its value. Any other object
+     * stays itself, so it always counts as changed.
      */
     private static function normalised(mixed $value): mixed
     {
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('Y-m-d H:i:s.u e');
+        }
+        if ($value instanceof BackedEnum) {
+            return $value->value;
+        }
         if (! is_array($value)) {
             return $value;
         }

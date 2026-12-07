@@ -180,6 +180,34 @@ it('R-11 a write on a signed-in route names its user, the IP and the user agent'
         ->and($logs[0]['new_values'])->not->toHaveKey('password');
 });
 
+it('R-11 a row names its user only when the user is of the row\'s company, and a platform owner\'s event has no company (decision 66)', function () {
+    $a = Tenant::factory()->create();
+    $b = Tenant::factory()->create();
+    $branch = asCompany($a, fn () => Branch::create(['code' => 'RAM', 'name' => 'رام الله']));
+    $rami = asCompany($b, fn () => User::factory()->create());
+    DB::table('users')->insert(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner', 'email' => 'owner@platform.test', 'password' => 'x']);
+    $owner = User::forSignIn()->where('email', 'owner@platform.test')->sole();
+    $before = lastLogId();
+
+    // A user of company B, and then the platform owner, signed in while a row of company A is written: no user, the row still written.
+    foreach ([$rami, $owner] as $user) {
+        Auth::guard('sanctum')->setUser($user);
+        asCompany($a, fn () => app(AuditLogger::class)->log('updated', $branch, ['name' => 'رام الله'], ['name' => 'فرع رام الله']));
+    }
+    // The platform owner's own event inside company A's context: a row with no company, and the context is put back.
+    asCompany($a, function () use ($owner, $a) {
+        app(AuditLogger::class)->securityEvent('updated', $owner, ['action' => 'password_changed']);
+        expect(app(TenantContext::class)->id())->toBe($a->id);
+    });
+
+    $logs = logsAfter($before);
+    expect($logs)->toHaveCount(3)
+        ->and(array_column($logs, 'tenant_id'))->toBe([$a->id, $a->id, null])
+        ->and(array_column($logs, 'user_id'))->toBe([null, null, $owner->id])
+        ->and($logs[2])->toMatchArray(['event' => 'updated', 'auditable_type' => 'users', 'auditable_id' => $owner->id,
+            'new_values' => ['action' => 'password_changed']]);
+});
+
 it('R-11 a role change writes role_id old and new and no other column', function () {
     $a = Tenant::factory()->create();
 
