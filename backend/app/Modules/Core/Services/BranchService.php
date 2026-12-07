@@ -64,7 +64,7 @@ final class BranchService
     {
         return $this->write(function () use ($branch, $data): Branch {
             $this->lockBranches();
-            $branch->refresh()->update($data);
+            $branch->refresh()->update($data + ['address' => null, 'phone' => null]); // the form's whole body (PUT)
 
             return $branch;
         });
@@ -84,8 +84,7 @@ final class BranchService
             // The old default first: the unique key (tenant_id, default_marker) allows one at a time.
             $locked->first(fn (Branch $row) => $row->is_default)?->update(['is_default' => false]);
             $branch->update(['is_default' => true]);
-            $setting = TenantSetting::query()->where('key', 'default_branch_id')->first() ?? new TenantSetting(['key' => 'default_branch_id']);
-            $setting->fill(['value' => $branch->id])->save();
+            TenantSetting::updateOrCreate(['key' => 'default_branch_id'], ['value' => $branch->id]);
 
             return $branch;
         });
@@ -128,7 +127,7 @@ final class BranchService
 
     /**
      * Runs $write in one transaction. Two saves of one new code at once both pass the form's check;
-     * the unique key refuses one, with the form's answer.
+     * the unique key refuses one, with the form's answer and message.
      *
      * @param  Closure(): Branch  $write
      */
@@ -140,7 +139,7 @@ final class BranchService
             if (! str_contains($e->getMessage(), 'branches_tenant_id_code_unique')) {
                 throw $e;
             }
-            throw new ApiException('validation_failed', 422, ['code' => [__('errors.validation_failed', [], 'ar')]]);
+            throw new ApiException('validation_failed', 422, ['code' => [__('validation.unique', ['attribute' => 'code'])]]);
         }
     }
 

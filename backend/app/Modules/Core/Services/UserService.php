@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Services;
 
+use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Notifications\VerifyEmail;
@@ -54,6 +55,7 @@ final class UserService
             $this->limits->assertCanAddUser();
             $user = new User($data);
             $user->is_active = true; // the column's default, set so the answer carries it
+            $this->lockBranch($user);
             $user->save();
 
             return $user;
@@ -70,6 +72,7 @@ final class UserService
             if ($newEmail = $user->isDirty('email')) {
                 $user->email_verified_at = null; // the new address has not been verified
             }
+            $this->lockBranch($user);
             $this->assertOwnerStays($user, $locked);
             $newPassword = $user->isDirty('password');
             $user->save();
@@ -142,6 +145,21 @@ final class UserService
 
             return $user;
         });
+    }
+
+    /**
+     * A new branch of $user still exists and is active, and stays so until the transaction ends: the
+     * form checked it before BranchService could switch it off or delete it (locked there too).
+     * The branch the user already has is kept even switched off (decision 59).
+     */
+    private function lockBranch(User $user): void
+    {
+        if ($user->branch_id === null || ! $user->isDirty('branch_id')) {
+            return;
+        }
+        if (Branch::query()->whereKey($user->branch_id)->where('is_active', true)->lockForUpdate()->first(['id']) === null) {
+            throw new ApiException('validation_failed', 422, ['branch_id' => [__('errors.validation_failed', [], 'ar')]]);
+        }
     }
 
     /**

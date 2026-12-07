@@ -26,7 +26,7 @@ final class ListBranchesRequest extends FormRequest
             'page' => ['integer', 'min:1'],
             'per_page' => ['integer', 'min:1', 'max:100'],
             'sort' => [Rule::in(['code', '-code', 'name', '-name'])],
-            'search' => ['string', 'max:150'],
+            'search' => ['nullable', 'string', 'max:150'],
             'filter' => ['array:is_active'],
             'filter.is_active' => [Rule::in(['0', '1'])],
         ];
