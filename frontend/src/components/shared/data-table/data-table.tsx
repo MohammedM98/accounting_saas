@@ -536,29 +536,29 @@ export function DataTable<Row extends { id: number | string }>({
         <ul aria-label={t(caption)} className='flex flex-col gap-2 md:hidden'>
           {rows.map((row) => {
             const [lead, ...rest] = shown.slice(0, 3);
-            const inLink = opens;
             const isTicked = tickedIds.has(row.id);
             const body = (
               <>
-                <div className='flex items-baseline justify-between gap-3'>
+                {/* Spans, not divs: the card may be a button, which holds inline content only. */}
+                <span className='flex items-baseline justify-between gap-3'>
                   {lead && (
                     <span className='min-w-0 truncate text-label-sm'>
-                      <CellValue column={lead} row={row.original} base={base} inLink={inLink} />
+                      <CellValue column={lead} row={row.original} base={base} inLink={opens} />
                     </span>
                   )}
                   {amount && (
                     <span className='text-label-sm text-text-strong-950'>
-                      <CellValue column={amount} row={row.original} base={base} inLink={inLink} />
+                      <CellValue column={amount} row={row.original} base={base} inLink={opens} />
                     </span>
                   )}
-                </div>
-                <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>
+                </span>
+                <span className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>
                   {rest.map((column) => (
                     <span key={column.key}>
-                      <CellValue column={column} row={row.original} base={base} inLink={inLink} />
+                      <CellValue column={column} row={row.original} base={base} inLink={opens} />
                     </span>
                   ))}
-                </div>
+                </span>
               </>
             );
             const card = cn('flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-3 ring-1 ring-stroke-soft-200 ring-inset', isTicked && tickedCell);
@@ -567,14 +567,15 @@ export function DataTable<Row extends { id: number | string }>({
                 {selectable && (
                   <Checkbox.Root aria-label={t('table.selectRow', { label: nameOf(row.original) })} checked={isTicked} onCheckedChange={() => toggleRow(row.id)} />
                 )}
-                {rowHref ? (
-                  <Link to={rowHref(row.original)} className={cn(card, 'hover:bg-bg-weak-50 focus-visible:focus-ring')}>
-                    {body}
-                  </Link>
-                ) : onRowOpen ? (
-                  <button type='button' onClick={() => onRowOpen(row.original)} className={cn(card, 'text-start hover:bg-bg-weak-50 focus-visible:focus-ring')}>
+                {/* onRowOpen before rowHref, as open() does for the desktop row. */}
+                {onRowOpen ? (
+                  <button type='button' onClick={() => onRowOpen(row.original)} className={cn(card, 'text-start hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
                     {body}
                   </button>
+                ) : rowHref ? (
+                  <Link to={rowHref(row.original)} className={cn(card, 'hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
+                    {body}
+                  </Link>
                 ) : (
                   <div className={card}>{body}</div>
                 )}

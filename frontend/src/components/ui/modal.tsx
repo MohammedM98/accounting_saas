@@ -56,7 +56,8 @@ const ModalContent = React.forwardRef<
     return (
       <ModalPortal>
         <ModalOverlay
-          className={cn(fullOnPhone && 'max-md:p-0', overlayClassName)}
+          // Full screen on a phone: no padding, no blur behind an opaque sheet, and the top stays reachable when the keyboard shrinks the view.
+          className={cn(fullOnPhone && 'max-md:justify-start max-md:p-0 max-md:backdrop-blur-none', overlayClassName)}
         >
           <DialogPrimitive.Content
             ref={forwardedRef}
@@ -71,7 +72,7 @@ const ModalContent = React.forwardRef<
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
               'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
               fullOnPhone &&
-                'max-md:flex max-md:min-h-dvh max-md:max-w-none max-md:flex-col max-md:rounded-none',
+                'max-md:flex max-md:min-h-dvh max-md:max-w-none max-md:flex-col max-md:rounded-none max-md:data-[state=open]:zoom-in-100 max-md:data-[state=closed]:zoom-out-100',
               className,
             )}
             {...rest}

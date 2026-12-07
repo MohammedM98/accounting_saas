@@ -55,7 +55,7 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `kbd.tsx` | v4 | — |
 | `label.tsx` | client | — |
 | `link-button.tsx` | v4, type, touch | A visible focus ring (`PK-02-P4-08`): the starter showed focus only as an underline, which an underlined link already has |
-| `modal.tsx` | v4, rtl | The close button gets the Arabic label `ui.close` (it had none). `fullOnPhone` on `Content` (`PK-03-P4-01`): below 768 px the dialog takes the whole screen, its overlay without padding, as S1-11 asks of a dialog form |
+| `modal.tsx` | v4, rtl | The close button gets the Arabic label `ui.close` (it had none). `fullOnPhone` on `Content` (`PK-03-P4-01`): below 768 px the dialog takes the whole screen, its overlay without padding or blur and top-aligned (so the top stays reachable with the keyboard open), and no zoom, as S1-11 asks of a dialog form |
 | `notification.tsx` | v4, rtl | Enters from and is swiped toward its end edge (`slide-in-from-end-full`; swipe left when right to left); the close label `'Close'` comes from `ar.json`; on a phone the closing notification slides out (the starter wrote `data-[state=open]` on that line) |
 | `notification-provider.tsx` | client | — |
 | `pagination.tsx` | touch | The `group` variant's root lost `overflow-hidden`, which clipped the items' touch targets; its first and last items round their own corners (7 px, inside the 8 px border); the current page is a solid accent square (`current` variant, `PK-00-P4-17`, R1 region 6), where the starter only darkened its text |

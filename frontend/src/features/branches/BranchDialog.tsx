@@ -77,9 +77,12 @@ export function BranchDialog({ branch, onClose }: { branch: Branch | undefined; 
         <Modal.Content
           aria-describedby={undefined}
           fullOnPhone
+          showClose={!busy}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (opener?.isConnected) opener.focus();
+            // Opened from the row menu, the opener (the menu item) is gone: the row takes the focus instead.
+            const row = branch && document.querySelector<HTMLElement>(`tr[data-row-id="${branch.id}"]`);
+            (opener?.isConnected ? opener : row)?.focus();
           }}
           // Clicking outside never drops what was typed.
           onInteractOutside={(event) => event.preventDefault()}

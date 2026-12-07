@@ -216,6 +216,17 @@ describe('the app shell', () => {
     expect(screen.queryByRole('combobox', { name: 'السنة المالية' })).not.toBeInTheDocument();
   });
 
+  it("a user whose own branch was switched off starts on all branches, not on the missing one", async () => {
+    as('accountant', (me) => ({ ...me, user: { ...me.user, branch_id: 2, branch: { id: 2, name: 'رام الله' } } }));
+    function Defaults() {
+      return <output data-testid='filter'>{JSON.stringify(useShellDefaults().filters)}</output>;
+    }
+    // Only the default branch is active: رام الله was switched off.
+    open('/journal-entries', [{ element: <AppShell />, children: [{ path: '/journal-entries', element: <Defaults /> }] }]);
+    expect(await screen.findByRole('combobox', { name: 'الفرع' })).toHaveTextContent('كل الفروع');
+    expect(screen.getByTestId('filter')).toHaveTextContent('{}');
+  });
+
   it('the platform owner reads no branches and has no switch', async () => {
     as('platform_owner');
     const calls: string[] = [];

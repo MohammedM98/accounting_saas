@@ -207,6 +207,16 @@ describe('S1-11 Branches', () => {
     expect(sent).toEqual(['create NAB', 'update 2']);
   });
 
+  it('edit from the row menu, closed by Escape, gives the focus back to the row', async () => {
+    api([MAIN]);
+    open();
+    await choose('الفرع الرئيسي', 'تعديل');
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل فرع' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(async () => expect(await rowOf('الفرع الرئيسي')).toHaveFocus());
+  });
+
   it('an accountant opening /branches sees the 403 page', async () => {
     const { reads } = api([MAIN], { me: 'accountant' });
     open();

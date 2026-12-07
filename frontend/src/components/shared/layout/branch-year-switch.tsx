@@ -46,7 +46,10 @@ function write(key: string, value: string) {
 function stored(value: string | null, options: SwitchOption[] | undefined, fallback: number | null, allowAll: boolean) {
   if (value === ALL && allowAll) return null;
   const id = value === null ? NaN : Number(value);
-  return options?.some((o) => o.id === id) ? id : fallback;
+  // Until the list arrives a stored id is trusted, so pages do not load once with the fallback and again with it.
+  if (options ? options.some((o) => o.id === id) : Number.isInteger(id)) return id;
+  // A default branch that left the list (switched off since) gives way to "كل الفروع".
+  return allowAll && options && !options.some((o) => o.id === fallback) ? null : fallback;
 }
 
 type Lists = Pick<BranchYearSwitchProps, 'branches' | 'years' | 'defaultBranchId' | 'defaultYearId'>;
@@ -131,13 +134,13 @@ export function BranchYearSwitch({ userId, branches, years, defaultBranchId, def
 }
 
 /** Two select-sized blocks while the lists load. */
-export function BranchYearSwitchSkeleton({ className }: { className?: string }) {
+export function BranchYearSwitchSkeleton({ className, withYear = true }: { className?: string; withYear?: boolean }) {
   const { t } = useTranslation();
   return (
     <div className={cn('flex items-center gap-2', className)} data-testid='branch-year-switch-skeleton' aria-busy='true'>
       <span className='sr-only'>{t('shell.loading')}</span>
       <div className='h-8 w-36 rounded-lg bg-bg-soft-200' aria-hidden />
-      <div className='h-8 w-28 rounded-lg bg-bg-soft-200' aria-hidden />
+      {withYear && <div className='h-8 w-28 rounded-lg bg-bg-soft-200' aria-hidden />}
     </div>
   );
 }
