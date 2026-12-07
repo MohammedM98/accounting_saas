@@ -6,12 +6,14 @@ use App\Modules\Core\Enums\TenantStatus;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\CompanyRoles;
 use App\Modules\Core\Services\TwoFactorService;
 use App\Support\TenantContext;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -502,10 +504,12 @@ it('SB-07 refuses every company route to a user without two-factor when the comp
 });
 
 it('a user who confirms two-factor is let through at once', function () {
-    $owner = ahmad(twoFactor: false);
+    $tenant = Tenant::factory()->create();
+    app(CompanyRoles::class)->seed($tenant); // the accountant holds audit.view
+    [$owner, $accountant] = app(TenantContext::class)->run($tenant->id, fn () => [
+        User::factory()->role('owner')->create(['email' => 'owner@alamal.ps']),
+        User::factory()->role('accountant')->create(['email' => 'accountant@alamal.ps'])]);
     requireTwoFactor($owner);
-    $accountant = app(TenantContext::class)->run((int) $owner->tenant_id,
-        fn () => User::factory()->role('accountant')->create(['email' => 'accountant@alamal.ps']));
 
     // GET /api/v1/branches comes with PK-03-P3-06; the accountant's users list (audit.view) stands in for it.
     actingAs($accountant, 'web')->getJson('/api/v1/users')->assertForbidden()->assertJsonPath('code', 'two_factor_required');
@@ -515,7 +519,9 @@ it('a user who confirms two-factor is let through at once', function () {
     actingAs($accountant, 'web')->getJson('/api/v1/users')->assertForbidden()->assertJsonPath('code', 'two_factor_required'); // not yet confirmed
     actingAs($accountant, 'web')->postJson('/api/v1/me/two-factor/confirm', ['code' => codeAt(0, $key)])->assertOk();
 
+    Auth::forgetGuards(); // Sanctum's guard keeps the user it read before the confirm
     actingAs(stored($accountant), 'web')->getJson('/api/v1/users')->assertOk();
+    Auth::forgetGuards();
     actingAs($owner, 'web')->postJson('/api/v1/logout')->assertOk(); // sign-out is never refused
 });
 

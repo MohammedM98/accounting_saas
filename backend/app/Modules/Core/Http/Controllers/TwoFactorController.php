@@ -4,6 +4,7 @@ namespace App\Modules\Core\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Http\Requests\CurrentPasswordRequest;
+use App\Modules\Core\Http\Requests\DisableTwoFactorRequest;
 use App\Modules\Core\Http\Requests\TwoFactorCodeRequest;
 use App\Modules\Core\Http\Resources\RecoveryCodesResource;
 use App\Modules\Core\Http\Resources\TwoFactorDisabledResource;
@@ -30,7 +31,7 @@ final class TwoFactorController extends Controller
         return new RecoveryCodesResource($twoFactor->regenerate($user));
     }
 
-    public function destroy(CurrentPasswordRequest $request, #[CurrentUser] User $user, TwoFactorService $twoFactor): TwoFactorDisabledResource
+    public function destroy(DisableTwoFactorRequest $request, #[CurrentUser] User $user, TwoFactorService $twoFactor): TwoFactorDisabledResource
     {
         $twoFactor->disable($user);
 

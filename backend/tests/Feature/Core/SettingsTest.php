@@ -57,12 +57,20 @@ function stored(User $owner): array
         ->map(fn (?string $value) => json_decode($value ?? 'null', true))->all();
 }
 
-/** @return list<array<string, mixed>> the audit rows written after row $after */
+/** @return array<int, array<string, mixed>> the audit rows written after row $after */
 function logsAfter(int $after): array
 {
     return DB::table('audit_logs')->where('id', '>', $after)->orderBy('id')->get()
         ->map(fn ($row) => ['event' => $row->event, 'auditable_type' => $row->auditable_type,
             'old_values' => json_decode($row->old_values ?? 'null', true), 'new_values' => json_decode($row->new_values ?? 'null', true)])->all();
+}
+
+/** $user with confirmed two-factor, written without an audit row of its own. */
+function withTwoFactor(User $user): User
+{
+    User::forSignIn()->whereKey($user->id)->update(['two_factor_secret' => 'JBSWY3DPEHPK3PXP', 'two_factor_confirmed_at' => now()]);
+
+    return User::forSignIn()->findOrFail($user->id);
 }
 
 function lastLogId(): int
@@ -97,6 +105,7 @@ it('answers the company, every setting of S1-12 and base_currency_locked', funct
 
 it('saves the company data and the settings, and answers as GET', function () {
     $owner = nour();
+    $owner = withTwoFactor($owner); // turning the requirement on below must not shut the owner out (SB-07)
 
     actingAs($owner, 'web')->putJson('/api/v1/settings', [
         'company' => ['name' => 'شركة النور', 'legal_name' => null, 'tax_number' => '999888777'],
@@ -205,18 +214,20 @@ it('checks each key by its own rule', function () {
 });
 
 it('one audit row per changed key', function () {
-    $owner = nour();
+    $owner = withTwoFactor(nour());
     $before = lastLogId();
 
     actingAs($owner, 'web')->putJson('/api/v1/settings', [
         'company' => ['name' => 'شركة النور', 'tax_number' => '999888777', 'legal_name' => 'شركة النور للتجارة م.خ.م'],
         'settings' => ['company_address' => 'رام الله', 'require_two_factor' => true, 'fiscal_year_start_month' => 1, 'company_phone' => null],
     ])->assertOk();
+    $address = (int) DB::table('tenant_settings')->where(['tenant_id' => $owner->tenant_id, 'key' => 'company_address'])->value('id');
 
     expect(logsAfter($before))->toBe([
         ['event' => 'updated', 'auditable_type' => 'tenants', 'old_values' => ['name' => 'شركة النور للتجارة', 'tax_number' => '562345678'],
             'new_values' => ['name' => 'شركة النور', 'tax_number' => '999888777']],
-        ['event' => 'created', 'auditable_type' => 'tenant_settings', 'old_values' => null, 'new_values' => ['key' => 'company_address', 'value' => 'رام الله']],
+        ['event' => 'created', 'auditable_type' => 'tenant_settings', 'old_values' => null, 'new_values' => ['id' => $address, 'key' => 'company_address',
+            'value' => 'رام الله', 'tenant_id' => $owner->tenant_id]],
         ['event' => 'updated', 'auditable_type' => 'tenant_settings', 'old_values' => ['value' => false], 'new_values' => ['value' => true]],
     ]);
 
@@ -247,6 +258,7 @@ it('a data-entry user reads the company header from /me and the logo', function 
     actingAs($clerk, 'web')->putJson('/api/v1/settings', ['settings' => ['company_phone' => '1']])->assertForbidden();
 
     // GET /api/v1/settings answers the logo as the path of its own route, never the file's path.
+    Auth::forgetGuards(); // Sanctum's guard keeps the last user between calls of one test
     actingAs($owner, 'web')->getJson('/api/v1/settings')->assertOk()->assertJsonPath('data.settings.logo_url', '/api/v1/settings/logo')
         ->assertJsonMissingPath('data.settings.logo_path');
 });

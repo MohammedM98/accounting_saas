@@ -87,4 +87,7 @@ return [
     // Not codes: the field messages of validation_failed on the caller's own row of the user form (decision 62).
     'own_password' => 'غيّر كلمة مرورك من «حسابي»',
     'own_email' => 'لا يتغير بريدك من هنا',
+
+    // Not a code: the field message of validation_failed on a field PUT /api/v1/settings does not accept (decision 69).
+    'field_not_accepted' => 'هذا الحقل لا يُحفظ من هنا',
 ];

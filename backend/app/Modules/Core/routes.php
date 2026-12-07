@@ -8,6 +8,7 @@ use App\Modules\Core\Http\Controllers\PasswordResetController;
 use App\Modules\Core\Http\Controllers\RegisterController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\SessionController;
+use App\Modules\Core\Http\Controllers\SettingsController;
 use App\Modules\Core\Http\Controllers\TwoFactorChallengeController;
 use App\Modules\Core\Http\Controllers\TwoFactorController;
 use App\Modules\Core\Http\Controllers\UserController;
@@ -54,6 +55,9 @@ Route::put('users/{user}', [UserController::class, 'update']);
 Route::post('users/{user}/deactivate', [UserController::class, 'deactivate']);
 Route::post('users/{user}/activate', [UserController::class, 'activate']);
 Route::delete('users/{user}/two-factor', [UserController::class, 'resetTwoFactor']);
+// The company settings of S1-12 (PK-03).
+Route::get('settings', [SettingsController::class, 'show']);
+Route::put('settings', [SettingsController::class, 'update']);
 Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:verification');
 // Public (SB-01) and signed: the link of the VerifyEmail notification, valid 60 minutes. The
 // controller checks the signature, so a bad link redirects instead of answering 403 (decision 46).
