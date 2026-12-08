@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Queries;
 
+use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
@@ -47,6 +48,7 @@ final class AuditLogQuery
         'exchange_rates' => [ExchangeRate::class, ['rate_date']],
         'fiscal_years' => [FiscalYear::class, ['name']],
         'periods' => [Period::class, ['name']],
+        'accounts' => [Account::class, ['code']],
     ];
 
     public function __construct(private readonly TenantContext $context) {}
