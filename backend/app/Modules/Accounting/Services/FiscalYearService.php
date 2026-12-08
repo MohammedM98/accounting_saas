@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Services;
 
+use App\Modules\Accounting\Enums\PeriodStatus;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Core\Models\DocumentSequence;
@@ -51,8 +52,9 @@ final class FiscalYearService
     /**
      * The new-year dialog's defaults (decision 82), over all the company's years: from the day after
      * the latest year's end, or with no year from the latest first day of fiscal_year_start_month on or
-     * before today, to the day before the next first day of that month; named by the calendar year of
-     * its start, or "start year/end year" when that name is taken. Only a proposal: POST checks again.
+     * before today, to the day before the next first day of that month; named by the first free name of
+     * the calendar year of its start and "start year/end year" when it ends in a later year, else an
+     * empty name the user fills in (decision 87). Only a proposal: POST checks again.
      *
      * @return array{name: string, start_date: string, end_date: string}
      */
@@ -63,7 +65,7 @@ final class FiscalYearService
         if (is_string($latestEnd)) {
             $start = CarbonImmutable::parse($latestEnd)->addDay();
         } else {
-            $today = CarbonImmutable::parse($this->today());
+            $today = $this->today();
             $start = $today->setDate($today->year, $month, 1);
             if ($start->greaterThan($today)) {
                 $start = $start->subYear();
@@ -74,12 +76,10 @@ final class FiscalYearService
             $next = $next->addYear();
         }
         $end = $next->subDay();
-        $name = (string) $start->year;
-        if (FiscalYear::query()->where('name', $name)->exists()) {
-            $name = "{$start->year}/{$end->year}";
-        }
+        $names = array_values(array_unique([(string) $start->year, $start->year === $end->year ? (string) $start->year : "{$start->year}/{$end->year}"]));
+        $taken = FiscalYear::query()->whereIn('name', $names)->pluck('name')->all();
 
-        return ['name' => $name, 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString()];
+        return ['name' => array_values(array_diff($names, $taken))[0] ?? '', 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString()];
     }
 
     /** @param  array<string, mixed>  $data  name, start_date, end_date, already checked by StoreFiscalYearRequest */
@@ -88,7 +88,9 @@ final class FiscalYearService
         try {
             return DB::transaction(function () use ($data): FiscalYear {
                 Tenant::query()->lockForUpdate()->findOrFail($this->context->id());
-                if (FiscalYear::query()->where('start_date', '<=', $data['end_date'])->where('end_date', '>=', $data['start_date'])->exists()) {
+                // A locking read sees the latest committed years, whatever snapshot the transaction already holds.
+                if (FiscalYear::query()->where('start_date', '<=', $data['end_date'])->where('end_date', '>=', $data['start_date'])
+                    ->lockForUpdate()->first(['id']) !== null) {
                     throw new ApiException('fiscal_year_overlap', 422, ['start_date' => [__('errors.fiscal_year_overlap', [], 'ar')]]);
                 }
                 $year = FiscalYear::create(Arr::only($data, ['name', 'start_date', 'end_date']));
@@ -113,8 +115,8 @@ final class FiscalYearService
     }
 
     /**
-     * Refused with has_history when a number was given in the year's series or a row points at one of
-     * its periods; else its sequences and periods go, then the year once nothing else points at it.
+     * Refused with has_history when a number was given in the year's series, one of its periods is
+     * locked (decision 86) or a row points at one of its periods; else its sequences and periods go, then the year once nothing else points at it.
      * The year, its periods and its sequences are locked first (the locks PostingService takes), so no
      * number or entry arrives between the checks and the deletes.
      */
@@ -123,8 +125,11 @@ final class FiscalYearService
         DB::transaction(function () use ($year): void {
             $year = FiscalYear::query()->lockForUpdate()->findOrFail($year->id);
             $periods = Period::query()->where('fiscal_year_id', $year->id)->orderBy('number')->lockForUpdate()->get();
-            $sequences = DocumentSequence::query()->where('series', $year->name)->orderBy('id')->lockForUpdate()->get();
-            if ($sequences->contains(fn (DocumentSequence $sequence) => $sequence->next_number > 1)) {
+            // By the whole unique key, so only these seven rows are locked, not the company's other series.
+            $sequences = DocumentSequence::query()->whereIn('document_type', array_keys(DocumentSequences::PREFIXES))
+                ->where('series', $year->name)->orderBy('id')->lockForUpdate()->get();
+            if ($sequences->contains(fn (DocumentSequence $sequence) => $sequence->next_number > 1)
+                || $periods->contains(fn (Period $period) => $period->status !== PeriodStatus::Open)) {
                 throw new ApiException('has_history', 409);
             }
             $periods->each(fn (Period $period) => $this->references->assertUnused($period));
@@ -137,16 +142,14 @@ final class FiscalYearService
         });
     }
 
-    /** Today's date in the company's time zone, Y-m-d. */
-    public function today(): string
+    /** Today in the company's time zone, at midnight. */
+    private function today(): CarbonImmutable
     {
-        return CarbonImmutable::now(Tenant::query()->findOrFail($this->context->id())->timezone)->toDateString();
+        return CarbonImmutable::now(Tenant::query()->findOrFail($this->context->id())->timezone)->startOfDay();
     }
 
     private static function monthName(int $month): string
     {
-        $names = trans('months', [], 'ar');
-
-        return is_array($names) && is_string($names[$month] ?? null) ? $names[$month] : throw new \LogicException("No month {$month} in lang/ar/months.php.");
+        return __("months.{$month}", [], 'ar');
     }
 }
