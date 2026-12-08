@@ -123,7 +123,7 @@ it('R-11 a setting saved again with its keys in another order writes no row', fu
     });
 });
 
-it('R-11 registration writes one created row per row created, 87, with no user, even from a browser signed in to another company', function () {
+it('R-11 registration writes one created row per row created, 139, with no user, even from a browser signed in to another company', function () {
     $other = Tenant::factory()->create();
     $signedIn = asCompany($other, fn () => User::factory()->create());
     $before = lastLogId();
@@ -139,7 +139,7 @@ it('R-11 registration writes one created row per row created, 87, with no user, 
     $tenantId = (int) DB::table('tenants')->where('name', 'شركة الأمل للتجارة')->value('id');
     $count = fn (string $table) => count(array_filter($logs, fn ($log) => $log['auditable_type'] === $table));
 
-    expect($logs)->toHaveCount(87)
+    expect($logs)->toHaveCount(139)
         ->and(array_unique(array_column($logs, 'event')))->toBe(['created'])
         ->and(array_unique(array_column($logs, 'tenant_id')))->toBe([$tenantId])
         ->and(array_unique(array_column($logs, 'user_id')))->toBe([null])
@@ -147,8 +147,8 @@ it('R-11 registration writes one created row per row created, 87, with no user, 
         ->and(array_unique(array_column($logs, 'user_agent')))->toBe(['Mozilla/5.0 (Windows NT 10.0) Firefox/128.0'])
         ->and(['tenants' => $count('tenants'), 'currencies' => $count('currencies'), 'branches' => $count('branches'),
             'users' => $count('users'), 'roles' => $count('roles'), 'permissions' => $count('permissions'),
-            'tenant_settings' => $count('tenant_settings')])
-        ->toBe(['tenants' => 1, 'currencies' => 3, 'branches' => 1, 'users' => 1, 'roles' => 4, 'permissions' => 74, 'tenant_settings' => 3])
+            'tenant_settings' => $count('tenant_settings'), 'accounts' => $count('accounts')])
+        ->toBe(['tenants' => 1, 'currencies' => 3, 'branches' => 1, 'users' => 1, 'roles' => 4, 'permissions' => 74, 'tenant_settings' => 3, 'accounts' => 52])
         ->and(json_encode(array_column($logs, 'new_values')))->not->toContain('password')
         ->and(json_encode(array_column($logs, 'new_values')))->not->toContain('amal2026pass');
 });
@@ -324,8 +324,8 @@ it('R-11 every row of every audited model of PK-01 to PK-03 has its created row 
 
     // The models of section 1 of docs/packages/PK-03.md and the demo company's rows of each; the
     // numbering rows come with the first fiscal year (PK-04), and the demo company stores no exchange
-    // rate and no fiscal year, and has no account until the seeded chart (PK-04-P3-01). A later package adds its models here.
-    expect(array_map('count', $rows))->toBe(['accounts' => 0, 'branches' => 1, 'currencies' => 3, 'document_sequences' => 0, 'exchange_rates' => 0, 'fiscal_years' => 0, 'periods' => 0, 'permissions' => 74,
+    // rate and no fiscal year; its 52 accounts are the seeded chart (PK-04-P3-01). A later package adds its models here.
+    expect(array_map('count', $rows))->toBe(['accounts' => 52, 'branches' => 1, 'currencies' => 3, 'document_sequences' => 0, 'exchange_rates' => 0, 'fiscal_years' => 0, 'periods' => 0, 'permissions' => 74,
         'roles' => 4, 'tenant_settings' => 3, 'tenants' => 1, 'users' => 1]);
     foreach ($rows as $table => $ids) {
         $logged = DB::table('audit_logs')->where('event', 'created')->where('auditable_type', $table)->orderBy('auditable_id')->pluck('auditable_id')->all();
