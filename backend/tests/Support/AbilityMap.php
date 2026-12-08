@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Modules\Accounting\Models\Account;
 use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
@@ -140,6 +141,11 @@ final class AbilityMap
             // PK-03: the audit log of S1-13, read by the owner and the accountant; its range is required (decision 73).
             'GET /api/v1/audit-logs' => fn () => self::needs(['audit.view'], body: ['filter' => ['date_from' => now('Asia/Hebron')->subDays(6)->toDateString(),
                 'date_to' => now('Asia/Hebron')->toDateString()]]),
+            // PK-04: the chart of S2-01 is read by accounts.view and by the pickers of other screens (screens S2, point 1); one account by accounts.view.
+            'GET /api/v1/accounts' => fn () => self::needs(['accounts.view', 'journal.create', 'invoices.create', 'vouchers.create',
+                'partners.manage', 'taxes.manage', 'cash-accounts.manage', 'reports.view']),
+            'GET /api/v1/accounts/{account}' => fn (User $caller) => self::needs(['accounts.view'],
+                ['account' => app(TenantContext::class)->run((int) $caller->tenant_id, fn () => (int) Account::query()->where('code', '1101')->value('id'))]),
         ];
     }
 

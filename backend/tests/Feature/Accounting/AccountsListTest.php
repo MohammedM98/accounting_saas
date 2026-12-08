@@ -1,0 +1,234 @@
+<?php
+
+namespace Tests\Feature\Accounting\AccountsList;
+
+use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Queries\AccountTree;
+use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\RegistrationService;
+use App\Support\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+
+use function Pest\Laravel\actingAs;
+
+/*
+| Reading the chart of accounts (docs/packages/PK-04.md section 1, PK-04-P3-02): GET /api/v1/accounts
+| one level per call (screens S2, point 2) or as a flat list of search hits with their path, with every
+| filter of the contract, for accounts.view and the picker abilities (screens S2, point 1); and
+| GET /api/v1/accounts/{id} on accounts.view. Neither carries a balance before PK-05.
+*/
+
+uses(RefreshDatabase::class);
+
+beforeEach(fn () => Notification::fake());
+afterEach(fn () => app(TenantContext::class)->clear());
+
+/** A company registered as S1-02 does it, with the seeded chart; its owner. */
+function nour(string $email = 'owner@nour.test'): User
+{
+    $owner = app(RegistrationService::class)->register(['name' => 'شركة النور للتجارة', 'base_currency_code' => 'ILS'],
+        ['name' => 'سامي خليل', 'email' => $email, 'password' => 'nour2026pass']);
+    Auth::forgetGuards(); // registration signs its owner in
+
+    return $owner;
+}
+
+/** @param  callable(): mixed  $fn */
+function inCompanyOf(User $user, callable $fn): mixed
+{
+    return app(TenantContext::class)->run((int) $user->tenant_id, $fn);
+}
+
+function member(User $owner, string $role): User
+{
+    return inCompanyOf($owner, fn () => User::factory()->role($role)->create(['email' => "{$role}.{$owner->tenant_id}@nour.test"]));
+}
+
+function account(User $owner, string $code): Account
+{
+    return inCompanyOf($owner, fn () => Account::query()->where('code', $code)->sole());
+}
+
+/** @return TestResponse<Response> */
+function call(User $user, string $uri): TestResponse
+{
+    Auth::forgetGuards(); // Sanctum's guard keeps the last user between calls of one test
+
+    return actingAs($user, 'web')->getJson($uri);
+}
+
+/**
+ * @param  TestResponse<Response>  $response
+ * @return list<string>
+ */
+function codes(TestResponse $response): array
+{
+    return array_column((array) $response->assertOk()->json('data'), 'code');
+}
+
+// Section 2's tree, search and picker examples.
+
+it('Given the seeded chart, when GET /api/v1/accounts?filter[parent_id]=null runs, then five accounts come back (1 to 5), and filter[parent_id] of 1 gives 11 and 12 with children_count 8 and 4', function () {
+    $owner = nour();
+    nour('owner@other.test'); // another company's chart is never listed
+
+    $top = call($owner, '/api/v1/accounts?filter[parent_id]=null');
+    expect(codes($top))->toBe(['1', '2', '3', '4', '5'])
+        ->and($top->json('meta'))->toBe(['page' => 1, 'per_page' => 100, 'total' => 5, 'currency_code' => 'ILS']);
+
+    $assets = call($owner, '/api/v1/accounts?filter[parent_id]='.account($owner, '1')->id);
+    expect(codes($assets))->toBe(['11', '12'])
+        ->and(array_column((array) $assets->json('data'), 'children_count'))->toBe([8, 4])
+        ->and(array_column((array) $assets->json('data'), 'path'))->toBe([null, null]);
+});
+
+it('Given a search for "صندوق", when it runs, then two accounts come back, 1101 "الصندوق الرئيسي" and 1103 "شيكات في الصندوق", each with the path "الأصول › الأصول المتداولة"', function () {
+    $owner = nour();
+
+    $hits = call($owner, '/api/v1/accounts?search='.urlencode('صندوق'))->json('data');
+
+    expect(array_map(fn (array $row) => [$row['code'], $row['name_ar'], $row['path']], $hits))->toBe([
+        ['1101', 'الصندوق الرئيسي', 'الأصول › الأصول المتداولة'],
+        ['1103', 'شيكات في الصندوق', 'الأصول › الأصول المتداولة'],
+    ]);
+});
+
+it('Given a data-entry user, when they call GET /api/v1/accounts?filter[postable]=1&filter[exclude_reserved]=1, then 33 accounts come back (36 final less the three cheque accounts) with no balance, and GET /api/v1/accounts/{id} answers 403 forbidden', function () {
+    $owner = nour();
+    $clerk = member($owner, 'data_entry');
+
+    $rows = call($clerk, '/api/v1/accounts?filter[postable]=1&filter[exclude_reserved]=1')->json('data');
+
+    expect($rows)->toHaveCount(33)
+        ->and(array_intersect(array_column($rows, 'code'), ['1103', '1104', '2102']))->toBe([])
+        ->and(array_filter($rows, fn (array $row) => $row['is_group'] || ! $row['is_active']))->toBe([])
+        ->and(array_filter($rows, fn (array $row) => array_key_exists('balance', $row)))->toBe([]);
+    call($clerk, '/api/v1/accounts/'.account($owner, '1101')->id)->assertForbidden()->assertJsonPath('code', 'forbidden');
+});
+
+// The step's own tests.
+
+it('a page of 100 search hits takes at most 4 queries', function () {
+    $owner = nour();
+    // 120 hits five levels deep under 5 › 52, with a currency each, so a page of 100 needs paths and currencies.
+    $usd = inCompanyOf($owner, fn () => Currency::query()->where('code', 'USD')->sole());
+    inCompanyOf($owner, function () use ($owner, $usd) {
+        $parent = account($owner, '52');
+        foreach (['5290', '529001'] as $level => $code) {
+            $parent = Account::factory()->group()->create(['parent_id' => $parent->id, 'code' => $code, 'name_ar' => "مجموعة {$code}",
+                'type' => 'expense', 'normal_balance' => 'debit', 'level' => $level + 3]);
+        }
+        foreach (range(1, 120) as $i) {
+            Account::factory()->create(['parent_id' => $parent->id, 'code' => '529001'.str_pad((string) $i, 3, '0', STR_PAD_LEFT),
+                'name_ar' => "مصروف تجريبي {$i}", 'type' => 'expense', 'normal_balance' => 'debit', 'level' => 5, 'currency_id' => $usd->id]);
+        }
+    });
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $page = inCompanyOf($owner, fn () => app(AccountTree::class)->page(['search' => 'تجريبي', 'per_page' => 100]));
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    /** @var list<Account> $rows */
+    $rows = $page->items();
+    expect($queries)->toBeLessThanOrEqual(4)
+        ->and($page->total())->toBe(120)
+        ->and($rows)->toHaveCount(100)
+        ->and(collect($rows)->map(fn (Account $row) => $row->getAttribute('path'))->unique()->all())
+        ->toBe(['المصروفات › المصروفات العمومية والإدارية › مجموعة 5290 › مجموعة 529001'])
+        ->and(collect($rows)->every(fn (Account $row) => $row->relationLoaded('currency') && $row->currency?->code === 'USD'))->toBeTrue();
+});
+
+it('another company\'s account id answers 404', function () {
+    $owner = nour();
+    $other = nour('owner@other.test');
+
+    call($owner, '/api/v1/accounts/'.account($other, '1101')->id)->assertNotFound()->assertJsonPath('code', 'not_found');
+    // A filter by another company's group finds nothing.
+    call($owner, '/api/v1/accounts?filter[parent_id]='.account($other, '1')->id)->assertOk()->assertJsonPath('data', []);
+});
+
+it('reads one account with its parent and the list fields', function () {
+    $owner = nour();
+    $usd = inCompanyOf($owner, fn () => Currency::query()->where('code', 'USD')->sole());
+    $bank = inCompanyOf($owner, fn () => Account::factory()->create(['parent_id' => account($owner, '1110')->id, 'code' => '1111',
+        'name_ar' => 'بنك فلسطين', 'name_en' => 'Bank of Palestine', 'level' => 4, 'currency_id' => $usd->id]));
+
+    call(member($owner, 'viewer'), "/api/v1/accounts/{$bank->id}")->assertOk()->assertExactJson(['data' => [
+        'id' => $bank->id, 'parent_id' => account($owner, '1110')->id, 'code' => '1111', 'name_ar' => 'بنك فلسطين',
+        'name_en' => 'Bank of Palestine', 'type' => 'asset', 'normal_balance' => 'debit', 'is_group' => false, 'level' => 4,
+        'currency' => ['id' => $usd->id, 'code' => 'USD'], 'system_key' => null, 'is_active' => true, 'is_control' => false,
+        'children_count' => 0, 'path' => null,
+        'parent' => ['id' => account($owner, '1110')->id, 'code' => '1110', 'name_ar' => 'البنوك'],
+    ]]);
+    $top = call($owner, '/api/v1/accounts/'.account($owner, '1')->id)->assertOk();
+    expect($top->json('data.parent'))->toBeNull()
+        ->and($top->json('data.children_count'))->toBe(2);
+});
+
+it('filter[type] takes a comma list, and exclude_control leaves out receivables and payables', function () {
+    $owner = nour();
+
+    $purchases = call($owner, '/api/v1/accounts?filter[type]=expense,asset&filter[postable]=1&filter[exclude_reserved]=1&filter[exclude_control]=1');
+    $rows = (array) $purchases->json('data');
+    expect(array_values(array_unique(array_column($rows, 'type'))))->toEqualCanonicalizing(['asset', 'expense'])
+        ->and(array_intersect(array_column($rows, 'code'), ['1102', '2101', '1103', '1104']))->toBe([])
+        ->and($rows)->toHaveCount(19); // 11 final assets less 1102, 1103 and 1104, and 11 final expenses
+
+    $control = call($owner, '/api/v1/accounts?search=1102')->json('data.0');
+    expect($control['is_control'])->toBeTrue()->and($control['system_key'])->toBe('receivables');
+    expect(codes(call($owner, '/api/v1/accounts?filter[type]=revenue&filter[is_group]=1')))->toBe(['4', '41', '42']);
+});
+
+it('filters by status and currency, and sorts by name', function () {
+    $owner = nour();
+    $usd = inCompanyOf($owner, fn () => Currency::query()->where('code', 'USD')->sole());
+    inCompanyOf($owner, function () use ($owner, $usd) {
+        Account::factory()->create(['parent_id' => account($owner, '1110')->id, 'code' => '1111', 'name_ar' => 'بنك فلسطين', 'level' => 4,
+            'currency_id' => $usd->id]);
+        $old = account($owner, '5206');
+        $old->is_active = false;
+        $old->save();
+    });
+
+    expect(codes(call($owner, "/api/v1/accounts?filter[currency_id]={$usd->id}")))->toBe(['1111'])
+        ->and(codes(call($owner, '/api/v1/accounts?filter[is_active]=0')))->toBe(['5206'])
+        ->and(codes(call($owner, '/api/v1/accounts?filter[postable]=1&search=5206')))->toBe([])
+        ->and(codes(call($owner, '/api/v1/accounts?filter[parent_id]=null&sort=name_ar')))->toBe(['1', '4', '2', '5', '3'])
+        ->and(codes(call($owner, '/api/v1/accounts?filter[parent_id]=null&sort=-code&per_page=2&page=2')))->toBe(['3', '2']);
+});
+
+it('refuses an unknown filter, type or sort with validation_failed', function (string $query, string $field) {
+    $response = call(nour(), "/api/v1/accounts?{$query}")->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+
+    expect(array_keys((array) $response->json('errors')))->toBe([$field]);
+})->with([
+    'unknown filter' => ['filter[balance]=1', 'filter'],
+    'unknown type' => ['filter[type]=asset,cash', 'filter.type'],
+    'parent not an id' => ['filter[parent_id]=top', 'filter.parent_id'],
+    'unknown sort' => ['sort=balance', 'sort'],
+    'page of 101' => ['per_page=101', 'per_page'],
+]);
+
+it('every role reads the list for its pickers, only accounts.view reads one account, and the platform owner gets 403', function () {
+    $owner = nour();
+    $id = account($owner, '1101')->id;
+    foreach (['accountant' => 200, 'data_entry' => 403, 'viewer' => 200] as $role => $show) {
+        $user = member($owner, $role);
+        call($user, '/api/v1/accounts?filter[parent_id]=null')->assertOk();
+        call($user, "/api/v1/accounts/{$id}")->assertStatus($show);
+    }
+
+    $platform = DB::table('users')->insertGetId(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner',
+        'email' => 'owner@platform.test', 'password' => Hash::make('password')]);
+    call(User::forSignIn()->findOrFail($platform), '/api/v1/accounts')->assertForbidden()->assertJsonPath('code', 'forbidden');
+    call(User::forSignIn()->findOrFail($platform), "/api/v1/accounts/{$id}")->assertForbidden()->assertJsonPath('code', 'forbidden');
+});

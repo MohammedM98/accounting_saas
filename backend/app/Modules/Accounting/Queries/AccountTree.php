@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Modules\Accounting\Queries;
+
+use App\Modules\Accounting\Models\Account;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
+
+/**
+ * The chart of accounts as S2-01 and the account pickers read it (docs/packages/PK-04.md section 1):
+ * one level per call with filter[parent_id] (screens S2, point 2), or a flat page of search hits at
+ * any level, each with its path. children_count is a subquery of the page's query and the paths come
+ * from one recursive query over the page's ancestors, so a page costs the same few queries whatever
+ * its size.
+ */
+final class AccountTree
+{
+    /** The system accounts the control-account filters leave out (V-15); PK-06 adds the partners' accounts. */
+    public const CONTROL = ['receivables', 'payables'];
+
+    /** The three cheque accounts no manual or opening line takes (V-13). */
+    public const RESERVED = ['notes_receivable', 'cheques_under_collection', 'notes_payable'];
+
+    /** Between the names of a search hit's path, from the top. */
+    public const PATH_SEPARATOR = ' › ';
+
+    /**
+     * A page of accounts, each with children_count and its currency, and with path on a search.
+     *
+     * @param  array<string, mixed>  $query  ListAccountsRequest's validated parameters: page, per_page, sort, search, filter[...]
+     * @return LengthAwarePaginator<int, Account>
+     */
+    public function page(array $query): LengthAwarePaginator
+    {
+        $filter = (array) ($query['filter'] ?? []);
+        $search = isset($query['search']) && $query['search'] !== '' ? (string) $query['search'] : null;
+        $sort = (string) ($query['sort'] ?? 'code');
+
+        $page = Account::query()
+            ->with('currency:id,code')
+            ->withCount('children')
+            ->tap(fn (Builder $accounts) => $this->filter($accounts, $filter, $search))
+            ->orderBy(ltrim($sort, '-'), str_starts_with($sort, '-') ? 'desc' : 'asc')->orderBy('id')
+            ->paginate(perPage: (int) ($query['per_page'] ?? 100), page: (int) ($query['page'] ?? 1));
+
+        if ($search !== null) {
+            $this->addPaths($page->getCollection()->all());
+        }
+
+        return $page;
+    }
+
+    /**
+     * @param  Builder<Account>  $accounts
+     * @param  array<string, mixed>  $filter
+     */
+    private function filter(Builder $accounts, array $filter, ?string $search): void
+    {
+        if (array_key_exists('parent_id', $filter)) {
+            $filter['parent_id'] === 'null' ? $accounts->whereNull('parent_id') : $accounts->where('parent_id', (int) $filter['parent_id']);
+        }
+        if (isset($filter['type'])) {
+            $accounts->whereIn('type', explode(',', (string) $filter['type']));
+        }
+        foreach (['is_group', 'is_active'] as $flag) {
+            if (isset($filter[$flag])) {
+                $accounts->where($flag, $filter[$flag] === '1');
+            }
+        }
+        if (isset($filter['currency_id'])) {
+            $accounts->where('currency_id', (int) $filter['currency_id']);
+        }
+        if (($filter['postable'] ?? null) === '1') {
+            $accounts->where('is_group', false)->where('is_active', true);
+        }
+        if (($filter['exclude_reserved'] ?? null) === '1') {
+            $this->withoutKeys($accounts, self::RESERVED);
+        }
+        if (($filter['exclude_control'] ?? null) === '1') {
+            $this->withoutKeys($accounts, self::CONTROL);
+        }
+        if ($search !== null) {
+            $like = '%'.addcslashes($search, '\\%_').'%';
+            $accounts->where(fn (Builder $match) => $match->where('code', 'like', $like)
+                ->orWhere('name_ar', 'like', $like)->orWhere('name_en', 'like', $like));
+        }
+    }
+
+    /**
+     * @param  Builder<Account>  $accounts
+     * @param  list<string>  $keys
+     */
+    private function withoutKeys(Builder $accounts, array $keys): void
+    {
+        $accounts->where(fn (Builder $kept) => $kept->whereNull('system_key')->orWhereNotIn('system_key', $keys));
+    }
+
+    /**
+     * Sets path on each hit: its ancestors' Arabic names from the top, empty at the top level. One
+     * recursive query reads every ancestor of the page, inside the company scope.
+     *
+     * @param  list<Account>  $hits
+     */
+    private function addPaths(array $hits): void
+    {
+        $parents = array_values(array_unique(array_filter(array_map(fn (Account $hit) => $hit->parent_id, $hits))));
+        $ancestors = $parents === [] ? collect() : Account::query()
+            ->whereRaw('accounts.id in (with recursive up (id, parent_id, tenant_id) as ('
+                .'select id, parent_id, tenant_id from accounts where id in ('.implode(',', array_fill(0, count($parents), '?')).') '
+                .'union all select a.id, a.parent_id, a.tenant_id from accounts a join up on a.id = up.parent_id and a.tenant_id = up.tenant_id'
+                .') select id from up)', $parents)
+            ->get(['id', 'parent_id', 'name_ar'])->keyBy('id');
+
+        foreach ($hits as $hit) {
+            $names = [];
+            // At most one step per ancestor read, so even a loop in the tree (V-02 refuses one) ends.
+            for ($id = $hit->parent_id; $id !== null && isset($ancestors[$id]) && count($names) < count($ancestors); $id = $ancestors[$id]->parent_id) {
+                array_unshift($names, $ancestors[$id]->name_ar);
+            }
+            $hit->setAttribute('path', implode(self::PATH_SEPARATOR, $names));
+        }
+    }
+}
