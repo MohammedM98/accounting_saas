@@ -101,7 +101,7 @@ it('adds EUR with two places', function () {
 
     expect(cur($owner, 'EUR')->decimal_places)->toBe(2)
         ->and(inCo($owner, fn () => AuditLog::query()->count()))->toBe($audit + 1)
-        ->and(inCo($owner, fn () => AuditLog::query()->latest('id')->value('action')))->toBe('created');
+        ->and(inCo($owner, fn () => AuditLog::query()->latest('id')->value('event')))->toBe('created');
 });
 
 it('refuses a code taken', function () {

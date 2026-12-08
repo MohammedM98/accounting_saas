@@ -2,6 +2,7 @@
 
 use App\Modules\Accounting\Http\Controllers\AccountController;
 use App\Modules\Accounting\Http\Controllers\AccountExportController;
+use App\Modules\Accounting\Http\Controllers\CurrencyController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -20,3 +21,10 @@ Route::put('accounts/{account}', [AccountController::class, 'update'])->whereNum
 Route::post('accounts/{account}/deactivate', [AccountController::class, 'deactivate'])->whereNumber('account');
 Route::post('accounts/{account}/activate', [AccountController::class, 'activate'])->whereNumber('account');
 Route::delete('accounts/{account}', [AccountController::class, 'destroy'])->whereNumber('account');
+
+// The currencies of S2-03: listed by every user of the company, written on currencies.manage; a {currency} is read inside the company.
+Route::get('currencies', [CurrencyController::class, 'index']);
+Route::post('currencies', [CurrencyController::class, 'store']);
+Route::put('currencies/{currency}', [CurrencyController::class, 'update'])->whereNumber('currency');
+Route::post('currencies/{currency}/deactivate', [CurrencyController::class, 'deactivate'])->whereNumber('currency');
+Route::post('currencies/{currency}/activate', [CurrencyController::class, 'activate'])->whereNumber('currency');
