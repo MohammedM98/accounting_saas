@@ -5,6 +5,7 @@ namespace Tests\Support;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Policies\ExchangeRatePolicy;
 use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\Branch;
@@ -175,6 +176,11 @@ final class AbilityMap
             'PUT /api/v1/exchange-rates/{exchangeRate}' => fn (User $caller) => self::needs(['currencies.manage'], ['exchangeRate' => self::rateOf($caller)->id],
                 ['rate_date' => '2026-03-02', 'rate' => '3.80']),
             'DELETE /api/v1/exchange-rates/{exchangeRate}' => fn (User $caller) => self::needs(['currencies.manage'], ['exchangeRate' => self::rateOf($caller)->id]),
+            // PK-04: the fiscal years of S2-04 are listed by every user of the company (the year switch) and written on periods.manage.
+            'GET /api/v1/fiscal-years' => fn () => self::companyUser(),
+            'POST /api/v1/fiscal-years' => fn (User $caller) => self::needs(['periods.manage'], body: ['name' => (string) (3000 + $caller->id),
+                'start_date' => (3000 + $caller->id).'-01-01', 'end_date' => (3000 + $caller->id).'-12-31']),
+            'DELETE /api/v1/fiscal-years/{fiscalYear}' => fn (User $caller) => self::needs(['periods.manage'], ['fiscalYear' => self::yearOf($caller)]),
         ];
     }
 
@@ -244,6 +250,15 @@ final class AbilityMap
     private static function currencyOf(User $user, bool $active): int
     {
         return app(TenantContext::class)->run((int) $user->tenant_id, fn () => Currency::factory()->create(['is_active' => $active])->id);
+    }
+
+    /** A new year of $user's company that gave no number, with no period or sequence; its id. */
+    private static function yearOf(User $user): int
+    {
+        $year = (string) (5000 + $user->id);
+
+        return app(TenantContext::class)->run((int) $user->tenant_id, fn () => FiscalYear::factory()
+            ->create(['name' => $year, 'start_date' => "{$year}-01-01", 'end_date' => "{$year}-12-31"])->id);
     }
 
     /** A new rate of a new foreign currency of $user's company, on 01/03/2026. */

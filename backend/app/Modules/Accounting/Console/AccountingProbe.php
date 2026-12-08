@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Modules\Accounting\Console;
+
+use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Services\FiscalYearService;
+use App\Support\Exceptions\ApiException;
+use App\Support\Sequence;
+use App\Support\TenantContext;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * Test-only (registered in the testing environment, as sequence:probe): runs an accounting write in
+ * its own PHP process and MySQL connection, so FiscalYearsTest can race real parallel transactions.
+ * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
+ * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
+ * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
+ * takes it); a refusal prints "refused <code>".
+ */
+final class AccountingProbe extends Command
+{
+    protected $signature = 'accounting:probe {action} {tenant} {args*}
+        {--hold=0 : milliseconds to keep the transaction open before it commits}
+        {--start-at=0 : unix time in milliseconds to wait for, so parallel probes start together}';
+
+    protected $description = 'Runs an accounting write in its own transaction (FiscalYearsTest only)';
+
+    public function handle(TenantContext $context, FiscalYearService $years, Sequence $sequence): int
+    {
+        $wait = (int) $this->option('start-at') - (int) (microtime(true) * 1000);
+        if ($wait > 0) {
+            usleep($wait * 1000);
+        }
+        /** @var list<string> $args */
+        $args = (array) $this->argument('args');
+
+        $context->run((int) $this->argument('tenant'), function () use ($years, $sequence, $args) {
+            $asked = hrtime(true);
+            [$first, $second, $third] = $args + ['', '', ''];
+            try {
+                $line = DB::transaction(function () use ($years, $sequence, $first, $second, $third) {
+                    $line = match ($this->argument('action')) {
+                        'create-year' => 'created '.$years->create(['name' => $first, 'start_date' => $second, 'end_date' => $third])->id,
+                        'delete-year' => $this->deleted($years, $first),
+                        'next-number' => 'numbered '.$sequence->next($first, $second),
+                        default => throw new InvalidArgumentException('Unknown action.'),
+                    };
+                    usleep((int) $this->option('hold') * 1000);
+
+                    return $line;
+                });
+            } catch (ApiException $e) {
+                $line = "refused {$e->errorCode}";
+            }
+            $this->line($line.' '.intdiv(hrtime(true) - $asked, 1_000_000));
+        });
+
+        return self::SUCCESS;
+    }
+
+    private function deleted(FiscalYearService $years, string $name): string
+    {
+        $years->delete(FiscalYear::query()->where('name', $name)->firstOrFail());
+
+        return "deleted {$name}";
+    }
+}

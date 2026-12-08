@@ -5,6 +5,8 @@ namespace Tests\Support;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
@@ -14,7 +16,6 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\LogoService;
 use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
-use App\Support\DocumentSequences;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Http\UploadedFile;
@@ -125,15 +126,16 @@ final class IsolationMap
 
                 return self::own(fn (TestResponse $r) => $r->json() === ['data' => ['logo_url' => null]]);
             },
-            // PK-03: the numbering of this year, B's seven rows only.
+            // PK-03: the numbering of the year that contains today (decision 71), B's seven rows only.
             'GET /api/v1/document-sequences' => function (TwoCompanies $c) {
                 $year = now('Asia/Hebron')->format('Y');
-                $c->inA(fn () => DB::transaction(fn () => app(DocumentSequences::class)->createForYear($year)));
-                $ids = app(TenantContext::class)->run((int) $c->b->tenant_id, fn () => DB::transaction(function () use ($year) {
-                    app(DocumentSequences::class)->createForYear($year);
+                $make = fn () => app(FiscalYearService::class)->create(['name' => $year, 'start_date' => "{$year}-01-01", 'end_date' => "{$year}-12-31"]);
+                $c->inA($make);
+                $ids = app(TenantContext::class)->run((int) $c->b->tenant_id, function () use ($make) {
+                    $make();
 
                     return DocumentSequence::query()->orderBy('id')->pluck('id')->all();
-                }));
+                });
 
                 return self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id') === $ids);
             },
@@ -218,6 +220,23 @@ final class IsolationMap
             'PUT /api/v1/exchange-rates/{exchangeRate}' => fn (TwoCompanies $c) => self::notFound(['exchangeRate' => self::rateOfA($c)],
                 ['rate_date' => '2026-03-02', 'rate' => '3.80']),
             'DELETE /api/v1/exchange-rates/{exchangeRate}' => fn (TwoCompanies $c) => self::notFound(['exchangeRate' => self::rateOfA($c)]),
+            // PK-04: the fiscal years of S2-04. B lists and proposes from its own years only; A's year is no overlap and no name taken in B.
+            'GET /api/v1/fiscal-years' => function (TwoCompanies $c) {
+                self::yearOfA($c);
+                $own = app(TenantContext::class)->run((int) $c->b->tenant_id, fn () => FiscalYear::query()->orderByDesc('start_date')->get(['id', 'end_date']));
+
+                return self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id') === $own->pluck('id')->all()
+                    && $r->json('meta.next_year.start_date') === ($own->isEmpty() ? now('Asia/Hebron')->format('Y').'-01-01'
+                        : $own->first()->end_date->addDay()->toDateString()));
+            },
+            'POST /api/v1/fiscal-years' => function (TwoCompanies $c) {
+                $c->inA(fn () => app(FiscalYearService::class)->create(['name' => '2090', 'start_date' => '2090-01-01', 'end_date' => '2090-12-31']));
+
+                return self::own(fn (TestResponse $r) => $r->json('data.name') === '2090' && count((array) $r->json('data.periods')) === 12
+                    && DB::table('fiscal_years')->where('id', $r->json('data.id'))->value('tenant_id') === $c->b->tenant_id,
+                    ['name' => '2090', 'start_date' => '2090-01-01', 'end_date' => '2090-12-31']);
+            },
+            'DELETE /api/v1/fiscal-years/{fiscalYear}' => fn (TwoCompanies $c) => self::notFound(['fiscalYear' => self::yearOfA($c)]),
         ];
     }
 
@@ -265,6 +284,13 @@ final class IsolationMap
     {
         return $c->inA(fn () => ExchangeRate::query()->firstOrCreate(['currency_id' => self::currencyOfA($c, 'USD'), 'rate_date' => '2026-03-01'],
             ['rate' => '3.70', 'created_by' => $c->a->id])->id);
+    }
+
+    /** Company A's year 2026 with its periods and sequences, made once; its id. */
+    private static function yearOfA(TwoCompanies $c): int
+    {
+        return $c->inA(fn () => FiscalYear::query()->where('name', '2026')->value('id')
+            ?? app(FiscalYearService::class)->create(['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31'])->id);
     }
 
     /** A new branch of company A that nothing points at, switched on or off; its id. */
