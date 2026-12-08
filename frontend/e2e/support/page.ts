@@ -1,18 +1,23 @@
 /// <reference lib="dom" />
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { stepAt, totp } from './totp';
 
 // Helpers shared by the specs: fields by name, the page's language, the phone's width, the session,
-// and the sidebar of S1-06 part 1 with its items.
+// the sidebar of S1-06 part 1 with its items, and the steps of F1 and F2 the specs walk again
+// (register, add a user, sign in and out, turn two-factor on).
 
 /** A field by its accessible name. */
 export function field(page: Page, name: string) {
   return page.getByRole('textbox', { name, exact: true });
 }
 
-/** `GET /api/v1/me` with the browser's session; the Referer makes the request stateful for Sanctum. */
-export function me(page: Page) {
-  return page.request.get('/api/v1/me', { headers: { Accept: 'application/json', Referer: page.url() } });
+/** A `GET` of the API with the browser's session; the Referer makes the request stateful for Sanctum. */
+export function get(page: Page, path: string) {
+  return page.request.get(path, { headers: { Accept: 'application/json', Referer: page.url() } });
 }
+
+/** `GET /api/v1/me` with the browser's session. */
+export const me = (page: Page) => get(page, '/api/v1/me');
 
 export async function expectArabicPage(page: Page) {
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
@@ -39,3 +44,89 @@ export const cash = ['السندات', 'الشيكات', 'كشف حساب عمي
 export const reports = ['كل التقارير', 'ميزان المراجعة', 'قائمة الدخل', 'الميزانية العمومية', 'كشف حساب', 'تقرير الضريبة'];
 export const accounting = ['القيود اليومية', 'دفتر الأستاذ', 'شجرة الحسابات', 'مراكز التكلفة', 'العملات وأسعار الصرف', 'السنوات المالية والفترات', 'الضرائب'];
 export const allSections = ['المبيعات', 'المشتريات', 'النقد والشيكات', 'المحاسبة', 'التقارير', 'الإعدادات'];
+
+export const PASSWORD = 'Amal2026Trade';
+export const OWNER = 'سامي الخطيب';
+export const COMPANY = 'شركة الأمل للتجارة';
+
+export type Person = { name: string; role: string; key: string };
+export const ACCOUNTANT: Person = { name: 'ليلى حداد', role: 'محاسب', key: 'accountant' };
+export const DATA_ENTRY: Person = { name: 'يوسف ناصر', role: 'مدخل بيانات', key: 'entry' };
+
+/** One address per test, person and project. */
+export function emailOf(test_: string, key: string) {
+  return `${test_}-${key}-${test.info().project.name}@example.test`;
+}
+
+/** S1-02, as in sign-in.spec.ts (F2's first step); ends on the shell, signed in as the owner. */
+export async function register(page: Page, email: string) {
+  await page.goto('/register');
+  await field(page, 'اسم الشركة التجاري').fill(COMPANY);
+  await field(page, 'اسم المالك').fill(OWNER);
+  await field(page, 'البريد الإلكتروني').fill(email);
+  await field(page, 'كلمة المرور').fill(PASSWORD);
+  await field(page, 'تأكيد كلمة المرور').fill(PASSWORD);
+  await page.getByRole('button', { name: 'إنشاء الشركة' }).click();
+  // F2's second step: S1-12 (PK-03-P4-03).
+  await expect(page).toHaveURL(/\/settings\/company$/);
+}
+
+/** S1-08's "مستخدم جديد", then S1-09 filled with a role and a first password; ends back on S1-08. */
+export async function addUser(page: Page, person: Person, email: string) {
+  await page.goto('/users');
+  await expect(page.getByRole('heading', { level: 1, name: 'المستخدمون' })).toBeVisible();
+  await page.getByRole('link', { name: 'مستخدم جديد' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'مستخدم جديد' })).toBeVisible();
+  await expectArabicPage(page);
+  await field(page, 'الاسم').fill(person.name);
+  await field(page, 'البريد الإلكتروني').fill(email);
+  await page.getByRole('combobox', { name: 'الدور' }).click();
+  await page.getByRole('option', { name: person.role, exact: true }).click();
+  await field(page, 'كلمة المرور').fill(PASSWORD);
+  await field(page, 'تأكيد كلمة المرور').fill(PASSWORD);
+  await expectNoHorizontalScroll(page);
+  await page.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(page.getByText('تمت إضافة المستخدم').first()).toBeVisible();
+  await expect(page).toHaveURL(/\/users$/);
+}
+
+/** S1-01 in a new browser. The `browser` fixture of Playwright Test gives a new context the project's
+ * `use` options (viewport, locale, base URL), so it is of the same project. */
+export async function newBrowser(browser: Browser) {
+  const context = await browser.newContext();
+  return context.newPage();
+}
+
+export async function signIn(page: Page, email: string) {
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
+  await field(page, 'البريد الإلكتروني').fill(email);
+  await field(page, 'كلمة المرور').fill(PASSWORD);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click();
+}
+
+/** The user menu's "تسجيل الخروج"; ends on S1-01. */
+export async function signOut(page: Page, name: string) {
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await page.getByRole('menuitem', { name: 'تسجيل الخروج' }).click();
+  await expect(page).toHaveURL(/\/login/);
+}
+
+/** S1-07's two-factor tab, signed in: the current password, then the setup key, then a code
+ * computed from it (support/totp.ts). Answers the key and the step its code spent. */
+export async function turnOnTwoFactor(page: Page) {
+  await page.goto('/account/two-factor');
+  await expect(page.getByText('التحقق الثنائي غير مفعّل')).toBeVisible();
+  await field(page, 'كلمة المرور الحالية').fill(PASSWORD);
+  await page.getByRole('button', { name: 'تفعيل التحقق الثنائي' }).click();
+  await expect(page.getByRole('img', { name: 'رمز QR لإعداد تطبيق المصادقة' })).toBeVisible();
+  const key = (await page.locator('dd code').textContent()) ?? '';
+  expect(key).toMatch(/^[A-Z2-7]{16,}$/);
+  const confirmStep = stepAt();
+  await field(page, 'رمز التحقق').fill(totp(key, confirmStep));
+  await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
+  await expect(page.getByText('فُعّل التحقق الثنائي').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'رموز الاسترداد' })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  return { key, confirmStep };
+}

@@ -1,6 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { accounting, allSections, cash, expectArabicPage, expectNoHorizontalScroll, field, me, purchases, reports, sales, sidebar } from './support/page';
+import { ACCOUNTANT, accounting, addUser, allSections, cash, DATA_ENTRY, emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, me, newBrowser, type Person, purchases, register, reports, sales, sidebar, signIn, signOut, turnOnTwoFactor } from './support/page';
 import { stepAt, totp } from './support/totp';
 
 // PK-02-P6-02: flow F1 with two-factor and the users step of F2 (plan B11) in a browser against the
@@ -11,71 +11,6 @@ import { stepAt, totp } from './support/totp';
 // Each test registers its own company.
 
 test.beforeAll(() => resetBackend());
-
-const PASSWORD = 'Amal2026Trade';
-const OWNER = 'سامي الخطيب';
-
-type Person = { name: string; role: string; key: string };
-const ACCOUNTANT: Person = { name: 'ليلى حداد', role: 'محاسب', key: 'accountant' };
-const DATA_ENTRY: Person = { name: 'يوسف ناصر', role: 'مدخل بيانات', key: 'entry' };
-
-/** One address per test, person and project. */
-function emailOf(test_: string, key: string) {
-  return `${test_}-${key}-${test.info().project.name}@example.test`;
-}
-
-/** S1-02, as in sign-in.spec.ts; ends on the shell, signed in as the owner. */
-async function register(page: Page, email: string) {
-  await page.goto('/register');
-  await field(page, 'اسم الشركة التجاري').fill('شركة الأمل للتجارة');
-  await field(page, 'اسم المالك').fill(OWNER);
-  await field(page, 'البريد الإلكتروني').fill(email);
-  await field(page, 'كلمة المرور').fill(PASSWORD);
-  await field(page, 'تأكيد كلمة المرور').fill(PASSWORD);
-  await page.getByRole('button', { name: 'إنشاء الشركة' }).click();
-  // F2's second step: S1-12 (PK-03-P4-03).
-  await expect(page).toHaveURL(/\/settings\/company$/);
-}
-
-/** S1-08's "مستخدم جديد", then S1-09 filled with a role and a first password; ends back on S1-08. */
-async function addUser(page: Page, person: Person, email: string) {
-  await page.goto('/users');
-  await expect(page.getByRole('heading', { level: 1, name: 'المستخدمون' })).toBeVisible();
-  await page.getByRole('link', { name: 'مستخدم جديد' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'مستخدم جديد' })).toBeVisible();
-  await expectArabicPage(page);
-  await field(page, 'الاسم').fill(person.name);
-  await field(page, 'البريد الإلكتروني').fill(email);
-  await page.getByRole('combobox', { name: 'الدور' }).click();
-  await page.getByRole('option', { name: person.role, exact: true }).click();
-  await field(page, 'كلمة المرور').fill(PASSWORD);
-  await field(page, 'تأكيد كلمة المرور').fill(PASSWORD);
-  await expectNoHorizontalScroll(page);
-  await page.getByRole('button', { name: 'حفظ', exact: true }).click();
-  await expect(page.getByText('تمت إضافة المستخدم').first()).toBeVisible();
-  await expect(page).toHaveURL(/\/users$/);
-}
-
-/** S1-01 in a new browser of the same project (viewport, locale, base URL). */
-async function newBrowser(browser: Browser) {
-  const context = await browser.newContext();
-  return context.newPage();
-}
-
-async function signIn(page: Page, email: string) {
-  await page.goto('/login');
-  await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
-  await field(page, 'البريد الإلكتروني').fill(email);
-  await field(page, 'كلمة المرور').fill(PASSWORD);
-  await page.getByRole('button', { name: 'دخول', exact: true }).click();
-}
-
-/** The user menu's "تسجيل الخروج"; ends on S1-01. */
-async function signOut(page: Page, name: string) {
-  await page.getByRole('button', { name: new RegExp(name) }).click();
-  await page.getByRole('menuitem', { name: 'تسجيل الخروج' }).click();
-  await expect(page).toHaveURL(/\/login/);
-}
 
 // S1-06 part 1 on the backend's own abilities (shell.spec.ts checks it on a stubbed /me).
 const sectionsOf: Record<string, { home: string; sections: string[]; items: string[] }> = {
@@ -125,7 +60,7 @@ test('the owner adds users and each sees their sections', async ({ page, browser
     expect(data.abilities).not.toContain('users.manage');
     // The users page is not theirs. The API refuses the list to data entry and gives the accountant
     // (audit.view, for the user filter of S1-13) the id and name of each user only.
-    const users = await theirs.request.get('/api/v1/users', { headers: { Accept: 'application/json', Referer: theirs.url() } });
+    const users = await get(theirs, '/api/v1/users');
     if (person.key === 'entry') expect(users.status()).toBe(403);
     else {
       expect(users.status()).toBe(200);
@@ -146,20 +81,8 @@ test('F1 with two-factor reaches home', async ({ page, browser }) => {
   await signIn(accountant, email);
   await expect(accountant).toHaveURL('/dashboard');
 
-  // S1-07, the two-factor tab: the current password, then the setup key, then a code from it.
-  await accountant.goto('/account/two-factor');
-  await expect(accountant.getByText('التحقق الثنائي غير مفعّل')).toBeVisible();
-  await field(accountant, 'كلمة المرور الحالية').fill(PASSWORD);
-  await accountant.getByRole('button', { name: 'تفعيل التحقق الثنائي' }).click();
-  await expect(accountant.getByRole('img', { name: 'رمز QR لإعداد تطبيق المصادقة' })).toBeVisible();
-  const key = (await accountant.locator('dd code').textContent()) ?? '';
-  expect(key).toMatch(/^[A-Z2-7]{16,}$/);
-  const confirmStep = stepAt();
-  await field(accountant, 'رمز التحقق').fill(totp(key, confirmStep));
-  await accountant.getByRole('button', { name: 'تأكيد', exact: true }).click();
-  await expect(accountant.getByText('فُعّل التحقق الثنائي').first()).toBeVisible();
-  await expect(accountant.getByRole('heading', { name: 'رموز الاسترداد' })).toBeVisible();
-  await expectNoHorizontalScroll(accountant);
+  // S1-07, the two-factor tab.
+  const { key, confirmStep } = await turnOnTwoFactor(accountant);
 
   // F1: the password, then S1-05. The step used at the confirm is spent (TwoFactorService marks it),
   // so the code is of a later step: the one now, or the next while still in the same step.
