@@ -36,7 +36,7 @@ uses(RefreshDatabase::class);
 beforeEach(fn () => Notification::fake());
 afterEach(fn () => app(TenantContext::class)->clear());
 
-/** A company registered as S1-02 does it (87 audit rows with no user); its owner. */
+/** A company registered as S1-02 does it (139 audit rows with no user); its owner. */
 function nour(string $email = 'owner@nour.test'): User
 {
     $owner = app(RegistrationService::class)->register(['name' => 'شركة النور للتجارة', 'legal_name' => null,
@@ -129,8 +129,8 @@ it('filters by user, event and record', function () {
     expect(array_column($currencies, 'label'))->toEqualCanonicalizing(['ILS', 'USD', 'JOD'])
         ->and(array_unique(array_column($currencies, 'user'), SORT_REGULAR))->toBe([null]);
 
-    // Every row of the range is the company's own: 87 of registration, the accountant, the three actions.
-    expect(logs($owner, ['per_page' => 100, 'filter' => period('2026-03-01', '2026-03-11')])->assertOk()->json('meta.total'))->toBe(91);
+    // Every row of the range is the company's own: 139 of registration (PK-03's 87 and the chart's 52), the accountant, the three actions.
+    expect(logs($owner, ['per_page' => 100, 'filter' => period('2026-03-01', '2026-03-11')])->assertOk()->json('meta.total'))->toBe(143);
 });
 
 it('refuses a range of 120 days', function () {

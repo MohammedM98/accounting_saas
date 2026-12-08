@@ -527,7 +527,7 @@ it('SB-08 audit values never hold a secret field', function () {
     app()['env'] = 'local';
     Notification::fake();
     Storage::fake('local');
-    $companies = TwoCompanies::make(); // registration: 87 created rows, the owner's hash among them
+    $companies = TwoCompanies::make(); // registration: 139 created rows, the owner's hash among them
     $owner = $companies->a;
     $roles = app(TenantContext::class)->run((int) $owner->tenant_id, fn () => Role::query()->pluck('id', 'key')->all());
     $code = fn (string $secret, int $ahead = 0) => app(Google2FA::class)->oathTotp($secret, intdiv(now()->getTimestamp(), 30) + $ahead);
