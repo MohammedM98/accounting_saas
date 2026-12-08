@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { TreeSpec } from '@/components/shared/data-table/data-table';
 import { api } from '@/lib/api';
 
 // The calls of S2-01 part 5. The tree is DataTable's (`GET /api/v1/accounts`, one level per call
@@ -26,6 +27,9 @@ export type Account = {
 };
 
 export const accountsQueryKey = ['accounts'] as const;
+
+/** What S2-02 hands S2-01 with its return: the saved account's parents, top first, and the account. */
+export type Reveal = Required<Pick<TreeSpec<Account>, 'open' | 'mark'>>;
 
 export type AccountAction = 'deactivate' | 'activate' | 'delete';
 

@@ -39,7 +39,7 @@ const Switch = React.forwardRef<
           ],
           // disabled
           disabled && [
-            'bg-bg-white-0 p-[3px] ring-1 ring-inset ring-stroke-soft-200',
+            'bg-bg-white-0 p-[3px] ring-1 ring-inset ring-stroke-sub-300',
           ],
         )}
       >
@@ -60,7 +60,7 @@ const Switch = React.forwardRef<
               'group-active/switch:scale-[.833]',
             ],
             // disabled,
-            disabled && ['size-2.5 rounded-full bg-bg-soft-200 shadow-none'],
+            disabled && ['size-2.5 rounded-full bg-text-soft-400 shadow-none'],
           )}
           style={{
             ['--mask']:

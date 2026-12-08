@@ -106,6 +106,9 @@ function api({ me = 'owner' as MeAnswer, history = [] as number[] } = {}) {
       sent.push(`export ${decodeURIComponent(new URL(request.url).search)}`);
       return new HttpResponse('PK', { headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': "attachment; filename=chart.xlsx; filename*=utf-8''%D8%B4%D8%AC%D8%B1%D8%A9.xlsx" } });
     }),
+    // S2-02, opened by "إضافة حساب فرعي" (after the export, which `:id` would match).
+    http.get('*/api/v1/accounts/:id', ({ params }) => HttpResponse.json({ data: { ...find(params.id), parent: null } })),
+    http.get('*/api/v1/currencies', () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 100, total: 0 } })),
   );
   return { state, reads, sent };
 }
@@ -231,7 +234,8 @@ describe('S2-01 Chart of accounts', () => {
     expect(items(await openMenu('الأصول'))).toEqual(['إضافة حساب فرعي', 'تعديل', 'دفتر الأستاذ', 'تعطيل', 'حذف']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'إضافة حساب فرعي' }));
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/accounts/new?parent_id=1'));
-    expect(await screen.findByRole('heading', { name: 'شجرة الحسابات' })).toBeInTheDocument();
+    // S2-02 opens under the group (PK-04-P4-02).
+    expect(await screen.findByRole('combobox', { name: /^الحساب الأب/ })).toHaveValue('الأصول');
 
     void router.navigate('/accounts');
     fireEvent.click(await screen.findByRole('link', { name: 'حساب جديد' }));
