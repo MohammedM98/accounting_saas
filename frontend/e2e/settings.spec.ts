@@ -1,7 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { addUser, COMPANY, DATA_ENTRY, emailOf, expectArabicPage, expectNoHorizontalScroll, field, me, newBrowser, OWNER, register, sidebar, signIn, turnOnTwoFactor } from './support/page';
+import { addUser, COMPANY, DATA_ENTRY, emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, me, newBrowser, OWNER, register, sidebar, signIn, turnOnTwoFactor } from './support/page';
 
 // PK-03-P6-02: F2 to the settings and the audit log (plan B11) in a browser against the real backend
 // (docs/tests.md section 8): the company registers and lands on S1-12; the owner saves the company
@@ -42,11 +42,6 @@ async function answer(page: Page, method: string, path: string, act: () => Promi
   const response = page.waitForResponse((r) => r.request().method() === method && new URL(r.url()).pathname === path);
   await act();
   return response;
-}
-
-/** A call of the API with this browser's session. */
-async function get(page: Page, path: string) {
-  return page.request.get(path, { headers: { Accept: 'application/json', Referer: page.url() } });
 }
 
 /** The company data tab of S1-12: identity and contact, saved with «حفظ». */

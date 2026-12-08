@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { ACCOUNTANT, accounting, addUser, allSections, cash, DATA_ENTRY, emailOf, expectArabicPage, expectNoHorizontalScroll, field, me, newBrowser, type Person, purchases, register, reports, sales, sidebar, signIn, signOut, turnOnTwoFactor } from './support/page';
+import { ACCOUNTANT, accounting, addUser, allSections, cash, DATA_ENTRY, emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, me, newBrowser, type Person, purchases, register, reports, sales, sidebar, signIn, signOut, turnOnTwoFactor } from './support/page';
 import { stepAt, totp } from './support/totp';
 
 // PK-02-P6-02: flow F1 with two-factor and the users step of F2 (plan B11) in a browser against the
@@ -60,7 +60,7 @@ test('the owner adds users and each sees their sections', async ({ page, browser
     expect(data.abilities).not.toContain('users.manage');
     // The users page is not theirs. The API refuses the list to data entry and gives the accountant
     // (audit.view, for the user filter of S1-13) the id and name of each user only.
-    const users = await theirs.request.get('/api/v1/users', { headers: { Accept: 'application/json', Referer: theirs.url() } });
+    const users = await get(theirs, '/api/v1/users');
     if (person.key === 'entry') expect(users.status()).toBe(403);
     else {
       expect(users.status()).toBe(200);

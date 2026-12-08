@@ -11,10 +11,13 @@ export function field(page: Page, name: string) {
   return page.getByRole('textbox', { name, exact: true });
 }
 
-/** `GET /api/v1/me` with the browser's session; the Referer makes the request stateful for Sanctum. */
-export function me(page: Page) {
-  return page.request.get('/api/v1/me', { headers: { Accept: 'application/json', Referer: page.url() } });
+/** A `GET` of the API with the browser's session; the Referer makes the request stateful for Sanctum. */
+export function get(page: Page, path: string) {
+  return page.request.get(path, { headers: { Accept: 'application/json', Referer: page.url() } });
 }
+
+/** `GET /api/v1/me` with the browser's session. */
+export const me = (page: Page) => get(page, '/api/v1/me');
 
 export async function expectArabicPage(page: Page) {
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
