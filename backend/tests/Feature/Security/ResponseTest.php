@@ -11,6 +11,7 @@ use App\Support\Rules\Amount;
 use App\Support\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Exceptions\PostTooLargeException;
@@ -636,7 +637,7 @@ it('SB-08 audit values never hold a secret field', function () {
     // A hidden column of any audited model is a secret: it is never logged, by AuditLogger::SECRETS or the model's $auditExcept.
     foreach (glob(app_path('Modules/*/Models/*.php')) ?: [] as $file) {
         $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], substr($file, strlen(app_path().'/')));
-        if (! in_array(Audited::class, class_uses_recursive($class), true)) {
+        if (! is_subclass_of($class, Model::class) || ! in_array(Audited::class, class_uses_recursive($class), true)) {
             continue;
         }
         $model = new $class;
