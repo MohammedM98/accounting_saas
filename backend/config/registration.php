@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Accounting\Services\ChartOfAccounts;
 use App\Modules\Core\Settings\DefaultSettings;
 
 /*
@@ -14,5 +15,6 @@ use App\Modules\Core\Settings\DefaultSettings;
 return [
     'parts' => [
         DefaultSettings::class, // PK-03: fiscal_year_start_month, require_two_factor, default_branch_id
+        ChartOfAccounts::class, // PK-04: the 52 accounts of the seeded chart
     ],
 ];

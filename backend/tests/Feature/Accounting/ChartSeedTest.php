@@ -67,7 +67,7 @@ it('seeds 52 accounts, 16 groups and 36 final', function () {
 
     // Debit for asset and expense, credit for the rest, except the accumulated depreciation 1209.
     foreach ($chart as $account) {
-        $debit = in_array($account->type->value, ['asset', 'expense'], true) xor $account->code === '1209';
+        $debit = (in_array($account->type->value, ['asset', 'expense'], true) xor $account->code === '1209'); // = binds tighter than xor
         expect($account->normal_balance->value)->toBe($debit ? 'debit' : 'credit', "{$account->code}: normal balance");
     }
 });
