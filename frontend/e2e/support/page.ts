@@ -90,7 +90,8 @@ export async function addUser(page: Page, person: Person, email: string) {
   await expect(page).toHaveURL(/\/users$/);
 }
 
-/** S1-01 in a new browser of the same project (viewport, locale, base URL). */
+/** S1-01 in a new browser. The `browser` fixture of Playwright Test gives a new context the project's
+ * `use` options (viewport, locale, base URL), so it is of the same project. */
 export async function newBrowser(browser: Browser) {
   const context = await browser.newContext();
   return context.newPage();

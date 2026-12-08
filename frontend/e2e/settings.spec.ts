@@ -85,14 +85,14 @@ function rowOf(page: Page, text: string) {
 const isPhone = () => test.info().project.name === 'phone';
 
 /** S1-13's record-type filter: inline on a desktop, in the «تصفية» sheet on a phone. Waits for the list's answer. */
-async function filterByType(page: Page, type: string) {
+async function filterByType(page: Page, type: string, table: string) {
   let scope: Page | Locator = page;
   if (isPhone()) {
     await page.getByRole('button', { name: /^تصفية/ }).click();
     scope = page.getByRole('dialog', { name: 'تصفية' });
   }
   await scope.getByRole('combobox', { name: 'نوع السجل' }).click();
-  const list = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/audit-logs' && new URL(r.url()).searchParams.has('filter[auditable_type]'));
+  const list = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/audit-logs' && new URL(r.url()).searchParams.get('filter[auditable_type]') === table);
   await page.getByRole('option', { name: type, exact: true }).click();
   expect((await list).status()).toBe(200);
   if (isPhone()) await scope.getByRole('button', { name: 'تم', exact: true }).click();
@@ -133,8 +133,9 @@ async function auditRows(page: Page, count: number): Promise<string[]> {
 }
 
 /** The one row whose text holds every part. */
-function expectOneRow(rows: string[], ...parts: string[]) {
-  expect(rows.filter((row) => parts.every((part) => row.includes(part))), parts.join(' · ')).toHaveLength(1);
+function expectOneRow(rows: string[], ...parts: (string | RegExp)[]) {
+  const holds = (row: string, part: string | RegExp) => (typeof part === 'string' ? row.includes(part) : part.test(row));
+  expect(rows.filter((row) => parts.every((part) => holds(row, part))), `${parts.join(' · ')}\n---\n${rows.join('\n---\n')}`).toHaveLength(1);
 }
 
 test('F2 registers and lands on the settings', async ({ page }) => {
@@ -182,7 +183,7 @@ test('a new default branch moves the badge', async ({ page }) => {
   const added = rowOf(page, BRANCH.name);
   const main = rowOf(page, 'الفرع الرئيسي');
   await expect(added).toContainText('الافتراضي');
-  await expect(added).toContainText('نشط');
+  await expect(added.getByText('نشط', { exact: true })).toBeVisible();
   await expect(main).toBeVisible();
   await expect(main).not.toContainText('الافتراضي');
   await expectNoHorizontalScroll(page);
@@ -222,27 +223,31 @@ test('require two-factor sends a user to the two-factor tab', async ({ page, bro
   // The data-entry user signs in and is held on the two-factor tab, whatever page they open; the
   // shell shows no menu, and the API refuses their company calls (SB-07).
   const entry = await newBrowser(browser);
-  await signIn(entry, email);
-  await expect(entry).toHaveURL('/account/two-factor');
-  await expect(entry.getByText('التحقق الثنائي غير مفعّل')).toBeVisible();
-  await expect(entry.getByRole('navigation', { name: 'القائمة الرئيسية' })).toHaveCount(0);
-  await expect(entry.getByRole('button', { name: 'فتح القائمة' })).toHaveCount(0);
-  await expectArabicPage(entry);
-  await expectNoHorizontalScroll(entry);
-  await entry.goto('/sales-invoices');
-  await expect(entry).toHaveURL('/account/two-factor');
-  const blocked = await get(entry, '/api/v1/branches');
-  expect(blocked.status()).toBe(403);
-  expect(((await blocked.json()) as { code: string }).code).toBe('two_factor_required');
+  // Closed even when a check fails: the worker runs the rest of the suite.
+  try {
+    await signIn(entry, email);
+    await expect(entry).toHaveURL('/account/two-factor');
+    await expect(entry.getByText('التحقق الثنائي غير مفعّل')).toBeVisible();
+    await expect(entry.getByRole('navigation', { name: 'القائمة الرئيسية' })).toHaveCount(0);
+    await expect(entry.getByRole('button', { name: 'فتح القائمة' })).toHaveCount(0);
+    await expectArabicPage(entry);
+    await expectNoHorizontalScroll(entry);
+    await entry.goto('/sales-invoices');
+    await expect(entry).toHaveURL('/account/two-factor');
+    const blocked = await get(entry, '/api/v1/branches');
+    expect(blocked.status()).toBe(403);
+    expect(((await blocked.json()) as { code: string }).code).toBe('two_factor_required');
 
-  // Once they turn it on and have seen the recovery codes, «متابعة» opens their home and sections.
-  await turnOnTwoFactor(entry);
-  await entry.getByRole('button', { name: 'متابعة', exact: true }).click();
-  await expect(entry).toHaveURL('/sales-invoices');
-  const nav = await sidebar(entry);
-  await expect(nav.getByRole('link', { name: 'فواتير المبيعات' })).toBeVisible();
-  expect((await get(entry, '/api/v1/branches')).status()).toBe(200);
-  await entry.context().close();
+    // Once they turn it on and have seen the recovery codes, «متابعة» opens their home and sections.
+    await turnOnTwoFactor(entry);
+    await entry.getByRole('button', { name: 'متابعة', exact: true }).click();
+    await expect(entry).toHaveURL('/sales-invoices');
+    const nav = await sidebar(entry);
+    await expect(nav.getByRole('link', { name: 'فواتير المبيعات' })).toBeVisible();
+    expect((await get(entry, '/api/v1/branches')).status()).toBe(200);
+  } finally {
+    await entry.context().close();
+  }
 });
 
 test('the audit log shows the changes', async ({ page }) => {
@@ -255,18 +260,19 @@ test('the audit log shows the changes', async ({ page }) => {
   await expectArabicPage(page);
 
   // The company: created at registration, then the settings change by the owner, before and after.
-  await filterByType(page, 'شركة');
+  await filterByType(page, 'شركة', 'tenants');
   const company = await auditRows(page, 2);
   expectOneRow(company, 'إنشاء', COMPANY);
   expectOneRow(company, 'تعديل', OWNER, 'الاسم القانوني', LEGAL_NAME, 'الرقم الضريبي', TAX_NUMBER);
 
   // The branches: the main one created at registration, «رام الله» created, then the default moved
   // from one to the other.
-  await filterByType(page, 'فرع');
+  await filterByType(page, 'فرع', 'branches');
   const branches = await auditRows(page, 4);
   expectOneRow(branches, 'إنشاء', 'الفرع الرئيسي');
   expectOneRow(branches, 'إنشاء', OWNER, BRANCH.name, BRANCH.code);
-  expectOneRow(branches, 'تعديل', OWNER, BRANCH.name, 'الافتراضي');
-  expectOneRow(branches, 'تعديل', OWNER, 'الفرع الرئيسي', 'الافتراضي');
+  // The field with its before and after: «الافتراضي» shows in every branch row's view, created ones too.
+  expectOneRow(branches, 'تعديل', OWNER, BRANCH.name, /الافتراضي\s+لا\s+نعم/);
+  expectOneRow(branches, 'تعديل', OWNER, 'الفرع الرئيسي', /الافتراضي\s+نعم\s+لا/);
   await expectNoHorizontalScroll(page);
 });
