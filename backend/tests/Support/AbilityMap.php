@@ -146,6 +146,13 @@ final class AbilityMap
                 'partners.manage', 'taxes.manage', 'cash-accounts.manage', 'reports.view']),
             'GET /api/v1/accounts/{account}' => fn (User $caller) => self::needs(['accounts.view'],
                 ['account' => app(TenantContext::class)->run((int) $caller->tenant_id, fn () => (int) Account::query()->where('code', '1101')->value('id'))]),
+            // PK-04: the account writes of S2-01 and S2-02, on accounts.manage; each acts on a new account nothing points at.
+            'POST /api/v1/accounts' => fn (User $caller) => self::needs(['accounts.manage'], body: self::accountForm("N{$caller->id}")),
+            'PUT /api/v1/accounts/{account}' => fn (User $caller) => self::needs(['accounts.manage'], ['account' => self::accountOf($caller, true)],
+                self::accountForm("E{$caller->id}")),
+            'POST /api/v1/accounts/{account}/deactivate' => fn (User $caller) => self::needs(['accounts.manage'], ['account' => self::accountOf($caller, true)]),
+            'POST /api/v1/accounts/{account}/activate' => fn (User $caller) => self::needs(['accounts.manage'], ['account' => self::accountOf($caller, false)]),
+            'DELETE /api/v1/accounts/{account}' => fn (User $caller) => self::needs(['accounts.manage'], ['account' => self::accountOf($caller, true)]),
         ];
     }
 
@@ -198,6 +205,27 @@ final class AbilityMap
     private static function roleOf(User $user, string $key): int
     {
         return app(TenantContext::class)->run((int) $user->tenant_id, fn () => (int) Role::query()->where('key', $key)->value('id'));
+    }
+
+    /** A new final account of $user's company that nothing points at, switched on or off; its id. */
+    private static function accountOf(User $user, bool $active): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, function () use ($active): int {
+            $account = Account::factory()->create();
+            $account->forceFill(['is_active' => $active])->save();
+
+            return $account->id;
+        });
+    }
+
+    /**
+     * The body of the account form of S2-02: a final expense account at the top, with the code $code.
+     *
+     * @return array<string, mixed>
+     */
+    public static function accountForm(string $code): array
+    {
+        return ['parent_id' => null, 'code' => $code, 'name_ar' => 'حساب '.$code, 'type' => 'expense', 'normal_balance' => 'debit', 'is_group' => false];
     }
 
     /** A new branch of $user's company that nothing points at, switched on or off; its id. */

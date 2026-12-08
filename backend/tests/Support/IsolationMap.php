@@ -158,6 +158,12 @@ final class IsolationMap
             // PK-04: the chart of accounts of S2-01. A filter by A's group finds nothing in B; A's account is not found.
             'GET /api/v1/accounts' => fn (TwoCompanies $c) => self::emptyList(['filter' => ['parent_id' => self::accountOfA($c, '1')]]),
             'GET /api/v1/accounts/{account}' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '1101')]),
+            // PK-04: the account writes. A's group is no parent in B; A's account is not found.
+            'POST /api/v1/accounts' => fn (TwoCompanies $c) => self::refused('parent_id', ['parent_id' => self::accountOfA($c, '11')] + AbilityMap::accountForm('1108')),
+            'PUT /api/v1/accounts/{account}' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')], AbilityMap::accountForm('5206')),
+            'POST /api/v1/accounts/{account}/deactivate' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')]),
+            'POST /api/v1/accounts/{account}/activate' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')]),
+            'DELETE /api/v1/accounts/{account}' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')]),
         ];
     }
 
