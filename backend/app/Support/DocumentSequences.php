@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Core\Models\DocumentSequence;
 use App\Modules\Core\Models\Tenant;
 use Illuminate\Database\Eloquent\Collection;
@@ -53,11 +54,14 @@ final class DocumentSequences
     }
 
     /**
-     * The series of the year that contains today. Until PK-04 creates fiscal years, the calendar year
-     * of today in the company's time zone (decision 71); PK-04-P3-07 reads the fiscal year instead.
+     * The series of the fiscal year that contains today in the company's time zone: its name; null
+     * when no year contains today, never a guess (decision 71).
      */
-    public function currentSeries(): string
+    public function currentSeries(): ?string
     {
-        return now(Tenant::query()->findOrFail($this->context->id())->timezone)->format('Y');
+        $today = now(Tenant::query()->findOrFail($this->context->id())->timezone)->toDateString();
+        $name = FiscalYear::query()->where('start_date', '<=', $today)->where('end_date', '>=', $today)->value('name');
+
+        return is_string($name) ? $name : null;
     }
 }

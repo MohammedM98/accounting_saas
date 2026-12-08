@@ -223,16 +223,18 @@ final class IsolationMap
             // PK-04: the fiscal years of S2-04. B lists and proposes from its own years only; A's year is no overlap and no name taken in B.
             'GET /api/v1/fiscal-years' => function (TwoCompanies $c) {
                 self::yearOfA($c);
+                $own = app(TenantContext::class)->run((int) $c->b->tenant_id, fn () => FiscalYear::query()->orderByDesc('start_date')->get(['id', 'end_date']));
 
-                return self::own(fn (TestResponse $r) => $r->json('data') === []
-                    && $r->json('meta.next_year.start_date') === now('Asia/Hebron')->format('Y').'-01-01');
+                return self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'id') === $own->pluck('id')->all()
+                    && $r->json('meta.next_year.start_date') === ($own->isEmpty() ? now('Asia/Hebron')->format('Y').'-01-01'
+                        : $own->first()->end_date->addDay()->toDateString()));
             },
             'POST /api/v1/fiscal-years' => function (TwoCompanies $c) {
-                self::yearOfA($c);
+                $c->inA(fn () => app(FiscalYearService::class)->create(['name' => '2090', 'start_date' => '2090-01-01', 'end_date' => '2090-12-31']));
 
-                return self::own(fn (TestResponse $r) => $r->json('data.name') === '2026' && count((array) $r->json('data.periods')) === 12
+                return self::own(fn (TestResponse $r) => $r->json('data.name') === '2090' && count((array) $r->json('data.periods')) === 12
                     && DB::table('fiscal_years')->where('id', $r->json('data.id'))->value('tenant_id') === $c->b->tenant_id,
-                    ['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+                    ['name' => '2090', 'start_date' => '2090-01-01', 'end_date' => '2090-12-31']);
             },
             'DELETE /api/v1/fiscal-years/{fiscalYear}' => fn (TwoCompanies $c) => self::notFound(['fiscalYear' => self::yearOfA($c)]),
         ];

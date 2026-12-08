@@ -16,6 +16,9 @@ final class DocumentSequenceController extends Controller
     {
         $this->authorize('manage', TenantSetting::class);
 
-        return DocumentSequenceResource::collection($sequences->ofSeries($request->series() ?? $sequences->currentSeries()));
+        $series = $request->series() ?? $sequences->currentSeries();
+
+        // No year contains today: the numbering tab's empty state (decision 71).
+        return DocumentSequenceResource::collection($series === null ? [] : $sequences->ofSeries($series));
     }
 }

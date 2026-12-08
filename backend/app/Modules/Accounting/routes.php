@@ -4,6 +4,7 @@ use App\Modules\Accounting\Http\Controllers\AccountController;
 use App\Modules\Accounting\Http\Controllers\AccountExportController;
 use App\Modules\Accounting\Http\Controllers\CurrencyController;
 use App\Modules\Accounting\Http\Controllers\ExchangeRateController;
+use App\Modules\Accounting\Http\Controllers\FiscalYearController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -36,3 +37,8 @@ Route::get('exchange-rates/latest', [ExchangeRateController::class, 'latest']);
 Route::post('exchange-rates', [ExchangeRateController::class, 'store']);
 Route::put('exchange-rates/{exchangeRate}', [ExchangeRateController::class, 'update'])->whereNumber('exchangeRate');
 Route::delete('exchange-rates/{exchangeRate}', [ExchangeRateController::class, 'destroy'])->whereNumber('exchangeRate');
+
+// The fiscal years of S2-04: listed by every user of the company (the year switch), created and deleted on periods.manage.
+Route::get('fiscal-years', [FiscalYearController::class, 'index']);
+Route::post('fiscal-years', [FiscalYearController::class, 'store']);
+Route::delete('fiscal-years/{fiscalYear}', [FiscalYearController::class, 'destroy'])->whereNumber('fiscalYear');

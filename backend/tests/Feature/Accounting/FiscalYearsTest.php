@@ -14,6 +14,7 @@ use App\Support\DocumentSequences;
 use App\Support\Exceptions\ApiException;
 use App\Support\Sequence;
 use App\Support\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\Auth;
@@ -140,7 +141,7 @@ it('V-05 refuses overlapping years and makes gap-free periods', function () {
         ->and($periods[0][2])->toBe('2026-01-01')
         ->and($periods[11][3])->toBe('2026-12-31');
     foreach (array_slice($periods, 1) as $i => $period) {
-        expect($period[2])->toBe(date('Y-m-d', strtotime($periods[$i][3].' +1 day')));
+        expect($period[2])->toBe(CarbonImmutable::parse($periods[$i][3])->addDay()->toDateString());
     }
     expect(inCo($owner, fn () => FiscalYear::query()->count()))->toBe(2);
 });
@@ -167,7 +168,7 @@ it('Given a new company, when the owner creates 2026 from 01/01/2026 to 31/12/20
         ->and(inCo($owner, fn () => DocumentSequence::query()->where('series', '2026')->orderBy('id')->pluck('prefix')->all()))
         ->toBe(['JV', 'SI', 'PI', 'SR', 'PR', 'RV', 'PV'])
         ->and(inCo($owner, fn () => DocumentSequence::query()->where('series', '2026')->pluck('padding')->unique()->all()))->toBe([5])
-        ->and(inCo($owner, fn () => AuditLog::query()->where('table_name', 'fiscal_years')->where('event', 'created')->count()))->toBe(1);
+        ->and(inCo($owner, fn () => AuditLog::query()->where('auditable_type', 'fiscal_years')->where('event', 'created')->count()))->toBe(1);
 });
 
 it('Given 2026 exists, when a year from 01/06/2026 is saved, then it is refused with fiscal_year_overlap; when 01/01/2027 to 31/01/2028 (13 months) is saved, then it is refused with fiscal_year_invalid_range; when a year starts on 15/01/2027, then it is refused with fiscal_year_invalid_range', function () {
@@ -202,7 +203,7 @@ it('Given 2026 has given no number, when it is deleted, then its 12 periods and 
 
     send($owner, 'DELETE', "/api/v1/fiscal-years/{$id}")->assertOk()->assertExactJson(['data' => ['deleted' => true]]);
     expect(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([0, 0, 0])
-        ->and(inCo($owner, fn () => AuditLog::query()->where('table_name', 'fiscal_years')->where('event', 'deleted')->count()))->toBe(1);
+        ->and(inCo($owner, fn () => AuditLog::query()->where('auditable_type', 'fiscal_years')->where('event', 'deleted')->count()))->toBe(1);
 
     $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
     inCo($owner, fn () => DB::transaction(fn () => app(Sequence::class)->next('journal_entry', '2026')));
@@ -269,7 +270,7 @@ it('two creations of the same year at once make one year', function () {
 
     // Each probe holds its transaction 400 ms after the year is made, so the second waits on the
     // company's lock: the wait shows the two really overlapped, and it then sees the first year.
-    $startAt = sprintf('%.3f', microtime(true) + 3);
+    $startAt = (string) ((int) (microtime(true) * 1000) + 3000); // milliseconds
     $database = DB::connection()->getDatabaseName();
     $results = Process::pool(function (Pool $pool) use ($owner, $startAt, $database) {
         foreach ([1, 2] as $_) {
@@ -285,14 +286,17 @@ it('two creations of the same year at once make one year', function () {
         if (! $result->successful()) {
             throw new RuntimeException('accounting:probe failed: '.$result->errorOutput().$result->output());
         }
-        preg_match('/^(created|refused) (\S+) (\d+)$/m', $result->output(), $line);
-        $lines[] = $line;
+        if (preg_match('/^(created|refused) (\S+) (\d+)$/m', $result->output(), $line) !== 1) {
+            throw new RuntimeException('accounting:probe printed no outcome: '.$result->output());
+        }
+        // "created id" or "refused <code>", and the milliseconds the call took.
+        $lines[] = [$line[1].' '.($line[1] === 'refused' ? $line[2] : 'id'), (int) $line[3]];
     }
-    $outcomes = array_map(fn (array $line) => $line[1].' '.($line[1] === 'refused' ? $line[2] : 'id'), $lines);
+    $outcomes = array_column($lines, 0);
     sort($outcomes);
 
     expect($outcomes)->toBe(['created id', 'refused fiscal_year_overlap'])
-        ->and(max(array_map(fn (array $line) => (int) $line[3], $lines)))->toBeGreaterThanOrEqual(200)
+        ->and(max(0, ...array_column($lines, 1)))->toBeGreaterThanOrEqual(200)
         ->and(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
 });
 
