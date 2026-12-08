@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Core\DocumentSequences;
 
+use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Support\DocumentSequences;
@@ -23,8 +24,8 @@ use function Pest\Laravel\travelTo;
 /*
 | The numbering tab of S1-12 (docs/packages/PK-03.md PK-03-P3-05): GET /api/v1/document-sequences
 | lists the seven rows of one series with their example number, read-only (screens S1, point 14).
-| Without filter[series] it answers the year that contains today; until PK-04 creates fiscal years,
-| the calendar year of today in the company's time zone (decision 71).
+| Without filter[series] it answers the fiscal year that contains today in the company's time zone
+| (decision 71; until PK-04-P3-07 the calendar year of today). FiscalYearsTest covers no year.
 */
 
 uses(RefreshDatabase::class);
@@ -66,6 +67,9 @@ it('lists seven rows with SI-2026-00001 as example', function () {
     inTransactionOf($owner, fn () => app(DocumentSequences::class)->createForYear('2026'));
     inTransactionOf($owner, fn () => app(DocumentSequences::class)->createForYear('2027'));
     inTransactionOf($other, fn () => app(DocumentSequences::class)->createForYear('2026'));
+    // The owner's fiscal years 2026 and 2027, whose names are the series (decision 71).
+    inTransactionOf($owner, fn () => [FiscalYear::factory()->create(),
+        FiscalYear::factory()->create(['name' => '2027', 'start_date' => '2027-01-01', 'end_date' => '2027-12-31'])]);
     // Two journal numbers taken in 2026, one in the other company.
     inTransactionOf($owner, fn () => [app(Sequence::class)->next('journal_entry', '2026'), app(Sequence::class)->next('journal_entry', '2026')]);
     inTransactionOf($other, fn () => app(Sequence::class)->next('sales_invoice', '2026'));

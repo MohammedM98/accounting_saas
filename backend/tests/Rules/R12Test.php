@@ -3,6 +3,7 @@
 namespace Tests\Rules\R12;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
@@ -10,6 +11,7 @@ use App\Modules\Core\Services\CompanyRoles;
 use App\Support\Exceptions\ApiException;
 use App\Support\MissingTenant;
 use App\Support\ReferenceGuard;
+use App\Support\Sequence;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
@@ -137,6 +139,38 @@ it('R-12 refuses to delete a group with children', function () {
     Auth::forgetGuards();
     actingAs($owner, 'web')->deleteJson("/api/v1/accounts/{$group->id}")->assertOk();
     expect(DB::table('accounts')->whereIn('id', [$group->id, $child->id])->exists())->toBeFalse();
+});
+
+it('R-12 refuses to delete a year whose series gave a number', function () {
+    $tenant = Tenant::factory()->create();
+    app(CompanyRoles::class)->seed($tenant);
+    [$owner, $year] = asCompany($tenant, fn () => [User::factory()->role('owner')->create(),
+        app(FiscalYearService::class)->create(['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31'])]);
+    asCompany($tenant, fn () => DB::transaction(fn () => app(Sequence::class)->next('sales_invoice', '2026')));
+    $rows = fn () => [DB::table('fiscal_years')->count(), DB::table('periods')->count(), DB::table('document_sequences')->count()];
+
+    actingAs($owner, 'web')->deleteJson("/api/v1/fiscal-years/{$year->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+    expect($rows())->toBe([1, 12, 7]);
+
+    // A row pointing at one of its periods is history too (a journal entry from PK-05; a probe table here).
+    $second = asCompany($tenant, fn () => app(FiscalYearService::class)->create(['name' => '2027', 'start_date' => '2027-01-01', 'end_date' => '2027-12-31']));
+    Schema::create('r12_company_probes', function (Blueprint $table) {
+        $table->id();
+        $table->unsignedBigInteger('tenant_id')->nullable();
+        $table->unsignedBigInteger('period_id');
+        $table->foreign('period_id')->references('id')->on('periods')->restrictOnDelete();
+    });
+    $period = DB::table('periods')->where('fiscal_year_id', $second->id)->where('number', 12)->value('id');
+    DB::table('r12_company_probes')->insert(['tenant_id' => $tenant->id, 'period_id' => $period]);
+    Auth::forgetGuards();
+    actingAs($owner, 'web')->deleteJson("/api/v1/fiscal-years/{$second->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+    expect($rows())->toBe([2, 24, 14]);
+
+    // Once nothing points at it, it goes with its periods and sequences.
+    DB::table('r12_company_probes')->delete();
+    Auth::forgetGuards();
+    actingAs($owner, 'web')->deleteJson("/api/v1/fiscal-years/{$second->id}")->assertOk();
+    expect($rows())->toBe([1, 12, 7]);
 });
 
 it('R-12 no route deletes a user, a currency or a company', function () {
