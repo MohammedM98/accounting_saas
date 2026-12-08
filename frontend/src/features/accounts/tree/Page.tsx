@@ -34,12 +34,23 @@ function refusal(error: unknown): string | undefined {
   return Object.values(error.errors)[0]?.[0] ?? error.message;
 }
 
+/** The history state S2-02 is opened with from here, so its "إلغاء" comes back to this entry. */
+const FROM_TREE = { fromTree: true };
+
 export function AccountsTreePage() {
   const { t } = useTranslation();
   const can = useCan();
   const navigate = useNavigate();
   const [address, setAddress] = useSearchParams();
-  const reveal = (useLocation().state as { reveal?: Reveal } | null)?.reveal;
+  const location = useLocation();
+  // A save of S2-02 comes back with the groups to open and the row to mark; they are taken once and
+  // dropped from the history entry, so Back or a reload later opens the tree as usual.
+  const [reveal] = useState(() => (location.state as { reveal?: Reveal } | null)?.reveal);
+  useEffect(() => {
+    if (reveal) void navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+    // Once, on the entry the save opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const action = useAccountAction();
   const [asking, setAsking] = useState<{ account: Account; action: 'deactivate' | 'delete' } | null>(null);
   const [total, setTotal] = useState<number | null>(null);
@@ -65,12 +76,14 @@ export function AccountsTreePage() {
   const manage = can('accounts.manage');
   const ledger = can('reports.view');
   const searching = Boolean(address.get('search'));
-  const edit = (account: Account) => void navigate(`/accounts/${account.id}/edit`);
+  // S2-02 opened from here goes back here, to this entry with its filters ("إلغاء").
+  const toForm = (path: string) => void navigate(path, { state: FROM_TREE });
+  const edit = (account: Account) => toForm(`/accounts/${account.id}/edit`);
   const openLedger = (account: Account) => void navigate(`/reports/general-ledger?account_id=${account.id}`);
   const columns = accountColumns(
     {
       ...(manage && {
-        addChild: (account: Account) => void navigate(`/accounts/new?parent_id=${account.id}`),
+        addChild: (account: Account) => toForm(`/accounts/new?parent_id=${account.id}`),
         edit,
         off: (account: Account) => !action.isPending && setAsking({ account, action: 'deactivate' }),
         on: (account: Account) =>
@@ -135,7 +148,7 @@ export function AccountsTreePage() {
       header={
         <PageHeader
           title={t('accounts.tree.title')}
-          mainAction={manage ? { label: t('accounts.tree.new'), icon: RiAddLine, href: '/accounts/new' } : undefined}
+          mainAction={manage ? { label: t('accounts.tree.new'), icon: RiAddLine, href: '/accounts/new', state: FROM_TREE } : undefined}
           actions={[
             { label: t('accounts.tree.exportXlsx'), icon: RiFileExcel2Line, onClick: () => void exportAs('xlsx'), disabled: exporting },
             { label: t('accounts.tree.exportPdf'), icon: RiFilePdf2Line, onClick: () => void exportAs('pdf'), disabled: exporting },

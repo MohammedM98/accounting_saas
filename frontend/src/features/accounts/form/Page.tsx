@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { EntityPicker } from '@/components/shared/entity-picker';
 import { FormField } from '@/components/shared/form-field';
@@ -31,7 +31,9 @@ import { accountSchema, ANY_CURRENCY, natureOf, takesCurrency, TYPES, type Accou
 // A system account keeps its type, nature and group flag (PK-04-P3-03). A save goes back to S2-01 with the
 // account's parents open and the account marked; "حفظ وإضافة آخر" empties the form and keeps the parent
 // and type. Ctrl+S saves, Enter in a text field saves, Escape is "إلغاء", which asks first when a field
-// changed. The fields locked by a posted line (`has_postings`) come with PK-05 (PK-05-P4-07).
+// changed and goes back to the S2-01 entry that opened the form, filters and all. A group with children
+// keeps its type and group flag, as the server holds it (account_has_children). The fields locked by a
+// posted line (`has_postings`) come with PK-05 (PK-05-P4-07).
 
 const FIELDS = ['parent_id', 'type', 'code', 'name_ar', 'name_en', 'is_group', 'normal_balance', 'currency_id'] as const;
 type Name = (typeof FIELDS)[number];
@@ -77,9 +79,12 @@ export function AccountFormPage() {
 function AccountFormBody({ account, parent: given, currencies }: { account: AccountRecord | undefined; parent: AccountRecord | undefined; currencies: CurrencyOption[] }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const fromTree = (useLocation().state as { fromTree?: boolean } | null)?.fromTree === true;
   const queryClient = useQueryClient();
   const save = useSaveAccount(account ? String(account.id) : undefined);
   const system = account?.system_key ?? null;
+  // A system account, or a group with children, keeps its type and group flag; a system one its nature too.
+  const keepsShape = system !== null || (account?.children_count ?? 0) > 0;
 
   // The parent the picker shows: the account's own, the one the address names, then the one picked.
   const [parent, setParent] = useState<ParentOption | null>(account ? account.parent : (given ?? null));
@@ -98,7 +103,9 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
     },
   });
   const [chosenType, currency, parentValue] = useWatch({ control: form.control, name: ['type', 'currency_id', 'parent_id'] });
-  const busy = save.isPending;
+  // A save stays busy until the form has left for S2-01, so a second Ctrl+S sends nothing.
+  const [returning, setReturning] = useState(false);
+  const busy = save.isPending || returning;
   const [leaving, setLeaving] = useState(false);
 
   // An empty form opens on the code, or on the parent when the address names none (part 4); a refused
@@ -119,6 +126,7 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
   const submit = (stay: boolean) =>
     form.handleSubmit((values) => {
       setFocusNext(null);
+      if (account && values.parent_id === account.id) return refuseSelf();
       save.mutate(values, {
         onSuccess: async (saved) => {
           toast.show({ message: t(account ? 'accounts.form.saved' : 'accounts.form.added', { name: saved.name_ar }) });
@@ -129,22 +137,32 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
             setFocusNext('code');
             return;
           }
-          const reveal: Reveal = { open: await parentsOf(queryClient, saved), mark: String(saved.id) };
-          // The tree opens on "نشط"; a switched-off account is shown under "الكل".
-          void navigate(`/accounts?${new URLSearchParams({ 'filter[is_active]': saved.is_active ? '1' : '' })}`, { state: { reveal } });
+          setReturning(true);
+          const parents = await parentsOf(queryClient, saved);
+          const reveal: Reveal = { open: parents.ids, mark: String(saved.id) };
+          // The tree opens on "نشط"; a switched-off account, or one under a switched-off group, under "الكل".
+          void navigate(`/accounts?${new URLSearchParams({ 'filter[is_active]': saved.is_active && !parents.switchedOff ? '1' : '' })}`, { state: { reveal } });
         },
         onError: (error) => {
           if (!(error instanceof ApiError && error.status === 422)) return;
           const refused = FIELDS.filter((name) => error.errors[name]?.[0]);
           for (const name of refused) form.setError(name, { type: 'server', message: error.errors[name]?.[0] });
-          setFocusNext(refused[0] ?? null);
+          // The focus goes to the first refused field it can reach; a locked one is said in the summary.
+          setFocusNext(refused.find((name) => !locked[name]) ?? null);
         },
       });
     });
 
+  // Back to the S2-01 entry that opened the form, with its filters, or to S2-01 when the form was opened another way.
+  const back = () => void (fromTree ? navigate(-1) : navigate('/accounts'));
   const leave = () => {
     if (form.formState.isDirty) setLeaving(true);
-    else void navigate('/accounts');
+    else back();
+  };
+
+  const refuseSelf = () => {
+    form.setError('parent_id', { type: 'self', message: t('accounts.form.parentSelf') });
+    form.setFocus('parent_id');
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
@@ -165,7 +183,9 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
   const invalid = Object.keys(form.formState.errors).length > 0;
   // A refusal on a field the form does not hold (a system account's `system_key`) says its own message.
   const stray = save.error instanceof ApiError ? Object.entries(save.error.errors).find(([name]) => !(FIELDS as readonly string[]).includes(name))?.[1][0] : undefined;
-  const message = invalid ? <FailureAlert error={null}>{t('accounts.form.summary')}</FailureAlert> : save.error && <FailureAlert error={save.error}>{stray}</FailureAlert>;
+  // A 422 said beside its fields leaves with their corrections; any other refusal stays until the next save.
+  const placed = save.error instanceof ApiError && save.error.status === 422 && !stray && FIELDS.some((name) => save.error instanceof ApiError && save.error.errors[name]);
+  const message = invalid ? <FailureAlert error={null}>{t('accounts.form.summary')}</FailureAlert> : save.error && !placed && <FailureAlert error={save.error}>{stray}</FailureAlert>;
 
   const text = (name: 'code' | 'name_ar' | 'name_en', extra: { ltr?: boolean; required?: boolean } = {}) => (
     <FormField name={name} label={t(`accounts.form.${name}`)} required={extra.required}>
@@ -212,7 +232,8 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
     ...currencies.map((c): [string, string] => [String(c.id), `${c.code} — ${c.name_ar}`]),
     ...(own && !currencies.some((c) => c.id === own.id) ? [[String(own.id), own.code] as [string, string]] : []),
   ];
-  const typeLocked = Boolean(parentValue) || system !== null;
+  const typeLocked = Boolean(parentValue) || keepsShape;
+  const locked: Partial<Record<Name, boolean>> = { type: typeLocked, is_group: keepsShape, normal_balance: system !== null };
 
   return (
     <>
@@ -268,7 +289,7 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
                           {...props}
                           endpoint='/api/v1/accounts'
                           // A system account keeps its type, so only groups of that type can hold it.
-                          params={{ 'filter[is_group]': '1', ...(system && account ? { 'filter[type]': account.type } : {}) }}
+                          params={{ 'filter[is_group]': '1', ...(keepsShape && account ? { 'filter[type]': account.type } : {}) }}
                           value={field.value || null}
                           selected={parent}
                           display={{ code: 'code', name: 'name_ar' }}
@@ -276,6 +297,8 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
                           onChange={(picked) => {
                             setParent(picked);
                             field.onChange(picked ? String(picked.id) : '');
+                            // An account is never its own parent; its own groups below are the server's check (invalid_parent).
+                            if (account && picked?.id === account.id) return refuseSelf();
                             if (picked?.type && picked.type !== form.getValues('type')) setType(picked.type);
                           }}
                         />
@@ -295,13 +318,13 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
               {text('name_ar', { required: true })}
               {text('name_en', { ltr: true })}
             </FormSection>
-            <FormSection title={t('accounts.form.nature')} line={system ? t('accounts.form.systemLocked') : undefined}>
+            <FormSection title={t('accounts.form.nature')} line={system ? t('accounts.form.systemLocked') : keepsShape ? t('accounts.form.childrenLocked') : undefined}>
               <FormField name='is_group' label={t('accounts.form.is_group')} hint={t('accounts.form.groupHint')}>
                 {(props) => (
                   <Controller
                     name='is_group'
                     control={form.control}
-                    render={({ field: { ref, value, onChange, onBlur } }) => <Switch.Root {...props} ref={ref} checked={value} onCheckedChange={onChange} onBlur={onBlur} disabled={system !== null || busy} />}
+                    render={({ field: { ref, value, onChange, onBlur } }) => <Switch.Root {...props} ref={ref} checked={value} onCheckedChange={onChange} onBlur={onBlur} disabled={keepsShape || busy} />}
                   />
                 )}
               </FormField>
@@ -325,7 +348,7 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
         body={t('accounts.form.leaveBody')}
         confirmLabel={t('accounts.form.leave')}
         tone='error'
-        onConfirm={() => void navigate('/accounts')}
+        onConfirm={back}
       />
     </>
   );

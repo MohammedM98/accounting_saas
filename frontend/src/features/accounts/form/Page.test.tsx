@@ -81,7 +81,8 @@ function api({ me = 'accountant' as MeAnswer } = {}) {
   const find = (id: unknown) => state.accounts.find((a) => String(a.id) === String(id));
   const withParent = (a: Account) => {
     const parent = find(a.parent_id);
-    return { ...a, parent: parent ? { id: parent.id, code: parent.code, name_ar: parent.name_ar } : null };
+    const children_count = state.accounts.filter((c) => c.parent_id === a.id).length;
+    return { ...a, children_count, parent: parent ? { id: parent.id, code: parent.code, name_ar: parent.name_ar } : null };
   };
   // The server's own checks of PK-04-P3-03, as far as these examples need them.
   const check = (body: Record<string, unknown>, self: number | null) => {
@@ -142,8 +143,11 @@ function api({ me = 'accountant' as MeAnswer } = {}) {
   return { state, sent };
 }
 
-function open(path: string) {
-  const router = createMemoryRouter(createRoutes(), { initialEntries: ['/accounts?filter%5Bis_active%5D=1', path], initialIndex: 1 });
+/** Opens `path`, after S2-01 at `tree`; `fromTree` is the history state S2-01 opens the form with. */
+function open(path: string, { tree = '/accounts?filter%5Bis_active%5D=1', fromTree = false } = {}) {
+  const [pathname, search = ''] = path.split('?');
+  const entry = { pathname, search: search && `?${search}`, state: fromTree ? { fromTree: true } : null };
+  const router = createMemoryRouter(createRoutes(), { initialEntries: [tree, entry], initialIndex: 1 });
   render(
     <Providers>
       <RouterProvider router={router} />
@@ -277,6 +281,63 @@ describe('S2-02 Account form', () => {
     expect(row).toHaveAttribute('data-marked', 'true');
     await waitFor(() => expect(document.activeElement).toBe(row));
     expect(within(table).getByRole('button', { name: 'إغلاق البنوك' })).toHaveAttribute('aria-expanded', 'true');
+    // The reveal is taken once: a later return to this entry (Back, a reload) opens the tree as usual.
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect(row).toHaveAttribute('data-marked', 'true');
+  });
+
+  it('an account saved under a switched-off group goes back to S2-01 on "الكل", where its parent shows', async () => {
+    const { state } = api();
+    state.accounts.find((a) => a.id === 5)!.is_active = false;
+    const router = open('/accounts/new?parent_id=5');
+    expect(await input('الحساب الأب')).toHaveValue('البنوك');
+    await type('رمز الحساب', '1111');
+    await type('اسم الحساب', 'بنك فلسطين');
+    save();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
+    expect(new URLSearchParams(router.state.location.search).get('filter[is_active]')).toBe('');
+  });
+
+  it('a group with sub-accounts keeps its type and its group flag, and is never its own parent', async () => {
+    const { sent } = api();
+    open('/accounts/2/edit');
+    expect(await heading('11 الأصول المتداولة')).toBeInTheDocument();
+    // The server refuses both changes while the group has children (account_has_children).
+    expect(await select('النوع')).toBeDisabled();
+    expect(screen.getByRole('switch', { name: label('حساب رئيسي') })).toBeDisabled();
+    expect(screen.getByText('حساب رئيسي له فروع: لا يتغير نوعه ولا كونه رئيسياً')).toBeInTheDocument();
+
+    await pickParent('الأصول المتداولة');
+    const parent = await input('الحساب الأب');
+    await waitFor(() => expect(parent).toHaveAttribute('aria-invalid', 'true'));
+    expect(parent).toHaveAccessibleDescription(expect.stringContaining('لا يكون الحساب أباً لنفسه'));
+    save();
+    await waitFor(() => expect(document.activeElement).toBe(parent));
+    expect(sent).toHaveLength(0);
+  });
+
+  it('a field corrected after a refusal leaves no stale message', async () => {
+    api();
+    open('/accounts/new?parent_id=2');
+    await heading('حساب جديد');
+    await type('رمز الحساب', '1100');
+    await type('اسم الحساب', 'صندوق الفرع');
+    save();
+    expect(await screen.findByText('لم يُحفظ الحساب: صحّح الحقول المعلَّمة ثم احفظ')).toBeInTheDocument();
+    await type('رمز الحساب', '1199');
+    await waitFor(() => expect(screen.queryByText('لم يُحفظ الحساب: صحّح الحقول المعلَّمة ثم احفظ')).not.toBeInTheDocument());
+    expect(screen.queryByText('رمز الحساب مستخدم')).not.toBeInTheDocument();
+  });
+
+  it('"إلغاء" goes back to the S2-01 it came from, with its filters', async () => {
+    api();
+    const tree = '/accounts?filter%5Btype%5D=expense&filter%5Bis_active%5D=';
+    const router = open('/accounts/3/edit', { tree, fromTree: true });
+    await heading('1101 الصندوق الرئيسي');
+    fireEvent.click(screen.getAllByRole('button', { name: 'إلغاء' })[0]!);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(tree);
+    expect(router.state.historyAction).toBe('POP');
   });
 
   it('a revenue account has no currency select, and choosing a type sets its nature', async () => {

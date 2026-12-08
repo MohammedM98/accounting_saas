@@ -40,20 +40,23 @@ export function useSaveAccount(id: string | undefined) {
 }
 
 /**
- * The ids of a saved account's parents, top first, for S2-01 to open: one read per level up from its
- * parent (the chart is a few levels deep). A failed read gives the parents found so far.
+ * The ids of a saved account's parents, top first, for S2-01 to open, and whether one of them is
+ * switched off (S2-01 then shows "الكل", where it is listed): one read per level up from its parent
+ * (the chart is a few levels deep). A failed read gives the parents found so far.
  */
-export async function parentsOf(queryClient: QueryClient, account: AccountRecord): Promise<string[]> {
+export async function parentsOf(queryClient: QueryClient, account: AccountRecord): Promise<{ ids: string[]; switchedOff: boolean }> {
   const ids: string[] = [];
+  let switchedOff = false;
   let next = account.parent?.id ?? null;
   try {
     while (next !== null && !ids.includes(String(next))) {
       ids.unshift(String(next));
       const parent = await queryClient.fetchQuery({ queryKey: accountQueryKey(String(next)), queryFn: () => readAccount(String(next)) });
+      switchedOff ||= !parent.is_active;
       next = parent.parent_id;
     }
   } catch {
     // The tree opens what is known; the account is still marked once its level shows.
   }
-  return ids;
+  return { ids, switchedOff };
 }

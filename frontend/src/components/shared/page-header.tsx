@@ -16,6 +16,8 @@ export type HeaderAction = {
   icon?: RemixiconComponentType;
   /** A link to another page, or a button. */
   href?: string;
+  /** The history state the link opens its page with. */
+  state?: unknown;
   onClick?: () => void;
   disabled?: boolean;
   /** "حذف" and the like, in the menu only. */
@@ -52,7 +54,9 @@ function ActionButton({ action, main }: { action: HeaderAction; main: boolean })
   if (action.href && !action.disabled) {
     return (
       <Button.Root {...look} size='small' asChild>
-        <Link to={action.href}>{content}</Link>
+        <Link to={action.href} state={action.state}>
+          {content}
+        </Link>
       </Button.Root>
     );
   }
