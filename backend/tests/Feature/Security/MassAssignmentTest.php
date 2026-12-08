@@ -14,7 +14,7 @@ use Tests\Support\TwoCompanies;
 use function Pest\Laravel\actingAs;
 
 /*
-| SB-04 on the user routes of PK-02 (PK-02-P5-01): a field the Form Request does not list never reaches
+| SB-04 on the user routes of PK-02 (PK-02-P5-01) and the branch routes of PK-03 (PK-03-P5-01): a field the Form Request does not list never reaches
 | the row. The company, the owner flags, the active state, the verified email, the two-factor columns,
 | the sign-in counter and the remember token are set by the services alone, never from input.
 */
@@ -110,4 +110,25 @@ it('SB-03 the user form takes a role and a branch of the company only, also for 
     }
     signedAs($companies->b)->putJson("/api/v1/users/{$user->id}", $form)->assertOk();
     expect(row($user->id))->toMatchArray($ofB);
+});
+
+it('SB-04 ignores tenant_id, is_default and is_active on the branch routes', function () {
+    $companies = TwoCompanies::make();
+    $owner = $companies->a;
+    $planted = ['id' => 999_999, 'tenant_id' => $companies->b->tenant_id, 'is_default' => true, 'is_active' => false, 'default_marker' => 1];
+    $columns = fn (int $id): array => (array) DB::table('branches')->where('id', $id)
+        ->first(['tenant_id', 'code', 'name', 'is_default', 'is_active', 'default_marker']);
+
+    // POST: an active branch of the owner's company that is not the default; the default stays where it was.
+    $id = (int) signedAs($owner)->postJson('/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله', ...$planted])->assertCreated()->json('data.id');
+    $created = $columns($id);
+    expect($id)->not->toBe(999_999)
+        ->and($created)->toBe(['tenant_id' => $owner->tenant_id, 'code' => 'RAM', 'name' => 'رام الله', 'is_default' => 0, 'is_active' => 1, 'default_marker' => null])
+        ->and(DB::table('branches')->where('tenant_id', $owner->tenant_id)->where('is_default', true)->value('code'))->toBe('MAIN');
+
+    // PUT: only the listed fields change; B's branches are untouched.
+    $before = DB::table('branches')->where('tenant_id', $companies->b->tenant_id)->get()->all();
+    signedAs($owner)->putJson("/api/v1/branches/{$id}", ['code' => 'RAM', 'name' => 'رام الله التحتا', ...$planted])->assertOk();
+    expect($columns($id))->toBe([...$created, 'name' => 'رام الله التحتا'])
+        ->and(DB::table('branches')->where('tenant_id', $companies->b->tenant_id)->get()->all())->toEqual($before);
 });
