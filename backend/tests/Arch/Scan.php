@@ -12,6 +12,7 @@ use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use ReflectionClass;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The static scans of the architecture tests (docs/tests.md section 5). Each scan reads the
@@ -480,7 +481,8 @@ final class Scan
     /**
      * SB-08: every public method of a controller under $modules declares an API Resource as its
      * return type (a JsonResource or a collection of one), or Illuminate\Http\Response for an
-     * empty 204; and no controller calls response( with a body or ->json(.
+     * empty 204 or a file, or the StreamedResponse of an export's file (screens S1, point 2), or a
+     * union of these; and no controller calls response( with a body or ->json(.
      *
      * @return list<string>
      */
@@ -497,8 +499,14 @@ final class Scan
             })];
             foreach (self::actions($folder) as [$file, $method]) {
                 $type = $method->getReturnType();
-                $name = $type instanceof \ReflectionNamedType && ! $type->allowsNull() ? $type->getName() : null;
-                if ($name === null || (! is_a($name, JsonResource::class, true) && $name !== Response::class)) {
+                $names = match (true) {
+                    $type instanceof \ReflectionNamedType && ! $type->allowsNull() => [$type->getName()],
+                    $type instanceof \ReflectionUnionType && ! $type->allowsNull() => array_map(fn ($member) => $member instanceof \ReflectionNamedType ? $member->getName() : '', $type->getTypes()),
+                    default => [],
+                };
+                // An export answers a file (screens S1, point 2): Exporter's StreamedResponse, or a Response.
+                $answers = fn (string $name): bool => is_a($name, JsonResource::class, true) || in_array($name, [Response::class, StreamedResponse::class], true);
+                if ($names === [] || array_filter($names, $answers) !== $names) {
                     $found[] = "{$file}:{$method->getStartLine()}  {$method->name}(): ".($type === null ? 'no type' : (string) $type);
                 }
             }

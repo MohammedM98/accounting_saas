@@ -35,6 +35,7 @@ jobs:
       DB_USERNAME: root
       DB_PASSWORD: root
       REDIS_HOST: 127.0.0.1
+      CHROMIUM_PATH: /usr/bin/google-chrome # the runner's Chrome prints the PDF exports (decision 80)
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2

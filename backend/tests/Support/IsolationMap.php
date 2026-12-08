@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use LogicException;
+use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -158,6 +159,17 @@ final class IsolationMap
             // PK-04: the chart of accounts of S2-01. A filter by A's group finds nothing in B; A's account is not found.
             'GET /api/v1/accounts' => fn (TwoCompanies $c) => self::emptyList(['filter' => ['parent_id' => self::accountOfA($c, '1')]]),
             'GET /api/v1/accounts/{account}' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '1101')]),
+            // PK-04: the export of the chart takes no id: B's file holds B's chart and none of A's accounts.
+            'GET /api/v1/accounts/export' => function (TwoCompanies $c) {
+                $c->inA(fn () => Account::create(['parent_id' => self::accountOfA($c, '11'), 'code' => '1108', 'name_ar' => 'صندوق الشركة أ',
+                    'name_en' => 'Cash of A', 'type' => 'asset', 'normal_balance' => 'debit', 'is_group' => false, 'level' => 3]));
+
+                return self::own(function (TestResponse $r) {
+                    $names = array_column(self::sheetRows($r->streamedContent()), 1);
+
+                    return in_array('الصندوق الرئيسي', $names, true) && ! in_array('صندوق الشركة أ', $names, true);
+                }, ['format' => 'xlsx']);
+            },
             // PK-04: the account writes. A's group is no parent in B; A's account is not found.
             'POST /api/v1/accounts' => fn (TwoCompanies $c) => self::refused('parent_id', ['parent_id' => self::accountOfA($c, '11')] + AbilityMap::accountForm('1108')),
             'PUT /api/v1/accounts/{account}' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')], AbilityMap::accountForm('5206')),
@@ -165,6 +177,33 @@ final class IsolationMap
             'POST /api/v1/accounts/{account}/activate' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')]),
             'DELETE /api/v1/accounts/{account}' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')]),
         ];
+    }
+
+    /**
+     * The rows of the first sheet of an Excel file, each a list of its cell values.
+     *
+     * @return list<list<mixed>>
+     */
+    private static function sheetRows(string $xlsx): array
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'xlsx');
+        file_put_contents($path, $xlsx);
+        try {
+            $reader = new XlsxReader;
+            $reader->open($path);
+            $rows = [];
+            foreach ($reader->getSheetIterator() as $sheet) {
+                foreach ($sheet->getRowIterator() as $row) {
+                    $rows[] = array_values($row->toArray());
+                }
+                break;
+            }
+            $reader->close();
+
+            return $rows;
+        } finally {
+            unlink($path);
+        }
     }
 
     /** The id of company A's seeded account $code. */

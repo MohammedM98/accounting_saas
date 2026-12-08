@@ -96,7 +96,7 @@ function callAsB(TwoCompanies $companies, string $method, RouteDefinition $route
     Auth::forgetGuards();
     actingAs($companies->b, 'web');
     $response = json($method, $uri, $case['body']);
-    $status = $response->status();
+    $status = $response->getStatusCode();
 
     $answered = match ($case['expect']) {
         'not_found' => $status === 404 && $response->json('code') === 'not_found' ?: "answered {$status}, not 404 not_found",

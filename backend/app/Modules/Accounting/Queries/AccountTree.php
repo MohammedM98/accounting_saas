@@ -5,6 +5,7 @@ namespace App\Modules\Accounting\Queries;
 use App\Modules\Accounting\Models\Account;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 
 /**
  * The chart of accounts as S2-01 and the account pickers read it (docs/packages/PK-04.md section 1):
@@ -40,7 +41,7 @@ final class AccountTree
             ->with('currency:id,code')
             ->withCount('children')
             ->tap(fn (Builder $accounts) => $this->filter($accounts, $filter, $search))
-            ->orderBy(ltrim($sort, '-'), str_starts_with($sort, '-') ? 'desc' : 'asc')->orderBy('id')
+            ->tap(fn (Builder $accounts) => self::order($accounts, $sort))
             ->paginate(perPage: (int) ($query['per_page'] ?? 100), page: (int) ($query['page'] ?? 1));
 
         if ($search !== null) {
@@ -48,6 +49,59 @@ final class AccountTree
         }
 
         return $page;
+    }
+
+    /**
+     * The whole chart in tree order for the export of S2-01 (screens S2, point 2), not paged: each
+     * account that the filters and the search keep, after its parent and before the next sibling,
+     * siblings in the sort's order. An account the filters leave out keeps its place in the walk, so
+     * its children that they keep still follow their grandparent. Two queries: the accounts kept,
+     * with their currency, and the links of the whole tree.
+     *
+     * @param  array<string, mixed>  $query  ExportAccountsRequest's validated parameters: sort, search, filter[...]
+     * @return list<Account>
+     */
+    public function export(array $query): array
+    {
+        // The level the screen loads its tree by (filter[parent_id]) never narrows the file.
+        $filter = Arr::except((array) ($query['filter'] ?? []), 'parent_id');
+        $search = isset($query['search']) && $query['search'] !== '' ? (string) $query['search'] : null;
+        $sort = (string) ($query['sort'] ?? 'code');
+
+        $kept = Account::query()->with('currency:id,code')
+            ->tap(fn (Builder $accounts) => $this->filter($accounts, $filter, $search))->get()->keyBy('id');
+        $children = [];
+        foreach (Account::query()->tap(fn (Builder $accounts) => self::order($accounts, $sort))->get(['id', 'parent_id']) as $link) {
+            $children[$link->parent_id ?? 0][] = $link->id;
+        }
+
+        $rows = [];
+        $seen = [];
+        $next = array_reverse($children[0] ?? []);
+        while ($next !== []) {
+            $id = array_pop($next);
+            if (isset($seen[$id])) {
+                continue; // a loop in the tree (V-02 refuses one) is walked once
+            }
+            $seen[$id] = true;
+            if (isset($kept[$id])) {
+                $rows[] = $kept[$id];
+            }
+            array_push($next, ...array_reverse($children[$id] ?? []));
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Siblings in the sort's order (code or name_ar, - for descending), then by id; the list and the
+     * export sort alike.
+     *
+     * @param  Builder<Account>  $accounts
+     */
+    private static function order(Builder $accounts, string $sort): void
+    {
+        $accounts->orderBy(ltrim($sort, '-'), str_starts_with($sort, '-') ? 'desc' : 'asc')->orderBy('id');
     }
 
     /**

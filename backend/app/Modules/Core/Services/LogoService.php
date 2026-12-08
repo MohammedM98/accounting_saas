@@ -65,21 +65,31 @@ final class LogoService
         }
     }
 
-    /** The company's logo with its content type; 404 not_found when it has none. */
-    public function stream(): Response
+    /**
+     * The company's logo: its content type, its bytes and its stored path; null when it has none.
+     * Read by stream() and by the print frame of Exporter, which embeds it.
+     *
+     * @return array{type: string, content: string, path: string}|null
+     */
+    public function file(): ?array
     {
         $path = TenantSetting::valueOf('logo_path');
         $type = is_string($path) ? array_search(pathinfo($path, PATHINFO_EXTENSION), FileCheck::IMAGES, true) : false;
         $content = $type === false ? null : $this->disk()->get((string) $path);
-        if ($content === null) {
-            throw new ApiException('not_found', 404);
-        }
+
+        return $content === null ? null : ['type' => (string) $type, 'content' => $content, 'path' => (string) $path];
+    }
+
+    /** The company's logo with its content type; 404 not_found when it has none. */
+    public function stream(): Response
+    {
+        $logo = $this->file() ?? throw new ApiException('not_found', 404);
 
         // private: the logo is the company's, never kept by a shared cache; no-cache with an ETag (the file's random
         // name, new at each upload): the browser asks again each time and gets 304 while the logo is the same.
-        $response = new Response($content, 200, ['Content-Type' => $type, 'Cache-Control' => 'private, no-cache',
+        $response = new Response($logo['content'], 200, ['Content-Type' => $logo['type'], 'Cache-Control' => 'private, no-cache',
             'Content-Disposition' => 'inline']);
-        $response->setEtag(pathinfo((string) $path, PATHINFO_FILENAME));
+        $response->setEtag(pathinfo($logo['path'], PATHINFO_FILENAME));
         $response->isNotModified(app('request'));
 
         return $response;
