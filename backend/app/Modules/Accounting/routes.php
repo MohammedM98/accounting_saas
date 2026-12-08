@@ -5,6 +5,7 @@ use App\Modules\Accounting\Http\Controllers\AccountExportController;
 use App\Modules\Accounting\Http\Controllers\CurrencyController;
 use App\Modules\Accounting\Http\Controllers\ExchangeRateController;
 use App\Modules\Accounting\Http\Controllers\FiscalYearController;
+use App\Modules\Accounting\Http\Controllers\PeriodController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -42,3 +43,8 @@ Route::delete('exchange-rates/{exchangeRate}', [ExchangeRateController::class, '
 Route::get('fiscal-years', [FiscalYearController::class, 'index']);
 Route::post('fiscal-years', [FiscalYearController::class, 'store']);
 Route::delete('fiscal-years/{fiscalYear}', [FiscalYearController::class, 'destroy'])->whereNumber('fiscalYear');
+
+// The periods of S2-04: one year's periods on periods.manage, locked and unlocked in order on periods.lock (V-06). A {period} is read inside the company.
+Route::get('periods', [PeriodController::class, 'index']);
+Route::post('periods/{period}/lock', [PeriodController::class, 'lock'])->whereNumber('period');
+Route::post('periods/{period}/unlock', [PeriodController::class, 'unlock'])->whereNumber('period');

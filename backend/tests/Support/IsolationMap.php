@@ -6,6 +6,7 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
@@ -237,6 +238,14 @@ final class IsolationMap
                     ['name' => '2090', 'start_date' => '2090-01-01', 'end_date' => '2090-12-31']);
             },
             'DELETE /api/v1/fiscal-years/{fiscalYear}' => fn (TwoCompanies $c) => self::notFound(['fiscalYear' => self::yearOfA($c)]),
+            // PK-04: the periods of S2-04. A's year lists nothing in B; A's January is not found, so locking or unlocking it never moves A's periods.
+            'GET /api/v1/periods' => fn (TwoCompanies $c) => self::emptyList(['filter' => ['fiscal_year_id' => self::yearOfA($c)]]),
+            'POST /api/v1/periods/{period}/lock' => fn (TwoCompanies $c) => self::notFound(['period' => self::januaryOfA($c)]),
+            // A year of A's own with a locked January, so A's shared 2026 stays open for the other lines.
+            'POST /api/v1/periods/{period}/unlock' => fn (TwoCompanies $c) => self::notFound(['period' => $c->inA(fn () => Period::factory()
+                ->for(FiscalYear::factory()->state(['name' => '2092', 'start_date' => '2092-01-01', 'end_date' => '2092-01-31']))
+                ->create(['name' => 'كانون الثاني 2092', 'start_date' => '2092-01-01', 'end_date' => '2092-01-31',
+                    'status' => 'locked', 'locked_at' => now(), 'locked_by' => $c->a->id])->id)]),
         ];
     }
 
@@ -291,6 +300,14 @@ final class IsolationMap
     {
         return $c->inA(fn () => FiscalYear::query()->where('name', '2026')->value('id')
             ?? app(FiscalYearService::class)->create(['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31'])->id);
+    }
+
+    /** The January of company A's year 2026; its id. */
+    private static function januaryOfA(TwoCompanies $c): int
+    {
+        $year = self::yearOfA($c);
+
+        return (int) $c->inA(fn () => Period::query()->where('fiscal_year_id', $year)->where('number', 1)->value('id'));
     }
 
     /** A new branch of company A that nothing points at, switched on or off; its id. */

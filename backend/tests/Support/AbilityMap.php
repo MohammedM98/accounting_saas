@@ -6,6 +6,7 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Policies\ExchangeRatePolicy;
 use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\Branch;
@@ -181,6 +182,11 @@ final class AbilityMap
             'POST /api/v1/fiscal-years' => fn (User $caller) => self::needs(['periods.manage'], body: ['name' => (string) (3000 + $caller->id),
                 'start_date' => (3000 + $caller->id).'-01-01', 'end_date' => (3000 + $caller->id).'-12-31']),
             'DELETE /api/v1/fiscal-years/{fiscalYear}' => fn (User $caller) => self::needs(['periods.manage'], ['fiscalYear' => self::yearOf($caller)]),
+            // PK-04: the periods of S2-04 are listed on periods.manage and locked or unlocked on periods.lock, each caller on a year of its own.
+            'GET /api/v1/periods' => fn (User $caller) => self::needs(['periods.manage'],
+                body: ['filter' => ['fiscal_year_id' => self::januaryOf($caller, 6000, false)->fiscal_year_id]]),
+            'POST /api/v1/periods/{period}/lock' => fn (User $caller) => self::needs(['periods.lock'], ['period' => self::januaryOf($caller, 7000, false)->id]),
+            'POST /api/v1/periods/{period}/unlock' => fn (User $caller) => self::needs(['periods.lock'], ['period' => self::januaryOf($caller, 8000, true)->id]),
         ];
     }
 
@@ -259,6 +265,17 @@ final class AbilityMap
 
         return app(TenantContext::class)->run((int) $user->tenant_id, fn () => FiscalYear::factory()
             ->create(['name' => $year, 'start_date' => "{$year}-01-01", 'end_date' => "{$year}-12-31"])->id);
+    }
+
+    /** The January of a new one-month year of $user's company named $base plus the user's id, open or locked. */
+    private static function januaryOf(User $user, int $base, bool $locked): Period
+    {
+        $year = (string) ($base + $user->id);
+
+        return app(TenantContext::class)->run((int) $user->tenant_id, fn () => Period::factory()
+            ->for(FiscalYear::factory()->state(['name' => $year, 'start_date' => "{$year}-01-01", 'end_date' => "{$year}-01-31"]))
+            ->create(['name' => "كانون الثاني {$year}", 'start_date' => "{$year}-01-01", 'end_date' => "{$year}-01-31"]
+                + ($locked ? ['status' => 'locked', 'locked_at' => now(), 'locked_by' => $user->id] : [])));
     }
 
     /** A new rate of a new foreign currency of $user's company, on 01/03/2026. */

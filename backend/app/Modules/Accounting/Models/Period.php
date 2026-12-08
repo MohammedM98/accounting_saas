@@ -3,6 +3,7 @@
 namespace App\Modules\Accounting\Models;
 
 use App\Modules\Accounting\Enums\PeriodStatus;
+use App\Modules\Core\Models\User;
 use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use Database\Factories\PeriodFactory;
@@ -26,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property PeriodStatus $status
  * @property Carbon|null $locked_at
  * @property int|null $locked_by
+ * @property-read User|null $locker
  */
 #[UseFactory(PeriodFactory::class)]
 class Period extends Model
@@ -44,6 +46,16 @@ class Period extends Model
     protected function casts(): array
     {
         return ['number' => 'integer', 'start_date' => 'date:Y-m-d', 'end_date' => 'date:Y-m-d', 'status' => PeriodStatus::class, 'locked_at' => 'datetime'];
+    }
+
+    /**
+     * The user who locked the period (locked_by).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function locker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'locked_by');
     }
 
     /** @return BelongsTo<FiscalYear, $this> */

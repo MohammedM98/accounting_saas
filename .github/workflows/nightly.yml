@@ -33,7 +33,7 @@ jobs:
           # The race tests that exist so far (the list grows with the packages). Pest has no --repeat,
           # so each run is a fresh process; any failing run fails the job.
           filter=""
-          for t in R03Test R07Test JournalEntriesTest InvoicesTest ReturnsTest VouchersTest ChequesTest ImportTest; do
+          for t in R03Test R07Test FiscalYearsTest PeriodsTest JournalEntriesTest InvoicesTest ReturnsTest VouchersTest ChequesTest ImportTest; do
             if [ -n "$(find tests -name "$t.php")" ]; then filter="${filter:+$filter|}$t"; fi
           done
           if [ -z "$filter" ]; then echo "No race test exists yet."; exit 0; fi
