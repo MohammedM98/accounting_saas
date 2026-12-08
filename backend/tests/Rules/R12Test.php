@@ -41,6 +41,7 @@ afterEach(function () {
     app(TenantContext::class)->clear();
     Schema::dropIfExists('r12_company_probes');
     Schema::dropIfExists('r12_global_probes');
+    DB::table('accounts')->update(['parent_id' => null]); // InnoDB checks the tree's key row by row
     foreach (['audit_logs', 'periods', 'fiscal_years', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
