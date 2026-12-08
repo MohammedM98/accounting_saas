@@ -51,6 +51,10 @@ const BRANCH: Row = {
   id: 8, created_at: '2026-11-29T07:00:00Z', event: 'updated', auditable_type: 'branches', auditable_id: 2, label: 'رام الله',
   user: { id: 1, name: 'سامر خليل' }, ip_address: '10.0.0.7', user_agent: UA, old_values: { name: 'رام الله', is_active: true }, new_values: { name: 'رام الله التحتا', is_active: false },
 };
+const ACCOUNT: Row = {
+  id: 10, created_at: '2026-12-01T07:00:00Z', event: 'updated', auditable_type: 'accounts', auditable_id: 5, label: '1101',
+  user: { id: 1, name: 'سامر خليل' }, ip_address: '10.0.0.7', user_agent: UA, old_values: { name_ar: 'الصندوق' }, new_values: { name_ar: 'الصندوق الرئيسي' },
+};
 const UNKNOWN_EMAIL: Row = {
   id: 7, created_at: '2026-11-28T07:00:00Z', event: 'login_failed', auditable_type: null, auditable_id: null, label: null,
   user: null, ip_address: '203.0.113.9', user_agent: UA, old_values: null, new_values: { email: 'someone@example.com' },
@@ -243,6 +247,12 @@ describe('S1-13 Audit log', () => {
     const t = await table();
     expect(within(t).getByRole('link', { name: 'رام الله' })).toHaveAttribute('href', '/branches');
     expect(within(t).getByRole('link', { name: 'سامر خليل' })).toHaveAttribute('href', '/users/1/edit');
+  });
+
+  it('links an account to its form (decision 81), for accounts.manage only', async () => {
+    api([ACCOUNT], { me: 'accountant' });
+    open();
+    expect(within(await table()).getByRole('link', { name: '1101' })).toHaveAttribute('href', '/accounts/5/edit');
   });
 
   it('the accountant sees the label as text where the screen is not theirs', async () => {
