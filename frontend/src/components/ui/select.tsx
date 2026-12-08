@@ -22,8 +22,8 @@ export const selectVariants = tv({
       // focus
       'focus:shadow-button-important-focus focus:outline-hidden focus:ring-stroke-strong-950',
       'focus:text-text-strong-950 data-placeholder:focus:text-text-strong-950',
-      // disabled
-      'disabled:pointer-events-none disabled:bg-bg-weak-50 disabled:text-text-disabled-300 disabled:shadow-none disabled:ring-transparent data-placeholder:disabled:text-text-disabled-300',
+      // disabled: a filled value stays readable (owner point), only an empty one fades
+      'disabled:pointer-events-none disabled:bg-bg-weak-50 disabled:text-text-sub-600 disabled:shadow-none disabled:ring-transparent data-placeholder:disabled:text-text-disabled-300',
       // placeholder state
       'data-placeholder:text-text-sub-600',
     ],

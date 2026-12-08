@@ -180,13 +180,14 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
   );
 
   const choice = (name: 'type' | 'normal_balance' | 'currency_id', options: [string, string][], extra: { disabled?: boolean; hint?: string; required?: boolean; onChange?: (value: string) => void }) => (
-    <FormField name={name} label={t(`accounts.form.${name}`)} hint={extra.hint} required={extra.required} disabled={extra.disabled}>
-      {({ id, 'aria-describedby': describedBy, 'aria-invalid': ariaInvalid, disabled }) => (
+    // A field locked by a rule keeps its label, hint and value readable (owner point): only the control is shut.
+    <FormField name={name} label={t(`accounts.form.${name}`)} hint={extra.hint} required={extra.required}>
+      {({ id, 'aria-describedby': describedBy, 'aria-invalid': ariaInvalid }) => (
         <Controller
           name={name}
           control={form.control}
           render={({ field }) => (
-            <Select.Root value={field.value} onValueChange={extra.onChange ?? field.onChange} disabled={disabled || busy} hasError={ariaInvalid}>
+            <Select.Root value={field.value} onValueChange={extra.onChange ?? field.onChange} disabled={extra.disabled || busy} hasError={ariaInvalid}>
               <Select.Trigger ref={field.ref} id={id} aria-describedby={describedBy} aria-invalid={ariaInvalid} onBlur={field.onBlur}>
                 <Select.Value placeholder={t('accounts.form.choose')} />
               </Select.Trigger>
@@ -295,12 +296,12 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
               {text('name_en', { ltr: true })}
             </FormSection>
             <FormSection title={t('accounts.form.nature')} line={system ? t('accounts.form.systemLocked') : undefined}>
-              <FormField name='is_group' label={t('accounts.form.is_group')} hint={t('accounts.form.groupHint')} disabled={system !== null}>
+              <FormField name='is_group' label={t('accounts.form.is_group')} hint={t('accounts.form.groupHint')}>
                 {(props) => (
                   <Controller
                     name='is_group'
                     control={form.control}
-                    render={({ field: { ref, value, onChange, onBlur } }) => <Switch.Root {...props} ref={ref} checked={value} onCheckedChange={onChange} onBlur={onBlur} disabled={props.disabled || busy} />}
+                    render={({ field: { ref, value, onChange, onBlur } }) => <Switch.Root {...props} ref={ref} checked={value} onCheckedChange={onChange} onBlur={onBlur} disabled={system !== null || busy} />}
                   />
                 )}
               </FormField>
