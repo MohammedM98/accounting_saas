@@ -8,19 +8,17 @@ use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
-use App\Support\Audited;
 use App\Support\AuditLogger;
 use App\Support\TenantContext;
 use Database\Seeders\DemoCompanySeeder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use LogicException;
 use RuntimeException;
+use Tests\Arch\Scan;
 use Tests\Support\RuleCodes;
 use Tests\Support\TwoCompanies;
 
@@ -318,12 +316,9 @@ it('R-11 every row of every audited model of PK-01 to PK-03 has its created row 
 
     // Every model using Audited, found in app/, so a model added later is walked without a line here.
     $rows = [];
-    foreach (File::allFiles(app_path()) as $file) {
-        $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], $file->getRelativePathname());
-        if (is_subclass_of($class, Model::class) && in_array(Audited::class, class_uses_recursive($class), true)) {
-            $table = (new $class)->getTable();
-            $rows[$table] = DB::table($table)->orderBy('id')->pluck('id')->all();
-        }
+    foreach (Scan::auditedModels(app_path()) as $class) {
+        $table = (new $class)->getTable();
+        $rows[$table] = DB::table($table)->orderBy('id')->pluck('id')->all();
     }
     ksort($rows);
 
