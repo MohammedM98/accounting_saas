@@ -117,7 +117,8 @@ it('no seeded account is limited to a currency', function () {
 });
 
 it('registration writes 139 audit rows', function () {
-    expect(config('registration.parts'))->toBe([DefaultSettings::class, ChartOfAccounts::class]);
+    // The chart right after the settings; a later package appends its own parts (PK-06 the tax).
+    expect(array_slice(config('registration.parts'), 0, 2))->toBe([DefaultSettings::class, ChartOfAccounts::class]);
 
     $owner = register();
     $logs = DB::table('audit_logs')->where('tenant_id', $owner->tenant_id)->get();
