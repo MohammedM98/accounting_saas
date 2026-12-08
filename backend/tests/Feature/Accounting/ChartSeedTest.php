@@ -134,7 +134,7 @@ it('registration writes 139 audit rows', function () {
 it('a failing seed leaves no company', function () {
     config(['registration.parts' => [DefaultSettings::class, TakesCode1101::class, ChartOfAccounts::class]]);
 
-    $tables = ['tenants', 'currencies', 'branches', 'roles', 'users', 'tenant_settings', 'accounts', 'audit_logs'];
+    $tables = ['tenants', 'currencies', 'branches', 'roles', 'permissions', 'users', 'tenant_settings', 'accounts', 'audit_logs'];
 
     expect(fn () => register())->toThrow(UniqueConstraintViolationException::class, 'accounts_tenant_id_code_unique');
     expect(collect($tables)->mapWithKeys(fn (string $t) => [$t => DB::table($t)->count()])->all())->toBe(array_fill_keys($tables, 0))

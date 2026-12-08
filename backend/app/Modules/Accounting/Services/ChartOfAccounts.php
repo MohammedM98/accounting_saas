@@ -5,6 +5,7 @@ namespace App\Modules\Accounting\Services;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use LogicException;
 
 /**
  * A part of config/registration.php: a new company's chart of accounts (Palestine), the 52 rows of
@@ -21,7 +22,8 @@ final class ChartOfAccounts
 
         $written = []; // code => the account, so a child finds its parent
         foreach ($rows as $row) {
-            $parent = $row['parent'] === null ? null : $written[$row['parent']];
+            $parent = $row['parent'] === null ? null : ($written[$row['parent']]
+                ?? throw new LogicException("chart_of_accounts_ps.php: {$row['code']} comes before its parent {$row['parent']}."));
             $written[$row['code']] = Account::create([
                 ...array_diff_key($row, ['parent' => true]),
                 'parent_id' => $parent?->id,
