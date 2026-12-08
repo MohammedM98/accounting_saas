@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\Currency;
 use App\Modules\Core\Auth\TenantUserProvider;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
@@ -51,11 +52,11 @@ class AppServiceProvider extends ServiceProvider
         // A model's policy sits in its module: App\Modules\Core\Models\Role → App\Modules\Core\Policies\RolePolicy.
         Gate::guessPolicyNamesUsing(fn (string $model): string => str_replace('\\Models\\', '\\Policies\\', $model).'Policy');
 
-        // A {user}, {branch} or {account} of a path is read inside the company. The platform owner has
+        // A {user}, {branch}, {account} or {currency} of a path is read inside the company. The platform owner has
         // none and holds no company ability: 403, before the read would run without a company
         // (MissingTenant, a 500). Here, not in a routes file: a cached route list (route:cache, as on
         // staging) runs no routes file, and Laravel would fall back to the unguarded implicit binding.
-        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class] as $name => $model) {
+        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class, 'currency' => Currency::class] as $name => $model) {
             Route::bind($name, fn (string $id) => app(TenantContext::class)->has()
                 ? $model::query()->findOrFail($id)
                 : throw new AuthorizationException);

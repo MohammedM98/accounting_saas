@@ -3,6 +3,8 @@
 namespace Tests\Support;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
@@ -176,6 +178,30 @@ final class IsolationMap
             'POST /api/v1/accounts/{account}/deactivate' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')]),
             'POST /api/v1/accounts/{account}/activate' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')]),
             'DELETE /api/v1/accounts/{account}' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '5206')]),
+            // PK-04: the currencies of S2-03. B's list holds B's three currencies, without A's rate of USD; A's EUR does not stop B's.
+            'GET /api/v1/currencies' => function (TwoCompanies $c) {
+                $c->inA(fn () => ExchangeRate::factory()->create(['currency_id' => self::currencyOfA($c, 'USD'), 'created_by' => $c->a->id]));
+
+                return self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'code') === ['ILS', 'JOD', 'USD']
+                    && array_column((array) $r->json('data'), 'latest_rate_date') === [null, null, null]
+                    && array_column((array) $r->json('data'), 'id') === app(TenantContext::class)->run((int) $c->b->tenant_id,
+                        fn () => Currency::query()->orderBy('code')->pluck('id')->all()));
+            },
+            'POST /api/v1/currencies' => function (TwoCompanies $c) {
+                $c->inA(fn () => Currency::factory()->create(['code' => 'EUR']));
+
+                return self::own(fn (TestResponse $r) => $r->json('data.code') === 'EUR'
+                    && DB::table('currencies')->where('id', $r->json('data.id'))->value('tenant_id') === $c->b->tenant_id,
+                    ['code' => 'EUR', 'name_ar' => 'يورو', 'name_en' => 'Euro', 'symbol' => '€', 'decimal_places' => 2]);
+            },
+            'PUT /api/v1/currencies/{currency}' => fn (TwoCompanies $c) => self::notFound(['currency' => self::currencyOfA($c, 'USD')],
+                ['name_ar' => 'دولار', 'name_en' => 'Dollar', 'symbol' => '$']),
+            'POST /api/v1/currencies/{currency}/deactivate' => fn (TwoCompanies $c) => self::notFound(['currency' => self::currencyOfA($c, 'USD')]),
+            'POST /api/v1/currencies/{currency}/activate' => function (TwoCompanies $c) {
+                $c->inA(fn () => Currency::query()->where('code', 'JOD')->update(['is_active' => false]));
+
+                return self::notFound(['currency' => self::currencyOfA($c, 'JOD')]);
+            },
         ];
     }
 
@@ -210,6 +236,12 @@ final class IsolationMap
     private static function accountOfA(TwoCompanies $c, string $code): int
     {
         return $c->inA(fn () => (int) Account::query()->where('code', $code)->value('id'));
+    }
+
+    /** The id of company A's seeded currency $code. */
+    private static function currencyOfA(TwoCompanies $c, string $code): int
+    {
+        return $c->inA(fn () => (int) Currency::query()->where('code', $code)->value('id'));
     }
 
     /** A new branch of company A that nothing points at, switched on or off; its id. */
