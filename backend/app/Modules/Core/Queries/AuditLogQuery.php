@@ -4,6 +4,8 @@ namespace App\Modules\Core\Queries;
 
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\Period;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
@@ -43,6 +45,8 @@ final class AuditLogQuery
         'tenant_settings' => [TenantSetting::class, ['key']],
         'document_sequences' => [DocumentSequence::class, ['prefix', 'series']],
         'exchange_rates' => [ExchangeRate::class, ['rate_date']],
+        'fiscal_years' => [FiscalYear::class, ['name']],
+        'periods' => [Period::class, ['name']],
     ];
 
     public function __construct(private readonly TenantContext $context) {}
