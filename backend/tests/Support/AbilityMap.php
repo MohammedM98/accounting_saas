@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\Currency;
 use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
@@ -155,6 +156,14 @@ final class AbilityMap
             'POST /api/v1/accounts/{account}/deactivate' => fn (User $caller) => self::needs(['accounts.manage'], ['account' => self::accountOf($caller, true)]),
             'POST /api/v1/accounts/{account}/activate' => fn (User $caller) => self::needs(['accounts.manage'], ['account' => self::accountOf($caller, false)]),
             'DELETE /api/v1/accounts/{account}' => fn (User $caller) => self::needs(['accounts.manage'], ['account' => self::accountOf($caller, true)]),
+            // PK-04: the currencies of S2-03 are read by every user of the company (every document form picks one) and written on currencies.manage.
+            'GET /api/v1/currencies' => fn () => self::companyUser(),
+            'POST /api/v1/currencies' => fn (User $caller) => self::needs(['currencies.manage'], body: ['code' => 'Y'.chr(65 + intdiv($caller->id, 26) % 26).chr(65 + $caller->id % 26),
+                'name_ar' => 'عملة', 'name_en' => 'Currency', 'symbol' => '¤', 'decimal_places' => 2]),
+            'PUT /api/v1/currencies/{currency}' => fn (User $caller) => self::needs(['currencies.manage'], ['currency' => self::currencyOf($caller, true)],
+                ['name_ar' => 'يورو', 'name_en' => 'Euro', 'symbol' => '€']),
+            'POST /api/v1/currencies/{currency}/deactivate' => fn (User $caller) => self::needs(['currencies.manage'], ['currency' => self::currencyOf($caller, true)]),
+            'POST /api/v1/currencies/{currency}/activate' => fn (User $caller) => self::needs(['currencies.manage'], ['currency' => self::currencyOf($caller, false)]),
         ];
     }
 
@@ -218,6 +227,12 @@ final class AbilityMap
 
             return $account->id;
         });
+    }
+
+    /** A new foreign currency of $user's company, switched on or off; its id. */
+    private static function currencyOf(User $user, bool $active): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, fn () => Currency::factory()->create(['is_active' => $active])->id);
     }
 
     /**
