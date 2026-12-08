@@ -16,10 +16,6 @@ use App\Modules\Core\Http\Controllers\SettingsController;
 use App\Modules\Core\Http\Controllers\TwoFactorChallengeController;
 use App\Modules\Core\Http\Controllers\TwoFactorController;
 use App\Modules\Core\Http\Controllers\UserController;
-use App\Modules\Core\Models\Branch;
-use App\Modules\Core\Models\User;
-use App\Support\TenantContext;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -48,11 +44,7 @@ Route::post('me/two-factor/confirm', [TwoFactorController::class, 'confirm'])->m
 Route::post('me/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes']);
 Route::delete('me/two-factor', [TwoFactorController::class, 'destroy']);
 Route::get('roles', [RoleController::class, 'index']);
-// A {user} is read inside the company. The platform owner has none and holds no company ability:
-// 403, before the binding would read users without a company (MissingTenant, a 500).
-Route::bind('user', fn (string $id) => app(TenantContext::class)->has()
-    ? User::query()->findOrFail($id)
-    : throw new AuthorizationException);
+// A {user} is read inside the company; the binding is in AppServiceProvider.
 Route::get('users', [UserController::class, 'index']);
 Route::post('users', [UserController::class, 'store']);
 Route::get('users/{user}', [UserController::class, 'show']);
@@ -69,10 +61,7 @@ Route::get('settings/logo', [LogoController::class, 'show']);
 Route::delete('settings/logo', [LogoController::class, 'destroy']);
 // The numbering of S1-12, read-only (screens S1, point 14).
 Route::get('document-sequences', [DocumentSequenceController::class, 'index']);
-// The branches of S1-11 (PK-03). A {branch} is read inside the company; the platform owner gets 403, as for {user}.
-Route::bind('branch', fn (string $id) => app(TenantContext::class)->has()
-    ? Branch::query()->findOrFail($id)
-    : throw new AuthorizationException);
+// The branches of S1-11 (PK-03). A {branch} is read inside the company (AppServiceProvider).
 Route::get('branches', [BranchController::class, 'index']);
 Route::post('branches', [BranchController::class, 'store']);
 Route::put('branches/{branch}', [BranchController::class, 'update']);

@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Modules\Accounting\Models\Account;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
@@ -154,7 +155,16 @@ final class IsolationMap
 
                 return self::emptyList(['filter' => $range + ['auditable_type' => 'users', 'auditable_id' => $c->a->id]]);
             },
+            // PK-04: the chart of accounts of S2-01. A filter by A's group finds nothing in B; A's account is not found.
+            'GET /api/v1/accounts' => fn (TwoCompanies $c) => self::emptyList(['filter' => ['parent_id' => self::accountOfA($c, '1')]]),
+            'GET /api/v1/accounts/{account}' => fn (TwoCompanies $c) => self::notFound(['account' => self::accountOfA($c, '1101')]),
         ];
+    }
+
+    /** The id of company A's seeded account $code. */
+    private static function accountOfA(TwoCompanies $c, string $code): int
+    {
+        return $c->inA(fn () => (int) Account::query()->where('code', $code)->value('id'));
     }
 
     /** A new branch of company A that nothing points at, switched on or off; its id. */

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware(PublicRoutes::GROUP)->group(function () {
     require app_path('Modules/Core/routes.php');
+    require app_path('Modules/Accounting/routes.php');
 });
 
 PublicRoutes::open();
