@@ -233,14 +233,14 @@ describe('DataTable', () => {
       );
       return asked;
     }
-    const tree = (at = '/') =>
+    const tree = (at = '/', reveal?: { open: string[]; mark: string }) =>
       renderIn(
         <DataTable<Node>
           caption='dev.components.table.caption'
           columns={columns}
           defaultSort='code'
           urlFilters
-          tree={{ param: 'filter[parent_id]', isGroup: (row) => row.is_group }}
+          tree={{ param: 'filter[parent_id]', isGroup: (row) => row.is_group, ...reveal }}
           source={{ queryKey: ['nodes'], endpoint: '/api/v1/nodes' }}
           empty={{ text: 'dev.components.table.empty' }}
         />,
@@ -334,6 +334,20 @@ describe('DataTable', () => {
       expect(rowNamed('الأصول المتداولة')).toHaveFocus();
       fireEvent.keyDown(rowNamed('الأصول'), { key: 'ArrowRight' });
       await waitFor(() => expect(within(screen.getByRole('table')).queryByText('الأصول المتداولة')).toBeNull());
+    });
+
+    it('opens the given groups and marks the given row, which takes the focus (the return from S2-02)', async () => {
+      const asked = serve();
+      tree('/', { open: ['1', '11'], mark: '111' });
+      const row = (await (await inTable()).findByText('الصندوق')).closest('tr')!;
+      expect(row).toHaveAttribute('data-marked', 'true');
+      await waitFor(() => expect(document.activeElement).toBe(row));
+      expect(bodyRows().filter((r) => r.hasAttribute('data-marked'))).toEqual([row]);
+      expect(within(rowNamed('الأصول')).getByRole('button', { name: 'إغلاق الأصول' })).toHaveAttribute('aria-expanded', 'true');
+      expect(asked).toEqual(['?page=1&per_page=100&sort=code&filter[parent_id]=null', '?page=1&per_page=100&sort=code&filter[parent_id]=1', '?page=1&per_page=100&sort=code&filter[parent_id]=11']);
+      // The groups stay the user's to close.
+      fireEvent.click(within(rowNamed('الأصول')).getByRole('button', { name: 'إغلاق الأصول' }));
+      await waitFor(() => expect(bodyRows()).toHaveLength(2));
     });
 
     it('a search shows the flat list the server pages, with no chevrons', async () => {
