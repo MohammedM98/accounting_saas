@@ -202,6 +202,22 @@ final class IsolationMap
 
                 return self::notFound(['currency' => self::currencyOfA($c, 'JOD')]);
             },
+            // PK-04: the exchange rates of S2-03. A's USD is no currency of B: its rates list empty, it takes no rate and gives no latest; A's rate is not found.
+            'GET /api/v1/exchange-rates' => function (TwoCompanies $c) {
+                self::rateOfA($c);
+
+                return self::emptyList(['filter' => ['currency_id' => self::currencyOfA($c, 'USD')]]);
+            },
+            'GET /api/v1/exchange-rates/latest' => function (TwoCompanies $c) {
+                self::rateOfA($c);
+
+                return self::refused('currency_id', [], ['currency_id' => self::currencyOfA($c, 'USD'), 'date' => '2026-03-10']);
+            },
+            'POST /api/v1/exchange-rates' => fn (TwoCompanies $c) => self::refused('currency_id',
+                ['currency_id' => self::currencyOfA($c, 'USD'), 'rate_date' => '2026-03-10', 'rate' => '3.70']),
+            'PUT /api/v1/exchange-rates/{exchangeRate}' => fn (TwoCompanies $c) => self::notFound(['exchangeRate' => self::rateOfA($c)],
+                ['rate_date' => '2026-03-02', 'rate' => '3.80']),
+            'DELETE /api/v1/exchange-rates/{exchangeRate}' => fn (TwoCompanies $c) => self::notFound(['exchangeRate' => self::rateOfA($c)]),
         ];
     }
 
@@ -242,6 +258,13 @@ final class IsolationMap
     private static function currencyOfA(TwoCompanies $c, string $code): int
     {
         return $c->inA(fn () => (int) Currency::query()->where('code', $code)->value('id'));
+    }
+
+    /** Company A's rate of its USD on 01/03/2026, made once; its id. */
+    private static function rateOfA(TwoCompanies $c): int
+    {
+        return $c->inA(fn () => ExchangeRate::query()->firstOrCreate(['currency_id' => self::currencyOfA($c, 'USD'), 'rate_date' => '2026-03-01'],
+            ['rate' => '3.70', 'created_by' => $c->a->id])->id);
     }
 
     /** A new branch of company A that nothing points at, switched on or off; its id. */

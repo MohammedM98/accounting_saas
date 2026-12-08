@@ -100,6 +100,9 @@ return [
     'system_account' => 'هذا حساب نظام: لا يُعطَّل ولا يُحذف، ولا يتغير نوعه أو طبيعته أو كونه رئيسياً',
     'account_has_children' => 'للحساب حسابات فرعية، فلا يتغير نوعه ولا يصير حساباً فرعياً',
 
+    // Not a code: the field message of validation_failed on a new base currency that has stored rates (V-08, PK-04-P3-06).
+    'base_currency_has_rates' => 'لهذه العملة أسعار صرف محفوظة، احذفها قبل أن تجعلها عملة الأساس',
+
     // Not a code: the field message of validation_failed on an audit-log range longer than 92 days (decision 73).
     'audit_range' => 'الفترة :days يوماً على الأكثر',
     'audit_record_type' => 'اختر نوع السجل أولاً',

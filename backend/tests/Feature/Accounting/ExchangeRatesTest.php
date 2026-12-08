@@ -4,6 +4,7 @@ namespace Tests\Feature\Accounting\ExchangeRates;
 
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Accounting\Rules\RateValue;
 use App\Modules\Accounting\Services\ExchangeRateService;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\User;
@@ -135,12 +136,12 @@ it('the latest rate answers data entry and refuses a viewer', function () {
     stored($owner, 'USD', '2026-03-01', '3.70');
     $uri = '/api/v1/exchange-rates/latest?currency_id='.cur($owner, 'USD')->id.'&date=2026-03-10';
 
-    foreach (['data_entry', 'accountant'] as $role) {
-        send(staff($owner, $role), 'GET', $uri)->assertOk()->assertJsonPath('data.rate', '3.70000000');
+    $entry = staff($owner, 'data_entry');
+    foreach ([$entry, staff($owner, 'accountant')] as $user) {
+        send($user, 'GET', $uri)->assertOk()->assertJsonPath('data.rate', '3.70000000');
     }
     send(staff($owner, 'viewer'), 'GET', $uri)->assertForbidden()->assertJsonPath('code', 'forbidden');
     // The rest of the resource is currencies.manage only.
-    $entry = staff($owner, 'data_entry');
     send($entry, 'GET', '/api/v1/exchange-rates?filter[currency_id]='.cur($owner, 'USD')->id)->assertForbidden();
     send($entry, 'POST', '/api/v1/exchange-rates', form($owner, with: ['rate_date' => '2026-03-11']))->assertForbidden();
 });
@@ -168,10 +169,12 @@ it('adds a rate as eight decimals, by the signed-in user, with one audit row', f
 it('refuses a rate that is not a positive string of up to ten digits and eight decimals, and a missing field', function () {
     $owner = company();
 
-    foreach (['3.123456789', '12345678901', 'abc', '3,70', ' 3.70', '1e2', '', '.5', 3.7, 4] as $rate) {
+    foreach (['3.123456789', '12345678901', 'abc', '3,70', '3.70x', '1e2', '', '.5', '3.', 3.7, 4] as $rate) {
         send($owner, 'POST', '/api/v1/exchange-rates', form($owner, with: ['rate' => $rate]))->assertStatus(422)
             ->assertJsonValidationErrors(['rate']);
     }
+    // The regex ends in \z: a newline after the digits, which TrimStrings hides over HTTP, is refused too.
+    expect(validator(['rate' => "3.70\n"], ['rate' => [new RateValue]])->fails())->toBeTrue();
     send($owner, 'POST', '/api/v1/exchange-rates', form($owner, with: ['rate' => '0.00000001']))->assertCreated();
     send($owner, 'POST', '/api/v1/exchange-rates', form($owner, with: ['rate' => '9999999999.99999999', 'rate_date' => '2026-03-11']))
         ->assertCreated()->assertJsonPath('data.rate', '9999999999.99999999');

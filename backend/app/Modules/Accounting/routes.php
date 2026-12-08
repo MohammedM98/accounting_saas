@@ -3,12 +3,13 @@
 use App\Modules\Accounting\Http\Controllers\AccountController;
 use App\Modules\Accounting\Http\Controllers\AccountExportController;
 use App\Modules\Accounting\Http\Controllers\CurrencyController;
+use App\Modules\Accounting\Http\Controllers\ExchangeRateController;
 use Illuminate\Support\Facades\Route;
 
 /*
 | The Accounting module's /api/v1 routes, loaded inside the group of routes/api.php: the chart of
-| accounts, currencies and fiscal periods (PK-04). An {id} is digits only, so /accounts/export never
-| reaches the show route.
+| accounts, currencies and fiscal periods (PK-04). An {id} is digits only, so /accounts/export and
+| /exchange-rates/latest never reach a route of one record.
 */
 
 // An {account} is read inside the company; the platform owner gets 403 (the binding is in AppServiceProvider).
@@ -28,3 +29,10 @@ Route::post('currencies', [CurrencyController::class, 'store']);
 Route::put('currencies/{currency}', [CurrencyController::class, 'update'])->whereNumber('currency');
 Route::post('currencies/{currency}/deactivate', [CurrencyController::class, 'deactivate'])->whereNumber('currency');
 Route::post('currencies/{currency}/activate', [CurrencyController::class, 'activate'])->whereNumber('currency');
+
+// The exchange rates of S2-03 on currencies.manage; latest also for the document forms. An {exchangeRate} is read inside the company.
+Route::get('exchange-rates', [ExchangeRateController::class, 'index']);
+Route::get('exchange-rates/latest', [ExchangeRateController::class, 'latest']);
+Route::post('exchange-rates', [ExchangeRateController::class, 'store']);
+Route::put('exchange-rates/{exchangeRate}', [ExchangeRateController::class, 'update'])->whereNumber('exchangeRate');
+Route::delete('exchange-rates/{exchangeRate}', [ExchangeRateController::class, 'destroy'])->whereNumber('exchangeRate');
