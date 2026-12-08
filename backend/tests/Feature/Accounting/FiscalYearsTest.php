@@ -256,6 +256,12 @@ it('proposes the next year from the start month', function () {
     send($owner, 'GET', '/api/v1/fiscal-years')
         ->assertJsonPath('meta.next_year', ['name' => '2027/2028', 'start_date' => '2027-07-01', 'end_date' => '2028-06-30']);
 
+    // Back to start month 1 after that bridging year: 2027 is taken and the year ends in 2027, so no name is proposed (decision 87).
+    startMonth($owner, 1);
+    send($owner, 'GET', '/api/v1/fiscal-years')
+        ->assertJsonPath('meta.next_year', ['name' => '', 'start_date' => '2027-07-01', 'end_date' => '2027-12-31']);
+    startMonth($owner, 7);
+
     // Read over all the company's years, whatever the list's filter.
     send($owner, 'GET', '/api/v1/fiscal-years?filter[status]=closed')->assertJsonPath('data', [])
         ->assertJsonPath('meta.next_year', ['name' => '2027/2028', 'start_date' => '2027-07-01', 'end_date' => '2028-06-30']);
@@ -297,6 +303,44 @@ it('two creations of the same year at once make one year', function () {
 
     expect($outcomes)->toBe(['created id', 'refused fiscal_year_overlap'])
         ->and(max(0, ...array_column($lines, 1)))->toBeGreaterThanOrEqual(200)
+        ->and(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
+});
+
+// The review's cases.
+
+it('refuses to delete a year with a locked period (decision 86)', function () {
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    inCo($owner, fn () => Period::query()->where('fiscal_year_id', $id)->where('number', 1)->sole()
+        ->forceFill(['status' => 'locked', 'locked_at' => now(), 'locked_by' => $owner->id])->save());
+
+    send($owner, 'DELETE', "/api/v1/fiscal-years/{$id}")->assertStatus(409)->assertJsonPath('code', 'has_history');
+    expect(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
+});
+
+it('a number taken while the year is deleted refuses the delete', function () {
+    $owner = company();
+    createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated();
+
+    // The number starts first and holds its row lock 400 ms; the delete starts 150 ms later and must
+    // wait for it, then see the number given. Without the delete's locks it would remove the series.
+    $at = (int) (microtime(true) * 1000) + 3000;
+    $database = DB::connection()->getDatabaseName();
+    $results = Process::pool(function (Pool $pool) use ($owner, $at, $database) {
+        foreach ([['next-number', 'journal_entry', '2026', $at], ['delete-year', '2026', $at + 150]] as $call) {
+            $start = array_pop($call);
+            $pool->path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])->command([
+                PHP_BINARY, 'artisan', 'accounting:probe', $call[0], (string) $owner->tenant_id, ...array_slice($call, 1),
+                '--hold=400', "--start-at={$start}",
+            ]);
+        }
+    })->start()->wait();
+    $outputs = array_map(fn ($result) => $result->successful() ? trim($result->output()) : throw new RuntimeException(
+        'accounting:probe failed: '.$result->errorOutput().$result->output()), array_values($results->collect()->all()));
+
+    expect($outputs[0])->toStartWith('numbered JV-2026-00001 ')
+        ->and($outputs[1])->toStartWith('refused has_history ')
+        ->and((int) explode(' ', $outputs[1])[2])->toBeGreaterThanOrEqual(150)
         ->and(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
 });
 
