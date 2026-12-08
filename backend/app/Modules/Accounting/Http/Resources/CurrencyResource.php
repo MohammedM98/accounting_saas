@@ -5,6 +5,7 @@ namespace App\Modules\Accounting\Http\Resources;
 use App\Modules\Accounting\Models\Currency;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use LogicException;
 
 /**
  * A currency of S2-03 (docs/packages/PK-04.md section 1), with the rate of its latest stored
@@ -25,6 +26,10 @@ final class CurrencyResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
+        if (! array_key_exists('latest_rate', $this->resource->getAttributes())) {
+            throw new LogicException('A currency is answered as CurrencyService reads it, with its latest rate.');
+        }
+
         return [
             'id' => $this->id,
             'code' => $this->code,

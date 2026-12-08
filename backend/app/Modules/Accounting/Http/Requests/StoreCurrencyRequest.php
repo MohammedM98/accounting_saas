@@ -24,8 +24,8 @@ final class StoreCurrencyRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'code' => ['required', 'string', 'bail', 'regex:/^[A-Z]{3}$/', TenantRules::unique('currencies')],
-            'decimal_places' => ['required', 'integer', 'between:0,4'],
+            'code' => ['required', 'string', 'bail', 'regex:/^[A-Z]{3}\z/', TenantRules::unique('currencies')],
+            'decimal_places' => ['required', 'numeric', 'integer', 'between:0,4'], // numeric first: integer alone takes true as 1
             ...UpdateCurrencyRequest::names(),
         ];
     }

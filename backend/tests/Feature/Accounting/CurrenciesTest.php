@@ -119,7 +119,7 @@ it('refuses a code taken', function () {
     expect(inCo($owner, fn () => Currency::query()->where('code', 'EUR')->count()))->toBe(1);
 });
 
-it('two saves of one code at once: the unique key refuses the second with validation_failed', function () {
+it('a code that meets the unique key in the service answers validation_failed, as two saves at once would', function () {
     $owner = company();
 
     // The Form Request has passed for both; the service meets the unique key.
@@ -142,7 +142,7 @@ it('refuses a code that is not three capital letters, and places outside 0 to 4'
     foreach (['eur', 'EU', 'EURO', 'E1R', 'ÉUR', ''] as $code) {
         send($owner, 'POST', '/api/v1/currencies', form(['code' => $code]))->assertStatus(422)->assertJsonValidationErrors(['code']);
     }
-    foreach ([-1, 5, 2.5, 'two', null] as $places) {
+    foreach ([-1, 5, 2.5, 'two', null, true] as $places) {
         send($owner, 'POST', '/api/v1/currencies', form(['decimal_places' => $places]))->assertStatus(422)->assertJsonValidationErrors(['decimal_places']);
     }
     send($owner, 'POST', '/api/v1/currencies', ['code' => 'EUR'])->assertStatus(422)
