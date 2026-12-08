@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Models;
 
+use App\Modules\Core\Models\User;
 use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use Database\Factories\ExchangeRateFactory;
@@ -21,6 +22,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon $rate_date
  * @property string $rate
  * @property int $created_by
+ * @property Carbon|null $updated_at
+ * @property-read User|null $creator
  */
 #[UseFactory(ExchangeRateFactory::class)]
 class ExchangeRate extends Model
@@ -42,5 +45,15 @@ class ExchangeRate extends Model
     public function currency(): BelongsTo
     {
         return $this->belongsTo(Currency::class);
+    }
+
+    /**
+     * The user who entered the rate.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 }

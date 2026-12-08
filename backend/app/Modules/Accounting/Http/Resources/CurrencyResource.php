@@ -16,8 +16,6 @@ use LogicException;
  */
 final class CurrencyResource extends JsonResource
 {
-    public const BASE_RATE = '1.00000000';
-
     public function __construct(Currency $resource)
     {
         parent::__construct($resource);
@@ -39,7 +37,7 @@ final class CurrencyResource extends JsonResource
             'decimal_places' => $this->decimal_places,
             'is_base' => $this->is_base,
             'is_active' => $this->is_active,
-            'latest_rate' => $this->is_base ? self::BASE_RATE : $this->getAttribute('latest_rate'),
+            'latest_rate' => $this->is_base ? Currency::BASE_RATE : $this->getAttribute('latest_rate'),
             'latest_rate_date' => $this->is_base ? null : $this->getAttribute('latest_rate_date'),
         ];
     }

@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Services;
 
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Services\ExchangeRateService;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Settings\SettingKeys;
@@ -22,7 +23,8 @@ final class SettingsService
     /** The path of GET /api/v1/settings/logo: the logo is never served from a public or signed URL (screens S1, point 19). */
     public const LOGO_URL = '/api/v1/settings/logo';
 
-    public function __construct(private readonly TenantContext $context, private readonly BaseCurrencyLock $lock) {}
+    public function __construct(private readonly TenantContext $context, private readonly BaseCurrencyLock $lock,
+        private readonly ExchangeRateService $rates) {}
 
     /** @return array{company: array<string, mixed>, settings: array<string, mixed>, base_currency_locked: bool} */
     public function read(): array
@@ -88,13 +90,15 @@ final class SettingsService
 
     /**
      * currencies.is_base follows tenants.base_currency_code: the company's currencies locked, the old
-     * base cleared before the new one is set (one base_marker per company).
+     * base cleared before the new one is set (one base_marker per company). A currency with stored
+     * rates cannot become the base (V-08: ExchangeRateService::assertNoneFor, under the same lock).
      */
     private function moveBaseCurrency(string $code): void
     {
         $currencies = Currency::query()->lockForUpdate()->get();
         $new = $currencies->first(fn (Currency $currency) => $currency->code === $code && $currency->is_active)
             ?? throw new ApiException('validation_failed', 422, ['company.base_currency_code' => [__('errors.validation_failed', [], 'ar')]]);
+        $this->rates->assertNoneFor($new);
         $currencies->first(fn (Currency $currency) => $currency->is_base)?->update(['is_base' => false]);
         $new->update(['is_base' => true]);
     }

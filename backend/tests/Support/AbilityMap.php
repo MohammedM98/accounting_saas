@@ -4,6 +4,8 @@ namespace Tests\Support;
 
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Accounting\Policies\ExchangeRatePolicy;
 use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
@@ -164,6 +166,15 @@ final class AbilityMap
                 ['name_ar' => 'يورو', 'name_en' => 'Euro', 'symbol' => '€']),
             'POST /api/v1/currencies/{currency}/deactivate' => fn (User $caller) => self::needs(['currencies.manage'], ['currency' => self::currencyOf($caller, true)]),
             'POST /api/v1/currencies/{currency}/activate' => fn (User $caller) => self::needs(['currencies.manage'], ['currency' => self::currencyOf($caller, false)]),
+            // PK-04: the exchange rates of S2-03 on currencies.manage; the latest rate also for the document forms (journal, invoices, vouchers).
+            'GET /api/v1/exchange-rates' => fn (User $caller) => self::needs(['currencies.manage'], body: ['filter' => ['currency_id' => self::currencyOf($caller, true)]]),
+            'GET /api/v1/exchange-rates/latest' => fn (User $caller) => self::needs(['currencies.manage', ...ExchangeRatePolicy::DOCUMENTS],
+                body: ['currency_id' => self::rateOf($caller)->currency_id, 'date' => '2026-03-10']),
+            'POST /api/v1/exchange-rates' => fn (User $caller) => self::needs(['currencies.manage'],
+                body: ['currency_id' => self::currencyOf($caller, true), 'rate_date' => '2026-03-10', 'rate' => '3.70']),
+            'PUT /api/v1/exchange-rates/{exchangeRate}' => fn (User $caller) => self::needs(['currencies.manage'], ['exchangeRate' => self::rateOf($caller)->id],
+                ['rate_date' => '2026-03-02', 'rate' => '3.80']),
+            'DELETE /api/v1/exchange-rates/{exchangeRate}' => fn (User $caller) => self::needs(['currencies.manage'], ['exchangeRate' => self::rateOf($caller)->id]),
         ];
     }
 
@@ -233,6 +244,12 @@ final class AbilityMap
     private static function currencyOf(User $user, bool $active): int
     {
         return app(TenantContext::class)->run((int) $user->tenant_id, fn () => Currency::factory()->create(['is_active' => $active])->id);
+    }
+
+    /** A new rate of a new foreign currency of $user's company, on 01/03/2026. */
+    private static function rateOf(User $user): ExchangeRate
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, fn () => ExchangeRate::factory()->create(['created_by' => $user->id]));
     }
 
     /**
