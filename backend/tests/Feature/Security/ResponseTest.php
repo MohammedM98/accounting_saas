@@ -558,7 +558,7 @@ it('SB-08 audit values never hold a secret field', function () {
 
     // Every action of PK-01 to PK-03 that writes a row beside a password, a token or a two-factor secret.
     try {
-        $guest()->send('POST', '/api/v1/login', ['email' => $owner->email, 'password' => 'Wrong-Pass-2026'])->assertStatus(422);
+        $guest()->send('POST', '/api/v1/login', ['email' => $owner->email, 'password' => 'wrong-password'])->assertStatus(422);
         $browser = $signIn($owner->email, TwoCompanies::PASSWORD);
         $hold();
         $id = (int) $browser->send('POST', '/api/v1/users', $layla)->assertCreated()->json('data.id');
@@ -597,7 +597,7 @@ it('SB-08 audit values never hold a secret field', function () {
         app()['env'] = 'testing';
     }
 
-    $secrets = [TwoCompanies::PASSWORD, 'Wrong-Pass-2026', 'Layla-Pass-2026', 'Layla-New-2026', 'Owner-New-2026', 'Layla-Reset-2026',
+    $secrets = [TwoCompanies::PASSWORD, 'wrong-password', 'Layla-Pass-2026', 'Layla-New-2026', 'Owner-New-2026', 'Layla-Reset-2026',
         $token, $key, 'LAYLATWOFACTORKEY', 'laylarecovery-code1', ...$codes, ...array_unique($held)];
     expect($codes)->toHaveCount(16);
     $clean = function (string $where, array $values, string $text) use ($secrets): void {
