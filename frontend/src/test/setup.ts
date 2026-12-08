@@ -20,4 +20,9 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
 });
-afterAll(() => server.close());
+// TanStack Query sends its last notifications on a setTimeout(0); let them run before the file's
+// jsdom is torn down, or one lands on a closed window ("window is not defined", seen on CI).
+afterAll(async () => {
+  server.close();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});

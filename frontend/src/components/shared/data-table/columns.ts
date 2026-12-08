@@ -1,4 +1,5 @@
 import type { RemixiconComponentType } from '@remixicon/react';
+import type { ReactNode } from 'react';
 import type { StatusKind } from '@/components/shared/status-badge';
 import type { Money } from '@/lib/money';
 
@@ -28,10 +29,12 @@ export type Column<Row> = {
   status?: StatusKind;
   /** text: the value is a key, shown as the translation `<named>.<value>` (the Arabic name of a document type). */
   named?: string;
+  /** text: shown, as a translation key, when the value is empty ("النظام" for a row with no user); none, a dash. */
+  fallback?: string;
   /** text: a small badge beside the value, a translation key ("المالك" beside the owner's name); none, no badge. */
   tag?: (row: Row) => string | null;
-  /** code or text: a link inside the cell. */
-  href?: (row: Row) => string;
+  /** code or text: a link inside the cell; none for this row, plain text. */
+  href?: (row: Row) => string | undefined;
   /** actions: the row menu, already filtered by can() and by the row's state; none, no menu. */
   actions?: (row: Row) => RowAction<Row>[];
 };
@@ -46,6 +49,25 @@ export type RowAction<Row> = {
   mirror?: boolean;
   tone?: 'neutral' | 'error';
   onSelect: (row: Row) => void;
+};
+
+/** A line of a row's view: what changed (a field), with its two values side by side; null shows a dash. */
+export type RowViewLine = { key: string; label: ReactNode; values: [ReactNode, ReactNode] };
+/** A fact under a row's view: a translation key and its text; `ltr` for a value read left to right. */
+export type RowViewFact = { label: string; value: string | null; ltr?: boolean; href?: string };
+
+/**
+ * A row's own view (DataTable `expand`): opened under the row on a desktop, as a sheet on a phone.
+ * `label` names the view, `columns` the three headings (the line's name, then the two values), `empty`
+ * is said when the row has no line; all translation keys.
+ */
+export type RowViewSpec<Row> = {
+  title: (row: Row) => string;
+  label: string;
+  columns: [string, string, string];
+  lines: (row: Row) => RowViewLine[];
+  facts: (row: Row) => RowViewFact[];
+  empty: string;
 };
 
 /** The data source: the list endpoint of C4 and the query key its pages are cached under. */

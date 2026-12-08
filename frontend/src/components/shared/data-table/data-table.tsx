@@ -9,7 +9,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { StateBlock } from '@/components/shared/state-block';
@@ -18,16 +18,18 @@ import * as Badge from '@/components/ui/badge';
 import * as Button from '@/components/ui/button';
 import * as Checkbox from '@/components/ui/checkbox';
 import * as CompactButton from '@/components/ui/compact-button';
+import * as Drawer from '@/components/ui/drawer';
 import * as Dropdown from '@/components/ui/dropdown';
 import * as Table from '@/components/ui/table';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { formatDate, formatMoment } from '@/lib/date';
 import { formatMoney, type Money } from '@/lib/money';
 import { useMe } from '@/lib/permissions';
 import { cn } from '@/utils/cn';
 import { cellClass } from './cells';
 import { BulkBar, type BulkAction } from './bulk-bar';
-import { BASE_PLACES, isFilterParam, listQuery, valueAt, WIDTH, type Column, type Currency, type DataSource, type ListAnswer, type WholeAnswer } from './columns';
+import { BASE_PLACES, isFilterParam, listQuery, valueAt, WIDTH, type Column, type Currency, type DataSource, type ListAnswer, type RowViewSpec, type WholeAnswer } from './columns';
+import { RowView } from './row-view';
 import { Pager, PER_PAGE } from './pager';
 
 // DataTable, part 1 (conventions C6 "Tables", ui-prompts UI-4): AlignUI's table.tsx driven by
@@ -40,7 +42,7 @@ import { Pager, PER_PAGE } from './pager';
 // back to page 1 when they change.
 
 export type { BulkAction, BulkKey, BulkResult } from './bulk-bar';
-export type { Column, ColumnType, DataSource, RowAction } from './columns';
+export type { Column, ColumnType, DataSource, RowAction, RowViewFact, RowViewLine, RowViewSpec } from './columns';
 
 export type DataTableProps<Row extends { id: number | string }> = {
   /** Translation key; names the table for screen readers and the phone's card list. */
@@ -54,6 +56,17 @@ export type DataTableProps<Row extends { id: number | string }> = {
   rowHref?: (row: Row) => string;
   /** Opens the row in place instead (a dialog form, S1-11): click or Enter, the phone's card a button. */
   onRowOpen?: (row: Row) => void;
+  /**
+   * The row's own view, opened under it (S1-13's before and after): a click, Enter or Space opens and
+   * closes it; on a phone the card opens it as a sheet titled `title`. One row open at a time.
+   */
+  expand?: RowViewSpec<Row>;
+  /**
+   * The screen shows a 422 on the page's filters beside its own fields (S1-13's date range): told the
+   * errors by field, or null once the list answers. The table then asks to correct the filters instead
+   * of offering a retry that would be refused again.
+   */
+  onFilterRefused?: (errors: Record<string, string[]> | null) => void;
   /** The safe bulk actions (print, export, delete drafts); none, no checkbox column. */
   bulkActions?: BulkAction<Row>[];
   /** Sends the page address's `search` and `filter[…]` (written by the screen's FilterBar), and goes back to page 1 when they change. */
@@ -88,6 +101,7 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   const states: readonly string[] | null = column.type === 'status' && column.status !== undefined ? STATUS_STATES[column.status] : null;
   const yesNo = states !== null && typeof value === 'boolean';
   if (yesNo && value === false && states.length === 1) return null;
+  if ((value === null || value === '') && column.fallback) return <bdi className='text-text-strong-950'>{t(column.fallback)}</bdi>;
   if (value === null || value === '') return <span className='text-text-soft-400'>—</span>;
   if (column.type === 'money') {
     const perRow = typeof column.currency === 'function' ? column.currency(row) : null;
@@ -104,11 +118,12 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
     <bdi className='text-text-strong-950'>{column.named ? t(`${column.named}.${String(value)}`, { defaultValue: String(value) }) : String(value)}</bdi>
   );
   const tag = column.tag?.(row);
+  const to = inLink ? undefined : column.href?.(row);
   const shown =
-    !column.href || inLink ? (
+    to === undefined ? (
       text
     ) : (
-      <Link to={column.href(row)} onClick={(event) => event.stopPropagation()} className='rounded underline-offset-4 hover:underline focus-visible:focus-ring'>
+      <Link to={to} onClick={(event) => event.stopPropagation()} className='rounded underline-offset-4 hover:underline focus-visible:focus-ring'>
         {text}
       </Link>
     );
@@ -240,6 +255,8 @@ export function DataTable<Row extends { id: number | string }>({
   defaultSort,
   rowHref,
   onRowOpen,
+  expand,
+  onFilterRefused,
   bulkActions,
   urlFilters,
   totals,
@@ -255,7 +272,8 @@ export function DataTable<Row extends { id: number | string }>({
   // The page's filters, as FilterBar wrote them into the address; a change goes back to page 1.
   const [address] = useSearchParams();
   const filters = useMemo(() => (urlFilters ? [...address].filter(([name]) => isFilterParam(name)) : []), [address, urlFilters]);
-  const filterKey = JSON.stringify(filters);
+  // The screen's own params (a record's filter) count as filters too.
+  const filterKey = JSON.stringify([filters, source.params ?? null]);
   const [seenFilters, setSeenFilters] = useState(filterKey);
   if (seenFilters !== filterKey) {
     setSeenFilters(filterKey);
@@ -290,6 +308,19 @@ export function DataTable<Row extends { id: number | string }>({
     queryFn: () => api.get<ListAnswer<Row> | WholeAnswer<Row>>(`${source.endpoint}?${listQuery(page, pagination.pageSize, sort, source.params, filters)}`),
     placeholderData: keepPreviousData,
   });
+  // A 422 on the filters goes to the screen, which shows it beside its field.
+  const refused = onFilterRefused && list.error instanceof ApiError && list.error.status === 422 ? list.error : null;
+  const report = useRef(onFilterRefused);
+  useEffect(() => {
+    report.current = onFilterRefused;
+  });
+  useEffect(() => {
+    report.current?.(refused ? refused.errors : null);
+  }, [refused]);
+  // The row whose view is open under it, and the row whose sheet is open on a phone.
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<Row | null>(null);
+
   // A whole list (no `meta`) is one page of all its rows, with no pager.
   const paged = list.data?.meta !== undefined;
   const meta: ListAnswer<Row>['meta'] | undefined = list.data && (list.data.meta ?? { page: 1, per_page: Math.max(1, list.data.data.length), total: list.data.data.length });
@@ -299,6 +330,13 @@ export function DataTable<Row extends { id: number | string }>({
   const [ticked, setTicked] = useState<{ page: string; ids: Set<string> }>({ page: '', ids: new Set() });
   const tickedIds = ticked.page === pageKey ? ticked.ids : new Set<string>();
   const tick = (ids: Iterable<string>) => setTicked({ page: pageKey, ids: new Set(ids) });
+  // An open view or sheet belongs to the page it was opened on.
+  const [viewPage, setViewPage] = useState(pageKey);
+  if (viewPage !== pageKey) {
+    setViewPage(pageKey);
+    setExpanded(null);
+    setSheet(null);
+  }
 
   const byKey = useMemo(() => new Map(columns.map((c) => [c.key, c])), [columns]);
   const columnDefs = useMemo<ColumnDef<typeof features, Row>[]>(
@@ -338,6 +376,7 @@ export function DataTable<Row extends { id: number | string }>({
   if (answered && answered.page > last && pagination.pageIndex === answered.page - 1) setPagination({ ...pagination, pageIndex: last - 1 });
 
   if (list.isPending || (needsBase && me.isPending)) return <StateBlock state='loading' shape='list' />;
+  if (refused) return <StateBlock state='empty' text={t('table.refused')} />;
   // Also when a later page, sort or size fails: the old rows would otherwise stay as if nothing happened.
   const failed = list.isError ? list : needsBase && me.isError ? me : null;
   if (failed) {
@@ -382,17 +421,26 @@ export function DataTable<Row extends { id: number | string }>({
   // The phone's card: the first three columns, and beside the first the first later amount, else the first later status.
   const shown = visible.filter((c) => c.type !== 'actions');
   const amount = shown.slice(3).find((c) => c.type === 'money') ?? shown.slice(3).find((c) => c.type === 'status');
-  const opens = Boolean(rowHref ?? onRowOpen);
-  const open = (row: Row) => (onRowOpen ? onRowOpen(row) : rowHref && void navigate(rowHref(row)));
+  const opens = Boolean(rowHref ?? onRowOpen ?? expand);
+  const view = (row: Row) => expand && <RowView label={expand.label} columns={expand.columns} lines={expand.lines(row)} facts={expand.facts(row)} empty={expand.empty} />;
+  const open = (row: Row) => {
+    if (onRowOpen) onRowOpen(row);
+    else if (rowHref) void navigate(rowHref(row));
+    else if (expand) setExpanded((id) => (id === String(row.id) ? null : String(row.id)));
+  };
   // The row's keys (S1-08 part 7, every list): Up and Down move between rows, Enter opens the row,
   // Shift+F10 or the menu key opens its row menu. Only on the row itself, not on a control inside it.
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, row: Row) => {
     if (event.target !== event.currentTarget) return;
-    const step = event.key === 'ArrowDown' ? event.currentTarget.nextElementSibling : event.key === 'ArrowUp' ? event.currentTarget.previousElementSibling : undefined;
-    if (step !== undefined) {
+    const down = event.key === 'ArrowDown';
+    if (down || event.key === 'ArrowUp') {
       event.preventDefault();
+      // The next row, past an open row's view.
+      let step = down ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling;
+      while (step && !step.hasAttribute('data-row-id')) step = down ? step.nextElementSibling : step.previousElementSibling;
       if (step instanceof HTMLElement) step.focus();
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' || (event.key === ' ' && expand && !onRowOpen && !rowHref)) {
+      event.preventDefault();
       open(row);
     } else if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
       if (!menuColumn?.actions?.(row).length) return;
@@ -478,10 +526,14 @@ export function DataTable<Row extends { id: number | string }>({
           <Table.Body spacing={4}>
             {rows.map((row) => {
               const isTicked = tickedIds.has(row.id);
+              const isOpen = Boolean(expand) && expanded === row.id;
               return (
+                <Fragment key={row.id}>
                 <Table.Row
-                  key={row.id}
                   data-selected={isTicked || undefined}
+                  aria-expanded={expand && !onRowOpen && !rowHref ? isOpen : undefined}
+                  aria-controls={isOpen ? `view-${row.id}` : undefined}
+                  data-open={isOpen || undefined}
                   tabIndex={opens ? 0 : undefined}
                   onClick={opens ? () => open(row.original) : undefined}
                   data-row-id={row.id}
@@ -502,7 +554,7 @@ export function DataTable<Row extends { id: number | string }>({
                       <Table.Cell
                         key={cell.id}
                         data-type={column.type}
-                        className={cn(cellClass, isTicked && tickedCell)}
+                        className={cn(cellClass, isTicked && tickedCell, isOpen && 'bg-bg-weak-50')}
                       >
                         {column.type === 'actions' ? (
                           <RowMenu
@@ -520,6 +572,14 @@ export function DataTable<Row extends { id: number | string }>({
                     );
                   })}
                 </Table.Row>
+                {isOpen && (
+                  <tr data-view-of={row.id} id={`view-${row.id}`}>
+                    <td colSpan={visible.length + (selectable ? 1 : 0)} className='border-b border-stroke-soft-200 bg-bg-weak-50 px-3 py-4'>
+                      {view(row.original)}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
           </Table.Body>
@@ -572,9 +632,9 @@ export function DataTable<Row extends { id: number | string }>({
                 {selectable && (
                   <Checkbox.Root aria-label={t('table.selectRow', { label: nameOf(row.original) })} checked={isTicked} onCheckedChange={() => toggleRow(row.id)} />
                 )}
-                {/* onRowOpen before rowHref, as open() does for the desktop row. */}
-                {onRowOpen ? (
-                  <button type='button' onClick={() => onRowOpen(row.original)} className={cn(card, 'text-start hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
+                {/* onRowOpen before rowHref, as open() does for the desktop row; a row's own view opens as a sheet. */}
+                {onRowOpen || (expand && !rowHref) ? (
+                  <button type='button' onClick={() => (onRowOpen ? onRowOpen(row.original) : setSheet(row.original))} className={cn(card, 'text-start hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
                     {body}
                   </button>
                 ) : rowHref ? (
@@ -610,6 +670,17 @@ export function DataTable<Row extends { id: number | string }>({
           )}
         </ul>
       </div>
+
+      {expand && (
+        <Drawer.Root open={sheet !== null} onOpenChange={(on) => !on && setSheet(null)}>
+          <Drawer.Content aria-describedby={undefined}>
+            <Drawer.Header>
+              <Drawer.Title>{sheet && expand.title(sheet)}</Drawer.Title>
+            </Drawer.Header>
+            <Drawer.Body className='px-5 pb-5'>{sheet && view(sheet)}</Drawer.Body>
+          </Drawer.Content>
+        </Drawer.Root>
+      )}
 
       {selectable && tickedRows.length > 0 && (
         <BulkBar

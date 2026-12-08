@@ -50,10 +50,16 @@ export function DateInput({ value, onChange, size, onBlur, disabled, readOnly, r
   const [open, setOpen] = useState(false);
   // The text as typed; set again from `value` whenever the form changes it from outside.
   const [text, setText] = useState(() => show(value));
+  // `sent` is the last date this field gave: when the form's value catches up with it (a router's
+  // address can take a render), the text being typed is kept.
   const [given, setGiven] = useState(value);
+  const [sent, setSent] = useState(value);
   if (value !== given) {
     setGiven(value);
-    setText(show(value));
+    if (value !== sent) {
+      setSent(value);
+      setText(show(value));
+    }
   }
 
   // The Arabic locale with the Levantine month names (owner's decision 29), in the caption and in every label.
@@ -63,7 +69,7 @@ export function DateInput({ value, onChange, size, onBlur, disabled, readOnly, r
   }, [t]);
 
   const give = (next: string) => {
-    setGiven(next);
+    setSent(next);
     if (next !== value) onChange(next);
   };
   const change = (event: ChangeEvent<HTMLInputElement>) => {

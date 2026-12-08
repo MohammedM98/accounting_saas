@@ -19,6 +19,8 @@ export const STATUS_STATES = {
   record: ['active', 'inactive'],
   session: ['current'],
   two_factor: ['enabled', 'disabled'],
+  /** The 14 values of `audit_logs.event` (S1-13). */
+  audit_event: ['created', 'updated', 'deleted', 'posted', 'reversed', 'approved', 'locked', 'unlocked', 'closed', 'login', 'login_failed', 'logout', 'exported', 'imported'],
 } as const;
 
 export type StatusKind = keyof typeof STATUS_STATES;
@@ -54,6 +56,16 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   current: 'done',
   enabled: 'done',
   disabled: 'quiet',
+  // The audit events this table does not share with a document (an audit event is quiet: see below).
+  created: 'quiet',
+  updated: 'quiet',
+  deleted: 'quiet',
+  unlocked: 'quiet',
+  login: 'quiet',
+  login_failed: 'problem',
+  logout: 'quiet',
+  exported: 'quiet',
+  imported: 'quiet',
 };
 
 const LOOK = {
@@ -75,8 +87,11 @@ export type StatusBadgeProps = {
 
 export function StatusBadge({ kind, state, overdue = false }: StatusBadgeProps) {
   const { t } = useTranslation();
+  // An audit event is a record of what happened, not a state to act on: every one is quiet but a
+  // failed sign-in, whatever colour the same word has on a document.
+  const meaning: Meaning = kind === 'audit_event' ? (state === 'login_failed' ? 'problem' : 'quiet') : MEANING[state];
   const badge = (
-    <Badge.Root {...LOOK[MEANING[state]]}>
+    <Badge.Root {...LOOK[meaning]}>
       <Badge.Dot />
       {t(`status.${kind}.${state}`)}
     </Badge.Root>

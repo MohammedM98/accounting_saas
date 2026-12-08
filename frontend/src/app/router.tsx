@@ -12,6 +12,7 @@ import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
 import { TwoFactorPage } from '@/features/auth/two-factor/Page';
 import { AccountPage } from '@/features/account/Page';
+import { AuditLogPage } from '@/features/audit-log/Page';
 import { BranchesPage } from '@/features/branches/Page';
 import { RolesPage } from '@/features/roles/Page';
 import { SettingsScreen } from '@/features/settings/Page';
@@ -115,7 +116,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/settings': <SettingsScreen /> };
+const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage /> };
 // A screen whose tabs are routes of their own (S1-12).
 const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 
