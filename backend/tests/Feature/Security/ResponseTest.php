@@ -233,6 +233,7 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     unset($lines['two_factor_first']); // the field message of validation_failed on require_two_factor turned on without the user's own two-factor, not a code (decision 70)
     unset($lines['default_branch'], $lines['branch_inactive']); // field messages of validation_failed on the default branch and a switched-off one, not codes (decisions 64, 72)
     unset($lines['audit_range'], $lines['audit_record_type']); // field messages of validation_failed on the audit-log range and a record id without its table, not codes (decision 73)
+    unset($lines['system_account'], $lines['account_has_children']); // field messages of validation_failed on a system account and a group with children, not codes (screens S2, point 4)
 
     expect(rulesErrorCodes())->toHaveCount(74)
         ->and($lines)->toBe(rulesErrorCodes())

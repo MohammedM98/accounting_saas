@@ -8,7 +8,8 @@ use App\Modules\Core\Policies\Policy;
 
 /**
  * The chart of S2-01 is read with accounts.view, and its list also by the account pickers of other
- * screens, without balances (screens S2, point 1). One account is read with accounts.view only.
+ * screens, without balances (screens S2, point 1). One account is read with accounts.view only; every
+ * write (add, edit, switch off and on, delete) needs accounts.manage.
  */
 final class AccountPolicy extends Policy
 {
@@ -30,5 +31,10 @@ final class AccountPolicy extends Policy
     public function view(User $user, Account $account): bool
     {
         return $this->allows($user, 'accounts.view');
+    }
+
+    public function manage(User $user, ?Account $account = null): bool
+    {
+        return $this->allows($user, 'accounts.manage');
     }
 }

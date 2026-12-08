@@ -192,7 +192,7 @@ it('moving a group moves the levels of its subtree', function () {
     $row = inCo($owner, fn () => AuditLog::query()->latest('id')->first());
     expect(auditRows($owner))->toBe($before + 1)
         ->and([$row->event, $row->auditable_id, $row->old_values, $row->new_values])
-        ->toBe(['updated', $banks->id, ['parent_id' => acc($owner, '11')->id, 'level' => 3], ['parent_id' => null, 'level' => 1]]);
+        ->toBe(['updated', $banks->id, ['level' => 3, 'parent_id' => acc($owner, '11')->id], ['level' => 1, 'parent_id' => null]]);
 });
 
 // Section 2's examples of the account writes.

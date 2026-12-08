@@ -96,6 +96,10 @@ return [
     'default_branch' => 'لا يُعطَّل الفرع الافتراضي ولا يُحذف، اجعل فرعاً آخر افتراضياً أولاً',
     'branch_inactive' => 'فعّل الفرع قبل أن تجعله افتراضياً',
 
+    // Not codes: the field messages of validation_failed on a system account (screens S2, point 4) and on a group with children (PK-04-P3-03).
+    'system_account' => 'هذا حساب نظام: لا يُعطَّل ولا يُحذف، ولا يتغير نوعه أو طبيعته أو كونه رئيسياً',
+    'account_has_children' => 'للحساب حسابات فرعية، فلا يتغير نوعه ولا يصير حساباً فرعياً',
+
     // Not a code: the field message of validation_failed on an audit-log range longer than 92 days (decision 73).
     'audit_range' => 'الفترة :days يوماً على الأكثر',
     'audit_record_type' => 'اختر نوع السجل أولاً',
