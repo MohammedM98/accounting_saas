@@ -2,6 +2,7 @@
 
 namespace Tests\Rules\R12;
 
+use App\Modules\Accounting\Models\Account;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
@@ -113,6 +114,29 @@ it('R-12 the branch endpoint answers has_history', function () {
     Auth::forgetGuards();
     actingAs($owner, 'web')->deleteJson("/api/v1/branches/{$unused->id}")->assertOk();
     expect(DB::table('branches')->where('id', $unused->id)->exists())->toBeFalse();
+});
+
+it('R-12 refuses to delete a group with children', function () {
+    $tenant = Tenant::factory()->create();
+    app(CompanyRoles::class)->seed($tenant);
+    [$owner, $group, $child] = asCompany($tenant, function () {
+        $owner = User::factory()->role('owner')->create();
+        $group = Account::factory()->group()->create();
+        $child = Account::factory()->create(['parent_id' => $group->id, 'level' => 2]);
+
+        return [$owner, $group, $child];
+    });
+
+    asCompany($tenant, fn () => expect(guard($group))->toBe(HAS_HISTORY));
+    actingAs($owner, 'web')->deleteJson("/api/v1/accounts/{$group->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+    expect(DB::table('accounts')->where('id', $group->id)->exists())->toBeTrue();
+
+    // Once its child is gone, nothing points at it.
+    Auth::forgetGuards();
+    actingAs($owner, 'web')->deleteJson("/api/v1/accounts/{$child->id}")->assertOk();
+    Auth::forgetGuards();
+    actingAs($owner, 'web')->deleteJson("/api/v1/accounts/{$group->id}")->assertOk();
+    expect(DB::table('accounts')->whereIn('id', [$group->id, $child->id])->exists())->toBeFalse();
 });
 
 it('R-12 no route deletes a user, a currency or a company', function () {

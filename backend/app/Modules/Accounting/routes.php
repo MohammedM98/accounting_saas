@@ -12,3 +12,8 @@ use Illuminate\Support\Facades\Route;
 // An {account} is read inside the company; the platform owner gets 403 (the binding is in AppServiceProvider).
 Route::get('accounts', [AccountController::class, 'index']);
 Route::get('accounts/{account}', [AccountController::class, 'show'])->whereNumber('account');
+Route::post('accounts', [AccountController::class, 'store']);
+Route::put('accounts/{account}', [AccountController::class, 'update'])->whereNumber('account');
+Route::post('accounts/{account}/deactivate', [AccountController::class, 'deactivate'])->whereNumber('account');
+Route::post('accounts/{account}/activate', [AccountController::class, 'activate'])->whereNumber('account');
+Route::delete('accounts/{account}', [AccountController::class, 'destroy'])->whereNumber('account');
