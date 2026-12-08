@@ -119,7 +119,7 @@ function callAs(string $name, string $role, User $caller, string $method, RouteD
     // A role without the ability sends nothing: the refusal comes before any rule reads the body.
     $before = $allowed ? [] : everyRow();
     $response = json($method, $path, $allowed ? $case['body'] : []);
-    $status = $response->status();
+    $status = $response->getStatusCode();
 
     if (! $allowed) {
         $problems = array_filter([

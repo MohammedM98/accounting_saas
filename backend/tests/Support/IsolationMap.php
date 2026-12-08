@@ -194,7 +194,7 @@ final class IsolationMap
             $rows = [];
             foreach ($reader->getSheetIterator() as $sheet) {
                 foreach ($sheet->getRowIterator() as $row) {
-                    $rows[] = $row->toArray();
+                    $rows[] = array_values($row->toArray());
                 }
                 break;
             }

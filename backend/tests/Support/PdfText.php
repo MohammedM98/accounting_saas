@@ -7,12 +7,13 @@ namespace Tests\Support;
  * on the machine (docs/packages/PK-04.md, PK-04-P3-04). Chromium writes each glyph of a right-to-left
  * run inside a ReversedChars block, in the order it is drawn (left to right), and gives a shaped glyph
  * its letters as ActualText; every other glyph is read through its font's ToUnicode map. Reversing
- * each such block glyph by glyph gives the Arabic text in the order it is read. A line that mixes
- * runs keeps its runs in drawing order, so a test looks for a whole run (a name), not a whole line.
+ * each such block glyph by glyph gives the Arabic text in the order it is read. Chromium draws each
+ * word and space as its own text object, so the objects of one baseline are put back in order from
+ * the right, as the page is read.
  */
 final class PdfText
 {
-    /** The text of every page, one page after another, a line break after each text object. */
+    /** The text of every page, one page after another, one line of text a line. */
     public static function of(string $pdf): string
     {
         $objects = self::objects($pdf);
@@ -97,42 +98,102 @@ final class PdfText
         return $map;
     }
 
-    /** @param  array<string, array{0: int, 1: array<int, string>}>  $fonts */
+    /**
+     * The page's text: each text object is a run at its position; the runs of one baseline make a
+     * line, read from the right (the pages are right to left), and the lines from the top.
+     *
+     * @param  array<string, array{0: int, 1: array<int, string>}>  $fonts
+     */
     private static function pageText(string $content, array $fonts): string
     {
         $font = [4, []];
-        // Marked-content blocks: [kind, the texts written inside, the ActualText of a span].
-        $stack = [['plain', [], '']];
-        preg_match_all('/\/(\w+) [\d.]+ Tf|<([0-9A-Fa-f]*)> Tj|\/ReversedChars BMC|\/Span<<\/ActualText <([0-9A-Fa-f]*)> >> ?BDC|\/\w+ (?:<<.*?>> ?)?BDC|\/\w+ BMC|\bEMC\b|\bET\b/s',
-            $content, $operators, PREG_SET_ORDER);
+        $at = [0.0, 0.0];
+        $start = null; // where the text object draws its first glyph
+        $runs = [];
+        // The marked-content blocks open inside a text object, the outermost first: each block's kind,
+        // the texts written inside it, and a span's ActualText.
+        $stack = [self::block('plain')];
+        preg_match_all('/\/(\w+) [\d.]+ Tf|<([0-9A-Fa-f]*)> Tj|(-?[\d.]+) (-?[\d.]+) (?:Tm|Td)|\/ReversedChars BMC|\/Span<<\/ActualText <([0-9A-Fa-f]*)> >> ?BDC|\/\w+ (?:<<.*?>> ?)?BDC|\/\w+ BMC|\bEMC\b|\bET\b/s',
+            $content, $operators, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
         foreach ($operators as $op) {
-            $token = $op[0];
-            $top = count($stack) - 1;
+            $token = (string) $op[0];
             if (str_ends_with($token, ' Tf')) {
-                $font = $fonts[$op[1]] ?? [4, []];
+                $font = $fonts[(string) $op[1]] ?? [4, []];
+            } elseif (str_ends_with($token, ' Tm')) {
+                $at = [(float) $op[3], (float) $op[4]];
+            } elseif (str_ends_with($token, ' Td')) { // a move of the start of the line
+                $at[0] += (float) $op[3]; // its rise lifts a mark above the letters, not the line
             } elseif (str_ends_with($token, ' Tj')) {
-                foreach (str_split($op[2], $font[0]) as $code) {
-                    $stack[$top][1][] = $font[1][(int) hexdec($code)] ?? '';
+                $start ??= $at;
+                foreach (str_split((string) $op[2], max(1, $font[0])) as $code) {
+                    self::write($stack, $font[1][(int) hexdec($code)] ?? '');
                 }
-            } elseif ($token === '/ReversedChars BMC') {
-                $stack[] = ['reversed', [], ''];
-            } elseif (str_contains($token, '/ActualText')) {
-                $stack[] = ['span', [], self::utf16(substr($op[3], 4))];
-            } elseif (str_ends_with($token, 'BDC') || str_ends_with($token, 'BMC')) {
-                $stack[] = ['plain', [], ''];
-            } elseif ($token === 'EMC' && $top > 0) {
-                [$kind, $texts, $actual] = array_pop($stack);
-                $stack[$top - 1][1][] = match ($kind) {
-                    'span' => $actual,
-                    'reversed' => implode('', array_reverse($texts)),
-                    default => implode('', $texts),
-                };
-            } elseif ($token === 'ET') {
-                $stack[$top][1][] = "\n";
+            } elseif ($token === 'EMC' || $token === 'ET') {
+                // EMC closes the innermost block; ET closes every block its text object left open.
+                while (count($stack) > 1) {
+                    self::write($stack, self::close(array_pop($stack)));
+                    if ($token === 'EMC') {
+                        break;
+                    }
+                }
+                if ($token === 'ET') {
+                    $start ??= $at;
+                    $runs[] = ['x' => $start[0], 'y' => round($start[1]), 'text' => self::close($stack[0])];
+                    $stack = [self::block('plain')];
+                    $start = null;
+                }
+            } else {
+                $stack[] = self::block(match (true) {
+                    $token === '/ReversedChars BMC' => 'reversed',
+                    $op[5] !== null => 'span',
+                    default => 'plain',
+                }, $op[5] === null ? '' : self::utf16(substr($op[5], 4)));
             }
         }
 
-        return implode('', $stack[0][1]);
+        $lines = [];
+        foreach ($runs as $run) {
+            $lines[(string) $run['y']][] = $run;
+        }
+        ksort($lines, SORT_NUMERIC);
+
+        return implode("\n", array_map(function (array $line) {
+            usort($line, fn (array $a, array $b) => $b['x'] <=> $a['x']);
+
+            return implode('', array_column($line, 'text'));
+        }, $lines));
+    }
+
+    /**
+     * Adds $text to the innermost open block.
+     *
+     * @param  list<array{kind: string, texts: list<string>, actual: string}>  $stack
+     */
+    private static function write(array &$stack, string $text): void
+    {
+        $block = array_pop($stack) ?? self::block('plain');
+        $block['texts'][] = $text;
+        $stack[] = $block;
+    }
+
+    /** @return array{kind: string, texts: list<string>, actual: string} */
+    private static function block(string $kind, string $actual = ''): array
+    {
+        return ['kind' => $kind, 'texts' => [], 'actual' => $actual];
+    }
+
+    /**
+     * The text of a closed block: a span's ActualText, a reversed run read backwards, else its texts.
+     *
+     * @param  array{kind: string, texts: list<string>, actual: string}  $block
+     */
+    private static function close(array $block): string
+    {
+        return match ($block['kind']) {
+            'span' => $block['actual'],
+            'reversed' => implode('', array_reverse($block['texts'])),
+            default => implode('', $block['texts']),
+        };
     }
 
     private static function utf16(string $hex): string

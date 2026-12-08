@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Support\Export;
+
+use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Services\LogoService;
+use App\Support\TenantContext;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use OpenSpout\Common\Entity\Cell\StringCell;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\XLSX\Entity\SheetView;
+use OpenSpout\Writer\XLSX\Writer;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * The file answers of the program (screens S1, point 2: an export answers a file, not JSON;
+ * docs/packages/PK-04.md section 1, decisions 80 and 84).
+ *
+ * Excel through openspout, streamed, right to left, every cell a StringCell: openspout would read a
+ * string that starts with = as a formula, and an amount stays the text of its four decimals, never a
+ * float. A PDF is a Blade view that extends print/layout, written to a temporary folder and printed by
+ * headless Chromium called directly, the folder deleted whether the print succeeds or not. The page
+ * allows no script and no outside load (its Content-Security-Policy, the guard that counts), and
+ * Chromium is kept off the network as well: every host name resolves to nothing and every other
+ * request goes to a dead proxy, loopback included. The fonts and the company's logo are embedded.
+ */
+final class Exporter
+{
+    /** The Excel file's content type. */
+    public const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+    /** The embedded fonts: IBM Plex Sans Arabic, the screens' font, Arabic and Latin, regular and semibold (OFL, resources/fonts/OFL.txt). */
+    private const FONTS = [
+        ['file' => 'ibm-plex-sans-arabic-arabic-400-normal.woff2', 'weight' => 400, 'range' => 'U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF'],
+        ['file' => 'ibm-plex-sans-arabic-arabic-600-normal.woff2', 'weight' => 600, 'range' => 'U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF'],
+        ['file' => 'ibm-plex-sans-arabic-latin-400-normal.woff2', 'weight' => 400, 'range' => 'U+0000-00FF, U+2000-206F, U+20AC, U+2212'],
+        ['file' => 'ibm-plex-sans-arabic-latin-600-normal.woff2', 'weight' => 600, 'range' => 'U+0000-00FF, U+2000-206F, U+20AC, U+2212'],
+    ];
+
+    public function __construct(private readonly TenantContext $context, private readonly LogoService $logo) {}
+
+    /**
+     * An Excel file $name.xlsx with one sheet: $headers, then $rows, every cell the text of its value.
+     *
+     * @param  list<string>  $headers
+     * @param  iterable<array<int, string|null>>  $rows
+     */
+    public function xlsx(string $name, array $headers, iterable $rows): StreamedResponse
+    {
+        return new StreamedResponse(function () use ($headers, $rows): void {
+            $writer = new Writer;
+            $writer->openToFile('php://output');
+            $writer->getCurrentSheet()->setSheetView(new SheetView(rightToLeft: true, freezeRow: 2));
+            $writer->addRow(self::row($headers, (new Style)->withFontBold(true)));
+            foreach ($rows as $cells) {
+                $writer->addRow(self::row($cells));
+            }
+            $writer->close();
+        }, 200, $this->download("{$name}.xlsx", self::XLSX));
+    }
+
+    /**
+     * A PDF file $name.pdf printed from the Blade view $view, which extends print.layout. $data holds
+     * the page's title and the view's own data; the frame adds the company, the logo, the fonts and
+     * the date of printing.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function pdf(string $view, array $data, string $name): Response
+    {
+        $views = view();
+        if (! $views->exists($view)) {
+            throw new InvalidArgumentException("No view {$view} to print.");
+        }
+        $html = $views->make($view, $data + $this->frame())->render();
+        $folder = sys_get_temp_dir().'/export-'.Str::random(40);
+        File::makeDirectory($folder, 0700);
+        try {
+            File::put("{$folder}/page.html", $html);
+            $result = Process::timeout((int) config('export.timeout'))
+                ->env(['HOME' => $folder, 'XDG_CONFIG_HOME' => $folder, 'XDG_CACHE_HOME' => $folder])
+                ->run($this->chromium($folder));
+            $pdf = is_file("{$folder}/page.pdf") ? (string) file_get_contents("{$folder}/page.pdf") : '';
+            if (! $result->successful() || ! str_starts_with($pdf, '%PDF-')) {
+                throw new RuntimeException("Chromium could not print the PDF (exit {$result->exitCode()}): ".Str::limit($result->errorOutput(), 2000));
+            }
+        } finally {
+            File::deleteDirectory($folder);
+        }
+
+        return new Response($pdf, 200, $this->download("{$name}.pdf", 'application/pdf'));
+    }
+
+    /**
+     * The command that prints $folder/page.html to $folder/page.pdf: no header or footer of Chromium's
+     * own (its date and the file:// path), a fresh profile in the folder, no network.
+     *
+     * @return list<string>
+     */
+    private function chromium(string $folder): array
+    {
+        return [
+            (string) config('export.chromium'),
+            '--headless',
+            ...(config('export.no_sandbox') ? ['--no-sandbox'] : []),
+            '--disable-gpu',
+            '--disable-dev-shm-usage',
+            '--disable-extensions',
+            '--disable-background-networking',
+            '--disable-component-update',
+            '--disable-default-apps',
+            '--disable-sync',
+            '--no-first-run',
+            '--no-default-browser-check',
+            "--user-data-dir={$folder}/profile",
+            '--host-resolver-rules=MAP * ~NOTFOUND',
+            '--proxy-server=http://127.0.0.1:9',
+            '--proxy-bypass-list=<-loopback>',
+            '--no-pdf-header-footer',
+            "--print-to-pdf={$folder}/page.pdf",
+            "file://{$folder}/page.html",
+        ];
+    }
+
+    /**
+     * What print.layout shows around every page: the company's name and logo, the fonts and the date.
+     *
+     * @return array{company: string, logo: ?string, fonts: list<array{data: string, weight: int, range: string}>, printedAt: string}
+     */
+    private function frame(): array
+    {
+        $logo = $this->logo->file();
+
+        return [
+            'company' => (string) Tenant::query()->whereKey($this->context->id())->value('name'),
+            'logo' => $logo === null ? null : "data:{$logo['type']};base64,".base64_encode($logo['content']),
+            'fonts' => array_map(fn (array $font) => ['data' => base64_encode((string) file_get_contents(resource_path("fonts/{$font['file']}"))),
+                'weight' => $font['weight'], 'range' => $font['range']], self::FONTS),
+            'printedAt' => now('Asia/Hebron')->format('d/m/Y'),
+        ];
+    }
+
+    /**
+     * The headers of a download: an attachment named $file (an ASCII name for old clients), never kept by a cache.
+     *
+     * @return array<string, string>
+     */
+    private function download(string $file, string $type): array
+    {
+        $fallback = Str::ascii($file);
+
+        return ['Content-Type' => $type, 'Cache-Control' => 'no-store, private',
+            'Content-Disposition' => HeaderUtils::makeDisposition('attachment', $file, preg_replace('/[^A-Za-z0-9._-]+/', '-', $fallback) ?: 'export')];
+    }
+
+    /** @param  array<int, string|null>  $values */
+    private static function row(array $values, ?Style $style = null): Row
+    {
+        return new Row(array_values(array_map(fn (?string $value) => new StringCell((string) $value, $style), $values)));
+    }
+}

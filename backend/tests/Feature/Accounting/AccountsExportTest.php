@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
+use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Reader\XLSX\Reader;
 use Symfony\Component\HttpFoundation\Response;
@@ -73,7 +74,7 @@ function export(User $user, string $query): TestResponse
 /**
  * The rows of the first sheet of an Excel file, each a list of its cells.
  *
- * @return list<list<\OpenSpout\Common\Entity\Cell>>
+ * @return list<list<Cell>>
  */
 function sheetCells(string $xlsx): array
 {
@@ -85,7 +86,7 @@ function sheetCells(string $xlsx): array
         $rows = [];
         foreach ($reader->getSheetIterator() as $sheet) {
             foreach ($sheet->getRowIterator() as $row) {
-                $rows[] = $row->getCells();
+                $rows[] = array_values($row->cells);
             }
             break;
         }
@@ -131,7 +132,7 @@ it('keeps a child under its parent though its code sorts before another group, a
     addAccount($owner, '12', '1100', 'معدات المستودع'); // under 12, though "1100" sorts before 1101 of group 11
 
     $codes = array_column(array_slice(sheetRows(export($owner, 'format=xlsx')->assertOk()->streamedContent()), 1), 0);
-    expect(array_search('1100', $codes, true))->toBe(array_search('1209', $codes, true) + 1);
+    expect(array_search('1100', $codes, true))->toBe(array_search('12', $codes, true) + 1); // code order would put it after 11
 
     $assets = array_column(array_slice(sheetRows(export($owner, 'format=xlsx&filter[type]=asset&filter[is_group]=0&sort=-code')->assertOk()->streamedContent()), 1), 0);
     expect($assets)->toBe(['1209', '1203', '1202', '1201', '1100', '1107', '1106', '1105', '1104', '1103', '1102', '1101']);
@@ -141,13 +142,20 @@ it('keeps a child under its parent though its code sorts before another group, a
 });
 
 it('an amount cell is the text 1234.5000, never a number', function () {
-    $response = TestResponse::fromBaseResponse(app(Exporter::class)->xlsx('test', ['المبلغ', 'البيان'], [['1234.5000', '=1+1']]));
+    $xlsx = TestResponse::fromBaseResponse(app(Exporter::class)->xlsx('test', ['المبلغ', 'البيان'], [['1234.5000', '=1+1']]))->streamedContent();
 
-    $cells = sheetCells($response->streamedContent());
+    $cells = sheetCells($xlsx);
     expect($cells[1][0])->toBeInstanceOf(StringCell::class)
-        ->and($cells[1][0]->getValue())->toBe('1234.5000')
-        ->and($cells[1][1])->toBeInstanceOf(StringCell::class)
-        ->and($cells[1][1]->getValue())->toBe('=1+1');
+        ->and($cells[1][0]->getValue())->toBe('1234.5000');
+    // The sheet itself: both cells are inline text, and no cell is a formula or a number.
+    $path = (string) tempnam(sys_get_temp_dir(), 'xlsx');
+    file_put_contents($path, $xlsx);
+    $sheet = (string) file_get_contents("zip://{$path}#xl/worksheets/sheet1.xml");
+    unlink($path);
+    expect($sheet)->toMatch('/<c r="A2"[^>]* t="inlineStr"><is><t>1234\.5000<\/t><\/is><\/c>/')
+        ->toMatch('/<c r="B2"[^>]* t="inlineStr"><is><t>=1\+1<\/t><\/is><\/c>/')
+        ->and($sheet)->not->toContain('<f>')
+        ->and($sheet)->not->toContain('<v>');
 });
 
 it('exports a PDF whose text holds the Arabic names', function () {
@@ -166,13 +174,12 @@ it('exports a PDF whose text holds the Arabic names', function () {
 });
 
 it('the PDF page loads nothing from the network (a host name and an IP address)', function () {
-    $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
-    expect($server)->not->toBeFalse();
+    $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error) ?: throw new \RuntimeException((string) $error);
     $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
-    View::addLocation(base_path('tests/Fixtures/views'));
+    View::addNamespace('fixtures', base_path('tests/Fixtures/views'));
     $owner = company();
 
-    $response = inCompanyOf($owner, fn () => app(Exporter::class)->pdf('export-outside', ['title' => 'صفحة من الخارج', 'port' => $port], 'outside'));
+    $response = inCompanyOf($owner, fn () => app(Exporter::class)->pdf('fixtures::export-outside', ['title' => 'صفحة من الخارج', 'port' => $port], 'outside'));
 
     expect($response->getContent())->toStartWith('%PDF-')
         ->and(PdfText::of((string) $response->getContent()))->toContain('صفحة تطلب ملفات من الخارج')
@@ -186,9 +193,9 @@ it('the PDF holds no file path', function () {
     $pdf = PdfText::raw((string) export($owner, 'format=pdf')->assertOk()->getContent());
 
     expect($pdf)->not->toContain('file:')
-        ->not->toContain(rtrim(sys_get_temp_dir(), '/').'/')
-        ->not->toContain(base_path())
-        ->not->toContain('.html');
+        ->and($pdf)->not->toContain(rtrim(sys_get_temp_dir(), '/').'/')
+        ->and($pdf)->not->toContain(base_path())
+        ->and($pdf)->not->toContain('.html');
 });
 
 it('another company\'s accounts never appear', function () {
@@ -201,9 +208,11 @@ it('another company\'s accounts never appear', function () {
     $pdf = PdfText::of((string) export($amal, 'format=pdf')->assertOk()->getContent());
 
     expect($xlsx)->toHaveCount(54)
-        ->and(array_column($xlsx, 1))->toContain('صندوق فرع جنين')->not->toContain('صندوق فرع نابلس')
+        ->and(array_column($xlsx, 1))->toContain('صندوق فرع جنين')
+        ->and(array_column($xlsx, 1))->not->toContain('صندوق فرع نابلس')
         ->and($pdf)->toContain('صندوق فرع جنين')->toContain('شركة الأمل')
-        ->not->toContain('صندوق فرع نابلس')->not->toContain('شركة النور');
+        ->and($pdf)->not->toContain('صندوق فرع نابلس')
+        ->and($pdf)->not->toContain('شركة النور');
 });
 
 it('a viewer may export', function () {

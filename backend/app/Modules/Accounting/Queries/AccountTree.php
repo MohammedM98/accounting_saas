@@ -51,6 +51,48 @@ final class AccountTree
     }
 
     /**
+     * The whole chart in tree order for the export of S2-01 (screens S2, point 2), not paged: each
+     * account that the filters and the search keep, after its parent and before the next sibling,
+     * siblings in the sort's order. An account the filters leave out keeps its place in the walk, so
+     * its children that they keep still follow their grandparent. Two queries: the accounts kept,
+     * with their currency, and the links of the whole tree.
+     *
+     * @param  array<string, mixed>  $query  ExportAccountsRequest's validated parameters: sort, search, filter[...]
+     * @return list<Account>
+     */
+    public function export(array $query): array
+    {
+        $filter = (array) ($query['filter'] ?? []);
+        $search = isset($query['search']) && $query['search'] !== '' ? (string) $query['search'] : null;
+        $sort = (string) ($query['sort'] ?? 'code');
+        $order = fn (Builder $accounts) => $accounts->orderBy(ltrim($sort, '-'), str_starts_with($sort, '-') ? 'desc' : 'asc')->orderBy('id');
+
+        $kept = Account::query()->with('currency:id,code')
+            ->tap(fn (Builder $accounts) => $this->filter($accounts, $filter, $search))->get()->keyBy('id');
+        $children = [];
+        foreach (Account::query()->tap($order)->get(['id', 'parent_id']) as $link) {
+            $children[$link->parent_id ?? 0][] = $link->id;
+        }
+
+        $rows = [];
+        $seen = [];
+        $next = array_reverse($children[0] ?? []);
+        while ($next !== []) {
+            $id = array_pop($next);
+            if (isset($seen[$id])) {
+                continue; // a loop in the tree (V-02 refuses one) is walked once
+            }
+            $seen[$id] = true;
+            if (isset($kept[$id])) {
+                $rows[] = $kept[$id];
+            }
+            array_push($next, ...array_reverse($children[$id] ?? []));
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param  Builder<Account>  $accounts
      * @param  array<string, mixed>  $filter
      */
