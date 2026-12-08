@@ -246,6 +246,8 @@ describe('DataTable', () => {
         at,
       );
     const rowNamed = (name: string) => bodyRows().find((row) => within(row).queryByText(name))!;
+    // The phone's list holds the same rows: every query here reads the table.
+    const inTable = async () => within(await screen.findByRole('table'));
 
     it('loads the top level only, then a group\'s children when it opens', async () => {
       const asked = serve();
@@ -260,7 +262,7 @@ describe('DataTable', () => {
       expect(chevron).toHaveAttribute('aria-expanded', 'false');
       // A final row has no chevron.
       fireEvent.click(chevron);
-      expect(await screen.findByText('الأصول المتداولة')).toBeInTheDocument();
+      expect(await (await inTable()).findByText('الأصول المتداولة')).toBeInTheDocument();
       expect(asked.slice(1)).toEqual(['?page=1&per_page=100&sort=code&filter[parent_id]=1']);
       expect(within(rowNamed('الأصول')).getByRole('button', { name: 'إغلاق الأصول' })).toHaveAttribute('aria-expanded', 'true');
       // The children sit under their parent, before its next sibling, one level in.
@@ -272,48 +274,49 @@ describe('DataTable', () => {
       fireEvent.click(within(rowNamed('الأصول')).getByRole('button', { name: 'إغلاق الأصول' }));
       await waitFor(() => expect(bodyRows()).toHaveLength(2));
       fireEvent.click(within(rowNamed('الأصول')).getByRole('button', { name: 'فتح الأصول' }));
-      expect(await screen.findByText('الأصول المتداولة')).toBeInTheDocument();
+      expect(await (await inTable()).findByText('الأصول المتداولة')).toBeInTheDocument();
       expect(asked).toHaveLength(2);
     });
 
     it('a group being opened shows its skeleton, and a failed one its own retry', async () => {
       serve({ fail: ['1'] });
       tree();
-      fireEvent.click(await screen.findByRole('button', { name: 'فتح الأصول' }));
+      fireEvent.click(await (await inTable()).findByRole('button', { name: 'فتح الأصول' }));
       expect(screen.getByTestId('tree-loading')).toBeInTheDocument();
-      const retry = await screen.findByRole('button', { name: 'إعادة المحاولة' }, { timeout: 10000 });
+      const retry = await (await inTable()).findByRole('button', { name: 'إعادة المحاولة' }, { timeout: 10000 });
       // The failure sits under its group; the rest of the tree stays.
       expect(retry.closest('tr')?.previousElementSibling).toBe(rowNamed('الأصول'));
       expect(rowNamed('الخصوم')).toBeDefined();
       serve();
       fireEvent.click(retry);
-      expect(await screen.findByText('الأصول المتداولة')).toBeInTheDocument();
+      expect(await (await inTable()).findByText('الأصول المتداولة')).toBeInTheDocument();
     });
 
     it('a level of more than 100 shows "عرض المزيد", which asks the next 100', async () => {
       const asked = serve();
       tree();
-      fireEvent.click(await screen.findByRole('button', { name: 'فتح الخصوم' }));
-      expect(await screen.findByText('خصم 99')).toBeInTheDocument();
-      expect(screen.queryByText('خصم 100')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'عرض المزيد' }));
-      expect(await screen.findByText('خصم 104')).toBeInTheDocument();
+      fireEvent.click(await (await inTable()).findByRole('button', { name: 'فتح الخصوم' }));
+      const inside = await inTable();
+      expect(await inside.findByText('خصم 99')).toBeInTheDocument();
+      expect(inside.queryByText('خصم 100')).toBeNull();
+      fireEvent.click(inside.getByRole('button', { name: 'عرض المزيد' }));
+      expect(await inside.findByText('خصم 104')).toBeInTheDocument();
       expect(asked.at(-1)).toBe('?page=2&per_page=100&sort=code&filter[parent_id]=2');
-      expect(screen.queryByRole('button', { name: 'عرض المزيد' })).toBeNull();
+      expect(inside.queryByRole('button', { name: 'عرض المزيد' })).toBeNull();
     });
 
-    it('Left opens a group and Right closes it, mirrored for the right-to-left page', async () => {
+    it('Left opens a group and Right closes it (S2-01 part 7)', async () => {
       serve();
       tree();
-      await screen.findByText('الأصول');
+      await (await inTable()).findByText('الأصول');
       const row = rowNamed('الأصول');
       fireEvent.keyDown(row, { key: 'ArrowLeft' });
-      expect(await screen.findByText('الأصول المتداولة')).toBeInTheDocument();
+      expect(await (await inTable()).findByText('الأصول المتداولة')).toBeInTheDocument();
       // Down moves to the first child.
       fireEvent.keyDown(rowNamed('الأصول'), { key: 'ArrowDown' });
       expect(rowNamed('الأصول المتداولة')).toHaveFocus();
       fireEvent.keyDown(rowNamed('الأصول'), { key: 'ArrowRight' });
-      await waitFor(() => expect(screen.queryByText('الأصول المتداولة')).toBeNull());
+      await waitFor(() => expect(within(screen.getByRole('table')).queryByText('الأصول المتداولة')).toBeNull());
     });
 
     it('a search shows the flat list the server pages, with no chevrons', async () => {

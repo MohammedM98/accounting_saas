@@ -120,7 +120,34 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
 }
 
+/** The file's name from `Content-Disposition`: the UTF-8 one (an Arabic title) first, then the plain one. */
+function fileName(disposition: string): string {
+  const utf8 = /filename\*=utf-8''([^;]+)/i.exec(disposition)?.[1];
+  if (utf8) {
+    try {
+      return decodeURIComponent(utf8);
+    } catch {
+      // A broken name: the plain one below.
+    }
+  }
+  return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? 'export';
+}
+
+/** A file the API sends (an export, screens S1 point 2): fetched with the session, then saved under the server's name. */
+async function download(path: string): Promise<void> {
+  const response = await send('GET', path, undefined, false);
+  if (!response.ok) throw await toError(response);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName(response.headers.get('Content-Disposition') ?? '');
+  link.click();
+  // After the browser has taken the file.
+  setTimeout(() => URL.revokeObjectURL(url));
+}
+
 export const api = {
+  download,
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),

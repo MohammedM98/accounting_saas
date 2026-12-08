@@ -75,7 +75,7 @@ function api({ me = 'owner' as MeAnswer, history = [] as number[] } = {}) {
       reads.push(decodeURIComponent(q.toString()));
       const search = q.get('search');
       const parent = q.get('filter[parent_id]');
-      let rows = search
+      let rows: (Account & { path: string | null })[] = search
         ? state.accounts.filter((a) => a.name_ar.includes(search) || a.code.startsWith(search)).map((a) => ({ ...a, path: pathOf(a) }))
         : state.accounts.filter((a) => parent === null || String(a.parent_id) === parent).map((a) => ({ ...a, path: null }));
       if (q.get('filter[is_active]')) rows = rows.filter((a) => a.is_active === (q.get('filter[is_active]') === '1'));
@@ -124,8 +124,9 @@ const table = () => screen.findByRole('table', { name: 'شجرة الحسابا�
 const bodyRows = (t: HTMLElement) => within(t).getAllByRole('row').filter((row) => row.closest('tbody'));
 const rowOf = async (name: string) => {
   const t = await table();
-  await within(t).findByText(name);
-  return bodyRows(t).find((row) => within(row).queryByText(name))!;
+  // A system account's name can be its key's Arabic name too (شيكات في الصندوق), in two cells.
+  await within(t).findAllByText(name);
+  return bodyRows(t).find((row) => within(row).queryAllByText(name).length > 0)!;
 };
 const expand = async (name: string) => fireEvent.click(within(await rowOf(name)).getByRole('button', { name: `فتح ${name}` }));
 const openMenu = async (name: string) => {
@@ -203,7 +204,7 @@ describe('S2-01 Chart of accounts', () => {
     expect(reads).toEqual(['page=1&per_page=25&sort=code&search=صندوق&filter[is_active]=1']);
     expect(screen.getByRole('navigation', { name: 'التنقّل بين الصفحات' })).toBeInTheDocument();
     // A flat list: no chevrons, no count of top-level accounts.
-    expect(screen.queryByRole('button', { name: /^فتح/ })).toBeNull();
+    expect(within(await table()).queryByRole('button', { name: /^فتح/ })).toBeNull();
     expect(screen.queryByText(/حسابات رئيسية/)).toBeNull();
   });
 
@@ -258,9 +259,10 @@ describe('S2-01 Chart of accounts', () => {
     URL.revokeObjectURL ??= () => {};
     try {
       open('/accounts?filter[type]=asset');
+      await rowOf('الأصول');
       fireEvent.click(await screen.findByRole('button', { name: 'تصدير Excel' }));
       await waitFor(() => expect(clicked).toEqual(['شجرة.xlsx']));
-      expect(sent).toEqual(['export ?format=xlsx&filter[type]=asset&filter[is_active]=1&sort=code']);
+      expect(sent).toEqual(['export ?format=xlsx&filter[type]=asset&filter[is_active]=1']);
     } finally {
       HTMLAnchorElement.prototype.click = click;
     }
