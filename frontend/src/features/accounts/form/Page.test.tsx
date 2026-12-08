@@ -311,7 +311,15 @@ describe('S2-02 Account form', () => {
     const parent = await input('الحساب الأب');
     await waitFor(() => expect(parent).toHaveAttribute('aria-invalid', 'true'));
     expect(parent).toHaveAccessibleDescription(expect.stringContaining('لا يكون الحساب أباً لنفسه'));
+    // A valid parent picked next clears the refusal at once, before any save.
+    fireEvent.change(parent, { target: { value: 'الأصول' } });
+    fireEvent.click(await screen.findByRole('option', { name: /^1\s+الأصول$/ }, { timeout: 3000 }));
+    await waitFor(() => expect(parent).not.toHaveAttribute('aria-invalid', 'true'));
+
+    // Picked again and saved, it is refused before any call, the focus on the parent.
+    await pickParent('الأصول المتداولة');
     save();
+    await waitFor(() => expect(parent).toHaveAttribute('aria-invalid', 'true'));
     await waitFor(() => expect(document.activeElement).toBe(parent));
     expect(sent).toHaveLength(0);
   });

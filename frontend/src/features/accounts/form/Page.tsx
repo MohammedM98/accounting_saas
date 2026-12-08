@@ -295,6 +295,8 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
                           display={{ code: 'code', name: 'name_ar' }}
                           disabled={busy}
                           onChange={(picked) => {
+                            // A new pick drops the last one's refusal (the form checks fields on save only).
+                            form.clearErrors('parent_id');
                             setParent(picked);
                             field.onChange(picked ? String(picked.id) : '');
                             // An account is never its own parent; its own groups below are the server's check (invalid_parent).
