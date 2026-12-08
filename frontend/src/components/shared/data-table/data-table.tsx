@@ -108,25 +108,48 @@ function useLevel<Row>(source: DataSource, param: string, parent: string, sort: 
 
 type LevelQuery<Row> = ReturnType<typeof useLevel<Row>>;
 
+/** A line of a level that is not a row (its skeleton, retry or "عرض المزيد"): across the table, or an item of the phone's list. */
+function slot(place: 'table' | 'list', span: number, depth: number, key: string, node: ReactNode, test?: string) {
+  const indent = { paddingInlineStart: `${depth * 1.5}rem` };
+  return place === 'table' ? (
+    <tr key={key} data-testid={test}>
+      <td colSpan={span} className='border-b border-stroke-soft-200 px-3 py-2' style={indent}>
+        {node}
+      </td>
+    </tr>
+  ) : (
+    <li key={key} style={indent}>
+      {node}
+    </li>
+  );
+}
+
+/** "عرض المزيد" of a level; when the next page fails, the rows stay and the failure is said beside it. */
+function More<Row>({ level }: { level: LevelQuery<Row> }) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center gap-3'>
+      <Button.Root variant='neutral' mode='ghost' size='xsmall' onClick={() => void level.fetchNextPage()} disabled={level.isFetchingNextPage}>
+        {t('table.tree.more')}
+      </Button.Root>
+      {level.isFetchNextPageError && (
+        <span role='alert' className='text-paragraph-sm text-error-base'>
+          {t('table.tree.error')}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** A level's rows, then its "عرض المزيد"; in a table (rows) or in the phone's list (items). */
 function LevelRows<Row>({ level, depth, place, span, render }: { level: LevelQuery<Row>; depth: number; place: 'table' | 'list'; span: number; render: (row: Row, depth: number) => ReactNode }) {
   const { t } = useTranslation();
-  const indent = { paddingInlineStart: `${depth * 1.5}rem` };
-  const slot = (key: string, node: ReactNode, test?: string) =>
-    place === 'table' ? (
-      <tr key={key} data-testid={test}>
-        <td colSpan={span} className='border-b border-stroke-soft-200 px-3 py-2' style={indent}>
-          {node}
-        </td>
-      </tr>
-    ) : (
-      <li key={key} style={indent}>
-        {node}
-      </li>
-    );
   // A group being opened: a small skeleton under it.
   if (level.isPending) {
     return slot(
+      place,
+      span,
+      depth,
       'loading',
       <div aria-busy className='flex flex-col gap-3 py-1'>
         <span className='sr-only'>{t('state.loading')}</span>
@@ -141,11 +164,14 @@ function LevelRows<Row>({ level, depth, place, span, render }: { level: LevelQue
     );
   }
   // A failed group: its own retry under it; the rest of the tree stays.
-  if (level.isError) {
+  if (level.isError && !level.isFetchNextPageError) {
     return slot(
+      place,
+      span,
+      depth,
       'error',
       <div role='alert' className='flex flex-wrap items-center gap-3 text-paragraph-sm text-error-base'>
-        {(level.error as { message?: string }).message || t('table.tree.error')}
+        {t('table.tree.error')}
         <Button.Root variant='neutral' mode='stroke' size='xsmall' onClick={() => void level.refetch()} disabled={level.isFetching}>
           {t('state.retry')}
         </Button.Root>
@@ -154,14 +180,8 @@ function LevelRows<Row>({ level, depth, place, span, render }: { level: LevelQue
   }
   return (
     <>
-      {level.data.pages.flatMap((answer) => answer.data).map((row) => render(row, depth))}
-      {level.hasNextPage &&
-        slot(
-          'more',
-          <Button.Root variant='neutral' mode='ghost' size='xsmall' onClick={() => void level.fetchNextPage()} disabled={level.isFetchingNextPage}>
-            {t('table.tree.more')}
-          </Button.Root>,
-        )}
+      {level.data!.pages.flatMap((answer) => answer.data).map((row) => render(row, depth))}
+      {level.hasNextPage && slot(place, span, depth, 'more', <More level={level} />)}
     </>
   );
 }
@@ -428,7 +448,8 @@ export function DataTable<Row extends { id: number | string }>({
     tellTotal.current?.(topTotal);
   }, [topTotal]);
   // A 422 on the filters goes to the screen, which shows it beside its field.
-  const refused = onFilterRefused && list.error instanceof ApiError && list.error.status === 422 ? list.error : null;
+  const current = treeOn ? top : list;
+  const refused = onFilterRefused && current.error instanceof ApiError && current.error.status === 422 ? current.error : null;
   const report = useRef(onFilterRefused);
   useEffect(() => {
     report.current = onFilterRefused;
@@ -497,11 +518,11 @@ export function DataTable<Row extends { id: number | string }>({
   const last = answered ? Math.max(1, Math.ceil(answered.total / answered.per_page)) : 1;
   if (answered && answered.page > last && pagination.pageIndex === answered.page - 1) setPagination({ ...pagination, pageIndex: last - 1 });
 
-  const current = treeOn ? top : list;
   if (current.isPending || (needsBase && me.isPending)) return <StateBlock state='loading' shape={treeOn ? 'tree' : 'list'} />;
   if (refused) return <StateBlock state='empty' text={t('table.refused')} />;
   // Also when a later page, sort or size fails: the old rows would otherwise stay as if nothing happened.
-  const failed = current.isError ? current : needsBase && me.isError ? me : null;
+  // In a tree, a failed "عرض المزيد" keeps the rows (More says it).
+  const failed = current.isError && !(treeOn && top.isFetchNextPageError) ? current : needsBase && me.isError ? me : null;
   if (failed) {
     return (
       <StateBlock
@@ -543,7 +564,8 @@ export function DataTable<Row extends { id: number | string }>({
 
   // The phone's card: the first three columns, and beside the first the first later amount, else the first later status.
   const shown = visible.filter((c) => c.type !== 'actions');
-  const amount = shown.slice(3).find((c) => c.type === 'money') ?? shown.slice(3).find((c) => c.type === 'status');
+  // A tree card keeps its line for the name: only a money column takes the amount's place there.
+  const amount = shown.slice(3).find((c) => c.type === 'money') ?? (tree ? undefined : shown.slice(3).find((c) => c.type === 'status'));
   const opens = Boolean(rowHref ?? onRowOpen ?? expand);
   const view = (row: Row) => expand && <RowView label={expand.label} columns={expand.columns} lines={expand.lines(row)} facts={expand.facts(row)} empty={expand.empty} />;
   const open = (row: Row) => {
@@ -595,23 +617,7 @@ export function DataTable<Row extends { id: number | string }>({
   const titleColumn = columns.find((c) => c.type === 'text');
   const titleOf = (row: Row) => (titleColumn && valueAt(row, titleColumn.key) !== null ? String(valueAt(row, titleColumn.key)) : nameOf(row));
   // The top level past its first 100.
-  const topMore = (place: 'table' | 'list') => {
-    if (!treeOn || !top.hasNextPage) return null;
-    const more = (
-      <Button.Root variant='neutral' mode='ghost' size='xsmall' onClick={() => void top.fetchNextPage()} disabled={top.isFetchingNextPage}>
-        {t('table.tree.more')}
-      </Button.Root>
-    );
-    return place === 'table' ? (
-      <tr>
-        <td colSpan={span} className='border-b border-stroke-soft-200 px-3 py-2'>
-          {more}
-        </td>
-      </tr>
-    ) : (
-      <li>{more}</li>
-    );
-  };
+  const topMore = (place: 'table' | 'list') => treeOn && top.hasNextPage && slot(place, span, 0, 'more', <More level={top} />);
 
   // A group's chevron: it points to the start when closed and down when open (the icon mirrored for the right-to-left page).
   const chevron = (row: Row) => {

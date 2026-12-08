@@ -248,6 +248,29 @@ describe('S2-01 Chart of accounts', () => {
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/reports/general-ledger?account_id=7'));
   });
 
+  it('"الكل" stays in the address, so a return to the page keeps every account; an address with no status opens on "نشط"', async () => {
+    const { reads } = api();
+    const router = open();
+    await rowOf('الأصول');
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'الحالة' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'الكل' }));
+    await waitFor(() => expect(reads.at(-1)).toBe('page=1&per_page=100&sort=code&filter[parent_id]=null'));
+    expect(decodeURIComponent(router.state.location.search)).toBe('?filter[is_active]=');
+
+    // Back from another screen: the same address, the same list.
+    await router.navigate('/accounts/1/edit');
+    await router.navigate(-1);
+    await rowOf('الأصول');
+    expect(decodeURIComponent(router.state.location.search)).toBe('?filter[is_active]=');
+    expect(screen.getByRole('combobox', { name: 'الحالة' })).toHaveTextContent('الكل');
+
+    // The sidebar's plain link: the default again.
+    await router.navigate('/accounts');
+    await waitFor(() => expect(decodeURIComponent(router.state.location.search)).toBe('?filter[is_active]=1'));
+    // The active list is still in the cache: no new call.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'الحالة' })).toHaveTextContent('نشط'));
+  });
+
   it('exports the chart with the current filters', async () => {
     const { sent } = api();
     const clicked: string[] = [];

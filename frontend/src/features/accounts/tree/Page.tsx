@@ -1,5 +1,5 @@
 import { RiAddLine, RiArrowLeftSLine, RiFileExcel2Line, RiFilePdf2Line } from '@remixicon/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
@@ -42,14 +42,14 @@ export function AccountsTreePage() {
   const [asking, setAsking] = useState<{ account: Account; action: 'deactivate' | 'delete' } | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
+  // A row deleted or switched off leaves the list with its menu: the focus then goes to the tree's first row.
+  const gone = useRef(false);
 
   // The status opens on "نشط" (S2-01 part 6) when the address names none; the table waits for it, so
-  // its first call carries it. "الكل" then leaves the status out.
+  // its first call carries it. "الكل" stays in the address as an empty value, so a return keeps it.
   const hasStatus = address.has(STATUS);
-  const [defaulted, setDefaulted] = useState(hasStatus);
-  if (!defaulted && hasStatus) setDefaulted(true);
   useEffect(() => {
-    if (defaulted || hasStatus) return;
+    if (hasStatus) return;
     setAddress(
       (current) => {
         const next = new URLSearchParams(current);
@@ -58,7 +58,7 @@ export function AccountsTreePage() {
       },
       { replace: true },
     );
-  }, [defaulted, hasStatus, setAddress]);
+  }, [hasStatus, setAddress]);
 
   const manage = can('accounts.manage');
   const ledger = can('reports.view');
@@ -94,6 +94,7 @@ export function AccountsTreePage() {
       kind: 'select',
       name: 'is_active',
       label: 'accounts.tree.status',
+      keepAll: true,
       options: [
         { value: '1', label: 'status.record.active' },
         { value: '0', label: 'status.record.inactive' },
@@ -141,7 +142,7 @@ export function AccountsTreePage() {
       }
       toolbar={<FilterBar fields={fields} />}
       tree={
-        defaulted && (
+        hasStatus && (
           <>
             <DataTable<Account>
               caption='accounts.tree.caption'
@@ -174,9 +175,15 @@ export function AccountsTreePage() {
               onConfirm={async () => {
                 const { account, action: name } = asking!;
                 await action.mutateAsync({ account, action: name });
+                gone.current = true;
                 toast.show({ message: t(name === 'delete' ? 'accounts.tree.deleted' : 'accounts.tree.deactivated', { name: account.name_ar }) });
               }}
               error={refusal(action.error)}
+              returnFocus={() => {
+                const row = gone.current ? document.querySelector<HTMLElement>('tbody tr[tabindex]') : null;
+                gone.current = false;
+                return row;
+              }}
             />
           </>
         )

@@ -217,7 +217,7 @@ describe('DataTable', () => {
       { key: 'name', header: 'dev.components.table.columns.name', type: 'text' },
     ];
 
-    function serve({ fail = [] as string[] } = {}) {
+    function serve({ fail = [] as string[], failMore = false } = {}) {
       const asked: string[] = [];
       server.use(
         http.get('*/api/v1/nodes', ({ request }) => {
@@ -225,6 +225,7 @@ describe('DataTable', () => {
           asked.push(decodeURIComponent(url.search));
           const parent = url.searchParams.get('filter[parent_id]');
           if (parent !== null && fail.includes(parent)) return HttpResponse.json({ message: '' }, { status: 404 });
+          if (failMore && url.searchParams.get('page') === '2') return HttpResponse.json({ message: '' }, { status: 404 });
           const search = url.searchParams.get('search');
           const rows = search ? nodes.filter((n) => n.name.includes(search)) : nodes.filter((n) => String(n.parent_id) === (parent ?? 'null'));
           return page(rows, url);
@@ -303,6 +304,22 @@ describe('DataTable', () => {
       expect(await inside.findByText('خصم 104')).toBeInTheDocument();
       expect(asked.at(-1)).toBe('?page=2&per_page=100&sort=code&filter[parent_id]=2');
       expect(inside.queryByRole('button', { name: 'عرض المزيد' })).toBeNull();
+    });
+
+    it('a failed "عرض المزيد" keeps the rows already shown and says so beside the button', async () => {
+      serve({ failMore: true });
+      tree();
+      fireEvent.click(await (await inTable()).findByRole('button', { name: 'فتح الخصوم' }));
+      const inside = await inTable();
+      expect(await inside.findByText('خصم 99')).toBeInTheDocument();
+      fireEvent.click(inside.getByRole('button', { name: 'عرض المزيد' }));
+      expect(await inside.findByRole('alert')).toHaveTextContent('تعذّر تحميل هذا المستوى');
+      expect(inside.getByText('خصم 99')).toBeInTheDocument();
+      expect(inside.getByText('الأصول')).toBeInTheDocument();
+      // The button asks again.
+      serve();
+      fireEvent.click(inside.getByRole('button', { name: 'عرض المزيد' }));
+      expect(await inside.findByText('خصم 104')).toBeInTheDocument();
     });
 
     it('Left opens a group and Right closes it (S2-01 part 7)', async () => {
