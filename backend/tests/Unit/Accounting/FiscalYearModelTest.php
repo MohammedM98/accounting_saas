@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\FiscalYearStatus;
 use App\Modules\Accounting\Enums\PeriodStatus;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Queries\AuditLogQuery;
@@ -48,14 +49,14 @@ function insertPeriod(int $tenantId, int $yearId, int $number, string $start = '
         'name' => 'كانون الثاني 2026', 'start_date' => $start, 'end_date' => $end]);
 }
 
-/** @return list<array{string, string, string, string, string}> */
+/** @return array<int, array{string, string, string, string|null, string|null}> */
 function foreignKeys(string $table): array
 {
     return collect(Schema::getForeignKeys($table))->map(fn (array $f) => [implode(',', $f['columns']), $f['foreign_table'],
         implode(',', $f['foreign_columns']), $f['on_delete'], $f['on_update']])->sortBy(0)->values()->all();
 }
 
-/** @return list<string> */
+/** @return array<int, string> */
 function uniqueKeys(string $table): array
 {
     return collect(Schema::getIndexes($table))->where('unique', true)->map(fn (array $i) => implode(',', $i['columns']))->sort()->values()->all();
@@ -172,7 +173,7 @@ it('the audit label of a year and of a period is its name', function () {
             ->and($labels)->toContain(['auditable_type' => 'fiscal_years', 'event' => 'created', 'label' => '2027'])
             ->and($labels)->toContain(['auditable_type' => 'periods', 'event' => 'created', 'label' => 'كانون الثاني 2027'])
             // The logged dates are days, not moments.
-            ->and(collect($rows->items())->firstWhere('auditable_type', 'periods')->new_values)
+            ->and(AuditLog::where('auditable_type', 'periods')->sole()->new_values)
             ->toMatchArray(['start_date' => '2027-01-01', 'end_date' => '2027-01-31', 'number' => 1]);
 
         expect($year->refresh()->status)->toBe(FiscalYearStatus::Open)
