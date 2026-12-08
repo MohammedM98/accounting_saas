@@ -23,8 +23,11 @@ export type QuickRange = 'month' | 'period' | 'year';
 export type FilterField =
   /** `search`; `label` is the field's placeholder and name, a translation key. The shell's `/` focuses it. */
   | { kind: 'search'; label: string }
-  /** `filter[name]`; "الكل" leaves it out. An option's `label` is a translation key; `text` is shown as it is (a user's name). */
-  | { kind: 'select'; name: string; label: string; options: ({ value: string; label: string } | { value: string; text: string })[] }
+  /**
+   * `filter[name]`; "الكل" leaves it out. An option's `label` is a translation key; `text` is shown as it is (a user's name).
+   * `keepAll`: "الكل" writes the parameter empty instead, for a screen whose own default is not "الكل" (S2-01's "نشط").
+   */
+  | { kind: 'select'; name: string; label: string; options: ({ value: string; label: string } | { value: string; text: string })[]; keepAll?: boolean }
   /**
    * `filter[name_from]` and `filter[name_to]`, `YYYY-MM-DD`; the quick choices are the screen's dates (the shell's period and year).
    * `error`: the server's refusal of the range, shown under it.
@@ -53,12 +56,13 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
   const phoneError = fields.flatMap((field) => (field.kind === 'dateRange' && field.error ? [field.error] : []))[0];
 
   // Every write replaces the address, so typing and choosing leave no trail of history entries.
-  const write = (values: Record<string, string>) =>
+  // An empty value leaves the parameter out, unless it is named in `keep`.
+  const write = (values: Record<string, string>, keep: string[] = []) =>
     setAddress(
       (current) => {
         const next = new URLSearchParams(current);
         for (const [name, value] of Object.entries(values)) {
-          if (value) next.set(name, value);
+          if (value || keep.includes(name)) next.set(name, value);
           else next.delete(name);
         }
         return next;
@@ -81,7 +85,7 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
     if (field.kind === 'select') {
       const param = `filter[${field.name}]`;
       return (
-        <Select.Root key={field.name} value={address.get(param) || ALL} onValueChange={(value) => write({ [param]: value === ALL ? '' : value })} size='xsmall'>
+        <Select.Root key={field.name} value={address.get(param) || ALL} onValueChange={(value) => write({ [param]: value === ALL ? '' : value }, field.keepAll ? [param] : [])} size='xsmall'>
           <Select.Trigger aria-label={t(field.label)} className='w-auto min-w-36 max-md:w-full'>
             <span className='text-text-soft-400'>{t(field.label)}:</span>
             <Select.Value />

@@ -87,6 +87,18 @@ async function send(method: string, path: string, body: unknown, write: boolean)
   }
 }
 
+/** A refused answer as an ApiError; an ended session goes to the login, a missing second factor to its page. */
+async function refused(response: Response): Promise<ApiError> {
+  const error = await toError(response);
+  const here = window.location;
+  if (error.status === 401 && !PUBLIC.includes(here.pathname)) {
+    navigation.go(`${LOGIN}?return=${encodeURIComponent(here.pathname + here.search + here.hash)}`);
+  } else if (error.status === 403 && error.code === 'two_factor_required' && here.pathname !== TWO_FACTOR) {
+    navigation.go(TWO_FACTOR);
+  }
+  return error;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const write = method !== 'GET';
   const cookie = write ? fetchCsrfCookie() : null;
@@ -100,16 +112,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     response = await send(method, path, body, write);
   }
 
-  if (!response.ok) {
-    const error = await toError(response);
-    const here = window.location;
-    if (error.status === 401 && !PUBLIC.includes(here.pathname)) {
-      navigation.go(`${LOGIN}?return=${encodeURIComponent(here.pathname + here.search + here.hash)}`);
-    } else if (error.status === 403 && error.code === 'two_factor_required' && here.pathname !== TWO_FACTOR) {
-      navigation.go(TWO_FACTOR);
-    }
-    throw error;
-  }
+  if (!response.ok) throw await refused(response);
 
   const text = await response.text();
   if (!text) return undefined as T;
@@ -120,7 +123,37 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
 }
 
+/** The file's name from `Content-Disposition`: the UTF-8 one (an Arabic title) first, then the plain one. */
+function fileName(disposition: string): string {
+  const utf8 = /filename\*=utf-8''([^;]+)/i.exec(disposition)?.[1];
+  if (utf8) {
+    try {
+      return decodeURIComponent(utf8);
+    } catch {
+      // A broken name: the plain one below.
+    }
+  }
+  return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? 'export';
+}
+
+/** A file the API sends (an export, screens S1 point 2): fetched with the session, then saved under the server's name. */
+async function download(path: string): Promise<void> {
+  const response = await send('GET', path, undefined, false);
+  if (!response.ok) throw await refused(response);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName(response.headers.get('Content-Disposition') ?? '');
+  // In the page while it is clicked (some browsers ignore a detached link).
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Well after the browser has started saving the file: an early revoke cancels it in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export const api = {
+  download,
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),

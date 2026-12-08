@@ -1,4 +1,4 @@
-import { RiArrowDownSLine, RiArrowUpSLine, RiCheckLine, RiExpandUpDownLine, RiLayoutColumnLine, RiMore2Fill } from '@remixicon/react';
+import { RiArrowDownSLine, RiArrowRightSLine, RiArrowUpSLine, RiCheckLine, RiExpandUpDownLine, RiLayoutColumnLine, RiMore2Fill } from '@remixicon/react';
 import {
   rowPaginationFeature,
   rowSortingFeature,
@@ -8,7 +8,7 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -39,7 +39,9 @@ import { Pager, PER_PAGE } from './pager';
 // (only when the screen passes bulk actions), the row menu, the totals row from `meta.totals`, the
 // choice of visible columns ("الأعمدة", kept in the browser per user), and the page's filters:
 // FilterBar writes `search` and `filter[…]` into the address, and the table sends them and goes
-// back to page 1 when they change.
+// back to page 1 when they change. Tree mode (PK-04-P4-01, S2-01 and S2-08) loads one level per
+// call: the top level, then a group's children when it opens, each level with its own skeleton,
+// retry and "عرض المزيد"; a search turns it back into the flat paged list.
 
 export type { BulkAction, BulkKey, BulkResult } from './bulk-bar';
 export type { Column, ColumnType, DataSource, RowAction, RowViewFact, RowViewLine, RowViewSpec } from './columns';
@@ -75,7 +77,120 @@ export type DataTableProps<Row extends { id: number | string }> = {
   totals?: boolean;
   /** Translation key of the text, and the next action. */
   empty: { text: string; action?: ReactNode };
+  /** Tree mode; the screen's `search` turns it off, for the flat list of matches. */
+  tree?: TreeSpec<Row>;
 };
+
+export type TreeSpec<Row> = {
+  /** The filter that names a level: sent as 'null' for the top level, and a group's id for its children. */
+  param: string;
+  /** A row that holds others: it has the chevron. */
+  isGroup: (row: Row) => boolean;
+  /** Told the top level's total ("5 حسابات رئيسية"), or null while there is none to tell (loading, a search). */
+  onTotal?: (total: number | null) => void;
+};
+
+/** The rows of one call of a level (the contract's 100); a longer level shows "عرض المزيد". */
+const LEVEL = 100;
+
+/** One level of a tree, page by page; the next page only when "عرض المزيد" asks for it. */
+function useLevel<Row>(source: DataSource, param: string, parent: string, sort: string | null, filters: [string, string][], enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [...source.queryKey, source.params ?? {}, { tree: parent, sort, filters }],
+    queryFn: ({ pageParam }) => api.get<ListAnswer<Row>>(`${source.endpoint}?${listQuery(pageParam, LEVEL, sort, { ...source.params, [param]: parent }, filters)}`),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.meta.page * last.meta.per_page < last.meta.total ? last.meta.page + 1 : undefined),
+    // A group closed and opened again shows what it had; a write marks every level stale.
+    staleTime: 60_000,
+    enabled,
+  });
+}
+
+type LevelQuery<Row> = ReturnType<typeof useLevel<Row>>;
+
+/** A line of a level that is not a row (its skeleton, retry or "عرض المزيد"): across the table, or an item of the phone's list. */
+function slot(place: 'table' | 'list', span: number, depth: number, key: string, node: ReactNode, test?: string) {
+  const indent = { paddingInlineStart: `${depth * 1.5}rem` };
+  return place === 'table' ? (
+    <tr key={key} data-testid={test}>
+      <td colSpan={span} className='border-b border-stroke-soft-200 px-3 py-2' style={indent}>
+        {node}
+      </td>
+    </tr>
+  ) : (
+    <li key={key} style={indent}>
+      {node}
+    </li>
+  );
+}
+
+/** "عرض المزيد" of a level; when the next page fails, the rows stay and the failure is said beside it. */
+function More<Row>({ level }: { level: LevelQuery<Row> }) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center gap-3'>
+      <Button.Root variant='neutral' mode='ghost' size='xsmall' onClick={() => void level.fetchNextPage()} disabled={level.isFetchingNextPage}>
+        {t('table.tree.more')}
+      </Button.Root>
+      {level.isFetchNextPageError && (
+        <span role='alert' className='text-paragraph-sm text-error-base'>
+          {t('table.tree.error')}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A level's rows, then its "عرض المزيد"; in a table (rows) or in the phone's list (items). */
+function LevelRows<Row>({ level, depth, place, span, render }: { level: LevelQuery<Row>; depth: number; place: 'table' | 'list'; span: number; render: (row: Row, depth: number) => ReactNode }) {
+  const { t } = useTranslation();
+  // A group being opened: a small skeleton under it.
+  if (level.isPending) {
+    return slot(
+      place,
+      span,
+      depth,
+      'loading',
+      <div aria-busy className='flex flex-col gap-3 py-1'>
+        <span className='sr-only'>{t('state.loading')}</span>
+        {[0, 1].map((n) => (
+          <div key={n} className='flex items-center gap-3'>
+            <div className='h-3 w-12 rounded-md bg-bg-soft-200' />
+            <div className='h-3 w-40 rounded-md bg-bg-soft-200' />
+          </div>
+        ))}
+      </div>,
+      place === 'table' ? 'tree-loading' : undefined,
+    );
+  }
+  // A failed group: its own retry under it; the rest of the tree stays.
+  if (level.isError && !level.isFetchNextPageError) {
+    return slot(
+      place,
+      span,
+      depth,
+      'error',
+      <div role='alert' className='flex flex-wrap items-center gap-3 text-paragraph-sm text-error-base'>
+        {t('table.tree.error')}
+        <Button.Root variant='neutral' mode='stroke' size='xsmall' onClick={() => void level.refetch()} disabled={level.isFetching}>
+          {t('state.retry')}
+        </Button.Root>
+      </div>,
+    );
+  }
+  return (
+    <>
+      {level.data!.pages.flatMap((answer) => answer.data).map((row) => render(row, depth))}
+      {level.hasNextPage && slot(place, span, depth, 'more', <More level={level} />)}
+    </>
+  );
+}
+
+/** A group's children: asked when it opens. */
+function Children<Row>({ source, tree, parent, sort, filters, ...rest }: { source: DataSource; tree: TreeSpec<Row>; parent: string; sort: string | null; filters: [string, string][]; depth: number; place: 'table' | 'list'; span: number; render: (row: Row, depth: number) => ReactNode }) {
+  const level = useLevel<Row>(source, tree.param, parent, sort, filters, true);
+  return <LevelRows level={level} {...rest} />;
+}
 
 const features = tableFeatures({ rowSortingFeature, rowPaginationFeature });
 
@@ -132,7 +247,7 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   return (
     <span className='flex min-w-0 items-center gap-2'>
       <span className='min-w-0 truncate'>{shown}</span>
-      <Badge.Root variant='lighter' color='gray' size='small' className='shrink-0'>
+      <Badge.Root variant='lighter' color='blue' size='small' className='shrink-0'>
         {t(tag)}
       </Badge.Root>
     </span>
@@ -261,6 +376,7 @@ export function DataTable<Row extends { id: number | string }>({
   urlFilters,
   totals,
   empty,
+  tree,
 }: DataTableProps<Row>) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -271,7 +387,8 @@ export function DataTable<Row extends { id: number | string }>({
 
   // The page's filters, as FilterBar wrote them into the address; a change goes back to page 1.
   const [address] = useSearchParams();
-  const filters = useMemo(() => (urlFilters ? [...address].filter(([name]) => isFilterParam(name)) : []), [address, urlFilters]);
+  // A filter with no value filters nothing ("الكل" kept in the address).
+  const filters = useMemo(() => (urlFilters ? [...address].filter(([name, value]) => isFilterParam(name) && value !== '') : []), [address, urlFilters]);
   // The screen's own params (a record's filter) count as filters too.
   const filterKey = JSON.stringify([filters, source.params ?? null]);
   const [seenFilters, setSeenFilters] = useState(filterKey);
@@ -303,13 +420,36 @@ export function DataTable<Row extends { id: number | string }>({
   const visible = useMemo(() => columns.filter((c, index) => index === 0 || c.type === 'actions' || !hidden.includes(c.key)), [columns, hidden]);
 
   const page = pagination.pageIndex + 1;
+  // Tree mode, unless a search asks for the flat list of matches at every level.
+  const treeOn = tree !== undefined && !filters.some(([name]) => name === 'search');
   const list = useQuery({
     queryKey: [...source.queryKey, source.params ?? {}, { page, perPage: pagination.pageSize, sort, filters }],
     queryFn: () => api.get<ListAnswer<Row> | WholeAnswer<Row>>(`${source.endpoint}?${listQuery(page, pagination.pageSize, sort, source.params, filters)}`),
     placeholderData: keepPreviousData,
+    enabled: !treeOn,
   });
+  const top = useLevel<Row>(source, tree?.param ?? '', 'null', sort, filters, treeOn);
+  // The groups open; a new sort or filter starts with every group closed.
+  const [openGroups, setOpenGroups] = useState<{ key: string; ids: Set<string> }>({ key: '', ids: new Set() });
+  const treeKey = JSON.stringify([sort, filterKey]);
+  const opened = openGroups.key === treeKey ? openGroups.ids : new Set<string>();
+  const toggleGroup = (id: string, on: boolean) => {
+    const ids = new Set(opened);
+    if (on) ids.add(id);
+    else ids.delete(id);
+    setOpenGroups({ key: treeKey, ids });
+  };
+  const topTotal = treeOn && top.data ? top.data.pages[0]!.meta.total : null;
+  const tellTotal = useRef(tree?.onTotal);
+  useEffect(() => {
+    tellTotal.current = tree?.onTotal;
+  });
+  useEffect(() => {
+    tellTotal.current?.(topTotal);
+  }, [topTotal]);
   // A 422 on the filters goes to the screen, which shows it beside its field.
-  const refused = onFilterRefused && list.error instanceof ApiError && list.error.status === 422 ? list.error : null;
+  const current = treeOn ? top : list;
+  const refused = onFilterRefused && current.error instanceof ApiError && current.error.status === 422 ? current.error : null;
   const report = useRef(onFilterRefused);
   useEffect(() => {
     report.current = onFilterRefused;
@@ -321,9 +461,12 @@ export function DataTable<Row extends { id: number | string }>({
   const [expanded, setExpanded] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Row | null>(null);
 
-  // A whole list (no `meta`) is one page of all its rows, with no pager.
-  const paged = list.data?.meta !== undefined;
-  const meta: ListAnswer<Row>['meta'] | undefined = list.data && (list.data.meta ?? { page: 1, per_page: Math.max(1, list.data.data.length), total: list.data.data.length });
+  // A whole list (no `meta`) is one page of all its rows, with no pager; a tree shows "عرض المزيد" instead.
+  const paged = !treeOn && list.data?.meta !== undefined;
+  const topRows = top.data?.pages.flatMap((answer) => answer.data);
+  const meta: ListAnswer<Row>['meta'] | undefined = treeOn
+    ? top.data?.pages[0]!.meta
+    : list.data && (list.data.meta ?? { page: 1, per_page: Math.max(1, list.data.data.length), total: list.data.data.length });
 
   // Ticking is kept for the current page only: a new page, size, sort or filter starts with none.
   const pageKey = JSON.stringify([page, pagination.pageSize, sort, filterKey]);
@@ -354,7 +497,7 @@ export function DataTable<Row extends { id: number | string }>({
   const table = useTable({
     features,
     columns: columnDefs,
-    data: list.data?.data ?? [],
+    data: (treeOn ? topRows : list.data?.data) ?? [],
     getRowId: (row) => String(row.id),
     manualSorting: true,
     manualPagination: true,
@@ -375,10 +518,11 @@ export function DataTable<Row extends { id: number | string }>({
   const last = answered ? Math.max(1, Math.ceil(answered.total / answered.per_page)) : 1;
   if (answered && answered.page > last && pagination.pageIndex === answered.page - 1) setPagination({ ...pagination, pageIndex: last - 1 });
 
-  if (list.isPending || (needsBase && me.isPending)) return <StateBlock state='loading' shape='list' />;
+  if (current.isPending || (needsBase && me.isPending)) return <StateBlock state='loading' shape={treeOn ? 'tree' : 'list'} />;
   if (refused) return <StateBlock state='empty' text={t('table.refused')} />;
   // Also when a later page, sort or size fails: the old rows would otherwise stay as if nothing happened.
-  const failed = list.isError ? list : needsBase && me.isError ? me : null;
+  // In a tree, a failed "عرض المزيد" keeps the rows (More says it).
+  const failed = current.isError && !(treeOn && top.isFetchNextPageError) ? current : needsBase && me.isError ? me : null;
   if (failed) {
     return (
       <StateBlock
@@ -420,7 +564,8 @@ export function DataTable<Row extends { id: number | string }>({
 
   // The phone's card: the first three columns, and beside the first the first later amount, else the first later status.
   const shown = visible.filter((c) => c.type !== 'actions');
-  const amount = shown.slice(3).find((c) => c.type === 'money') ?? shown.slice(3).find((c) => c.type === 'status');
+  // A tree card keeps its line for the name: only a money column takes the amount's place there.
+  const amount = shown.slice(3).find((c) => c.type === 'money') ?? (tree ? undefined : shown.slice(3).find((c) => c.type === 'status'));
   const opens = Boolean(rowHref ?? onRowOpen ?? expand);
   const view = (row: Row) => expand && <RowView label={expand.label} columns={expand.columns} lines={expand.lines(row)} facts={expand.facts(row)} empty={expand.empty} />;
   const open = (row: Row) => {
@@ -433,6 +578,12 @@ export function DataTable<Row extends { id: number | string }>({
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, row: Row) => {
     if (event.target !== event.currentTarget) return;
     const down = event.key === 'ArrowDown';
+    // In a tree, Left opens a group and Right closes it: the arrow keys of a tree, mirrored for the right-to-left page (S2-01 part 7).
+    if (treeOn && tree.isGroup(row) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      toggleGroup(String(row.id), event.key === 'ArrowLeft');
+      return;
+    }
     if (down || event.key === 'ArrowUp') {
       event.preventDefault();
       // The next row, past an open row's view.
@@ -461,9 +612,188 @@ export function DataTable<Row extends { id: number | string }>({
   const summed = (column: Column<Row>) => column.type === 'money' && typeof column.currency !== 'function' && sums?.[column.key] !== undefined;
   const labelAt = visible.findIndex((column) => !summed(column));
   const stop = { onClick: (event: { stopPropagation: () => void }) => event.stopPropagation() };
+  const span = visible.length + (selectable ? 1 : 0);
+  // A row's name for its chevron: its first text column ("فتح الأصول"), else the row's name.
+  const titleColumn = columns.find((c) => c.type === 'text');
+  const titleOf = (row: Row) => (titleColumn && valueAt(row, titleColumn.key) !== null ? String(valueAt(row, titleColumn.key)) : nameOf(row));
+  // The top level past its first 100.
+  const topMore = (place: 'table' | 'list') => treeOn && top.hasNextPage && slot(place, span, 0, 'more', <More level={top} />);
+
+  // A group's chevron: it points to the start when closed and down when open (the icon mirrored for the right-to-left page).
+  const chevron = (row: Row) => {
+    const id = String(row.id);
+    const isOpen = opened.has(id);
+    return (
+      <CompactButton.Root
+        variant='ghost'
+        size='large'
+        aria-expanded={isOpen}
+        aria-label={t(isOpen ? 'table.tree.close' : 'table.tree.open', { label: titleOf(row) })}
+        onClick={(event) => {
+          event.stopPropagation();
+          toggleGroup(id, !isOpen);
+        }}
+        className='focus-visible:focus-ring'
+      >
+        <CompactButton.Icon as={isOpen ? RiArrowDownSLine : RiArrowRightSLine} className={cn(!isOpen && 'mirror-rtl')} />
+      </CompactButton.Root>
+    );
+  };
+  // The first cell of a tree row: set in by its depth, then the chevron of a group or the room of one.
+  const treeLead = (row: Row, depth: number, node: ReactNode) => (
+    <span className='flex items-center gap-1.5' style={{ paddingInlineStart: `${depth * 1.5}rem` }}>
+      {tree!.isGroup(row) ? chevron(row) : <span aria-hidden className='size-6 shrink-0' />}
+      {node}
+    </span>
+  );
+  // An open group's children, under it, in the table or the phone's list.
+  const children = (row: Row, depth: number, place: 'table' | 'list') =>
+    opened.has(String(row.id)) && (
+      <Children<Row>
+        source={source}
+        tree={tree!}
+        parent={String(row.id)}
+        sort={sort}
+        filters={filters}
+        depth={depth + 1}
+        place={place}
+        span={span}
+        render={place === 'table' ? tableRow : phoneItem}
+      />
+    );
+
+  /** A row of the table; `depth` is its level in a tree, null outside one. */
+  function tableRow(original: Row, depth: number | null): ReactNode {
+    const id = String(original.id);
+    const isTicked = tickedIds.has(id);
+    const isOpen = Boolean(expand) && expanded === id;
+    const focusable = opens || depth !== null;
+    return (
+      <Fragment key={id}>
+        <Table.Row
+          data-selected={isTicked || undefined}
+          aria-expanded={expand && !onRowOpen && !rowHref ? isOpen : undefined}
+          aria-controls={isOpen ? `view-${id}` : undefined}
+          data-open={isOpen || undefined}
+          data-depth={depth ?? undefined}
+          tabIndex={focusable ? 0 : undefined}
+          onClick={opens ? () => open(original) : undefined}
+          data-row-id={id}
+          onKeyDown={focusable ? (event) => rowKey(event, original) : undefined}
+          // The menu key also sends the browser's own context menu: not over the row menu.
+          onContextMenu={focusable ? (event) => event.target === event.currentTarget && event.preventDefault() : undefined}
+          className={cn(opens && 'cursor-pointer', focusable && 'focus-visible:focus-ring')}
+        >
+          {selectable && (
+            // A click on the box ticks the row and does not open it.
+            <Table.Cell className={cn(cellClass, isTicked && cn(tickedCell, tickedBar))} {...stop}>
+              <Checkbox.Root aria-label={t('table.selectRow', { label: nameOf(original) })} checked={isTicked} onCheckedChange={() => toggleRow(id)} />
+            </Table.Cell>
+          )}
+          {visible.map((column, index) => (
+            <Table.Cell key={column.key} data-type={column.type} className={cn(cellClass, isTicked && tickedCell, isOpen && 'bg-bg-weak-50')}>
+              {column.type === 'actions' ? (
+                <RowMenu
+                  column={column}
+                  row={original}
+                  label={nameOf(original)}
+                  open={menuFor === id}
+                  onOpenChange={(on) => setMenuFor(on ? id : null)}
+                  onCloseAutoFocus={backToRow(id)}
+                />
+              ) : index === 0 && depth !== null ? (
+                treeLead(original, depth, <CellValue column={column} row={original} base={base} />)
+              ) : (
+                <CellValue column={column} row={original} base={base} />
+              )}
+            </Table.Cell>
+          ))}
+        </Table.Row>
+        {isOpen && (
+          <tr data-view-of={id} id={`view-${id}`}>
+            <td colSpan={span} className='border-b border-stroke-soft-200 bg-bg-weak-50 px-3 py-4'>
+              {view(original)}
+            </td>
+          </tr>
+        )}
+        {depth !== null && children(original, depth, 'table')}
+      </Fragment>
+    );
+  }
+
+  /** A card of the phone's list; in a tree, the code and name set in by depth, the rest in the row's own screen (S2-01 part 1). */
+  function phoneItem(original: Row, depth: number | null): ReactNode {
+    const id = String(original.id);
+    const [lead, ...rest] = depth === null ? shown.slice(0, 3) : shown.slice(0, 2);
+    const isTicked = tickedIds.has(id);
+    const leadValue = lead && <CellValue column={lead} row={original} base={base} inLink={opens} />;
+    const body =
+      depth === null ? (
+        <>
+          {/* Spans, not divs: the card may be a button, which holds inline content only. */}
+          <span className='flex items-baseline justify-between gap-3'>
+            {lead && <span className='min-w-0 truncate text-label-sm'>{leadValue}</span>}
+            {amount && (
+              <span className='text-label-sm text-text-strong-950'>
+                <CellValue column={amount} row={original} base={base} inLink={opens} />
+              </span>
+            )}
+          </span>
+          <span className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>
+            {rest.map((column) => (
+              <span key={column.key}>
+                <CellValue column={column} row={original} base={base} inLink={opens} />
+              </span>
+            ))}
+          </span>
+        </>
+      ) : (
+        <span className='flex min-w-0 items-baseline gap-2 text-label-sm'>
+          {lead && <span className='shrink-0'>{leadValue}</span>}
+          {rest.map((column) => (
+            <span key={column.key} className='min-w-0 truncate'>
+              <CellValue column={column} row={original} base={base} inLink={opens} />
+            </span>
+          ))}
+          {amount && (
+            <span className='ms-auto shrink-0 text-text-strong-950'>
+              <CellValue column={amount} row={original} base={base} inLink={opens} />
+            </span>
+          )}
+        </span>
+      );
+    const card = cn('flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-3 ring-1 ring-stroke-soft-200 ring-inset', isTicked && tickedCell);
+    return (
+      <Fragment key={id}>
+        <li className='flex items-center gap-1' style={depth ? { paddingInlineStart: `${depth * 1.5}rem` } : undefined}>
+          {selectable && <Checkbox.Root aria-label={t('table.selectRow', { label: nameOf(original) })} checked={isTicked} onCheckedChange={() => toggleRow(id)} />}
+          {depth !== null && (tree!.isGroup(original) ? chevron(original) : <span aria-hidden className='size-6 shrink-0' />)}
+          {/* onRowOpen before rowHref, as open() does for the desktop row; a row's own view opens as a sheet. */}
+          {onRowOpen || (expand && !rowHref) ? (
+            <button type='button' onClick={() => (onRowOpen ? onRowOpen(original) : setSheet(original))} className={cn(card, 'text-start hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
+              {body}
+            </button>
+          ) : rowHref ? (
+            <Link to={rowHref(original)} className={cn(card, 'hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
+              {body}
+            </Link>
+          ) : (
+            <div className={card}>{body}</div>
+          )}
+          {menuColumn && (
+            // A fixed slot, so a card whose row has no menu (the registering owner) lines up with the others.
+            <div className='flex w-6 shrink-0 justify-center'>
+              <RowMenu column={menuColumn} row={original} label={nameOf(original)} />
+            </div>
+          )}
+        </li>
+        {depth !== null && children(original, depth, 'list')}
+      </Fragment>
+    );
+  }
 
   return (
-    <div ref={region} tabIndex={-1} className='flex flex-col gap-3 outline-none' aria-busy={list.isFetching || undefined}>
+    <div ref={region} tabIndex={-1} className='flex flex-col gap-3 outline-none' aria-busy={current.isFetching || undefined}>
       <div className='flex justify-end max-md:hidden'>
         <ColumnsMenu columns={columns} hidden={hidden} onToggle={toggleColumn} />
       </div>
@@ -524,64 +854,8 @@ export function DataTable<Row extends { id: number | string }>({
             ))}
           </Table.Header>
           <Table.Body spacing={4}>
-            {rows.map((row) => {
-              const isTicked = tickedIds.has(row.id);
-              const isOpen = Boolean(expand) && expanded === row.id;
-              return (
-                <Fragment key={row.id}>
-                <Table.Row
-                  data-selected={isTicked || undefined}
-                  aria-expanded={expand && !onRowOpen && !rowHref ? isOpen : undefined}
-                  aria-controls={isOpen ? `view-${row.id}` : undefined}
-                  data-open={isOpen || undefined}
-                  tabIndex={opens ? 0 : undefined}
-                  onClick={opens ? () => open(row.original) : undefined}
-                  data-row-id={row.id}
-                  onKeyDown={opens ? (event) => rowKey(event, row.original) : undefined}
-                  // The menu key also sends the browser's own context menu: not over the row menu.
-                  onContextMenu={opens ? (event) => event.target === event.currentTarget && event.preventDefault() : undefined}
-                  className={cn(opens && 'cursor-pointer focus-visible:focus-ring')}
-                >
-                  {selectable && (
-                    // A click on the box ticks the row and does not open it.
-                    <Table.Cell className={cn(cellClass, isTicked && cn(tickedCell, tickedBar))} {...stop}>
-                      <Checkbox.Root aria-label={t('table.selectRow', { label: nameOf(row.original) })} checked={isTicked} onCheckedChange={() => toggleRow(row.id)} />
-                    </Table.Cell>
-                  )}
-                  {row.getAllCells().map((cell) => {
-                    const column = byKey.get(cell.column.id)!;
-                    return (
-                      <Table.Cell
-                        key={cell.id}
-                        data-type={column.type}
-                        className={cn(cellClass, isTicked && tickedCell, isOpen && 'bg-bg-weak-50')}
-                      >
-                        {column.type === 'actions' ? (
-                          <RowMenu
-                            column={column}
-                            row={row.original}
-                            label={nameOf(row.original)}
-                            open={menuFor === row.id}
-                            onOpenChange={(on) => setMenuFor(on ? row.id : null)}
-                            onCloseAutoFocus={backToRow(row.id)}
-                          />
-                        ) : (
-                          <CellValue column={column} row={row.original} base={base} />
-                        )}
-                      </Table.Cell>
-                    );
-                  })}
-                </Table.Row>
-                {isOpen && (
-                  <tr data-view-of={row.id} id={`view-${row.id}`}>
-                    <td colSpan={visible.length + (selectable ? 1 : 0)} className='border-b border-stroke-soft-200 bg-bg-weak-50 px-3 py-4'>
-                      {view(row.original)}
-                    </td>
-                  </tr>
-                )}
-                </Fragment>
-              );
-            })}
+            {rows.map((row) => tableRow(row.original, treeOn ? 0 : null))}
+            {topMore('table')}
           </Table.Body>
           {sums && (
             <tfoot>
@@ -599,60 +873,8 @@ export function DataTable<Row extends { id: number | string }>({
         </Table.Root>
 
         <ul aria-label={t(caption)} className='flex flex-col gap-2 md:hidden'>
-          {rows.map((row) => {
-            const [lead, ...rest] = shown.slice(0, 3);
-            const isTicked = tickedIds.has(row.id);
-            const body = (
-              <>
-                {/* Spans, not divs: the card may be a button, which holds inline content only. */}
-                <span className='flex items-baseline justify-between gap-3'>
-                  {lead && (
-                    <span className='min-w-0 truncate text-label-sm'>
-                      <CellValue column={lead} row={row.original} base={base} inLink={opens} />
-                    </span>
-                  )}
-                  {amount && (
-                    <span className='text-label-sm text-text-strong-950'>
-                      <CellValue column={amount} row={row.original} base={base} inLink={opens} />
-                    </span>
-                  )}
-                </span>
-                <span className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>
-                  {rest.map((column) => (
-                    <span key={column.key}>
-                      <CellValue column={column} row={row.original} base={base} inLink={opens} />
-                    </span>
-                  ))}
-                </span>
-              </>
-            );
-            const card = cn('flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-3 ring-1 ring-stroke-soft-200 ring-inset', isTicked && tickedCell);
-            return (
-              <li key={row.id} className='flex items-center gap-1'>
-                {selectable && (
-                  <Checkbox.Root aria-label={t('table.selectRow', { label: nameOf(row.original) })} checked={isTicked} onCheckedChange={() => toggleRow(row.id)} />
-                )}
-                {/* onRowOpen before rowHref, as open() does for the desktop row; a row's own view opens as a sheet. */}
-                {onRowOpen || (expand && !rowHref) ? (
-                  <button type='button' onClick={() => (onRowOpen ? onRowOpen(row.original) : setSheet(row.original))} className={cn(card, 'text-start hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
-                    {body}
-                  </button>
-                ) : rowHref ? (
-                  <Link to={rowHref(row.original)} className={cn(card, 'hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
-                    {body}
-                  </Link>
-                ) : (
-                  <div className={card}>{body}</div>
-                )}
-                {menuColumn && (
-                  // A fixed slot, so a card whose row has no menu (the registering owner) lines up with the others.
-                  <div className='flex w-6 shrink-0 justify-center'>
-                    <RowMenu column={menuColumn} row={row.original} label={nameOf(row.original)} />
-                  </div>
-                )}
-              </li>
-            );
-          })}
+          {rows.map((row) => phoneItem(row.original, treeOn ? 0 : null))}
+          {topMore('list')}
           {sums && (
             <li className='flex flex-col gap-1 border-t-[3px] border-double border-stroke-sub-300 px-3 pt-2'>
               <span className='text-label-sm text-text-strong-950'>{t('table.totals')}</span>

@@ -111,6 +111,15 @@ describe('lib/api', () => {
     expect(go).toHaveBeenCalledWith('/login?return=%2Fjournal-entries%3Fpage%3D2%23top');
   });
 
+  it('a download sent with an ended session also goes to /login', async () => {
+    const go = vi.spyOn(api.navigation, 'go').mockImplementation(() => {});
+    window.history.pushState({}, '', '/accounts');
+    server.use(http.get('*/api/v1/accounts/export', () => fail(401, { message: 'سجّل الدخول للمتابعة', code: 'unauthenticated' })));
+
+    await expect(api.api.download('/api/v1/accounts/export?format=xlsx')).rejects.toMatchObject({ status: 401 });
+    expect(go).toHaveBeenCalledWith('/login?return=%2Faccounts');
+  });
+
   it.each(['/login?return=%2Fusers', '/register', '/forgot-password', '/reset-password?token=t', '/two-factor'])(
     'a 401 on the public page %s stays there',
     async (page) => {

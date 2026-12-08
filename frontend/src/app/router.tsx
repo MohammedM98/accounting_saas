@@ -12,6 +12,7 @@ import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
 import { TwoFactorPage } from '@/features/auth/two-factor/Page';
 import { AccountPage } from '@/features/account/Page';
+import { AccountsTreePage } from '@/features/accounts/tree/Page';
 import { AuditLogPage } from '@/features/audit-log/Page';
 import { BranchesPage } from '@/features/branches/Page';
 import { RolesPage } from '@/features/roles/Page';
@@ -116,7 +117,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage /> };
+const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage /> };
 // A screen whose tabs are routes of their own (S1-12).
 const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 
@@ -160,6 +161,9 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
                 // S1-09; S1-08's rows and "مستخدم جديد" open it.
                 ['/users/new', 'users.manage', <UserFormPage />],
                 ['/users/:id/edit', 'users.manage', <UserFormPage />],
+                // S2-02, built by PK-04-P4-02; S2-01's actions and the audit log's account rows open it.
+                ['/accounts/new', 'accounts.manage', null],
+                ['/accounts/:id/edit', 'accounts.manage', null],
               ] as const
             ).map(([path, ability, page]) => ({
               path,

@@ -38,8 +38,8 @@ function page<Row>(rows: Row[], url: URL) {
   return HttpResponse.json({ data: rows.slice((n - 1) * per, n * per), meta: { page: n, per_page: per, total: rows.length } });
 }
 
-function renderIn(ui: ReactNode) {
-  const router = createMemoryRouter([{ path: '*', element: ui }]);
+function renderIn(ui: ReactNode, at = '/') {
+  const router = createMemoryRouter([{ path: '*', element: ui }], { initialEntries: [at] });
   return render(
     <Providers>
       <RouterProvider router={router} />
@@ -198,5 +198,150 @@ describe('DataTable', () => {
     const card = within(cards).getAllByRole('listitem')[0]!;
     expect(card).toHaveTextContent('مؤسسة الريان للتجارة');
     expect(card).toHaveTextContent('4,250.00');
+  });
+
+  describe('tree mode', () => {
+    // PK-04-P4-01: one level per call (S2-01 part 1, screens S2 point 2), a group's children loaded when it opens.
+    type Node = { id: number; parent_id: number | null; code: string; name: string; is_group: boolean };
+    const nodes: Node[] = [
+      { id: 1, parent_id: null, code: '1', name: 'الأصول', is_group: true },
+      { id: 2, parent_id: null, code: '2', name: 'الخصوم', is_group: true },
+      { id: 11, parent_id: 1, code: '11', name: 'الأصول المتداولة', is_group: true },
+      { id: 12, parent_id: 1, code: '12', name: 'الأصول الثابتة', is_group: false },
+      { id: 111, parent_id: 11, code: '1101', name: 'الصندوق', is_group: false },
+      // 105 children of the liabilities: more than one call holds.
+      ...Array.from({ length: 105 }, (_, i) => ({ id: 1000 + i, parent_id: 2, code: `2${String(i).padStart(3, '0')}`, name: `خصم ${i}`, is_group: false })),
+    ];
+    const columns: Column<Node>[] = [
+      { key: 'code', header: 'dev.components.table.columns.number', type: 'code', sortable: true },
+      { key: 'name', header: 'dev.components.table.columns.name', type: 'text' },
+    ];
+
+    function serve({ fail = [] as string[], failMore = false } = {}) {
+      const asked: string[] = [];
+      server.use(
+        http.get('*/api/v1/nodes', ({ request }) => {
+          const url = new URL(request.url);
+          asked.push(decodeURIComponent(url.search));
+          const parent = url.searchParams.get('filter[parent_id]');
+          if (parent !== null && fail.includes(parent)) return HttpResponse.json({ message: '' }, { status: 404 });
+          if (failMore && url.searchParams.get('page') === '2') return HttpResponse.json({ message: '' }, { status: 404 });
+          const search = url.searchParams.get('search');
+          const rows = search ? nodes.filter((n) => n.name.includes(search)) : nodes.filter((n) => String(n.parent_id) === (parent ?? 'null'));
+          return page(rows, url);
+        }),
+      );
+      return asked;
+    }
+    const tree = (at = '/') =>
+      renderIn(
+        <DataTable<Node>
+          caption='dev.components.table.caption'
+          columns={columns}
+          defaultSort='code'
+          urlFilters
+          tree={{ param: 'filter[parent_id]', isGroup: (row) => row.is_group }}
+          source={{ queryKey: ['nodes'], endpoint: '/api/v1/nodes' }}
+          empty={{ text: 'dev.components.table.empty' }}
+        />,
+        at,
+      );
+    const rowNamed = (name: string) => bodyRows().find((row) => within(row).queryByText(name))!;
+    // The phone's list holds the same rows: every query here reads the table.
+    const inTable = async () => within(await screen.findByRole('table'));
+
+    it('loads the top level only, then a group\'s children when it opens', async () => {
+      const asked = serve();
+      tree();
+      expect(await within(await screen.findByRole('table')).findByText('الأصول')).toBeInTheDocument();
+      expect(asked).toEqual(['?page=1&per_page=100&sort=code&filter[parent_id]=null']);
+      expect(bodyRows()).toHaveLength(2);
+      // A level that fits one call has no pager.
+      expect(screen.queryByRole('navigation', { name: 'التنقّل بين الصفحات' })).toBeNull();
+
+      const chevron = within(rowNamed('الأصول')).getByRole('button', { name: 'فتح الأصول' });
+      expect(chevron).toHaveAttribute('aria-expanded', 'false');
+      // A final row has no chevron.
+      fireEvent.click(chevron);
+      expect(await (await inTable()).findByText('الأصول المتداولة')).toBeInTheDocument();
+      expect(asked.slice(1)).toEqual(['?page=1&per_page=100&sort=code&filter[parent_id]=1']);
+      expect(within(rowNamed('الأصول')).getByRole('button', { name: 'إغلاق الأصول' })).toHaveAttribute('aria-expanded', 'true');
+      // The children sit under their parent, before its next sibling, one level in.
+      expect(bodyRows().map((row) => row.getAttribute('data-depth'))).toEqual(['0', '1', '1', '0']);
+      expect(bodyRows().map((row) => within(row).getAllByRole('cell')[1]!.textContent)).toEqual(['الأصول', 'الأصول المتداولة', 'الأصول الثابتة', 'الخصوم']);
+      expect(within(rowNamed('الأصول الثابتة')).queryByRole('button', { name: /^فتح/ })).toBeNull();
+
+      // Closing hides the children; opening again shows them from the cache, with no new call.
+      fireEvent.click(within(rowNamed('الأصول')).getByRole('button', { name: 'إغلاق الأصول' }));
+      await waitFor(() => expect(bodyRows()).toHaveLength(2));
+      fireEvent.click(within(rowNamed('الأصول')).getByRole('button', { name: 'فتح الأصول' }));
+      expect(await (await inTable()).findByText('الأصول المتداولة')).toBeInTheDocument();
+      expect(asked).toHaveLength(2);
+    });
+
+    it('a group being opened shows its skeleton, and a failed one its own retry', async () => {
+      serve({ fail: ['1'] });
+      tree();
+      fireEvent.click(await (await inTable()).findByRole('button', { name: 'فتح الأصول' }));
+      expect(screen.getByTestId('tree-loading')).toBeInTheDocument();
+      const retry = await (await inTable()).findByRole('button', { name: 'إعادة المحاولة' }, { timeout: 10000 });
+      // The failure sits under its group; the rest of the tree stays.
+      expect(retry.closest('tr')?.previousElementSibling).toBe(rowNamed('الأصول'));
+      expect(rowNamed('الخصوم')).toBeDefined();
+      serve();
+      fireEvent.click(retry);
+      expect(await (await inTable()).findByText('الأصول المتداولة')).toBeInTheDocument();
+    });
+
+    it('a level of more than 100 shows "عرض المزيد", which asks the next 100', async () => {
+      const asked = serve();
+      tree();
+      fireEvent.click(await (await inTable()).findByRole('button', { name: 'فتح الخصوم' }));
+      const inside = await inTable();
+      expect(await inside.findByText('خصم 99')).toBeInTheDocument();
+      expect(inside.queryByText('خصم 100')).toBeNull();
+      fireEvent.click(inside.getByRole('button', { name: 'عرض المزيد' }));
+      expect(await inside.findByText('خصم 104')).toBeInTheDocument();
+      expect(asked.at(-1)).toBe('?page=2&per_page=100&sort=code&filter[parent_id]=2');
+      expect(inside.queryByRole('button', { name: 'عرض المزيد' })).toBeNull();
+    });
+
+    it('a failed "عرض المزيد" keeps the rows already shown and says so beside the button', async () => {
+      serve({ failMore: true });
+      tree();
+      fireEvent.click(await (await inTable()).findByRole('button', { name: 'فتح الخصوم' }));
+      const inside = await inTable();
+      expect(await inside.findByText('خصم 99')).toBeInTheDocument();
+      fireEvent.click(inside.getByRole('button', { name: 'عرض المزيد' }));
+      expect(await inside.findByRole('alert')).toHaveTextContent('تعذّر تحميل هذا المستوى');
+      expect(inside.getByText('خصم 99')).toBeInTheDocument();
+      expect(inside.getByText('الأصول')).toBeInTheDocument();
+      // The button asks again.
+      serve();
+      fireEvent.click(inside.getByRole('button', { name: 'عرض المزيد' }));
+      expect(await inside.findByText('خصم 104')).toBeInTheDocument();
+    });
+
+    it('Left opens a group and Right closes it (S2-01 part 7)', async () => {
+      serve();
+      tree();
+      await (await inTable()).findByText('الأصول');
+      const row = rowNamed('الأصول');
+      fireEvent.keyDown(row, { key: 'ArrowLeft' });
+      expect(await (await inTable()).findByText('الأصول المتداولة')).toBeInTheDocument();
+      // Down moves to the first child.
+      fireEvent.keyDown(rowNamed('الأصول'), { key: 'ArrowDown' });
+      expect(rowNamed('الأصول المتداولة')).toHaveFocus();
+      fireEvent.keyDown(rowNamed('الأصول'), { key: 'ArrowRight' });
+      await waitFor(() => expect(within(screen.getByRole('table')).queryByText('الأصول المتداولة')).toBeNull());
+    });
+
+    it('a search shows the flat list the server pages, with no chevrons', async () => {
+      const asked = serve();
+      tree('/?search=%D8%AE%D8%B5%D9%85');
+      expect(await screen.findByText(range('1–25', '105'))).toBeInTheDocument();
+      expect(asked).toEqual(['?page=1&per_page=25&sort=code&search=خصم']);
+      expect(screen.queryByRole('button', { name: /^فتح/ })).toBeNull();
+    });
   });
 });

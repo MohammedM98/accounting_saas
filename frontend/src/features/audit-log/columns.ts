@@ -14,6 +14,7 @@ const RECORD_SCREENS: Record<string, { ability: Ability; to: (id: number) => str
   document_sequences: { ability: 'settings.manage', to: () => '/settings/numbering' },
   roles: { ability: 'roles.view', to: () => '/roles' },
   permissions: { ability: 'roles.view', to: () => '/roles' },
+  accounts: { ability: 'accounts.manage', to: (id) => `/accounts/${id}/edit` },
   currencies: { ability: 'currencies.manage', to: () => '/currencies' },
   journal_entries: { ability: 'journal.view', to: (id) => `/journal-entries/${id}` },
 };

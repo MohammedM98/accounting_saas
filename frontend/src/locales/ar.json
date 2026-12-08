@@ -1690,6 +1690,10 @@
       "logout": "تسجيل خروج",
       "exported": "تصدير",
       "imported": "استيراد"
+    },
+    "account_kind": {
+      "group": "حساب رئيسي",
+      "final": "حساب فرعي"
     }
   },
   "confirm": {
@@ -1747,7 +1751,13 @@
       "report": "تمّ {{done}}، وتعذّر {{failed}}",
       "failed": "تعذّر تنفيذ الإجراء. أعد المحاولة"
     },
-    "refused": "صحّح التصفية أعلاه لعرض القائمة"
+    "refused": "صحّح التصفية أعلاه لعرض القائمة",
+    "tree": {
+      "open": "فتح {{label}}",
+      "close": "إغلاق {{label}}",
+      "error": "تعذّر تحميل هذا المستوى. أعد المحاولة",
+      "more": "عرض المزيد"
+    }
   },
   "filters": {
     "label": "تصفية",
@@ -1913,6 +1923,70 @@
       "vouchers.view": "عرض السندات",
       "cheques.view": "عرض الشيكات",
       "reports.view": "عرض التقارير"
+    }
+  },
+  "accounts": {
+    "types": {
+      "asset": "أصول",
+      "liability": "خصوم",
+      "equity": "حقوق ملكية",
+      "revenue": "إيرادات",
+      "expense": "مصروفات"
+    },
+    "systemKeys": {
+      "receivables": "ذمم العملاء",
+      "payables": "ذمم الموردين",
+      "notes_receivable": "شيكات في الصندوق",
+      "cheques_under_collection": "شيكات تحت التحصيل",
+      "notes_payable": "شيكات صادرة",
+      "vat_output": "ضريبة المخرجات",
+      "vat_input": "ضريبة المدخلات",
+      "retained_earnings": "الأرباح المحتجزة",
+      "opening_balances": "الأرصدة الافتتاحية",
+      "fx_gain_loss": "فروق العملة",
+      "rounding": "فروق التقريب"
+    },
+    "tree": {
+      "title": "شجرة الحسابات",
+      "caption": "شجرة الحسابات",
+      "new": "حساب جديد",
+      "exportXlsx": "تصدير Excel",
+      "exportPdf": "تصدير PDF",
+      "exportFailed": "تعذّر تصدير الملف. أعد المحاولة",
+      "search": "ابحث بالرمز أو الاسم",
+      "code": "الرمز",
+      "name": "اسم الحساب",
+      "path": "المسار",
+      "type": "النوع",
+      "kind": "رئيسي / فرعي",
+      "currency": "العملة",
+      "anyCurrency": "أي عملة",
+      "systemKey": "حساب نظام",
+      "system": "حساب نظام",
+      "status": "الحالة",
+      "actions": "إجراءات",
+      "addChild": "إضافة حساب فرعي",
+      "edit": "تعديل",
+      "ledger": "دفتر الأستاذ",
+      "deactivate": "تعطيل",
+      "activate": "تفعيل",
+      "delete": "حذف",
+      "deactivateTitle": "تعطيل ⁨{{name}}⁩",
+      "deactivateBody": "لن يقبل الحساب حركات جديدة، وتبقى حركاته السابقة",
+      "deleteTitle": "حذف ⁨{{name}}⁩",
+      "deleteBody": "يُحذف الحساب نهائياً. الحساب الذي تشير إليه حركة أو حساب فرعي أو سجل آخر لا يُحذف، ويمكن تعطيله.",
+      "deactivated": "عُطِّل ⁨{{name}}⁩",
+      "activated": "فُعِّل ⁨{{name}}⁩",
+      "deleted": "حُذف ⁨{{name}}⁩",
+      "failed": "تعذّر تنفيذ الإجراء. أعد المحاولة",
+      "empty": "لا حسابات بهذا البحث",
+      "count_zero": "لا حسابات رئيسية",
+      "count_one": "حساب رئيسي واحد",
+      "count_two": "حسابان رئيسيان",
+      "count_few": "{{count}} حسابات رئيسية",
+      "count_many": "{{count}} حساباً رئيسياً",
+      "count_other": "{{count}} حساب رئيسي",
+      "next": "الخطوة التالية: السنة المالية"
     }
   },
   "branches": {

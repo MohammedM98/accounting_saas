@@ -17,6 +17,8 @@ export const STATUS_STATES = {
   subscription: ['trial', 'active', 'expired', 'suspended'],
   user: ['active', 'inactive'],
   record: ['active', 'inactive'],
+  /** An account's place in the tree (S2-01): a group holds others, a final account takes lines. */
+  account_kind: ['group', 'final'],
   session: ['current'],
   two_factor: ['enabled', 'disabled'],
   /** The 14 values of `audit_logs.event` (S1-13). */
@@ -26,10 +28,11 @@ export const STATUS_STATES = {
 export type StatusKind = keyof typeof STATUS_STATES;
 export type StatusState<K extends StatusKind> = (typeof STATUS_STATES)[K][number];
 
-type Meaning = 'done' | 'waiting' | 'problem' | 'quiet' | 'draft';
+type Meaning = 'done' | 'waiting' | 'problem' | 'quiet' | 'draft' | 'label';
 
 // What each state means to the person reading the list: done (green), waiting on money or a step
-// (amber), a problem to act on (red), finished with nothing to do (grey), not yet final (outlined).
+// (amber), a problem to act on (red), finished with nothing to do (grey), not yet final (outlined);
+// a label is no state at all (a group account), outlined with no dot, so it never reads as "معطَّل".
 const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   draft: 'draft',
   posted: 'done',
@@ -56,6 +59,8 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   current: 'done',
   enabled: 'done',
   disabled: 'quiet',
+  group: 'label',
+  final: 'label',
   // The audit events this table does not share with a document (an audit event is quiet: see below).
   created: 'quiet',
   updated: 'quiet',
@@ -74,6 +79,7 @@ const LOOK = {
   problem: { variant: 'light', status: 'failed' },
   quiet: { variant: 'light', status: 'disabled' },
   draft: { variant: 'stroke', status: 'disabled' },
+  label: { variant: 'stroke', status: 'disabled' },
 } as const;
 
 export type StatusBadgeProps = {
@@ -92,7 +98,7 @@ export function StatusBadge({ kind, state, overdue = false }: StatusBadgeProps) 
   const meaning: Meaning = kind === 'audit_event' ? (state === 'login_failed' ? 'problem' : 'quiet') : MEANING[state];
   const badge = (
     <Badge.Root {...LOOK[meaning]}>
-      <Badge.Dot />
+      {meaning !== 'label' && <Badge.Dot />}
       {t(`status.${kind}.${state}`)}
     </Badge.Root>
   );
