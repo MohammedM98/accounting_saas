@@ -146,6 +146,8 @@ final class AbilityMap
                 'partners.manage', 'taxes.manage', 'cash-accounts.manage', 'reports.view']),
             'GET /api/v1/accounts/{account}' => fn (User $caller) => self::needs(['accounts.view'],
                 ['account' => app(TenantContext::class)->run((int) $caller->tenant_id, fn () => (int) Account::query()->where('code', '1101')->value('id'))]),
+            // PK-04: the export of S2-01, a file of the whole chart, on accounts.view (screens S2, point 2).
+            'GET /api/v1/accounts/export' => fn () => self::needs(['accounts.view'], body: ['format' => 'xlsx']),
             // PK-04: the account writes of S2-01 and S2-02, on accounts.manage; each acts on a new account nothing points at.
             'POST /api/v1/accounts' => fn (User $caller) => self::needs(['accounts.manage'], body: self::accountForm("N{$caller->id}")),
             'PUT /api/v1/accounts/{account}' => fn (User $caller) => self::needs(['accounts.manage'], ['account' => self::accountOf($caller, true)],
