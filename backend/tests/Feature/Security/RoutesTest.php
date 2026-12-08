@@ -58,3 +58,27 @@ it('SB-01 finds a route outside them', function () {
     expect(routesOutsideSignIn())->toContain('GET /api/v1/test/open')
         ->and(routesOutsideSignIn())->not->toContain('POST /api/v1/test/closed');
 });
+
+/** @return list<string> "METHOD /path" of every route that could write the audit log or the numbering */
+function writesOfLogAndNumbering(): array
+{
+    $writes = [];
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        if (preg_match('#(^|/)(audit-logs|document-sequences)(/|$)#', $route->uri()) === 1) {
+            foreach (array_diff($route->methods(), ['GET', 'HEAD']) as $method) {
+                $writes[] = $method.' /'.$route->uri();
+            }
+        }
+    }
+
+    return $writes;
+}
+
+it('R-11 no route writes the audit log or the numbering (screens S1, point 14)', function () {
+    expect(writesOfLogAndNumbering())->toBe([]);
+
+    // A write route added later is found.
+    Route::middleware('auth:sanctum')->delete('api/v1/audit-logs/{id}', fn () => new JsonResource([]));
+    Route::middleware('auth:sanctum')->put('api/v1/document-sequences/{id}', fn () => new JsonResource([]));
+    expect(writesOfLogAndNumbering())->toBe(['DELETE /api/v1/audit-logs/{id}', 'PUT /api/v1/document-sequences/{id}']);
+});

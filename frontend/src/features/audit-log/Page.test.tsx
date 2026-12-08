@@ -212,6 +212,22 @@ describe('S1-13 Audit log', () => {
     expect(view).not.toHaveTextContent('leaked');
   });
 
+  it('SB-10 markup in a value, a label, a name or the browser shows as text and runs nothing', async () => {
+    const markup = '<img src=x onerror="window.pwned=1"><b>bold</b>';
+    api([{ ...BRANCH, label: markup, user: { id: 1, name: markup }, user_agent: markup,
+      old_values: { name: markup, address: { street: markup } }, new_values: { name: '<script>window.pwned=1</script>' } }]);
+    open();
+    const t = await table();
+    const [row] = bodyRows(t);
+    fireEvent.click(row!);
+    const view = await screen.findByRole('region', { name: /التغييرات/ });
+    expect(view).toHaveTextContent('<script>window.pwned=1</script>');
+    expect(within(view).getAllByText(markup, { exact: false }).length).toBeGreaterThan(0);
+    expect(within(row!).getAllByText(markup).length).toBeGreaterThan(0);
+    expect(document.querySelector('img[src=x], b, script:not([src])')).toBeNull();
+    expect((window as { pwned?: number }).pwned).toBeUndefined();
+  });
+
   it('names "النظام" for a row with no user, and a row with no record has no label', async () => {
     api([UNKNOWN_EMAIL]);
     open();
