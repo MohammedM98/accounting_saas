@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Queries;
 
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
@@ -13,6 +14,7 @@ use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Carbon\CarbonInterface;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -25,8 +27,9 @@ use Illuminate\Pagination\LengthAwarePaginator;
 final class AuditLogQuery
 {
     /**
-     * Table => the model that reads it and the columns of its label, joined by '-' (decision 73). Each
-     * later package adds its tables (a document: its number).
+     * Table => the model that reads it and the columns of its label, joined by '-' (decision 73); a
+     * date column is written Y-m-d (decision 81). Each later package adds its tables (a document: its
+     * number).
      *
      * @var array<string, array{class-string<Model>, list<string>}>
      */
@@ -39,6 +42,7 @@ final class AuditLogQuery
         'users' => [User::class, ['name']],
         'tenant_settings' => [TenantSetting::class, ['key']],
         'document_sequences' => [DocumentSequence::class, ['prefix', 'series']],
+        'exchange_rates' => [ExchangeRate::class, ['rate_date']],
     ];
 
     public function __construct(private readonly TenantContext $context) {}
@@ -92,7 +96,7 @@ final class AuditLogQuery
                 $query->whereKey($this->context->id()); // tenants has no company scope: only the company's own row
             }
             foreach ($query->get(['id', ...$columns]) as $record) {
-                $labels[$table][$record->getKey()] = implode('-', array_filter(array_map(fn (string $column) => (string) $record->getAttribute($column), $columns), fn (string $part) => $part !== ''));
+                $labels[$table][$record->getKey()] = implode('-', array_filter(array_map(fn (string $column) => self::part($record->getAttribute($column)), $columns), fn (string $part) => $part !== ''));
             }
         }
 
@@ -101,5 +105,11 @@ final class AuditLogQuery
                 ? null
                 : ($labels[$row->auditable_type][$row->auditable_id] ?? (string) $row->auditable_id));
         }
+    }
+
+    /** A label column's value as text: a date as Y-m-d, not as its moment. */
+    private static function part(mixed $value): string
+    {
+        return $value instanceof DateTimeInterface ? $value->format('Y-m-d') : (string) $value;
     }
 }
