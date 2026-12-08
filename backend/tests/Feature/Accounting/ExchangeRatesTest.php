@@ -238,6 +238,8 @@ it('lists the rates of one currency newest first, by date range, 25 a page', fun
     send($owner, 'GET', "/api/v1/exchange-rates?filter[currency_id]={$usd}&sort=rate")->assertStatus(422)->assertJsonValidationErrors(['sort']);
     send($owner, 'GET', "/api/v1/exchange-rates?filter[currency_id]={$usd}&filter[date_from]=2026-03-07&filter[date_to]=2026-03-05")
         ->assertStatus(422)->assertJsonValidationErrors(['filter.date_to']);
+    send($owner, 'GET', "/api/v1/exchange-rates?filter[currency_id]={$usd}&filter[date_from]=bad&filter[date_to]=2026-03-05")
+        ->assertStatus(422)->assertJsonValidationErrors(['filter.date_from'])->assertJsonMissingValidationErrors(['filter.date_to']);
 });
 
 it('the latest rate needs a currency of the company and a date', function () {

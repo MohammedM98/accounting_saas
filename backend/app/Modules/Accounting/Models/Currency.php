@@ -34,6 +34,9 @@ class Currency extends Model
     /** @use HasFactory<CurrencyFactory> */
     use HasFactory;
 
+    /** The base currency always counts at rate 1 (conventions C2, V-08), never stored as a rate. */
+    public const BASE_RATE = '1.00000000';
+
     protected $fillable = ['code', 'name_ar', 'name_en', 'symbol', 'decimal_places', 'is_base', 'is_active'];
 
     protected function casts(): array

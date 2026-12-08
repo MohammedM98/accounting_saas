@@ -4,6 +4,7 @@ namespace App\Modules\Accounting\Http\Requests;
 
 use App\Modules\Accounting\Models\ExchangeRate;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 /**
@@ -27,7 +28,9 @@ final class ListExchangeRatesRequest extends FormRequest
             'filter' => ['required', 'array:currency_id,date_from,date_to'],
             'filter.currency_id' => ['required', 'integer', 'min:1'],
             'filter.date_from' => ['date_format:Y-m-d'],
-            'filter.date_to' => ['date_format:Y-m-d', Rule::when($this->filled('filter.date_from'), 'after_or_equal:filter.date_from')],
+            // Compared with date_from only when that is a date itself, so a bad date_from answers on its own field alone.
+            'filter.date_to' => ['date_format:Y-m-d', Rule::when(Validator::make($this->only('filter.date_from'),
+                ['filter.date_from' => ['required', 'date_format:Y-m-d']])->passes(), 'after_or_equal:filter.date_from')],
         ];
     }
 }

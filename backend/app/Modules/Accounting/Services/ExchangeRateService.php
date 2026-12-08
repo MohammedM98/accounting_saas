@@ -21,9 +21,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class ExchangeRateService
 {
-    /** The base currency always counts at rate 1 (conventions C2). */
-    public const BASE_RATE = '1.00000000';
-
     /**
      * A page of one currency's rates, newest first unless asked, with the user who entered each.
      *
@@ -63,15 +60,17 @@ final class ExchangeRateService
     public function update(ExchangeRate $rate, array $data): ExchangeRate
     {
         return $this->write(function () use ($rate, $data): ExchangeRate {
+            $rate = ExchangeRate::query()->lockForUpdate()->findOrFail($rate->id); // two edits at once run one after the other
             $rate->update(Arr::only($data, ['rate_date', 'rate']));
 
             return $rate;
         });
     }
 
+    /** The row and its audit row in one transaction, so a rate never goes without its record. */
     public function delete(ExchangeRate $rate): void
     {
-        $rate->delete();
+        DB::transaction(fn () => ExchangeRate::query()->lockForUpdate()->findOrFail($rate->id)->delete());
     }
 
     /**
@@ -81,7 +80,7 @@ final class ExchangeRateService
     public function latestOn(Currency $currency, string $date): ?ExchangeRate
     {
         if ($currency->is_base) {
-            $base = new ExchangeRate(['rate' => self::BASE_RATE]);
+            $base = new ExchangeRate(['rate' => Currency::BASE_RATE]);
             $base->currency_id = $currency->id;
 
             return $base;
