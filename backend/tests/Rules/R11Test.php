@@ -324,8 +324,8 @@ it('R-11 every row of every audited model of PK-01 to PK-03 has its created row 
 
     // The models of section 1 of docs/packages/PK-03.md and the demo company's rows of each; the
     // numbering rows come with the first fiscal year (PK-04), and the demo company stores no exchange
-    // rate and no fiscal year (PK-04). A later package adds its models here.
-    expect(array_map('count', $rows))->toBe(['branches' => 1, 'currencies' => 3, 'document_sequences' => 0, 'exchange_rates' => 0, 'fiscal_years' => 0, 'periods' => 0, 'permissions' => 74,
+    // rate and no fiscal year, and has no account until the seeded chart (PK-04-P3-01). A later package adds its models here.
+    expect(array_map('count', $rows))->toBe(['accounts' => 0, 'branches' => 1, 'currencies' => 3, 'document_sequences' => 0, 'exchange_rates' => 0, 'fiscal_years' => 0, 'periods' => 0, 'permissions' => 74,
         'roles' => 4, 'tenant_settings' => 3, 'tenants' => 1, 'users' => 1]);
     foreach ($rows as $table => $ids) {
         $logged = DB::table('audit_logs')->where('event', 'created')->where('auditable_type', $table)->orderBy('auditable_id')->pluck('auditable_id')->all();
