@@ -215,6 +215,9 @@ it('refuses an unknown filter, type or sort with validation_failed', function (s
     'unknown type' => ['filter[type]=asset,cash', 'filter.type'],
     'parent not an id' => ['filter[parent_id]=top', 'filter.parent_id'],
     'unknown sort' => ['sort=balance', 'sort'],
+    'parent id past 18 digits' => ['filter[parent_id]=9999999999999999999', 'filter.parent_id'],
+    'postable 0' => ['filter[postable]=0', 'filter.postable'],
+    'exclude_control 0' => ['filter[exclude_control]=0', 'filter.exclude_control'],
     'page of 101' => ['per_page=101', 'per_page'],
 ]);
 
@@ -231,4 +234,18 @@ it('every role reads the list for its pickers, only accounts.view reads one acco
         'email' => 'owner@platform.test', 'password' => Hash::make('password')]);
     call(User::forSignIn()->findOrFail($platform), '/api/v1/accounts')->assertForbidden()->assertJsonPath('code', 'forbidden');
     call(User::forSignIn()->findOrFail($platform), "/api/v1/accounts/{$id}")->assertForbidden()->assertJsonPath('code', 'forbidden');
+});
+
+it('a search still answers when bad data puts a loop in the tree', function () {
+    $owner = nour();
+    [$x, $y] = inCompanyOf($owner, function () {
+        $x = Account::factory()->group()->create(['code' => '9001', 'name_ar' => 'س']);
+        $y = Account::factory()->group()->create(['parent_id' => $x->id, 'code' => '9002', 'name_ar' => 'ص', 'level' => 2]);
+        Account::factory()->create(['parent_id' => $y->id, 'code' => '9003', 'name_ar' => 'حساب الحلقة', 'level' => 3]);
+
+        return [$x, $y];
+    });
+    DB::table('accounts')->where('id', $x->id)->update(['parent_id' => $y->id]); // what V-02 refuses
+
+    expect(codes(call($owner, '/api/v1/accounts?search='.urlencode('حساب الحلقة'))))->toBe(['9003']);
 });

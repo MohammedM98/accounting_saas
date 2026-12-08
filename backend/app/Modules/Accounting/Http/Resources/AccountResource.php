@@ -9,7 +9,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * An account of S2-01 and S2-02 (docs/packages/PK-04.md section 1): the list fields, and parent when
- * it was read (GET /api/v1/accounts/{id}). path is set on search hits only. No balance before PK-05.
+ * it was read (GET /api/v1/accounts/{id}). path is set on search hits only; children_count is left out
+ * when it was not counted, never answered as 0. No balance before PK-05.
  *
  * @mixin Account
  */
@@ -37,7 +38,7 @@ final class AccountResource extends JsonResource
             'system_key' => $this->system_key,
             'is_active' => $this->is_active,
             'is_control' => in_array($this->system_key, AccountTree::CONTROL, true),
-            'children_count' => (int) $this->getAttribute('children_count'),
+            'children_count' => $this->whenCounted('children'),
             'path' => $this->getAttribute('path'),
             'parent' => $this->whenLoaded('parent', fn () => $this->parent
                 ? ['id' => $this->parent->id, 'code' => $this->parent->code, 'name_ar' => $this->parent->name_ar] : null),

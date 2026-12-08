@@ -2,9 +2,13 @@
 
 namespace App\Providers;
 
+use App\Modules\Accounting\Models\Account;
 use App\Modules\Core\Auth\TenantUserProvider;
+use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\User;
 use App\Support\Console\SequenceProbe;
 use App\Support\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -13,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 
@@ -45,6 +50,16 @@ class AppServiceProvider extends ServiceProvider
 
         // A model's policy sits in its module: App\Modules\Core\Models\Role → App\Modules\Core\Policies\RolePolicy.
         Gate::guessPolicyNamesUsing(fn (string $model): string => str_replace('\\Models\\', '\\Policies\\', $model).'Policy');
+
+        // A {user}, {branch} or {account} of a path is read inside the company. The platform owner has
+        // none and holds no company ability: 403, before the read would run without a company
+        // (MissingTenant, a 500). Here, not in a routes file: a cached route list (route:cache, as on
+        // staging) runs no routes file, and Laravel would fall back to the unguarded implicit binding.
+        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class] as $name => $model) {
+            Route::bind($name, fn (string $id) => app(TenantContext::class)->has()
+                ? $model::query()->findOrFail($id)
+                : throw new AuthorizationException);
+        }
 
         // GET /up answers 200 only when MySQL and Redis both answer; a throw here makes it 500.
         Event::listen(DiagnosingHealth::class, function (): void {

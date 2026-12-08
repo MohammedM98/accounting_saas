@@ -107,13 +107,14 @@ final class AccountTree
         $ancestors = $parents === [] ? collect() : Account::query()
             ->whereRaw('accounts.id in (with recursive up (id, parent_id, tenant_id) as ('
                 .'select id, parent_id, tenant_id from accounts where id in ('.implode(',', array_fill(0, count($parents), '?')).') '
-                .'union all select a.id, a.parent_id, a.tenant_id from accounts a join up on a.id = up.parent_id and a.tenant_id = up.tenant_id'
+                .'union select a.id, a.parent_id, a.tenant_id from accounts a join up on a.id = up.parent_id and a.tenant_id = up.tenant_id'
                 .') select id from up)', $parents)
             ->get(['id', 'parent_id', 'name_ar'])->keyBy('id');
 
         foreach ($hits as $hit) {
             $names = [];
-            // At most one step per ancestor read, so even a loop in the tree (V-02 refuses one) ends.
+            // A loop in the tree (V-02 refuses one) still ends: the query's union drops a row met twice,
+            // and this walk takes at most one step per ancestor read.
             for ($id = $hit->parent_id; $id !== null && isset($ancestors[$id]) && count($names) < count($ancestors); $id = $ancestors[$id]->parent_id) {
                 array_unshift($names, $ancestors[$id]->name_ar);
             }

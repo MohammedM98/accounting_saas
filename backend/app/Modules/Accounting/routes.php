@@ -1,9 +1,6 @@
 <?php
 
 use App\Modules\Accounting\Http\Controllers\AccountController;
-use App\Modules\Accounting\Models\Account;
-use App\Support\TenantContext;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -12,9 +9,6 @@ use Illuminate\Support\Facades\Route;
 | reaches the show route.
 */
 
-// An {account} is read inside the company; the platform owner gets 403, as for {branch}.
-Route::bind('account', fn (string $id) => app(TenantContext::class)->has()
-    ? Account::query()->findOrFail($id)
-    : throw new AuthorizationException);
+// An {account} is read inside the company; the platform owner gets 403 (the binding is in AppServiceProvider).
 Route::get('accounts', [AccountController::class, 'index']);
 Route::get('accounts/{account}', [AccountController::class, 'show'])->whereNumber('account');
