@@ -22,6 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -635,8 +636,8 @@ it('SB-08 audit values never hold a secret field', function () {
     expect($read)->toBe($rows->count());
 
     // A hidden column of any audited model is a secret: it is never logged, by AuditLogger::SECRETS or the model's $auditExcept.
-    foreach (glob(app_path('Modules/*/Models/*.php')) ?: [] as $file) {
-        $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], substr($file, strlen(app_path().'/')));
+    foreach (File::allFiles(app_path()) as $file) {
+        $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], $file->getRelativePathname());
         if (! is_subclass_of($class, Model::class) || ! in_array(Audited::class, class_uses_recursive($class), true)) {
             continue;
         }

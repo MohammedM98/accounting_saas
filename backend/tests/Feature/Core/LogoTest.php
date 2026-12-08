@@ -173,8 +173,9 @@ it('refuses a logo wider or taller than 4096 pixels, or whose size cannot be rea
         'an unreadable header' => "\x89PNG\r\n\x1a\n".str_repeat("\0", 64),
     ];
     foreach ($refused as $case => $content) {
-        expect(upload($owner, 'logo.png', $content)->status())->toBe(422, $case);
-        upload($owner, 'logo.png', $content)->assertJsonPath('code', 'file_invalid')
+        $answer = upload($owner, 'logo.png', $content);
+        expect($answer->status())->toBe(422, $case);
+        $answer->assertJsonPath('code', 'file_invalid')
             ->assertJsonPath('errors.file.0', 'الملف يجب أن يكون PDF أو صورة JPEG أو PNG بحجم 5 ميغابايت أو أقل');
     }
     expect(logoPath($owner))->toBe($kept)->and(Storage::disk('local')->allFiles())->toBe([$kept])

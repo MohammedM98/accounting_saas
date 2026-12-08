@@ -224,8 +224,8 @@ describe('S1-13 Audit log', () => {
     expect(view).toHaveTextContent('<script>window.pwned=1</script>');
     expect(within(view).getAllByText(markup, { exact: false }).length).toBeGreaterThan(0);
     expect(within(row!).getAllByText(markup).length).toBeGreaterThan(0);
+    // jsdom runs no injected script, so the guard is that no element was made from the text.
     expect(document.querySelector('img[src=x], b, script:not([src])')).toBeNull();
-    expect((window as { pwned?: number }).pwned).toBeUndefined();
   });
 
   it('names "النظام" for a row with no user, and a row with no record has no label', async () => {
