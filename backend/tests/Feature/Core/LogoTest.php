@@ -150,6 +150,40 @@ it('refuses 6 MB and a renamed PDF with file_invalid', function () {
     upload($owner, 'logo.png', $png.str_repeat("\0", 5 * 1024 * 1024 - strlen($png)))->assertOk();
 });
 
+/** A PNG that declares $width × $height pixels: the signature and the IHDR header, no pixels (none are ever decoded). */
+function pngOf(int $width, int $height): string
+{
+    $header = 'IHDR'.pack('NNCCCCC', $width, $height, 8, 6, 0, 0, 0);
+
+    return "\x89PNG\r\n\x1a\n".pack('N', 13).$header.pack('N', crc32($header));
+}
+
+it('refuses a logo wider or taller than 4096 pixels, or whose size cannot be read (decision 78)', function () {
+    $owner = company('owner@nour.test');
+    upload($owner, 'logo.png', (string) base64_decode(PNG))->assertOk();
+    $kept = logoPath($owner);
+    $before = (int) DB::table('audit_logs')->max('id');
+
+    // A 37-byte file can declare a picture of ten billion pixels, which a browser would try to decode.
+    $refused = [
+        'too wide' => pngOf(4097, 1),
+        'too tall' => pngOf(1, 4097),
+        'a decompression bomb' => pngOf(100000, 100000),
+        'no width' => pngOf(0, 10),
+        'an unreadable header' => "\x89PNG\r\n\x1a\n".str_repeat("\0", 64),
+    ];
+    foreach ($refused as $case => $content) {
+        expect(upload($owner, 'logo.png', $content)->status())->toBe(422, $case);
+        upload($owner, 'logo.png', $content)->assertJsonPath('code', 'file_invalid')
+            ->assertJsonPath('errors.file.0', 'الملف يجب أن يكون PDF أو صورة JPEG أو PNG بحجم 5 ميغابايت أو أقل');
+    }
+    expect(logoPath($owner))->toBe($kept)->and(Storage::disk('local')->allFiles())->toBe([$kept])
+        ->and((int) DB::table('audit_logs')->max('id'))->toBe($before);
+
+    // 4096 on both sides is accepted, by its header alone.
+    upload($owner, 'logo.png', pngOf(4096, 4096))->assertOk();
+});
+
 it('another company\'s user gets 404', function () {
     $a = company('owner@a.test');
     $b = company('owner@b.test');
