@@ -101,7 +101,8 @@ function day(back: number) {
   return date.toISOString().slice(0, 10);
 }
 
-const table = () => screen.findByRole('table', { name: 'سجل التدقيق' });
+// The first test pays for the page's cold first render (1.2 s on a loaded CI runner, over the 1 s default).
+const table = () => screen.findByRole('table', { name: 'سجل التدقيق' }, { timeout: 5000 });
 const bodyRows = (t: HTMLElement) => within(t).getAllByRole('row').filter((row) => row.closest('tbody') && row.hasAttribute('data-row-id'));
 
 describe('S1-13 Audit log', () => {
