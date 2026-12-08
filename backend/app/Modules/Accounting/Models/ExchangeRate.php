@@ -35,7 +35,7 @@ class ExchangeRate extends Model
 
     protected function casts(): array
     {
-        return ['rate_date' => 'date', 'rate' => 'decimal:8'];
+        return ['rate_date' => 'date:Y-m-d', 'rate' => 'decimal:8'];
     }
 
     /** @return BelongsTo<Currency, $this> */

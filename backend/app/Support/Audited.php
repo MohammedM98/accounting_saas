@@ -56,6 +56,10 @@ trait Audited
                 true => $this->getOriginal($key),
                 false => $this->getAttribute($key),
             };
+            // A date column is logged as its day, not as a moment at midnight UTC.
+            if ($values[$key] instanceof DateTimeInterface && preg_match('/^(immutable_)?date(:|$)/', $this->getCasts()[$key] ?? '') === 1) {
+                $values[$key] = $values[$key]->format('Y-m-d');
+            }
         }
 
         return $values;

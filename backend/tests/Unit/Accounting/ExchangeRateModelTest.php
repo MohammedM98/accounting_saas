@@ -4,6 +4,7 @@ namespace Tests\Unit\Accounting\ExchangeRateModel;
 
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Queries\AuditLogQuery;
@@ -80,7 +81,13 @@ it('the audit label of a rate is its date 2026-03-01', function () {
             'auditable_type' => 'exchange_rates', 'auditable_id' => $rate->id]);
 
         expect(AuditLogQuery::LABELS['exchange_rates'])->toBe([ExchangeRate::class, ['rate_date']])
-            ->and(collect($rows->items())->map->only('event', 'label')->all())->toBe([['event' => 'created', 'label' => '2026-03-01']]);
+            ->and(collect($rows->items())->map->only('event', 'label')->all())->toBe([['event' => 'created', 'label' => '2026-03-01']])
+            // The logged values carry the date as a day, not as a moment.
+            ->and($rows->items()[0]->new_values)->toMatchArray(['rate_date' => '2026-03-01', 'rate' => '3.70000000']);
+
+        $rate->update(['rate_date' => '2026-03-02']);
+        expect(AuditLog::where('event', 'updated')->sole()->only('old_values', 'new_values'))
+            ->toBe(['old_values' => ['rate_date' => '2026-03-01'], 'new_values' => ['rate_date' => '2026-03-02']]);
     });
 });
 
@@ -129,7 +136,7 @@ it('the rate is a string with eight decimals', function () {
             ->and($rate->refresh()->rate)->toBe('3.70000000')
             ->and($big->refresh()->rate)->toBe('1234567890.12345678')
             ->and($rate->rate_date->format('Y-m-d'))->toBe('2026-03-01')
-            ->and($rate->toArray())->toMatchArray(['rate' => '3.70000000'])
+            ->and($rate->toArray())->toMatchArray(['rate' => '3.70000000', 'rate_date' => '2026-03-01'])
             ->and(DB::table('exchange_rates')->where('id', $rate->id)->value('rate'))->toBe('3.70000000')
             // The column is decimal(18,8): ten digits before the point.
             ->and(fn () => ExchangeRate::factory()->create(['rate_date' => '2026-03-03', 'rate' => '12345678901']))->toThrow(QueryException::class);
