@@ -346,7 +346,7 @@ it('SB-11 logs every security event', function (string $case) {
     'recovery_codes_regenerated',
 ]);
 
-it('turning off a two-factor that was never on writes no row', function () {
+it('SB-11 turning off a two-factor that was never on writes no row', function () {
     $owner = TwoCompanies::make()->a;
     $huda = member($owner);
     $browser = signIn($huda);
@@ -359,7 +359,7 @@ it('turning off a two-factor that was never on writes no row', function () {
     expect(rowsAfter($after))->toHaveCount(1)->and(rowsAfter($after)[0]['event'])->toBe('login'); // the owner's sign-in only
 });
 
-it('logs the platform owner\'s sign-in with no company', function () {
+it('SB-11 logs the platform owner\'s sign-in with no company', function () {
     $id = DB::table('users')->insertGetId(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner',
         'email' => 'owner@platform.test', 'password' => bcrypt('password')]);
     $browser = browser();
@@ -371,7 +371,7 @@ it('logs the platform owner\'s sign-in with no company', function () {
     expect($row['event'])->toBe('login')->and($row['tenant_id'])->toBeNull()->and($row['user_id'])->toBe($id);
 });
 
-it('the own profile and the email link each write one updated row', function () {
+it('SB-11 the own profile and the email link each write one updated row', function () {
     $owner = TwoCompanies::make()->a;
     $huda = member($owner);
     setOwnRow($huda, ['phone' => '0599000000']);
@@ -407,7 +407,7 @@ it('the own profile and the email link each write one updated row', function () 
     expect(rowsAfter($after))->toBe([]);
 });
 
-it('a rolled-back security action leaves no row', function () {
+it('SB-11 a rolled-back security action leaves no row', function () {
     $owner = TwoCompanies::make()->a;
     $huda = member($owner);
     $browser = signIn($huda);

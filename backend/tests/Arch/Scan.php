@@ -148,6 +148,20 @@ final class Scan
     }
 
     /**
+     * Every concrete model under $root that uses the Audited trait (R-11), read from the tokens.
+     *
+     * @return list<class-string<Eloquent\Model>>
+     */
+    public static function auditedModels(string $root): array
+    {
+        $found = array_values(array_filter(self::classesIn($root), fn (string $class): bool => is_subclass_of($class, Eloquent\Model::class)
+            && ! (new ReflectionClass($class))->isAbstract() && in_array('App\\Support\\Audited', class_uses_recursive($class), true)));
+        sort($found);
+
+        return $found;
+    }
+
+    /**
      * @param  list<string>  $ignoring
      * @return list<string>
      */

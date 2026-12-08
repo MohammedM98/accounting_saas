@@ -4,14 +4,12 @@ use App\Modules\Core\Enums\TenantStatus;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
-use App\Support\Audited;
 use App\Support\AuditLogger;
 use App\Support\Exceptions\ApiException;
 use App\Support\Rules\Amount;
 use App\Support\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Exceptions\PostTooLargeException;
@@ -22,7 +20,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -636,11 +633,7 @@ it('SB-08 audit values never hold a secret field', function () {
     expect($read)->toBe($rows->count());
 
     // A hidden column of any audited model is a secret: it is never logged, by AuditLogger::SECRETS or the model's $auditExcept.
-    foreach (File::allFiles(app_path()) as $file) {
-        $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], $file->getRelativePathname());
-        if (! is_subclass_of($class, Model::class) || ! in_array(Audited::class, class_uses_recursive($class), true)) {
-            continue;
-        }
+    foreach (Scan::auditedModels(app_path()) as $class) {
         $model = new $class;
         $except = (new ReflectionClass($model))->hasProperty('auditExcept')
             ? (array) (new ReflectionProperty($model, 'auditExcept'))->getValue($model) : [];

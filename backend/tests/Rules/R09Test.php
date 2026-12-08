@@ -2,6 +2,7 @@
 
 use App\Support\Rules\Amount;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\RuleCodes;
 use Tests\Support\TestRoutes;
 
 use function Pest\Laravel\getJson;
@@ -60,11 +61,5 @@ it('R-09 the rule tests of PK-00 carry their rule code in their names', function
         'tests/Arch/ResponseShapeTest.php' => 'SB-08',
         'tests/Rules/R09Test.php' => 'R-09',
     ];
-    foreach ($files as $file => $code) {
-        preg_match_all('/^\s*(?:it|test)\(\s*([\'"])((?:(?!\1)[^\\\\]|\\\\.)*)\1/m', (string) file_get_contents(base_path($file)), $names);
-        expect($names[2])->not->toBeEmpty($file);
-        foreach ($names[2] as $name) {
-            expect(preg_match("/^{$code} /", $name))->toBe(1, "{$file}: '{$name}' does not start with {$code}");
-        }
-    }
+    expect(RuleCodes::misnamed($files))->toBe([]);
 });
