@@ -47,7 +47,8 @@ final class Exporter
     public function __construct(private readonly TenantContext $context, private readonly LogoService $logo) {}
 
     /**
-     * An Excel file $name.xlsx with one sheet: $headers, then $rows, every cell the text of its value.
+     * An Excel file "$name <the company's date>.xlsx" with one sheet: $headers, then $rows, every
+     * cell the text of its value.
      *
      * @param  list<string>  $headers
      * @param  iterable<array<int, string|null>>  $rows
@@ -63,13 +64,13 @@ final class Exporter
                 $writer->addRow(self::row($cells));
             }
             $writer->close();
-        }, 200, $this->download("{$name}.xlsx", self::XLSX));
+        }, 200, $this->download($name, 'xlsx', self::XLSX));
     }
 
     /**
-     * A PDF file $name.pdf printed from the Blade view $view, which extends print.layout. $data holds
-     * the page's title and the view's own data; the frame adds the company, the logo, the fonts and
-     * the date of printing.
+     * A PDF file "$name <the company's date>.pdf" printed from the Blade view $view, which extends
+     * print.layout. $data holds the page's title and the view's own data; the frame adds the company,
+     * the logo, the fonts and the date of printing, and its values win over the caller's.
      *
      * @param  array<string, mixed>  $data
      */
@@ -79,7 +80,7 @@ final class Exporter
         if (! $views->exists($view)) {
             throw new InvalidArgumentException("No view {$view} to print.");
         }
-        $html = $views->make($view, $data + $this->frame())->render();
+        $html = $views->make($view, $this->frame() + $data)->render(); // the frame's values win over the caller's
         $folder = sys_get_temp_dir().'/export-'.Str::random(40);
         File::makeDirectory($folder, 0700);
         try {
@@ -95,7 +96,7 @@ final class Exporter
             File::deleteDirectory($folder);
         }
 
-        return new Response($pdf, 200, $this->download("{$name}.pdf", 'application/pdf'));
+        return new Response($pdf, 200, $this->download($name, 'pdf', 'application/pdf'));
     }
 
     /**
@@ -137,23 +138,32 @@ final class Exporter
     private function frame(): array
     {
         $logo = $this->logo->file();
+        $company = $this->company();
 
         return [
-            'company' => (string) Tenant::query()->whereKey($this->context->id())->value('name'),
+            'company' => $company->name,
             'logo' => $logo === null ? null : "data:{$logo['type']};base64,".base64_encode($logo['content']),
             'fonts' => array_map(fn (array $font) => ['data' => base64_encode((string) file_get_contents(resource_path("fonts/{$font['file']}"))),
                 'weight' => $font['weight'], 'range' => $font['range']], self::FONTS),
-            'printedAt' => now('Asia/Hebron')->format('d/m/Y'),
+            'printedAt' => now($company->timezone)->format('d/m/Y'), // the company's own day
         ];
     }
 
+    /** The company whose file this is: its name, and its time zone, which dates the file and the page. */
+    private function company(): Tenant
+    {
+        return Tenant::query()->findOrFail($this->context->id(), ['name', 'timezone']);
+    }
+
     /**
-     * The headers of a download: an attachment named $file (an ASCII name for old clients), never kept by a cache.
+     * The headers of a download: an attachment named "$name <the company's date>.$extension" (an ASCII
+     * name for old clients), never kept by a cache.
      *
      * @return array<string, string>
      */
-    private function download(string $file, string $type): array
+    private function download(string $name, string $extension, string $type): array
     {
+        $file = "{$name} ".now($this->company()->timezone)->format('Y-m-d').".{$extension}";
         $fallback = Str::ascii($file);
 
         return ['Content-Type' => $type, 'Cache-Control' => 'no-store, private',

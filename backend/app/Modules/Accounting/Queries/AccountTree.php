@@ -5,6 +5,7 @@ namespace App\Modules\Accounting\Queries;
 use App\Modules\Accounting\Models\Account;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 
 /**
  * The chart of accounts as S2-01 and the account pickers read it (docs/packages/PK-04.md section 1):
@@ -40,7 +41,7 @@ final class AccountTree
             ->with('currency:id,code')
             ->withCount('children')
             ->tap(fn (Builder $accounts) => $this->filter($accounts, $filter, $search))
-            ->orderBy(ltrim($sort, '-'), str_starts_with($sort, '-') ? 'desc' : 'asc')->orderBy('id')
+            ->tap(fn (Builder $accounts) => self::order($accounts, $sort))
             ->paginate(perPage: (int) ($query['per_page'] ?? 100), page: (int) ($query['page'] ?? 1));
 
         if ($search !== null) {
@@ -62,15 +63,15 @@ final class AccountTree
      */
     public function export(array $query): array
     {
-        $filter = (array) ($query['filter'] ?? []);
+        // The level the screen loads its tree by (filter[parent_id]) never narrows the file.
+        $filter = Arr::except((array) ($query['filter'] ?? []), 'parent_id');
         $search = isset($query['search']) && $query['search'] !== '' ? (string) $query['search'] : null;
         $sort = (string) ($query['sort'] ?? 'code');
-        $order = fn (Builder $accounts) => $accounts->orderBy(ltrim($sort, '-'), str_starts_with($sort, '-') ? 'desc' : 'asc')->orderBy('id');
 
         $kept = Account::query()->with('currency:id,code')
             ->tap(fn (Builder $accounts) => $this->filter($accounts, $filter, $search))->get()->keyBy('id');
         $children = [];
-        foreach (Account::query()->tap($order)->get(['id', 'parent_id']) as $link) {
+        foreach (Account::query()->tap(fn (Builder $accounts) => self::order($accounts, $sort))->get(['id', 'parent_id']) as $link) {
             $children[$link->parent_id ?? 0][] = $link->id;
         }
 
@@ -90,6 +91,17 @@ final class AccountTree
         }
 
         return $rows;
+    }
+
+    /**
+     * Siblings in the sort's order (code or name_ar, - for descending), then by id; the list and the
+     * export sort alike.
+     *
+     * @param  Builder<Account>  $accounts
+     */
+    private static function order(Builder $accounts, string $sort): void
+    {
+        $accounts->orderBy(ltrim($sort, '-'), str_starts_with($sort, '-') ? 'desc' : 'asc')->orderBy('id');
     }
 
     /**

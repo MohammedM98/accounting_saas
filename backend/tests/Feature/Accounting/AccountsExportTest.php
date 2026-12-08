@@ -3,10 +3,12 @@
 namespace Tests\Feature\Accounting\AccountsExport;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Support\Export\Exporter;
 use App\Support\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
@@ -19,6 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\PdfText;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\travelTo;
 
 /*
 | The first file answer of the program (screens S1, point 2; docs/packages/PK-04.md, PK-04-P3-04):
@@ -42,7 +45,12 @@ function company(string $name = 'شركة النور للتجارة', string $em
     return $owner;
 }
 
-/** @param  callable(): mixed  $fn */
+/**
+ * @template T
+ *
+ * @param  callable(): T  $fn
+ * @return T
+ */
 function inCompanyOf(User $user, callable $fn): mixed
 {
     return app(TenantContext::class)->run((int) $user->tenant_id, $fn);
@@ -139,10 +147,25 @@ it('keeps a child under its parent though its code sorts before another group, a
 
     $found = sheetRows(export($owner, 'format=xlsx&search='.urlencode('شيكات'))->assertOk()->streamedContent());
     expect(array_column(array_slice($found, 1), 0))->toBe(['1103', '1104', '2102']);
+
+    // The screen loads its tree one level at a time; that level does not narrow the file.
+    expect(sheetRows(export($owner, 'format=xlsx&filter[parent_id]=null')->assertOk()->streamedContent()))->toHaveCount(54);
+});
+
+it('dates the file and the page in the company\'s own time zone', function () {
+    $owner = company();
+    inCompanyOf($owner, fn () => Tenant::query()->whereKey($owner->tenant_id)->update(['timezone' => 'Pacific/Kiritimati']));
+    travelTo(CarbonImmutable::parse('2026-12-08 13:00', 'UTC')); // 8 December in Hebron, 9 December at UTC+14
+
+    $response = export($owner, 'format=pdf')->assertOk();
+
+    expect($response->headers->get('Content-Disposition'))->toContain('2026-12-09')
+        ->and(PdfText::of((string) $response->getContent()))->toContain('09/12/2026');
 });
 
 it('an amount cell is the text 1234.5000, never a number', function () {
-    $xlsx = TestResponse::fromBaseResponse(app(Exporter::class)->xlsx('test', ['المبلغ', 'البيان'], [['1234.5000', '=1+1']]))->streamedContent();
+    $response = inCompanyOf(company(), fn () => app(Exporter::class)->xlsx('test', ['المبلغ', 'البيان'], [['1234.5000', '=1+1']]));
+    $xlsx = TestResponse::fromBaseResponse($response)->streamedContent();
 
     $cells = sheetCells($xlsx);
     expect($cells[1][0])->toBeInstanceOf(StringCell::class)

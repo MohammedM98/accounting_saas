@@ -25,11 +25,10 @@ final class AccountExportController extends Controller
         $title = (string) __('export.accounts.title');
         /** @var list<string> $headers */
         $headers = __('export.accounts.headers');
-        $name = $title.' '.now('Asia/Hebron')->format('Y-m-d');
 
         return $request->validated('format') === 'pdf'
-            ? $exporter->pdf('print.accounts', ['title' => $title, 'headers' => $headers, 'rows' => $rows], $name)
-            : $exporter->xlsx($name, $headers, array_column($rows, 'cells'));
+            ? $exporter->pdf('print.accounts', ['title' => $title, 'headers' => $headers, 'rows' => $rows], $title)
+            : $exporter->xlsx($title, $headers, array_column($rows, 'cells'));
     }
 
     /**
