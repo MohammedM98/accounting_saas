@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Core\Settings;
 
+use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
@@ -144,6 +145,24 @@ it('Given the owner sets the base currency to USD before any entry, when the set
             ['event' => 'updated', 'auditable_type' => 'currencies', 'old_values' => ['is_base' => false], 'new_values' => ['is_base' => true]],
             ['event' => 'updated', 'auditable_type' => 'tenants', 'old_values' => ['base_currency_code' => 'ILS'], 'new_values' => ['base_currency_code' => 'USD']],
         ]);
+});
+
+it('refuses a new base currency that has stored rates', function () {
+    $owner = nour();
+    $usd = DB::table('currencies')->where('tenant_id', $owner->tenant_id)->where('code', 'USD')->value('id');
+    inCompanyOf($owner, fn () => ExchangeRate::factory()->create(['currency_id' => $usd, 'rate_date' => '2026-03-10', 'created_by' => $owner->id]));
+    $before = lastLogId();
+
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['company' => ['base_currency_code' => 'USD']])
+        ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(['company.base_currency_code']);
+    expect(DB::table('currencies')->where('tenant_id', $owner->tenant_id)->where('is_base', true)->pluck('code')->all())->toBe(['ILS'])
+        ->and(DB::table('tenants')->where('id', $owner->tenant_id)->value('base_currency_code'))->toBe('ILS')
+        ->and(lastLogId())->toBe($before);
+
+    // Once its rates are deleted, USD may become the base (V-08: no rate is kept for the base currency).
+    DB::table('exchange_rates')->where('currency_id', $usd)->delete();
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['company' => ['base_currency_code' => 'USD']])->assertOk()
+        ->assertJsonPath('data.company.base_currency_code', 'USD');
 });
 
 it('refuses a base currency the company does not have, or has switched off, and moves nothing', function () {
