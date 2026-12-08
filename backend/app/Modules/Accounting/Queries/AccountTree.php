@@ -99,7 +99,7 @@ final class AccountTree
      * Sets path on each hit: its ancestors' Arabic names from the top, empty at the top level. One
      * recursive query reads every ancestor of the page, inside the company scope.
      *
-     * @param  list<Account>  $hits
+     * @param  array<int, Account>  $hits
      */
     private function addPaths(array $hits): void
     {
