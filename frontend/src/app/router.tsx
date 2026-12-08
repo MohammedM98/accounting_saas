@@ -12,6 +12,7 @@ import { LoginPage } from '@/features/auth/login/Page';
 import { RegisterPage } from '@/features/auth/register/Page';
 import { TwoFactorPage } from '@/features/auth/two-factor/Page';
 import { AccountPage } from '@/features/account/Page';
+import { AccountFormPage } from '@/features/accounts/form/Page';
 import { AccountsTreePage } from '@/features/accounts/tree/Page';
 import { AuditLogPage } from '@/features/audit-log/Page';
 import { BranchesPage } from '@/features/branches/Page';
@@ -161,9 +162,9 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
                 // S1-09; S1-08's rows and "مستخدم جديد" open it.
                 ['/users/new', 'users.manage', <UserFormPage />],
                 ['/users/:id/edit', 'users.manage', <UserFormPage />],
-                // S2-02, built by PK-04-P4-02; S2-01's actions and the audit log's account rows open it.
-                ['/accounts/new', 'accounts.manage', null],
-                ['/accounts/:id/edit', 'accounts.manage', null],
+                // S2-02; S2-01's actions and the audit log's account rows open it.
+                ['/accounts/new', 'accounts.manage', <AccountFormPage />],
+                ['/accounts/:id/edit', 'accounts.manage', <AccountFormPage />],
               ] as const
             ).map(([path, ability, page]) => ({
               path,

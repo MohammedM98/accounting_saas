@@ -314,10 +314,10 @@ describe('S2-02 Account form', () => {
     const router = open('/accounts/new?parent_id=5');
     expect(await input('الحساب الأب')).toHaveValue('البنوك');
     await type('رمز الحساب', '1111');
-    await type('اسم الحساب', 'بنك فلسطين');
+    await type('اسم الحساب', 'بنك القدس');
     fireEvent.click(screen.getAllByRole('button', { name: 'حفظ وإضافة آخر' })[0]!);
 
-    expect(await screen.findByText(/أُضيف الحساب\s*\S*بنك فلسطين/)).toBeInTheDocument();
+    expect(await screen.findByText(/أُضيف الحساب\s*\S*بنك القدس/)).toBeInTheDocument();
     await waitFor(async () => expect(await input('رمز الحساب')).toHaveValue(''));
     expect(await input('اسم الحساب')).toHaveValue('');
     expect(await input('الحساب الأب')).toHaveValue('البنوك');

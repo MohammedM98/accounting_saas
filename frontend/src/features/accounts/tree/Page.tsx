@@ -1,7 +1,7 @@
 import { RiAddLine, RiArrowLeftSLine, RiFileExcel2Line, RiFilePdf2Line } from '@remixicon/react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable } from '@/components/shared/data-table/data-table';
@@ -13,7 +13,7 @@ import * as Button from '@/components/ui/button';
 import * as LinkButton from '@/components/ui/link-button';
 import { api, ApiError } from '@/lib/api';
 import { useCan } from '@/lib/permissions';
-import { accountsQueryKey, useAccountAction, type Account } from './api';
+import { accountsQueryKey, useAccountAction, type Account, type Reveal } from './api';
 import { accountColumns } from './columns';
 
 // S2-01 Chart of accounts (docs/screens/S2.md) on TreePage: PageHeader ("حساب جديد", the Excel and
@@ -21,7 +21,8 @@ import { accountColumns } from './columns';
 // top level first, a group's children when it opens, the flat list of matches with their paths on
 // a search. The row menu follows the abilities and the row (no "تعطيل" or "حذف" on a system
 // account); a refusal says its message in the dialog, or in a toast for "تفعيل". Enter on a row
-// opens "تعديل" for accounts.manage, else the ledger. The balances and their date join with PK-05.
+// opens "تعديل" for accounts.manage, else the ledger. A return from S2-02 opens the saved account's
+// parents and marks it. The balances and their date join with PK-05.
 
 const SOURCE = { queryKey: accountsQueryKey, endpoint: '/api/v1/accounts' };
 const STATUS = 'filter[is_active]';
@@ -38,6 +39,7 @@ export function AccountsTreePage() {
   const can = useCan();
   const navigate = useNavigate();
   const [address, setAddress] = useSearchParams();
+  const reveal = (useLocation().state as { reveal?: Reveal } | null)?.reveal;
   const action = useAccountAction();
   const [asking, setAsking] = useState<{ account: Account; action: 'deactivate' | 'delete' } | null>(null);
   const [total, setTotal] = useState<number | null>(null);
@@ -150,7 +152,7 @@ export function AccountsTreePage() {
               source={SOURCE}
               defaultSort='code'
               urlFilters
-              tree={{ param: 'filter[parent_id]', isGroup: (account) => account.is_group, onTotal: setTotal }}
+              tree={{ param: 'filter[parent_id]', isGroup: (account) => account.is_group, onTotal: setTotal, ...reveal }}
               onRowOpen={manage ? edit : ledger ? openLedger : undefined}
               empty={{
                 text: 'accounts.tree.empty',

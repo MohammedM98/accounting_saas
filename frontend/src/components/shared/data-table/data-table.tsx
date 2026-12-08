@@ -88,6 +88,10 @@ export type TreeSpec<Row> = {
   isGroup: (row: Row) => boolean;
   /** Told the top level's total ("5 حسابات رئيسية"), or null while there is none to tell (loading, a search). */
   onTotal?: (total: number | null) => void;
+  /** The groups open when the tree mounts, top first: the path to a row the user just saved (S2-02). */
+  open?: string[];
+  /** That row, marked and given the focus once it shows. */
+  mark?: string;
 };
 
 /** The rows of one call of a level (the contract's 100); a longer level shows "عرض المزيد". */
@@ -429,9 +433,17 @@ export function DataTable<Row extends { id: number | string }>({
     enabled: !treeOn,
   });
   const top = useLevel<Row>(source, tree?.param ?? '', 'null', sort, filters, treeOn);
-  // The groups open; a new sort or filter starts with every group closed.
-  const [openGroups, setOpenGroups] = useState<{ key: string; ids: Set<string> }>({ key: '', ids: new Set() });
+  // The groups open, at first the ones the screen names; a new sort or filter starts with every group closed.
   const treeKey = JSON.stringify([sort, filterKey]);
+  const [openGroups, setOpenGroups] = useState<{ key: string; ids: Set<string> }>(() => ({ key: treeKey, ids: new Set(tree?.open) }));
+  // The marked row takes the focus once, in the table or the phone's list, whichever shows.
+  const marked = useRef(false);
+  const takeMark = (element: HTMLElement | null) => {
+    if (!element || marked.current || !(element.checkVisibility?.() ?? true)) return;
+    marked.current = true;
+    element.scrollIntoView({ block: 'center' });
+    element.focus({ preventScroll: true });
+  };
   const opened = openGroups.key === treeKey ? openGroups.ids : new Set<string>();
   const toggleGroup = (id: string, on: boolean) => {
     const ids = new Set(opened);
@@ -668,9 +680,12 @@ export function DataTable<Row extends { id: number | string }>({
     const isTicked = tickedIds.has(id);
     const isOpen = Boolean(expand) && expanded === id;
     const focusable = opens || depth !== null;
+    const isMarked = depth !== null && tree!.mark === id;
     return (
       <Fragment key={id}>
         <Table.Row
+          ref={isMarked ? takeMark : undefined}
+          data-marked={isMarked || undefined}
           data-selected={isTicked || undefined}
           aria-expanded={expand && !onRowOpen && !rowHref ? isOpen : undefined}
           aria-controls={isOpen ? `view-${id}` : undefined}
@@ -691,7 +706,7 @@ export function DataTable<Row extends { id: number | string }>({
             </Table.Cell>
           )}
           {visible.map((column, index) => (
-            <Table.Cell key={column.key} data-type={column.type} className={cn(cellClass, isTicked && tickedCell, isOpen && 'bg-bg-weak-50')}>
+            <Table.Cell key={column.key} data-type={column.type} className={cn(cellClass, (isTicked || isMarked) && tickedCell, isMarked && index === 0 && tickedBar, isOpen && 'bg-bg-weak-50')}>
               {column.type === 'actions' ? (
                 <RowMenu
                   column={column}
@@ -762,7 +777,9 @@ export function DataTable<Row extends { id: number | string }>({
           )}
         </span>
       );
-    const card = cn('flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-3 ring-1 ring-stroke-soft-200 ring-inset', isTicked && tickedCell);
+    const isMarked = depth !== null && tree!.mark === id;
+    const mark = isMarked ? { ref: takeMark, 'data-marked': true } : {};
+    const card = cn('flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-3 ring-1 ring-stroke-soft-200 ring-inset', (isTicked || isMarked) && tickedCell, isMarked && 'ring-primary-base');
     return (
       <Fragment key={id}>
         <li className='flex items-center gap-1' style={depth ? { paddingInlineStart: `${depth * 1.5}rem` } : undefined}>
@@ -770,15 +787,17 @@ export function DataTable<Row extends { id: number | string }>({
           {depth !== null && (tree!.isGroup(original) ? chevron(original) : <span aria-hidden className='size-6 shrink-0' />)}
           {/* onRowOpen before rowHref, as open() does for the desktop row; a row's own view opens as a sheet. */}
           {onRowOpen || (expand && !rowHref) ? (
-            <button type='button' onClick={() => (onRowOpen ? onRowOpen(original) : setSheet(original))} className={cn(card, 'text-start hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
+            <button {...mark} type='button' onClick={() => (onRowOpen ? onRowOpen(original) : setSheet(original))} className={cn(card, 'text-start hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
               {body}
             </button>
           ) : rowHref ? (
-            <Link to={rowHref(original)} className={cn(card, 'hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
+            <Link {...mark} to={rowHref(original)} className={cn(card, 'hover:bg-bg-weak-50 active:bg-bg-weak-50 focus-visible:focus-ring')}>
               {body}
             </Link>
           ) : (
-            <div className={card}>{body}</div>
+            <div {...mark} className={card}>
+              {body}
+            </div>
           )}
           {menuColumn && (
             // A fixed slot, so a card whose row has no menu (the registering owner) lines up with the others.

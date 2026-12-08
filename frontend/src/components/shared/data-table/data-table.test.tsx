@@ -337,6 +337,8 @@ describe('DataTable', () => {
     });
 
     it('opens the given groups and marks the given row, which takes the focus (the return from S2-02)', async () => {
+      // jsdom does not lay out, so it has no scrollIntoView.
+      Element.prototype.scrollIntoView ??= () => {};
       const asked = serve();
       tree('/', { open: ['1', '11'], mark: '111' });
       const row = (await (await inTable()).findByText('الصندوق')).closest('tr')!;

@@ -27,6 +27,9 @@ export type Account = {
 
 export const accountsQueryKey = ['accounts'] as const;
 
+/** What S2-02 hands S2-01 with its return: the saved account's parents, top first, and the account. */
+export type Reveal = { open: string[]; mark: string };
+
 export type AccountAction = 'deactivate' | 'activate' | 'delete';
 
 /** The row menu's writes; `delete` answers `{"deleted": true}`, the others the account. */
