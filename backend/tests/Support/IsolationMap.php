@@ -241,12 +241,11 @@ final class IsolationMap
             // PK-04: the periods of S2-04. A's year lists nothing in B; A's January is not found, so locking or unlocking it never moves A's periods.
             'GET /api/v1/periods' => fn (TwoCompanies $c) => self::emptyList(['filter' => ['fiscal_year_id' => self::yearOfA($c)]]),
             'POST /api/v1/periods/{period}/lock' => fn (TwoCompanies $c) => self::notFound(['period' => self::januaryOfA($c)]),
-            'POST /api/v1/periods/{period}/unlock' => function (TwoCompanies $c) {
-                $january = self::januaryOfA($c);
-                $c->inA(fn () => Period::query()->whereKey($january)->update(['status' => 'locked', 'locked_at' => now(), 'locked_by' => $c->a->id]));
-
-                return self::notFound(['period' => $january]);
-            },
+            // A year of A's own with a locked January, so A's shared 2026 stays open for the other lines.
+            'POST /api/v1/periods/{period}/unlock' => fn (TwoCompanies $c) => self::notFound(['period' => $c->inA(fn () => Period::factory()
+                ->for(FiscalYear::factory()->state(['name' => '2092', 'start_date' => '2092-01-01', 'end_date' => '2092-01-31']))
+                ->create(['name' => 'كانون الثاني 2092', 'start_date' => '2092-01-01', 'end_date' => '2092-01-31',
+                    'status' => 'locked', 'locked_at' => now(), 'locked_by' => $c->a->id])->id)]),
         ];
     }
 

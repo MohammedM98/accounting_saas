@@ -6,10 +6,11 @@ use App\Modules\Accounting\Enums\FiscalYearStatus;
 use App\Modules\Accounting\Enums\PeriodStatus;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Core\Models\User;
 use App\Support\AuditLogger;
 use App\Support\Exceptions\ApiException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,35 +25,49 @@ final class PeriodLockService
 {
     public function __construct(private readonly AuditLogger $audit) {}
 
-    public function lock(Period $period): Period
+    /**
+     * One year's periods in order, with who locked them; a year of another company gives none.
+     *
+     * @return Collection<int, Period>
+     */
+    public function list(int $fiscalYearId): Collection
     {
-        return $this->change($period, PeriodStatus::Locked, fn (Period $p, Collection $periods) => $p->status === PeriodStatus::Open
+        return Period::query()->with('locker:id,name')->where('fiscal_year_id', $fiscalYearId)->orderBy('number')->get();
+    }
+
+    /** $by is the signed-in user, who locks it (locked_by). */
+    public function lock(Period $period, User $by): Period
+    {
+        return $this->change($period, $by, fn (Period $p, Collection $periods) => $p->status === PeriodStatus::Open
             && $periods->every(fn (Period $earlier) => $earlier->number >= $p->number || $earlier->status === PeriodStatus::Locked));
     }
 
     public function unlock(Period $period): Period
     {
-        return $this->change($period, PeriodStatus::Open, fn (Period $p, Collection $periods) => $p->status === PeriodStatus::Locked
+        return $this->change($period, null, fn (Period $p, Collection $periods) => $p->status === PeriodStatus::Locked
             && $periods->every(fn (Period $later) => $later->number <= $p->number || $later->status === PeriodStatus::Open));
     }
 
-    /** @param  callable(Period, Collection<int, Period>): bool  $allowed  V-06 for the period, read again under the locks, among its year's periods */
-    private function change(Period $period, PeriodStatus $to, callable $allowed): Period
+    /**
+     * Locks the period by $by, or unlocks it when $by is null.
+     *
+     * @param  callable(Period, Collection<int, Period>): bool  $allowed  V-06 for the period, read again under the locks, among its year's periods
+     */
+    private function change(Period $period, ?User $by, callable $allowed): Period
     {
-        return DB::transaction(function () use ($period, $to, $allowed): Period {
+        return DB::transaction(function () use ($period, $by, $allowed): Period {
             $year = FiscalYear::query()->lockForUpdate()->findOrFail($period->fiscal_year_id);
             $periods = Period::query()->where('fiscal_year_id', $year->id)->orderBy('number')->lockForUpdate()->get();
-            /** @var Period $period */
-            $period = $periods->firstOrFail('id', $period->id);
+            $period = $periods->firstWhere('id', $period->id) ?? throw (new ModelNotFoundException)->setModel(Period::class, [$period->id]);
             if ($year->status !== FiscalYearStatus::Open || ! $allowed($period, $periods)) {
                 throw new ApiException('period_lock_order', 409);
             }
 
             $old = self::lockFields($period);
-            $locking = $to === PeriodStatus::Locked;
             // Quietly: the audit row is locked or unlocked, not the model's updated.
-            $period->forceFill(['status' => $to, 'locked_at' => $locking ? now() : null, 'locked_by' => $locking ? Auth::id() : null])->saveQuietly();
-            $this->audit->log($locking ? 'locked' : 'unlocked', $period, $old, self::lockFields($period));
+            $period->forceFill(['status' => $by === null ? PeriodStatus::Open : PeriodStatus::Locked,
+                'locked_at' => $by === null ? null : now(), 'locked_by' => $by?->id])->saveQuietly();
+            $this->audit->log($by === null ? 'unlocked' : 'locked', $period, $old, self::lockFields($period));
 
             return $period->load('locker:id,name');
         });

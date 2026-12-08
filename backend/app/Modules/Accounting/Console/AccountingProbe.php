@@ -6,6 +6,7 @@ use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Accounting\Services\PeriodLockService;
+use App\Modules\Core\Models\User;
 use App\Support\Exceptions\ApiException;
 use App\Support\Sequence;
 use App\Support\TenantContext;
@@ -19,7 +20,7 @@ use InvalidArgumentException;
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
- * takes it), lock {year name} {period number} ("locked <number>"); a refusal prints "refused <code>".
+ * takes it), lock {year name} {period number} ("locked <number>", by the company's first user); a refusal prints "refused <code>".
  */
 final class AccountingProbe extends Command
 {
@@ -48,7 +49,7 @@ final class AccountingProbe extends Command
                         'delete-year' => $this->deleted($years, $first),
                         'next-number' => 'numbered '.$sequence->next($first, $second),
                         'lock' => 'locked '.$locks->lock(Period::query()->where('number', (int) $second)
-                            ->whereHas('fiscalYear', fn ($y) => $y->where('name', $first))->firstOrFail())->number,
+                            ->whereHas('fiscalYear', fn ($y) => $y->where('name', $first))->firstOrFail(), User::query()->orderBy('id')->firstOrFail())->number,
                         default => throw new InvalidArgumentException('Unknown action.'),
                     };
                     usleep((int) $this->option('hold') * 1000);

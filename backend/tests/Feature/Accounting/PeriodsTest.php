@@ -213,6 +213,7 @@ it('two locks of January at once leave one locked row and one refusal', function
     expect($outcomes)->toBe(['locked 1', 'refused period_lock_order'])
         ->and(max(0, ...array_column($lines, 1)))->toBeGreaterThanOrEqual(200)
         ->and(statuses($owner))->toBe(['locked', ...array_fill(0, 11, 'open')])
+        ->and(inCo($owner, fn () => Period::query()->where('number', 1)->value('locked_by')))->toBe($owner->id)
         ->and(inCo($owner, fn () => AuditLog::query()->where('event', 'locked')->count()))->toBe(1);
 });
 
