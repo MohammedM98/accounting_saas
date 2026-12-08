@@ -41,13 +41,15 @@ final class StoreAccountRequest extends FormRequest
     {
         return [
             'parent_id' => ['nullable', 'integer', 'bail', TenantRules::exists('accounts'), new AccountParent($type)],
-            'code' => ['required', 'string', 'max:20', new AccountCodeFree($account?->id)],
+            'code' => ['bail', 'required', 'string', 'max:20', new AccountCodeFree($account?->id)],
             'name_ar' => ['required', 'string', 'max:150'],
             'name_en' => ['nullable', 'string', 'max:150'],
             'type' => ['required', Rule::enum(AccountType::class)],
             'normal_balance' => ['required', Rule::enum(NormalBalance::class)],
             'is_group' => ['sometimes', 'boolean'],
-            'currency_id' => ['nullable', 'integer', 'bail', TenantRules::exists('currencies'), new AccountCurrency($type)],
+            // An active currency (the picker of S2-02), or the one the account already has, which may since be switched off.
+            'currency_id' => ['nullable', 'integer', 'bail', TenantRules::exists('currencies')->where(fn ($currencies) => $currencies->where(fn ($usable) => $usable
+                ->where('is_active', true)->when($account?->currency_id, fn ($kept, int $id) => $kept->orWhere('id', $id)))), new AccountCurrency($type)],
         ];
     }
 }

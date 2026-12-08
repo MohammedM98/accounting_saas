@@ -169,6 +169,25 @@ it('refuses a revenue account limited to USD', function () {
     }
 });
 
+it('refuses a type change that leaves a currency on an equity, revenue or expense account', function () {
+    $owner = company();
+    $id = send($owner, 'POST', '/api/v1/accounts', form(['code' => '1150', 'type' => 'asset', 'currency_id' => usd($owner)]))->assertCreated()->json('data.id');
+    $body = ['code' => '1150', 'name_ar' => 'حساب تجربة', 'type' => 'revenue', 'normal_balance' => 'credit', 'parent_id' => null];
+
+    refusedWith(send($owner, 'PUT', "/api/v1/accounts/{$id}", $body), 'account_currency_not_allowed', ['currency_id']);
+    send($owner, 'PUT', "/api/v1/accounts/{$id}", $body + ['currency_id' => null])->assertOk()->assertJsonPath('data.currency', null);
+});
+
+it('limits a new account to an active currency only, and keeps a switched-off one already set', function () {
+    $owner = company();
+    $id = send($owner, 'POST', '/api/v1/accounts', form(['code' => '1150', 'type' => 'asset', 'currency_id' => usd($owner)]))->assertCreated()->json('data.id');
+    inCo($owner, fn () => Currency::query()->where('code', 'USD')->update(['is_active' => false]));
+
+    refusedWith(send($owner, 'POST', '/api/v1/accounts', form(['code' => '1151', 'type' => 'asset', 'currency_id' => usd($owner)])), 'validation_failed', ['currency_id']);
+    send($owner, 'PUT', "/api/v1/accounts/{$id}", form(['code' => '1150', 'name_ar' => 'اسم جديد', 'type' => 'asset', 'currency_id' => usd($owner)]))
+        ->assertOk()->assertJsonPath('data.currency.code', 'USD');
+});
+
 it('moving a group moves the levels of its subtree', function () {
     $owner = company();
     $banks = acc($owner, '1110');

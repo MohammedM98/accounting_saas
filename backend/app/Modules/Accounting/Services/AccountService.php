@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Services;
 
+use App\Modules\Accounting\Enums\AccountType;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Core\Models\Tenant;
 use App\Support\Exceptions\ApiException;
@@ -18,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  * (V-02), never the account itself or one of its descendants. level comes from the tree; a move sets
  * the level of the whole subtree through a query, and only the moved account writes its audit row.
  * A system account (conventions C7) keeps its type, normal balance and group flag and is never
- * switched off or deleted (screens S2, point 4). A field left out of an update keeps its value.
+ * switched off or deleted (screens S2, point 4). A field left out of an update keeps its value, and a
+ * currency kept by a new type other than asset or liability is refused (V-03).
  * The check of booked lines (V-03, has_postings) is PK-05's.
  */
 final class AccountService
@@ -43,6 +45,10 @@ final class AccountService
         return $this->write(function () use ($account, $data): Account {
             $account->refresh()->fill($data);
             $this->assertNatureKept($account);
+            // V-03: a currency left in place by a new type is refused as the form refuses a new one.
+            if ($account->currency_id !== null && ! in_array($account->type, [AccountType::Asset, AccountType::Liability], true)) {
+                throw new ApiException('account_currency_not_allowed', 422, ['currency_id' => [__('errors.account_currency_not_allowed', [], 'ar')]]);
+            }
             $level = $account->level;
             if ($account->isDirty(['parent_id', 'type'])) {
                 $account->level = $this->levelUnder($account);
@@ -82,7 +88,9 @@ final class AccountService
     public function delete(Account $account): void
     {
         $this->write(function () use ($account): Account {
-            $this->assertNotSystem($account->refresh());
+            // The row is locked before the guard (ReferenceGuard), so no reference arrives before the delete.
+            $account = Account::query()->lockForUpdate()->findOrFail($account->id);
+            $this->assertNotSystem($account);
             $this->references->assertUnused($account);
             $account->delete();
 
@@ -135,7 +143,7 @@ final class AccountService
         return $parent->level + 1;
     }
 
-    /** Sets the level of every descendant of $account from its own, one query per depth, without audit rows (decision 83). */
+    /** Sets the level of every descendant of $account from its own, one query per depth of the subtree, without audit rows (decision 83). */
     private function relevel(Account $account): void
     {
         $seen = [$account->id => true];
