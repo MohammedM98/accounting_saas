@@ -136,7 +136,7 @@ describe('S1-12 Company settings', () => {
     const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
     fireEvent.change(input, { target: { files: [new File([new Uint8Array(6 * 1024 * 1024)], 'logo.png', { type: 'image/png' })] } });
 
-    expect(await screen.findByText('الشعار صورة PNG أو JPEG بحجم 5 ميغابايت أو أقل')).toBeInTheDocument();
+    expect(await screen.findByText('الشعار صورة PNG أو JPEG بحجم 5 ميغابايت وأبعاد 4096 × 4096 بكسل على الأكثر')).toBeInTheDocument();
     expect(sent.filter((call) => call.method === 'POST logo')).toEqual([]);
   });
 

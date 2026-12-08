@@ -296,10 +296,10 @@ it('R-11 update and delete of a log row throw', function () {
     expect(logsAfter())->toBe($before);
 });
 
-it('R-11 no PUT, PATCH or DELETE route exists for the log', function () {
+it('R-11 no PUT, PATCH or DELETE route exists for the log or the numbering (screens S1, point 14)', function () {
     $writes = [];
     foreach (Route::getRoutes()->getRoutes() as $route) {
-        if (str_contains($route->uri(), 'audit') && array_diff($route->methods(), ['GET', 'HEAD']) !== []) {
+        if (preg_match('/audit|document-sequences/', $route->uri()) === 1 && array_diff($route->methods(), ['GET', 'HEAD']) !== []) {
             $writes[] = implode('|', $route->methods()).' '.$route->uri();
         }
     }

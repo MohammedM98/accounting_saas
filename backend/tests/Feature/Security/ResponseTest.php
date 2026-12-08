@@ -4,24 +4,30 @@ use App\Modules\Core\Enums\TenantStatus;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Support\Audited;
+use App\Support\AuditLogger;
 use App\Support\Exceptions\ApiException;
 use App\Support\Rules\Amount;
 use App\Support\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Testing\TestResponse;
@@ -516,5 +522,128 @@ it('SB-08 no answer of the user, role and account routes of PK-02 carries a secr
         foreach ($secrets as $secret) {
             expect(unescaped((string) $response->getContent()))->not->toContain((string) $secret);
         }
+    }
+});
+
+it('SB-08 audit values never hold a secret field', function () {
+    config(['session.driver' => 'database']);
+    app()['env'] = 'local';
+    Notification::fake();
+    Storage::fake('local');
+    $companies = TwoCompanies::make(); // registration: 87 created rows, the owner's hash among them
+    $owner = $companies->a;
+    $roles = app(TenantContext::class)->run((int) $owner->tenant_id, fn () => Role::query()->pluck('id', 'key')->all());
+    $code = fn (string $secret, int $ahead = 0) => app(Google2FA::class)->oathTotp($secret, intdiv(now()->getTimestamp(), 30) + $ahead);
+    $guest = function (): Browser {
+        $browser = new Browser(Browser::frontend());
+        $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+
+        return $browser;
+    };
+    $signIn = function (string $email, string $password) use ($guest): Browser {
+        $browser = $guest();
+        $browser->send('POST', '/api/v1/login', ['email' => $email, 'password' => $password, 'remember' => true])->assertOk();
+
+        return $browser;
+    };
+    // Every hash, remember token, two-factor column and session id the database held at some point.
+    $held = [];
+    $hold = function () use (&$held): void {
+        foreach (['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'] as $column) {
+            $held = [...$held, ...DB::table('users')->whereNotNull($column)->pluck($column)->all()];
+        }
+        $held = [...$held, ...DB::table('sessions')->pluck('id')->all()];
+    };
+    $layla = ['name' => 'ليلى حداد', 'email' => 'layla@alamal.ps', 'phone' => null, 'role_id' => $roles['accountant'],
+        'branch_id' => null, 'password' => 'Layla-Pass-2026', 'password_confirmation' => 'Layla-Pass-2026'];
+
+    // Every action of PK-01 to PK-03 that writes a row beside a password, a token or a two-factor secret.
+    try {
+        $guest()->send('POST', '/api/v1/login', ['email' => $owner->email, 'password' => 'wrong-password'])->assertStatus(422);
+        $browser = $signIn($owner->email, TwoCompanies::PASSWORD);
+        $hold();
+        $id = (int) $browser->send('POST', '/api/v1/users', $layla)->assertCreated()->json('data.id');
+        $browser->send('PUT', "/api/v1/users/{$id}", [...$layla, 'password' => 'Layla-New-2026', 'password_confirmation' => 'Layla-New-2026'])->assertOk();
+        $hold();
+        $key = (string) $browser->send('POST', '/api/v1/me/two-factor', ['current_password' => TwoCompanies::PASSWORD])->assertOk()->json('data.setup_key');
+        $hold();
+        $codes = (array) $browser->send('POST', '/api/v1/me/two-factor/confirm', ['code' => $code($key)])->assertOk()->json('data.recovery_codes');
+        $hold();
+        $codes = [...$codes, ...(array) $browser->send('POST', '/api/v1/me/two-factor/recovery-codes', ['current_password' => TwoCompanies::PASSWORD])
+            ->assertOk()->json('data.recovery_codes')];
+        $hold();
+        $browser->send('DELETE', '/api/v1/me/two-factor', ['current_password' => TwoCompanies::PASSWORD])->assertOk();
+        $browser->send('PUT', '/api/v1/me/password', ['current_password' => TwoCompanies::PASSWORD,
+            'password' => 'Owner-New-2026', 'password_confirmation' => 'Owner-New-2026'])->assertOk();
+        $hold();
+        app(TenantContext::class)->run((int) $owner->tenant_id, fn () => User::query()->findOrFail($id)->forceFill([
+            'two_factor_secret' => 'LAYLATWOFACTORKEY', 'two_factor_recovery_codes' => json_encode(['laylarecovery-code1']),
+            'two_factor_confirmed_at' => now(),
+        ])->save());
+        $hold();
+        $browser->send('DELETE', "/api/v1/users/{$id}/two-factor")->assertOk();
+        $guest()->send('POST', '/api/v1/forgot-password', ['email' => 'layla@alamal.ps'])->assertOk();
+        $token = Password::broker()->createToken(User::forSignIn()->findOrFail($id));
+        $guest()->send('POST', '/api/v1/reset-password', ['email' => 'layla@alamal.ps', 'token' => $token,
+            'password' => 'Layla-Reset-2026', 'password_confirmation' => 'Layla-Reset-2026'])->assertOk();
+        $hold();
+        $browser->send('PUT', '/api/v1/settings', ['company' => ['tax_number' => '562345679'],
+            'settings' => ['company_email' => 'info@alamal.ps']])->assertOk();
+        $browser->send('POST', '/api/v1/settings/logo', ['file' => UploadedFile::fake()->createWithContent('logo.png', (string) base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='))])->assertOk();
+        $browser->send('POST', '/api/v1/logout')->assertOk();
+        $reader = $signIn($owner->email, 'Owner-New-2026');
+        $hold();
+    } finally {
+        app()['env'] = 'testing';
+    }
+
+    $secrets = [TwoCompanies::PASSWORD, 'wrong-password', 'Layla-Pass-2026', 'Layla-New-2026', 'Owner-New-2026', 'Layla-Reset-2026',
+        $token, $key, 'LAYLATWOFACTORKEY', 'laylarecovery-code1', ...$codes, ...array_unique($held)];
+    expect($codes)->toHaveCount(16);
+    $clean = function (string $where, array $values, string $text) use ($secrets): void {
+        expect(secretFields('audit values', $values))->toBe([], $where);
+        foreach ($secrets as $secret) {
+            expect(unescaped($text))->not->toContain((string) $secret);
+        }
+    };
+
+    // As stored: every row of the walk, both value sets, at any depth.
+    $rows = DB::table('audit_logs')->where('tenant_id', $owner->tenant_id)->orderBy('id')->get();
+    $actions = $rows->map(fn ($row) => json_decode((string) $row->new_values, true)['action'] ?? null)->filter()->values()->all();
+    foreach ($rows as $row) {
+        $values = ['old' => json_decode((string) $row->old_values, true), 'new' => json_decode((string) $row->new_values, true)];
+        $clean("row {$row->id} {$row->event} {$row->auditable_type}", $values, $row->old_values.' '.$row->new_values);
+    }
+    // The walk reached every kind of row and every security action.
+    expect($rows->pluck('event')->unique()->values()->all())->toEqualCanonicalizing(['created', 'login_failed', 'login', 'updated', 'logout'])
+        ->and($actions)->toEqualCanonicalizing(['password_changed', 'two_factor_on', 'recovery_codes_regenerated', 'two_factor_off',
+            'password_changed', 'two_factor_off', 'password_reset']);
+
+    // As answered by GET /api/v1/audit-logs, every page.
+    $day = now($owner->tenant()->firstOrFail()->timezone);
+    $read = 0;
+    for ($page = 1; ; $page++) {
+        $answer = $reader->send('GET', '/api/v1/audit-logs?'.http_build_query(['page' => $page, 'per_page' => 100,
+            'filter' => ['date_from' => $day->copy()->subDay()->toDateString(), 'date_to' => $day->copy()->addDay()->toDateString()]]))->assertOk();
+        $data = (array) $answer->json('data');
+        if ($data === []) {
+            break;
+        }
+        $read += count($data);
+        $clean("page {$page}", $data, (string) $answer->getContent());
+    }
+    expect($read)->toBe($rows->count());
+
+    // A hidden column of any audited model is a secret: it is never logged, by AuditLogger::SECRETS or the model's $auditExcept.
+    foreach (File::allFiles(app_path()) as $file) {
+        $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], $file->getRelativePathname());
+        if (! is_subclass_of($class, Model::class) || ! in_array(Audited::class, class_uses_recursive($class), true)) {
+            continue;
+        }
+        $model = new $class;
+        $except = (new ReflectionClass($model))->hasProperty('auditExcept')
+            ? (array) (new ReflectionProperty($model, 'auditExcept'))->getValue($model) : [];
+        expect(array_values(array_diff($model->getHidden(), [...AuditLogger::SECRETS, ...$except])))->toBe([], $class);
     }
 });

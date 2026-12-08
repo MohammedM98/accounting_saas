@@ -9,8 +9,8 @@ import * as FileUpload from '@/components/ui/file-upload';
 import { ApiError } from '@/lib/api';
 import { useLogo } from './api';
 
-// "الشعار" of S1-12 (part 2, SB-09): the preview, "رفع" and "إزالة" (after a ConfirmDialog). A file that
-// is not PNG or JPEG, or is over 5 MB, is refused before it is sent; the server checks the content
+// "الشعار" of S1-12 (part 2, SB-09, decision 78): the preview, "رفع" and "إزالة" (after a ConfirmDialog). A file that
+// is not PNG or JPEG, or is over 5 MB, is refused before it is sent; the server checks the content and the pixels
 // again and answers `file_invalid`, shown the same way beside the field. The preview reads the logo
 // from its own endpoint, never a public link (screens S1, point 19).
 

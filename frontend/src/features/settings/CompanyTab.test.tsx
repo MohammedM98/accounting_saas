@@ -111,8 +111,10 @@ describe('S1-12 Company settings, the company data tab', () => {
     const big = new File([new Uint8Array(6 * 1024 * 1024)], 'logo.png', { type: 'image/png' });
     fireEvent.change(input, { target: { files: [big] } });
 
-    const field = (await screen.findByText('الشعار صورة PNG أو JPEG بحجم 5 ميغابايت أو أقل')).closest('[data-field]') as HTMLElement;
+    const field = (await screen.findByText('الشعار صورة PNG أو JPEG بحجم 5 ميغابايت وأبعاد 4096 × 4096 بكسل على الأكثر')).closest('[data-field]') as HTMLElement;
     expect(field).toHaveAttribute('data-field', 'logo');
+    // The hint names both limits of the server (decision 78).
+    expect(within(field).getByText('صورة PNG أو JPEG، 5 ميغابايت و4096 × 4096 بكسل على الأكثر')).toBeInTheDocument();
     // Refused before it is sent: six megabytes never leave the browser.
     expect(sent).toEqual([]);
     // The logo shown before stays.
@@ -126,7 +128,7 @@ describe('S1-12 Company settings, the company data tab', () => {
     const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
     const pdf = new File(['%PDF-1.4'], 'logo.png', { type: 'image/png' });
     fireEvent.change(input, { target: { files: [pdf] } });
-    expect(await screen.findByText('الشعار صورة PNG أو JPEG بحجم 5 ميغابايت أو أقل')).toBeInTheDocument();
+    expect(await screen.findByText('الشعار صورة PNG أو JPEG بحجم 5 ميغابايت وأبعاد 4096 × 4096 بكسل على الأكثر')).toBeInTheDocument();
     await waitFor(() => expect(sent).toEqual([{ method: 'POST logo', body: null }]));
     expect(screen.queryByRole('button', { name: 'إزالة' })).not.toBeInTheDocument();
   });
