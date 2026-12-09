@@ -75,12 +75,14 @@ final class UserService
             $this->lockBranch($user);
             $this->assertOwnerStays($user, $locked);
             $newPassword = $user->isDirty('password');
+            $email = $user->getOriginal('email'); // a link waiting was sent to the address before this save
             $user->save();
 
             if ($newPassword) {
                 // Audited leaves the password out; the change is its own action and row (SB-11).
                 $this->audit->securityEvent('updated', $user, ['action' => 'password_changed']);
                 $this->sessions->endAll($user); // never the caller's own row (decision 62)
+                DB::table('password_reset_tokens')->where('email', $email)->delete(); // nor a link sent before
             }
 
             return $user;

@@ -25,6 +25,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class AccountService
 {
+    /** The deepest level accounts.level (unsigned tinyint) holds; a deeper tree is invalid_parent, not a 500. */
+    private const MAX_LEVEL = 255;
+
     public function __construct(private readonly ReferenceGuard $references, private readonly TenantContext $context) {}
 
     /** @param  array<string, mixed>  $data  parent_id, code, name_ar, name_en, type, normal_balance, is_group, currency_id */
@@ -136,11 +139,16 @@ final class AccountService
             }
             $seen[$above->id] = true;
         }
-        if (! $parent instanceof Account || ! $parent->is_group || $parent->type !== $account->type) {
-            throw new ApiException('invalid_parent', 422, ['parent_id' => [__('errors.invalid_parent', [], 'ar')]]);
+        if (! $parent instanceof Account || ! $parent->is_group || $parent->type !== $account->type || $parent->level >= self::MAX_LEVEL) {
+            self::invalidParent();
         }
 
         return $parent->level + 1;
+    }
+
+    private static function invalidParent(): never
+    {
+        throw new ApiException('invalid_parent', 422, ['parent_id' => [__('errors.invalid_parent', [], 'ar')]]);
     }
 
     /** Sets the level of every descendant of $account from its own, one query per depth of the subtree, without audit rows (decision 83). */
@@ -150,7 +158,10 @@ final class AccountService
         $ids = [$account->id];
         $level = $account->level;
         while (($ids = array_values(array_diff(Account::query()->whereIn('parent_id', $ids)->pluck('id')->all(), array_keys($seen)))) !== []) {
-            Account::query()->whereKey($ids)->update(['level' => ++$level]);
+            if (++$level > self::MAX_LEVEL) {
+                self::invalidParent(); // the whole move rolls back
+            }
+            Account::query()->whereKey($ids)->update(['level' => $level]);
             $seen += array_fill_keys($ids, true);
         }
     }

@@ -306,7 +306,10 @@ it('a reset link stops working after an owner sets a new password for the user',
     forgot('sami@alamal.ps')->assertOk();
     $link = lastLink();
 
-    app(TenantContext::class)->run((int) $sami->tenant_id, fn () => app(UserService::class)->update(stored($sami), ['password' => 'Owner-Set-2026']));
+    app(TenantContext::class)->run((int) $sami->tenant_id, function () use ($sami) {
+        User::factory()->role('owner')->create(['email' => 'owner@alamal.ps']); // V-32: the company keeps an owner
+        app(UserService::class)->update(stored($sami), ['password' => 'Owner-Set-2026']);
+    });
 
     refusedToken(reset($link['token'], $link['email']));
     expect(Hash::check('Owner-Set-2026', stored($sami)->password))->toBeTrue()->and(tokenRows())->toBe(0);
@@ -320,6 +323,12 @@ it('an accented or invisible-character variant of an email is refused, so it can
     $refused(forgot($variant));
     $refused(reset(str_repeat('a', 64), $variant));
     $refused(withServerVariables(['REMOTE_ADDR' => '10.0.0.1'])->flushHeaders()->postJson('/api/v1/login', ['email' => $variant, 'password' => 'password']));
+
+    // Nor can an account be made with one, which then could not sign in.
+    withServerVariables(['REMOTE_ADDR' => '10.0.0.1'])->flushHeaders()->postJson('/api/v1/register', [
+        'company' => ['name' => 'شركة النور', 'base_currency_code' => 'ILS'],
+        'user' => ['name' => 'نور', 'email' => $variant, 'password' => 'noor2026pass', 'password_confirmation' => 'noor2026pass'],
+    ])->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonPath('errors', fn (array $errors) => $errors['user.email'][0] === __('validation.custom.user.email.ascii', [], 'ar'));
 
     expect(tokenRows())->toBe(0)->and(sentMail())->toHaveCount(0);
 })->with([

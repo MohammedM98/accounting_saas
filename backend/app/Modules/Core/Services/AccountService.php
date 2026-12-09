@@ -46,6 +46,7 @@ final class AccountService
             $user->forceFill(['password' => $password]); // hashed by the model's cast
             User::forSignIn()->whereKey($user->id)->update(['password' => $user->getAuthPassword()]);
             $this->audit->securityEvent('updated', $user, ['action' => 'password_changed']);
+            DB::table('password_reset_tokens')->where('email', $user->email)->delete(); // a link sent before no longer works
 
             $current = SessionTerminator::currentId();
             $current !== null ? $this->sessions->endOthers($user, $current) : $this->sessions->endAll($user);

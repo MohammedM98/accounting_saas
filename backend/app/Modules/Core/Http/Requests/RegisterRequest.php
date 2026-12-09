@@ -28,7 +28,7 @@ final class RegisterRequest extends FormRequest
             'company.base_currency_code' => ['required', 'string', Rule::in(array_keys(RegistrationService::CURRENCIES))],
             'user' => ['required', 'array'],
             'user.name' => ['required', 'string', 'max:150'],
-            'user.email' => ['required', 'string', 'email', 'max:191', new UniqueEmail],
+            'user.email' => ['required', 'string', 'ascii', 'email', 'max:191', new UniqueEmail],
             'user.phone' => ['nullable', 'string', 'max:30'],
             'user.password' => ['required', 'string', 'confirmed', new PasswordRule],
         ];
