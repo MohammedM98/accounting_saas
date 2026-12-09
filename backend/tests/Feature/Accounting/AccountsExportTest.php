@@ -300,14 +300,23 @@ it('a Chromium that passes the time limit leaves no helper process behind', func
 });
 
 it('an Excel file that fails midway answers an error and leaves no partial file', function () {
-    $before = scandir(sys_get_temp_dir());
-    $rows = (function () {
+    // Only what the Exporter makes in the temporary folder: its own export-* folders, and openspout's
+    // xlsx* working folders should they ever land outside them. Another process may write there at any time.
+    $own = fn (): array => array_merge(glob(sys_get_temp_dir().'/export-*') ?: [], glob(sys_get_temp_dir().'/xlsx*') ?: []);
+    $before = $own();
+    $writing = [];
+    $rows = (function () use ($own, $before, &$writing) {
         yield ['1', 'الأصول'];
+        // What the Exporter is writing at the failure, so the check below cannot pass vacuously.
+        $writing = array_map(fn (string $folder) => [basename($folder), is_file("{$folder}/file.xlsx")], array_values(array_diff($own(), $before)));
         throw new RuntimeException('The rows could not be read.');
     })();
 
     $build = fn () => TestResponse::fromBaseResponse(inCompanyOf(company(), fn () => app(Exporter::class)->xlsx('test', ['الرمز', 'الاسم'], $rows)))->streamedContent();
 
     expect($build)->toThrow(RuntimeException::class, 'The rows could not be read.')
-        ->and(array_values(array_diff((array) scandir(sys_get_temp_dir()), (array) $before)))->toBe([]);
+        ->and($writing)->toHaveCount(1)
+        ->and($writing[0][0])->toStartWith('export-')
+        ->and($writing[0][1])->toBeTrue()
+        ->and(array_values(array_diff($own(), $before)))->toBe([]);
 });
