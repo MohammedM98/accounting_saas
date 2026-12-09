@@ -173,7 +173,7 @@ it('a tree deeper than level 255 is refused with invalid_parent, not a 500', fun
         'invalid_parent', ['parent_id']);
 
     expect(inCo($owner, fn () => Account::query()->whereKey([$top, $leaf])->orderBy('id')->pluck('level', 'id')->all()))->toBe([$top => 1, $leaf => 2])
-        ->and(inCo($owner, fn () => Account::query()->find($top)->parent_id))->toBeNull();
+        ->and(acc($owner, '7')->parent_id)->toBeNull();
 });
 
 it('refuses a revenue account limited to USD', function () {
