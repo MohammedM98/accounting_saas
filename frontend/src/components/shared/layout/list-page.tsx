@@ -29,7 +29,7 @@ export type ListPageProps = {
   pager?: ReactNode;
   /**
    * The end pane of a two-pane list (S2-03, S2-04): the selected row's own list, beside the table on a
-   * wide screen (under it below `lg`). Starts with its `PaneHeader`.
+   * wide screen (under it below `2xl`, where the two tables would not fit side by side). Starts with its `PaneHeader`.
    */
   side?: ReactNode;
   /** On a phone a two-pane list shows one pane, as a page of its own: the table, or the side its route opened. */
@@ -98,7 +98,7 @@ export function ListPage({ header, message, toolbar, actions, strip, table, bulk
       {side === undefined ? (
         tableRegion
       ) : (
-        <div data-region='panes' className='grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'>
+        <div data-region='panes' className='grid items-start gap-6 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'>
           {tableRegion}
           <div data-region='side' className={cn('min-w-0 rounded-2xl p-4 ring-1 ring-stroke-soft-200 ring-inset', phonePane === 'table' && 'max-md:hidden', 'max-md:p-0 max-md:ring-0')}>
             {side}
