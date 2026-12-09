@@ -265,6 +265,8 @@ flowchart TD
 
 **The seven gates:** G1 automated checks, G2 clean database, G3 company isolation, G4 roles, G5 walkthrough by hand, G6 the numbers, G7 no regression.
 
+**Package order (decisions 89 to 92).** The next package no longer waits for the gates (7) and the close (8) of the one before: those queue in package order until the staging server and the accountant exist, and a close is complete with its record, while you place the tag and publish the production release. Which step starts after which is the "Needs" line of each step, summed up in section 1 of `docs/packages.md`.
+
 **The order and the calendar**
 
 | Week | Package | What exists at the end |

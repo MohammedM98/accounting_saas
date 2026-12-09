@@ -533,6 +533,16 @@ if tests is not None:
     for n in range(1, 13):
         expect(f"SB-{n:02d}" in sb_rows, f"tests.md: no row naming the test of SB-{n:02d} in the security baseline table")
 
+# decision numbers run 1..n, each once, so two steps that took the same number cannot both merge
+# (scripts/next-decision.sh prints the next one)
+decisions = read("decisions.md")
+if decisions is not None:
+    numbers = [int(n) for n in re.findall(r"^\| (\d+) \|", decisions, flags=re.M)]
+    expect(numbers == list(range(1, len(numbers) + 1)),
+           f"decisions.md: decision numbers must run 1..{len(numbers)} once each, in order; "
+           f"repeated: {sorted({n for n in numbers if numbers.count(n) > 1})}, "
+           f"missing: {sorted(set(range(1, max(numbers, default=0) + 1)) - set(numbers))}")
+
 # links between the docs must point at files that exist
 for path in DOCS.rglob("*.md"):
     for target in re.findall(r"\]\((?!https?:|#|mailto:)([^)#\s]+)", path.read_text(encoding="utf-8")):

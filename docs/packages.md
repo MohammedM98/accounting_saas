@@ -4,7 +4,13 @@ Version 1.0 · step `ST-04d` · the index of the 13 package files of `docs/packa
 
 ## 1. The 13 packages in order
 
-A package starts only when the one before it has closed (its `P8` step ticked). Inside a package the steps run in the order of their "Needs".
+Every step starts when the steps its "Needs" line names are ticked; inside a package that is, as a rule, the step before it. Between packages, the standing order of [decision 89](decisions.md) applies, with two parallel lanes (decisions 91 and 92):
+
+- **Standing order (decision 89).** A package's first step (`P1-01`) needs the previous package's last build step that needs no outside party: its last `P6` step other than a review by the accountant or the owner, not its `P7` gates or its `P8` close. The gates and closes queue and run in package order, from `PK-02-P7-01`, as soon as the staging server and the accountant exist: each `P7-01` needs its package's last `P6` step and the previous package's `P8-01`. The accountant's reviews (`PK-04-P6-03`, `PK-05-P6-07`, `PK-09-P6-06`) block only their own package's gates. `PK-12-P6-02`, the first real company's books on production, also needs `PK-11-P8-01`.
+- **Closes and tags (decision 90).** A `P8-01` is complete when its record is written and the step is ticked; the tag `pk-nn` is the owner's to-do, listed in the package's Arabic summary. Production moves when the owner publishes a GitHub release `v*`.
+- **Lane A (decision 91).** Package N+1's define, database and backend steps run beside package N's screens: N+1's `P1-01` needs N's last `P3` step, and N+1's first `P4` step needs N's last `P6` step of the standing order. Pairs: PK-05/PK-06, PK-06/PK-07, PK-07/PK-08, PK-08/PK-09, PK-10/PK-11. `PK-08-P3-04` also needs `PK-07-P6-02` (both write `R04Test.php`). N's `P5` and `P6` steps write real cases, not `todo`, for what N+1's merged backend provides.
+- **Lane B (decision 92).** PK-10's `P1` to `P4` steps run beside PK-05 to PK-09 (`PK-10-P1-01` needs `PK-04-P6-02`; `PK-10-P4-02` needs `PK-09-P4-01`); its walk and tests (`PK-10-P5-01` on) need `PK-09-P6-05`. It shares four files with other packages: `backend/config/registration.php`, `backend/routes/console.php`, `backend/config/read_only_exempt.php` and `backend/app/Providers/RateLimitServiceProvider.php`; the branch that merges later merges the earlier one and keeps both changes.
+- **Shared files that are merged, not owned.** `frontend/src/locales/ar.json`, `docs/progress.md`, `docs/decisions.md` and `docs/ar/decisions.md`, `docs/conventions.md`, `docs/rules.md`, `backend/lang/ar/*.php`, and the ticks of a package file: a step appends to them, merges the latest base before it closes, and keeps both sides of a conflict; a decision takes its number from `scripts/next-decision.sh` after that merge.
 
 | Order | Package | File | Weeks (A7) | Calendar weeks (B4) | Steps | Needs | Closes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -18,12 +24,12 @@ A package starts only when the one before it has closed (its `P8` step ticked). 
 | 8 | PK-07 Invoices and returns | [PK-07](packages/PK-07.md) | 2 | 9–10 | 29 | PK-06 | |
 | 9 | PK-08 Vouchers and cheques | [PK-08](packages/PK-08.md) | 2 | 11–12 | 35 | PK-07 | M3 Daily work |
 | 10 | PK-09 Reports and dashboard | [PK-09](packages/PK-09.md) | 2 | 13–14 | 26 | PK-08 | M4 Statements; the accountant's review of the statements (week 14) |
-| 11 | PK-10 Subscriptions and platform owner | [PK-10](packages/PK-10.md) | 0.5 | 15 | 23 | PK-09 | |
+| 11 | PK-10 Subscriptions and platform owner | [PK-10](packages/PK-10.md) | 0.5 | 15 | 23 | PK-04 (`P1` to `P4`, decision 92), PK-09 | |
 | 12 | PK-11 Data import and export | [PK-11](packages/PK-11.md) | 0.5 | 15 | 16 | PK-10 | |
 | 13 | PK-12 Production launch | [PK-12](packages/PK-12.md) | 1 | 16 | 20 | PK-11 | M5 Launch; version 1 (B7) |
 | | **Total** | | **16** | **16** | **315** | | |
 
-Each package has one step in each of `P1` (define), `P5` (security), `P7` (verify: the seven gates) and `P8` (close: tag and record), and as many as it needs in `P2` (database), `P3` (backend), `P4` (frontend) and `P6` (tests).
+Each package has one step in each of `P1` (define), `P5` (security), `P7` (verify: the seven gates) and `P8` (close: the record; the tag is the owner's, decision 90), and as many as it needs in `P2` (database), `P3` (backend), `P4` (frontend) and `P6` (tests).
 
 ## 2. Milestones
 

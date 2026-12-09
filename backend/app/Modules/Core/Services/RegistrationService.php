@@ -50,7 +50,10 @@ final class RegistrationService
         }
 
         // Signed in through the cookie session (a client that is not the frontend has none to keep).
-        Auth::guard('web')->login($owner);
+        $guard = Auth::guard('web');
+        $guard->login($owner);
+        // A remember-me cookie left by an earlier user of this browser must not sign them back in later, as SignInService does.
+        $guard->getCookieJar()->queue($guard->getCookieJar()->forget($guard->getRecallerName()));
         if (request()->hasSession()) {
             request()->session()->forget(SignInService::PENDING); // another user's waiting two-factor sign-in, as SignInService does
             request()->session()->regenerate();

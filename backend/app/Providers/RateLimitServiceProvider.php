@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 /**
  * Every named limiter of SB-05, in one place. Over a limit the answer is 429 too_many_attempts
- * with Retry-After (bootstrap/app.php). PK-02 adds forgot-password and two-factor, PK-11 export.
+ * with Retry-After (bootstrap/app.php). PK-02 adds forgot-password and two-factor, PK-11 export; AUDIT-FX-02 the PDF export.
  */
 final class RateLimitServiceProvider extends ServiceProvider
 {
@@ -42,5 +42,10 @@ final class RateLimitServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by(is_scalar($user) ? 'user|'.$user : 'ip|'.$request->ip());
         });
+        // A PDF export starts a whole Chromium: 5 a minute per user (owner point 24 (a) of PK-04-P3-04).
+        // An Excel export of the same route stays under the api limiter alone.
+        RateLimiter::for('pdf-export', fn (Request $request) => $request->input('format') === 'pdf' // where validation reads it, a JSON body included
+            ? Limit::perMinute(5)->by('user|'.($request->user()?->getAuthIdentifier() ?? $request->ip()))
+            : Limit::none());
     }
 }
