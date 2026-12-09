@@ -50,6 +50,7 @@ Never tick a step whose test failed. Never skip or weaken a test to make it pass
 
 | Job | Skill |
 | --- | --- |
+| Building one step of a package, start to pull request | `build-step` (`/build-step PK-nn-Pn-nn`) |
 | Writing or changing code | `ponytail` (smallest complete change) |
 | Reviewing a change | `code-review`, then `ponytail-review` |
 | Auditing a whole package before its gates | `ponytail-audit`, `security-review` |
