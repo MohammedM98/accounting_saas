@@ -335,3 +335,18 @@ it('an accented or invisible-character variant of an email is refused, so it can
     'an accent' => 'sámi@alamal.ps',
     'a soft hyphen' => "sa\u{00AD}mi@alamal.ps",
 ]);
+
+it('a reset link stops working after an owner changes the user\'s email, so a new user of the old address cannot use it', function () {
+    $sami = sami();
+    forgot('sami@alamal.ps')->assertOk();
+    $link = lastLink();
+
+    app(TenantContext::class)->run((int) $sami->tenant_id, function () use ($sami) {
+        User::factory()->role('owner')->create(['email' => 'owner@alamal.ps']); // V-32: the company keeps an owner
+        app(UserService::class)->update(stored($sami), ['email' => 'sami.k@alamal.ps']);
+        User::factory()->create(['email' => 'sami@alamal.ps']); // the old address given to someone else
+    });
+
+    refusedToken(reset($link['token'], $link['email']));
+    expect(tokenRows())->toBe(0);
+});

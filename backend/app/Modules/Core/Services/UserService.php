@@ -75,13 +75,16 @@ final class UserService
             $this->lockBranch($user);
             $this->assertOwnerStays($user, $locked);
             $newPassword = $user->isDirty('password');
+            if ($user->isDirty(['email', 'password'])) {
+                // A link waiting was sent to the stored address: it ends, or it would outlive the change (SB-07).
+                $this->resets->forget($user->fresh() ?? $user);
+            }
             $user->save();
 
             if ($newPassword) {
                 // Audited leaves the password out; the change is its own action and row (SB-11).
                 $this->audit->securityEvent('updated', $user, ['action' => 'password_changed']);
                 $this->sessions->endAll($user); // never the caller's own row (decision 62)
-                $this->resets->forget($user); // nor a link sent before
             }
 
             return $user;
