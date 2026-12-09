@@ -202,9 +202,9 @@ it('SB-08 answers 422 with validation_failed and the errors by field', function 
 
 it('SB-08 answers 422 with the rule\'s own code when only that rule failed', function () {
     postJson('api/v1/test/validate', ['amount' => '1e3', 'name' => 'x'])->assertStatus(422)->assertExactJson([
-        'message' => 'المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية',
+        'message' => 'المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية، ولا أكثر من خانات عملته',
         'code' => Amount::CODE,
-        'errors' => ['amount' => ['المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية']],
+        'errors' => ['amount' => ['المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية، ولا أكثر من خانات عملته']],
     ]);
 });
 

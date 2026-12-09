@@ -18,7 +18,7 @@ The plan (`docs/accounting-saas.md`) wins over every other file. For the name an
 - MySQL: `decimal(18,4)` for amounts, `decimal(18,8)` for exchange rates, `decimal(7,4)` for percentages.
 - PHP: amounts are numeric strings, calculated with `bcmath` at scale 4 through one helper class `Money` (add, sub, mul, div, compare, round). No `float`, no `(float)`, no `round()` on money, no `+` between amounts.
 - JSON: amounts are strings, always four decimals: `"1234.5000"`. The frontend shows them with the currency's decimal places (ILS 2, USD 2, JOD 3) and never calculates with them.
-- Rounding is half up. A document line is rounded to the currency's decimal places; totals are sums of rounded lines.
+- Rounding is half up. A document line the server calculates (a base amount, quantity × price) is rounded to the currency's decimal places; totals are sums of rounded lines. A typed amount with more decimal places than its currency is refused with `invalid_amount`, never rounded (decision 95).
 - Base amount = `round(amount × exchange_rate, currency decimals of the base currency)`. The exchange rate means: one unit of the foreign currency equals this many units of the base currency. The base currency always has rate `1`.
 - When the base debit and base credit of a foreign-currency entry differ by rounding only, the difference goes to the system account `rounding`, as its own line. A difference of more than `0.05` in base currency is an error, not rounding.
 
@@ -54,6 +54,7 @@ Modules: `Core`, `Accounting`, `Trade`, `Reports`, `Platform`.
 - Every company-owned model uses the trait `BelongsToTenant`: a global scope adds `where tenant_id = current`, and `save` fills `tenant_id` and refuses a row of another company. `tenant_id` is never accepted from input.
 - A record of another company answers `404`, never `403`, so its existence is not revealed.
 - `exists` and `unique` validation rules always include the company.
+- Row locks are taken in one order (decision 94): the company's `tenants` row (`FOR UPDATE` when the action changes company-wide state, `FOR SHARE` for a post or reversal), the documents changed by id, the fiscal year, the periods by number, cash accounts by id, the `document_sequences` row.
 - Queued jobs carry the company id and set `TenantContext` before they run (job middleware `WithTenant`); they carry ids, not company models. The one exception is a job of a public route that runs before any company is known (the password-reset link, `SendPasswordResetLink`): it carries the email it was given, reads the user through `User::forSignIn()` and runs without `WithTenant`.
 - The platform owner's routes live under `/api/v1/platform`, use their own middleware, and never set a company context.
 
