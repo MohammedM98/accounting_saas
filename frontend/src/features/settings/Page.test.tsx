@@ -169,8 +169,12 @@ describe('S1-12 Company settings', () => {
     state.twoFactor = false;
     const router = open('/journal-entries');
     await waitFor(() => expect(router.state.location.pathname).toBe('/account/two-factor'));
+    // Shown, not only routed: a navigation started while the redirect is still rendering lands on the
+    // same redirect, which does not run again (it was lost about once in 20 runs on a busy machine).
+    await screen.findByRole('tablist', { name: 'أقسام حسابي' });
     act(() => void router.navigate('/settings'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/account/two-factor'));
+    expect(await screen.findByRole('tablist', { name: 'أقسام حسابي' })).toBeInTheDocument();
   });
 
   it('Given an accountant, when they open /settings, then the 403 page shows (refused)', async () => {
