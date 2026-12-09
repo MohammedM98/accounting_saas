@@ -9,6 +9,7 @@ use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\PdfText;
 use Tests\Support\TwoCompanies;
 
@@ -16,8 +17,8 @@ use function Pest\Laravel\actingAs;
 
 /*
 | The exports of PK-04 under the security baseline (PK-04-P5-01): a name a user typed reaches a
-| spreadsheet as text, never a formula (CSV/formula injection), and the PDF as text, never markup;
-| Chromium runs no script while it prints a page (decision 80). The other company's rows and the
+| spreadsheet and the PDF as text, never a formula (formula injection); Chromium runs no script
+| while it prints a page (decision 80). The other company's rows and the
 | network are AccountsExportTest's.
 */
 
@@ -28,7 +29,7 @@ afterEach(fn () => app(TenantContext::class)->clear());
 /** Names that a spreadsheet program reads as a formula when the cell is not text. */
 const FORMULAS = ['=1+1', '+1+1', '-1+1', '@SUM(1,1)', '=HYPERLINK("http://evil.test","click")'];
 
-/** The <c> elements of the first sheet of the Excel file $xlsx, by cell reference. */
+/** The XML of the first sheet of the Excel file $xlsx. */
 function sheetXml(string $xlsx): string
 {
     $path = (string) tempnam(sys_get_temp_dir(), 'xlsx');
@@ -40,7 +41,7 @@ function sheetXml(string $xlsx): string
     }
 }
 
-function exportAs(User $user, string $format): \Illuminate\Testing\TestResponse
+function exportAs(User $user, string $format): TestResponse
 {
     Auth::forgetGuards();
 
