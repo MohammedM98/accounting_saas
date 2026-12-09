@@ -218,6 +218,27 @@ describe('S1-11 Branches', () => {
     await waitFor(async () => expect(await rowOf('الفرع الرئيسي')).toHaveFocus());
   });
 
+  it('Escape after typing asks before closing the dialog, and "إلغاء" keeps what was typed (decision 93)', async () => {
+    api([MAIN]);
+    open();
+    await choose('الفرع الرئيسي', 'تعديل');
+    let dialog = await screen.findByRole('dialog', { name: 'تعديل فرع' });
+    const name = within(dialog).getByLabelText(/الاسم/);
+    fireEvent.change(name, { target: { value: 'الفرع الرئيسي الجديد' } });
+    fireEvent.keyDown(name, { key: 'Escape' });
+    let ask = await screen.findByRole('alertdialog');
+    expect(within(ask).getByText('ترك التغييرات؟')).toBeInTheDocument();
+    fireEvent.click(within(ask).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    dialog = screen.getByRole('dialog', { name: 'تعديل فرع' });
+    expect(within(dialog).getByLabelText(/الاسم/)).toHaveValue('الفرع الرئيسي الجديد');
+
+    fireEvent.keyDown(within(dialog).getByLabelText(/الاسم/), { key: 'Escape' });
+    ask = await screen.findByRole('alertdialog');
+    fireEvent.click(within(ask).getByRole('button', { name: 'ترك التغييرات' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('an accountant opening /branches sees the 403 page', async () => {
     const { reads } = api([MAIN], { me: 'accountant' });
     open();

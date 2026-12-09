@@ -420,6 +420,20 @@ describe('S2-02 Account form', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
   });
 
+  it('a link of the sidebar asks before leaving a changed form (decision 93)', async () => {
+    api();
+    const router = open('/accounts/3/edit');
+    await heading('1101 الصندوق الرئيسي');
+    await type('اسم الحساب', 'الصندوق');
+    fireEvent.click(screen.getAllByRole('link', { name: 'شجرة الحسابات' })[0]!);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('ترك التغييرات؟')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/accounts/3/edit');
+    expect(await input('اسم الحساب')).toHaveValue('الصندوق');
+  });
+
   it("another company's account answers 404: the page of S1-14", async () => {
     api();
     open('/accounts/999/edit');

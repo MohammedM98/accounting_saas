@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
-import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, Link, MemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { AuthFoundation } from '@/app/dev/foundations/Auth';
@@ -197,6 +197,64 @@ describe('the page foundations', () => {
     expect(widgets).toHaveLength(2);
     expect(within(widgets[0]!).getByRole('heading', { name: 'الإيرادات والمصروفات' })).toBeInTheDocument();
     expect(within(widgets[1]!).getByRole('heading', { name: 'رصيد النقد والبنوك' })).toBeInTheDocument();
+  });
+
+  it('the form page asks before any move away while it has unsaved changes, and on closing the tab (decision 93)', async () => {
+    function Guarded() {
+      const [changed, setChanged] = useState(false);
+      return (
+        <FormPage header={<h1>مستخدم جديد</h1>} leaveGuard={changed} onSubmit={() => {}}>
+          <input aria-label='الاسم' onChange={() => setChanged(true)} />
+          <Link to='/users'>المستخدمون</Link>
+        </FormPage>
+      );
+    }
+    const router = createMemoryRouter(
+      [
+        { path: '/users', element: <h1>القائمة</h1> },
+        { path: '/users/new', element: <Guarded /> },
+      ],
+      { initialEntries: ['/users', '/users/new'], initialIndex: 1 },
+    );
+    render(
+      <Providers>
+        <RouterProvider router={router} />
+      </Providers>,
+    );
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    // Unchanged: a link leaves at once, and the tab closes without a question.
+    expect(unload()).toBe(false);
+    fireEvent.click(screen.getByRole('link', { name: 'المستخدمون' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    // Changed: a link asks; "إلغاء" stays on the form with what was typed.
+    await act(() => router.navigate('/users/new'));
+    fireEvent.change(screen.getByLabelText('الاسم'), { target: { value: 'سلمى' } });
+    fireEvent.click(screen.getByRole('link', { name: 'المستخدمون' }));
+    let dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('ترك التغييرات؟')).toBeInTheDocument();
+    expect(within(dialog).getByText('لم تُحفظ التغييرات التي أدخلتها في هذا النموذج، وستضيع إن خرجت')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(router.state.location.pathname).toBe('/users/new');
+    expect(screen.getByLabelText('الاسم')).toHaveValue('سلمى');
+
+    // Closing or reloading the tab asks with the browser's own question.
+    expect(unload()).toBe(true);
+
+    // The browser's back button asks too; "ترك التغييرات" leaves.
+    await act(() => router.navigate(-1));
+    dialog = await screen.findByRole('alertdialog');
+    expect(router.state.location.pathname).toBe('/users/new');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ترك التغييرات' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
+    expect(unload()).toBe(false);
   });
 
   it('the form page has one main action', () => {

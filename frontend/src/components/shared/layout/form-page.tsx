@@ -1,4 +1,7 @@
-import { useId, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useBlocker } from 'react-router';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { cn } from '@/utils/cn';
 import { pageColumn } from './list-page';
 
@@ -96,6 +99,12 @@ export type FormPageProps = {
   message?: ReactNode;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLFormElement>) => void;
+  /**
+   * Leaving would lose what was typed (decision 93): a field changed and the form is not saving. Every move
+   * inside the app asks first, and closing the tab asks the browser's question. Pass `isDirty && !saving`:
+   * the move a save makes runs while the guard is off.
+   */
+  leaveGuard?: boolean;
   /** The `FormSection`s, one under the other. */
   children: ReactNode;
 };
@@ -144,7 +153,38 @@ export function FormFacts({ facts }: { facts: FormFact[] }) {
   );
 }
 
-export function FormPage({ header, main, actions, message, onSubmit, onKeyDown, children }: FormPageProps) {
+/**
+ * The unsaved-changes guard (decision 93), mounted only while there is something to lose: a move inside
+ * the app (a link, the back button, the form's own "إلغاء") waits on a `ConfirmDialog`, and closing or
+ * reloading the tab gets the browser's own question, whose words no page may set.
+ */
+function LeaveGuard() {
+  const { t } = useTranslation();
+  const blocker = useBlocker(true);
+  // The dialog also reports itself closed after "ترك التغييرات": only "إلغاء", Escape and the close button stay.
+  const leaving = useRef(false);
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, []);
+  return (
+    <ConfirmDialog
+      open={blocker.state === 'blocked'}
+      onOpenChange={(open) => !open && !leaving.current && blocker.reset?.()}
+      title={t('leaveGuard.title')}
+      body={t('leaveGuard.body')}
+      confirmLabel={t('leaveGuard.leave')}
+      tone='error'
+      onConfirm={() => {
+        leaving.current = true;
+        blocker.proceed?.();
+      }}
+    />
+  );
+}
+
+export function FormPage({ header, main, actions, message, onSubmit, onKeyDown, leaveGuard = false, children }: FormPageProps) {
   const phone = usePhone();
   return (
     // On a phone a focused field scrolls clear of the bottom bar (WCAG 2.4.11).
@@ -156,6 +196,7 @@ export function FormPage({ header, main, actions, message, onSubmit, onKeyDown, 
         {children}
       </div>
       {phone && <BottomDock main={main} actions={actions} />}
+      {leaveGuard && <LeaveGuard />}
     </form>
   );
 }

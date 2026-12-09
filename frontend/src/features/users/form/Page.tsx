@@ -94,7 +94,6 @@ function UserFormBody({ me, roles, active, user }: { me: Me; roles: Role[]; acti
     },
   });
   const busy = save.isPending;
-  const [leaving, setLeaving] = useState(false);
 
   // An empty form opens on the name (part 4); a refused field takes the focus once the fieldset is enabled again.
   const [focusNext, setFocusNext] = useState<Name | null>(user ? null : 'name');
@@ -129,10 +128,8 @@ function UserFormBody({ me, roles, active, user }: { me: Me; roles: Role[]; acti
     });
   });
 
-  const leave = () => {
-    if (form.formState.isDirty) setLeaving(true);
-    else void navigate('/users');
-  };
+  // A changed form asks first: FormPage's guard (decision 93).
+  const leave = () => void navigate('/users');
 
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     // An open select's list and the dialogs sit outside the form in the page: their keys stay theirs.
@@ -238,6 +235,7 @@ function UserFormBody({ me, roles, active, user }: { me: Me; roles: Role[]; acti
           </Button.Root>
         }
         message={message}
+        leaveGuard={form.formState.isDirty && !busy}
         onSubmit={(event) => void submit(event)}
         onKeyDown={onKeyDown}
       >
@@ -309,15 +307,6 @@ function UserFormBody({ me, roles, active, user }: { me: Me; roles: Role[]; acti
           {user && <Security user={user} founderLocked={founderLocked} />}
         </FormProvider>
       </FormPage>
-      <ConfirmDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        title={t('users.form.leaveTitle')}
-        body={t('users.form.leaveBody')}
-        confirmLabel={t('users.form.leave')}
-        tone='error'
-        onConfirm={() => void navigate('/users')}
-      />
     </>
   );
 }
