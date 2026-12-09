@@ -16,6 +16,18 @@ export function get(page: Page, path: string) {
   return page.request.get(path, { headers: { Accept: 'application/json', Referer: page.url() } });
 }
 
+/** A `POST` of the API with the browser's session and its XSRF token (Sanctum's cookie, decoded). */
+export async function post(page: Page, path: string, data: unknown) {
+  const xsrf = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
+  return page.request.post(path, { data, headers: { Accept: 'application/json', Referer: page.url(), 'X-XSRF-TOKEN': decodeURIComponent(xsrf) } });
+}
+
+/** S2-04's year 2026, with its twelve periods, through the API. */
+export async function newFiscalYear(page: Page) {
+  const answer = await post(page, '/api/v1/fiscal-years', { name: '2026', start_date: '2026-01-01', end_date: '2026-12-31' });
+  expect(answer.status()).toBe(201);
+}
+
 /** `GET /api/v1/me` with the browser's session. */
 export const me = (page: Page) => get(page, '/api/v1/me');
 
