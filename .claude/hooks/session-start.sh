@@ -8,7 +8,9 @@ git symbolic-ref -q refs/remotes/origin/HEAD >/dev/null \
 services=$(timeout 60 ./scripts/dev-services.sh 2>&1 | tail -1)
 missing=()
 [ -d backend/vendor ] || missing+=("backend/vendor (composer install: docs/review/automation/recommendations.md 4.1)")
-[ -f backend/.env ] || missing+=("backend/.env (cp .env.example, key:generate, CHROMIUM_PATH=/opt/pw-browsers/chromium)")
+if [ ! -f backend/.env ]; then missing+=("backend/.env (cp .env.example, key:generate, CHROMIUM_PATH=/opt/pw-browsers/chromium)")
+elif [ ! -x "$(sed -n 's/^CHROMIUM_PATH=//p' backend/.env | tail -1)" ]; then
+  missing+=("a Chromium at backend/.env's CHROMIUM_PATH (set /opt/pw-browsers/chromium, or the PDF tests fail)"); fi
 [ -d frontend/node_modules ] || missing+=("frontend/node_modules (npm ci)")
 [ "$(gitleaks version 2>/dev/null)" = "8.21.2" ] || missing+=("gitleaks 8.21.2")
 echo "session-start: ${services:-dev-services.sh printed nothing}"
