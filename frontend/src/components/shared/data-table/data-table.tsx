@@ -760,14 +760,19 @@ export function DataTable<Row extends { id: number | string }>({
     );
   }
 
-  /** A card of the phone's list; in a tree, the code and name set in by depth, the rest in the row's own screen (S2-01 part 1). */
+  /**
+   * A card of the phone's list; in a tree, the code and name on one line set in by depth, the rest in the
+   * row's own screen (S2-01 part 1). A search of a tree keeps that line and puts the third column under it
+   * (the path), so a card looks the same in both.
+   */
   function phoneItem(original: Row, depth: number | null): ReactNode {
     const id = String(original.id);
-    const [lead, ...rest] = depth === null ? shown.slice(0, 3) : shown.slice(0, 2);
+    const [lead, ...rest] = tree ? shown.slice(0, 2) : shown.slice(0, 3);
+    const under = tree && depth === null ? shown.slice(2, 3) : [];
     const isTicked = tickedIds.has(id);
     const leadValue = lead && <CellValue column={lead} row={original} base={base} inLink={opens} />;
     const body =
-      depth === null ? (
+      !tree ? (
         <>
           {/* Spans, not divs: the card may be a button, which holds inline content only. */}
           <span className='flex items-baseline justify-between gap-3'>
@@ -787,19 +792,26 @@ export function DataTable<Row extends { id: number | string }>({
           </span>
         </>
       ) : (
-        <span className='flex min-w-0 items-baseline gap-2 text-label-sm'>
-          {lead && <span className='shrink-0'>{leadValue}</span>}
-          {rest.map((column) => (
-            <span key={column.key} className='min-w-0 truncate'>
+        <>
+          <span className='flex min-w-0 items-baseline gap-2 text-label-sm'>
+            {lead && <span className='shrink-0'>{leadValue}</span>}
+            {rest.map((column) => (
+              <span key={column.key} className='min-w-0 truncate'>
+                <CellValue column={column} row={original} base={base} inLink={opens} />
+              </span>
+            ))}
+            {amount && (
+              <span className='ms-auto shrink-0 text-text-strong-950'>
+                <CellValue column={amount} row={original} base={base} inLink={opens} />
+              </span>
+            )}
+          </span>
+          {under.map((column) => (
+            <span key={column.key} className='text-paragraph-sm text-text-sub-600'>
               <CellValue column={column} row={original} base={base} inLink={opens} />
             </span>
           ))}
-          {amount && (
-            <span className='ms-auto shrink-0 text-text-strong-950'>
-              <CellValue column={amount} row={original} base={base} inLink={opens} />
-            </span>
-          )}
-        </span>
+        </>
       );
     const isMarked = depth !== null && tree!.mark === id;
     const mark = isMarked ? { ref: takeMark, 'data-marked': true } : {};

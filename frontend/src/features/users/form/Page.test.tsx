@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -334,6 +334,19 @@ describe('S1-09 User form', () => {
         name: 'ترك التغييرات',
       }),
     );
+    await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
+  });
+
+  it("the browser's back button asks before leaving a changed form (decision 93)", async () => {
+    api();
+    const router = open('/users/2/edit');
+    await screen.findByRole('heading', { level: 1, name: 'ليلى حداد' });
+    await type('الاسم', 'ليلى حداد الجديدة');
+    await act(() => router.navigate(-1));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('ترك التغييرات؟')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/users/2/edit');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ترك التغييرات' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
   });
 

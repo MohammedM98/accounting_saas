@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent, type ComponentProps, type FocusEvent } from 'react';
 import * as Input from '@/components/ui/input';
+import { westernDigits } from '@/lib/digits';
 import { formatMoney, type Money } from '@/lib/money';
 
 // MoneyInput (conventions C2 and C6, ui-prompts UI-4, rule R-09): an amount typed as text and given
@@ -30,8 +31,7 @@ const SIGNED = /^-?\d{0,14}(\.\d{0,4})?$/;
  * so a pasted "1.250,50" is never read as 1.2505.
  */
 function normalise(typed: string): string {
-  const text = typed
-    .replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) & 0xf))
+  const text = westernDigits(typed)
     .replace(/٫/g, '.')
     .replace(/\s/g, '');
   return /^-?\d{1,3}([,٬]\d{3})+(\.\d*)?$/.test(text) ? text.replace(/[,٬]/g, '') : text;

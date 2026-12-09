@@ -274,7 +274,7 @@ describe('S2-02 Account form', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
     expect(sent[0]!.body).toEqual({ parent_id: 5, type: 'asset', code: '1111', name_ar: 'بنك فلسطين', name_en: 'Bank of Palestine', is_group: false, normal_balance: 'debit', currency_id: 2 });
-    expect(await screen.findByText(/أُضيف الحساب\s*\S*بنك فلسطين/)).toBeInTheDocument();
+    expect(await screen.findByText(/^أُضيف الحساب\s*\S*بنك فلسطين/)).toBeInTheDocument();
     // "الأصول", "الأصول المتداولة" and "البنوك" are open, and the new row is marked and takes the focus.
     const table = await screen.findByRole('table', { name: 'شجرة الحسابات' });
     const row = (await within(table).findByText('بنك فلسطين')).closest('tr')!;
@@ -386,7 +386,7 @@ describe('S2-02 Account form', () => {
     await type('اسم الحساب', 'بنك القدس');
     fireEvent.click(screen.getAllByRole('button', { name: 'حفظ وإضافة آخر' })[0]!);
 
-    expect(await screen.findByText(/أُضيف الحساب\s*\S*بنك القدس/)).toBeInTheDocument();
+    expect(await screen.findByText(/^أُضيف الحساب\s*\S*بنك القدس/)).toBeInTheDocument();
     await waitFor(async () => expect(await input('رمز الحساب')).toHaveValue(''));
     expect(await input('اسم الحساب')).toHaveValue('');
     expect(await input('الحساب الأب')).toHaveValue('البنوك');
@@ -418,6 +418,20 @@ describe('S2-02 Account form', () => {
     await type('اسم الحساب', 'الصندوق الرئيسي');
     fireEvent.click(screen.getAllByRole('button', { name: 'إلغاء' })[0]!);
     await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
+  });
+
+  it('a link of the sidebar asks before leaving a changed form (decision 93)', async () => {
+    api();
+    const router = open('/accounts/3/edit');
+    await heading('1101 الصندوق الرئيسي');
+    await type('اسم الحساب', 'الصندوق');
+    fireEvent.click(screen.getAllByRole('link', { name: 'شجرة الحسابات' })[0]!);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('ترك التغييرات؟')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/accounts/3/edit');
+    expect(await input('اسم الحساب')).toHaveValue('الصندوق');
   });
 
   it("another company's account answers 404: the page of S1-14", async () => {
