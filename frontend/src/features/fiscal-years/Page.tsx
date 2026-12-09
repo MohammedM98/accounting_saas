@@ -72,95 +72,98 @@ export function FiscalYearsPage() {
     });
 
   return (
-    <ListPage
-      header={
-        <PageHeader
-          title={t('fiscalYears.list.title')}
-          mainAction={
-            manage
-              ? {
-                  label: t('fiscalYears.list.new'),
-                  icon: RiAddLine,
-                  onClick: () => setCreating(true),
-                  // The dialog opens on the server's proposal (meta.next_year), so not before the list answers.
-                  disabled: !years.data,
-                }
-              : undefined
-          }
-        />
-      }
-      toolbar={
-        !none && (
-          <FilterBar
-            fields={[
-              {
-                kind: 'select',
-                name: 'status',
-                label: 'fiscalYears.list.status',
-                options: [
-                  { value: 'open', label: 'status.year.open' },
-                  { value: 'closed', label: 'status.year.closed' },
-                ],
-              },
-            ]}
-          />
-        )
-      }
-      table={
-        <div className='flex flex-col gap-4'>
-          <DataTable<FiscalYear>
-            caption='fiscalYears.list.caption'
-            columns={COLUMNS}
-            source={SOURCE}
-            defaultSort='-start_date'
-            urlFilters
-            selected={id ?? null}
-            onRowOpen={choose}
-            empty={
-              none
+    <>
+      <ListPage
+        header={
+          <PageHeader
+            title={t('fiscalYears.list.title')}
+            mainAction={
+              manage
                 ? {
-                    text: 'fiscalYears.list.empty',
-                    action: manage && (
-                      <Button.Root variant='neutral' mode='stroke' size='small' onClick={() => setCreating(true)}>
-                        <Button.Icon as={RiAddLine} />
-                        {t('fiscalYears.list.new')}
-                      </Button.Root>
-                    ),
-                  }
-                : { text: 'fiscalYears.list.emptyFiltered' }
-            }
-          />
-          {can('users.manage') && (
-            <LinkButton.Root variant='primary' size='medium' asChild className='self-start'>
-              <Link to='/users'>
-                {t('fiscalYears.list.next')}
-                {/* Forward in a right-to-left page. */}
-                <LinkButton.Icon as={RiArrowLeftSLine} aria-hidden />
-              </Link>
-            </LinkButton.Root>
-          )}
-          {creating && years.data && <YearDialog next={years.data.meta.next_year} onCreated={choose} onClose={() => setCreating(false)} />}
-        </div>
-      }
-      side={
-        none ? undefined : (
-          <PeriodsPane
-            year={chosen}
-            loading={id !== undefined && years.isPending}
-            failed={
-              id !== undefined && years.isError
-                ? {
-                    retry: () => void years.refetch(),
-                    retrying: years.isFetching,
+                    label: t('fiscalYears.list.new'),
+                    icon: RiAddLine,
+                    onClick: () => setCreating(true),
+                    // The dialog opens on the server's proposal (meta.next_year), so not before the list answers.
+                    disabled: !years.data,
                   }
                 : undefined
             }
-            manage={manage}
-            lock={can('periods.lock')}
           />
-        )
-      }
-      phonePane={id === undefined ? 'table' : 'side'}
-    />
+        }
+        toolbar={
+          !none && (
+            <FilterBar
+              fields={[
+                {
+                  kind: 'select',
+                  name: 'status',
+                  label: 'fiscalYears.list.status',
+                  options: [
+                    { value: 'open', label: 'status.year.open' },
+                    { value: 'closed', label: 'status.year.closed' },
+                  ],
+                },
+              ]}
+            />
+          )
+        }
+        table={
+          <div className='flex flex-col gap-4'>
+            <DataTable<FiscalYear>
+              caption='fiscalYears.list.caption'
+              columns={COLUMNS}
+              source={SOURCE}
+              defaultSort='-start_date'
+              urlFilters
+              selected={id ?? null}
+              onRowOpen={choose}
+              empty={
+                none
+                  ? {
+                      text: 'fiscalYears.list.empty',
+                      action: manage && (
+                        <Button.Root variant='neutral' mode='stroke' size='small' onClick={() => setCreating(true)}>
+                          <Button.Icon as={RiAddLine} />
+                          {t('fiscalYears.list.new')}
+                        </Button.Root>
+                      ),
+                    }
+                  : { text: 'fiscalYears.list.emptyFiltered' }
+              }
+            />
+            {can('users.manage') && (
+              <LinkButton.Root variant='primary' size='medium' asChild className='self-start'>
+                <Link to='/users'>
+                  {t('fiscalYears.list.next')}
+                  {/* Forward in a right-to-left page. */}
+                  <LinkButton.Icon as={RiArrowLeftSLine} aria-hidden />
+                </Link>
+              </LinkButton.Root>
+            )}
+          </div>
+        }
+        side={
+          none ? undefined : (
+            <PeriodsPane
+              year={chosen}
+              loading={id !== undefined && years.isPending}
+              failed={
+                id !== undefined && years.isError
+                  ? {
+                      retry: () => void years.refetch(),
+                      retrying: years.isFetching,
+                    }
+                  : undefined
+              }
+              manage={manage}
+              lock={can('periods.lock')}
+            />
+          )
+        }
+        phonePane={id === undefined ? 'table' : 'side'}
+      />
+      {/* Outside the list, which moves when the first year brings the end pane. */}
+      {creating && years.data && <YearDialog next={years.data.meta.next_year} onCreated={choose} onClose={() => setCreating(false)} />}
+    </>
   );
 }

@@ -178,6 +178,8 @@ describe('S2-04 Fiscal years and periods', () => {
 
     expect(await screen.findByText('أُنشئت السنة 2026 بفتراتها')).toBeInTheDocument();
     expect(sent).toEqual(['create 2026 2026-01-01 2026-12-31']);
+    // The dialog closes, though the first year brings the end pane and moves the list.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // The empty state's button is gone: the focus goes to the page's title, not to the body.
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'السنوات المالية والفترات' })).toHaveFocus());
     // The new year is selected, with its periods in the end pane.

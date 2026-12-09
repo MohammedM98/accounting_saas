@@ -60,13 +60,17 @@ export function FormDialog<Form extends FieldValues, Values>({
     if (refused[0]) form.setFocus(refused[0]);
   }, [busy, error, fields, form]);
 
-  const submit = form.handleSubmit((values) => {
-    save.mutate(values, {
-      onSuccess: (answer) => {
-        onSaved(answer);
-        onClose();
-      },
-    });
+  // Awaited rather than through mutate's own callbacks, which are dropped when the dialog is mounted again
+  // while it saves (S2-04's first year brings the end pane, which moves the list).
+  const submit = form.handleSubmit(async (values) => {
+    let answer: unknown;
+    try {
+      answer = await save.mutateAsync(values);
+    } catch {
+      return; // Shown from save.error, beside the fields or at the top.
+    }
+    onSaved(answer);
+    onClose();
   });
 
   const leave = () => {
