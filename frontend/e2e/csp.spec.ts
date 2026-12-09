@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { resetBackend } from './support/backend';
+import { emailOf, field, PASSWORD, register } from './support/page';
 
 // SB-10, PK-00-P5-01: the built app runs under the policy the web server sends. The policy is read
 // from the stack's nginx.conf (the same five headers as staging and the API, HeadersTest) and put on
@@ -54,4 +56,22 @@ test('SB-10 an open select locks the page behind it under the policy', async ({ 
   await expect(page.getByRole('listbox')).toBeVisible();
 
   expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
+});
+
+// Finding 1 of the whole-repo audit: the two-factor QR code of S1-07 is a data: image, so the policy
+// must let it load. Against the real backend (docs/tests.md section 8), on a fresh database.
+test.describe('against the backend', () => {
+  test.beforeAll(() => resetBackend());
+
+  test('SB-10 the two-factor setup screen shows its QR code under the policy', async ({ page }) => {
+    await register(page, emailOf('csp', 'owner'));
+    await page.goto('/account/two-factor');
+    await field(page, 'كلمة المرور الحالية').fill(PASSWORD);
+    await page.getByRole('button', { name: 'تفعيل التحقق الثنائي' }).click();
+    const qr = page.getByRole('img', { name: 'رمز QR لإعداد تطبيق المصادقة' });
+    await expect(qr).toBeVisible();
+
+    await expect.poll(() => qr.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    expect(await refused(page)).toEqual([]);
+  });
 });

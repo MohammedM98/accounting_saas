@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class UserService
 {
-    public function __construct(private readonly PlanLimits $limits, private readonly SessionTerminator $sessions, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly PlanLimits $limits, private readonly SessionTerminator $sessions, private readonly AuditLogger $audit, private readonly PasswordResetService $resets) {}
 
     /**
      * A page of the company's users. $namesOnly (audit.view without users.manage) searches the name alone.
@@ -75,6 +75,10 @@ final class UserService
             $this->lockBranch($user);
             $this->assertOwnerStays($user, $locked);
             $newPassword = $user->isDirty('password');
+            if ($user->isDirty(['email', 'password'])) {
+                // A link waiting was sent to the stored address: it ends, or it would outlive the change (SB-07).
+                $this->resets->forget($user->fresh() ?? $user);
+            }
             $user->save();
 
             if ($newPassword) {

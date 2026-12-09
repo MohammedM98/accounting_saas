@@ -10,11 +10,12 @@ use function Pest\Laravel\call;
 | allows only the app's own origin (the fonts are the app's own files, PK-00-P4-04). The one
 | exception is <style> elements written by the UI libraries (Radix Select and ScrollArea, the scroll
 | lock of every modal, react-aria): style-src-elem allows them inline; style attributes in markup
-| and every script stay 'self' only (PK-00-P5-01, frontend/e2e/csp.spec.ts).
+| and every script stay 'self' only (PK-00-P5-01, frontend/e2e/csp.spec.ts). Images also allow data:,
+| the two-factor QR code of S1-07 (finding 1 of docs/review/audit-pk00-pk04/report.md).
 */
 
 const POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; "
-    ."font-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+    ."font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 const HEADERS = [
     'Content-Security-Policy' => POLICY,

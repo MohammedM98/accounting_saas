@@ -38,7 +38,7 @@ final class StoreUserRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'string', 'email', 'max:191', new UniqueEmail($user?->id)],
+            'email' => ['required', 'string', 'ascii', 'email', 'max:191', new UniqueEmail($user?->id)],
             'phone' => ['nullable', 'string', 'max:30'],
             'role_id' => ['required', 'integer', TenantRules::exists('roles')],
             'branch_id' => ['nullable', 'integer', TenantRules::exists('branches')
