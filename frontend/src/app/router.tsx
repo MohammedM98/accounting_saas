@@ -4,7 +4,7 @@ import { createBrowserRouter, createMemoryRouter, useLocation, type RouteObject 
 import { isCurrent } from '@/components/shared/layout/sidebar';
 import { ErrorBoundary } from './errors/ErrorBoundary';
 import { ErrorPage } from './errors/ErrorPage';
-import { AppShell, GoHome, RequireAbility, type SwitchLists } from './layout/AppShell';
+import { AppShell, GoHome, RequireAbility } from './layout/AppShell';
 import { companyNavigation, platformNavigation } from './layout/navigation';
 import { ForgotPasswordPage } from '@/features/auth/forgot-password/Page';
 import { ResetPasswordPage } from '@/features/auth/reset-password/Page';
@@ -17,6 +17,7 @@ import { AccountsTreePage } from '@/features/accounts/tree/Page';
 import { AuditLogPage } from '@/features/audit-log/Page';
 import { BranchesPage } from '@/features/branches/Page';
 import { CurrenciesPage } from '@/features/currencies/Page';
+import { FiscalYearsPage } from '@/features/fiscal-years/Page';
 import { RolesPage } from '@/features/roles/Page';
 import { SettingsScreen } from '@/features/settings/Page';
 import { UserFormPage } from '@/features/users/form/Page';
@@ -119,7 +120,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/currencies': <CurrenciesPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage /> };
+const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage /> };
 // A screen whose tabs are routes of their own (S1-12).
 const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 
@@ -131,11 +132,8 @@ const companyRoutes: RouteObject[] = [
   element: <RequireAbility ability={ability}>{BUILT[path] ?? <Pending />}</RequireAbility>,
 }));
 
-/**
- * The routes. Each screen adds or fills its route here (ui-prompts 1.4). `lists` gives the year
- * switch its list until PK-04 serves it; the shell reads the branches itself.
- */
-export function createRoutes(lists?: SwitchLists): RouteObject[] {
+/** The routes. Each screen adds or fills its route here (ui-prompts 1.4). */
+export function createRoutes(): RouteObject[] {
   return [
     // The public pages of S1-01 to S1-05, outside the shell. A 401 lands on S1-01.
     { path: '/login', element: <LoginPage /> },
@@ -144,7 +142,7 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
     { path: '/reset-password', element: <ResetPasswordPage /> },
     { path: '/two-factor', element: <TwoFactorPage /> },
     {
-      element: <AppShell lists={lists} />,
+      element: <AppShell />,
       // The shell itself failed: the variant on a plain page (S1-14).
       errorElement: <ErrorBoundary plain />,
       children: [
@@ -189,6 +187,15 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
               element: (
                 <RequireAbility ability='currencies.manage'>
                   <CurrenciesPage />
+                </RequireAbility>
+              ),
+            },
+            // S2-04's periods of one year: the end pane beside the list, or on a phone a page of its own.
+            {
+              path: '/fiscal-years/:id',
+              element: (
+                <RequireAbility ability='periods.manage'>
+                  <FiscalYearsPage />
                 </RequireAbility>
               ),
             },

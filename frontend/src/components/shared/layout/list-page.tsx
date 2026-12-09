@@ -40,8 +40,21 @@ export type ListPageProps = {
  * The heading of a pane (an h2 that names its `<section>` by `id`); on a phone, the back link to the
  * first pane (`onClick` in its place, such as a step back in history); its one action at the end.
  */
-export function PaneHeader({ id, title, back, action }: { id: string; title: string; back?: { to: string; label: string; onClick?: () => void }; action?: ReactNode }) {
-  return (
+export function PaneHeader({
+  id,
+  title,
+  back,
+  action,
+  details,
+}: {
+  id: string;
+  title: string;
+  back?: { to: string; label: string; onClick?: () => void };
+  action?: ReactNode;
+  /** A quiet line under the title: the record's dates, its state, a link (S2-04's year). */
+  details?: ReactNode;
+}) {
+  const header = (
     <div className='flex min-h-9 flex-wrap items-center gap-2'>
       {back && (
         <CompactButton.Root asChild variant='ghost' size='large' className='md:hidden'>
@@ -63,6 +76,13 @@ export function PaneHeader({ id, title, back, action }: { id: string; title: str
         <bdi>{title}</bdi>
       </h2>
       {action}
+    </div>
+  );
+  if (!details) return header;
+  return (
+    <div className='flex flex-col gap-2'>
+      {header}
+      <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>{details}</div>
     </div>
   );
 }

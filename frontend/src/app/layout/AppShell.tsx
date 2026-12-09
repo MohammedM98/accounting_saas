@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
-import { BranchYearSwitch, BranchYearSwitchSkeleton, readBranchYear, type BranchYear, type SwitchOption } from '@/components/shared/layout/branch-year-switch';
+import { BranchYearSwitch, BranchYearSwitchSkeleton, readBranchYear, type BranchYear } from '@/components/shared/layout/branch-year-switch';
 import { Sidebar, SidebarSkeleton, type SidebarSubscription } from '@/components/shared/layout/sidebar';
 import { TopBar, TopBarSkeleton } from '@/components/shared/layout/top-bar';
 import { UserMenu } from '@/components/shared/layout/user-menu';
@@ -13,6 +13,8 @@ import * as Drawer from '@/components/ui/drawer';
 import * as LinkButton from '@/components/ui/link-button';
 import { api, ApiError } from '@/lib/api';
 import { useActiveBranches } from '@/features/branches/api';
+import { useFiscalYears, type FiscalYear } from '@/features/fiscal-years/api';
+import { lastDays } from '@/lib/date';
 import { can, holds, useMe, type Ability, type Me } from '@/lib/permissions';
 import { ErrorPage } from '../errors/ErrorPage';
 import { Content, Ground, Panel, SignOutFailed, useSignOut } from './frame';
@@ -23,9 +25,6 @@ import { navigationFor } from './navigation';
 // top bar, the banners and the page. It reads `GET /api/v1/me` (mocked by MSW until PK-01 serves it).
 
 const TWO_FACTOR = '/account/two-factor';
-
-/** The year switch's list, absent until PK-04 serves the years; the shell reads the branches itself (S1-11). */
-export type SwitchLists = { years?: SwitchOption[] };
 
 /** The defaults the shell's switches set for every list, report and new document (S1-06 part 2). */
 export type ShellDefaults = BranchYear & { filters: Record<string, string> };
@@ -38,12 +37,16 @@ export function useShellDefaults(): ShellDefaults {
 }
 
 // One value per choice, so a page reading it re-renders only when the branch or year changes.
-// The year's date range joins `filters` when the year list carries its dates (PK-04).
-function DefaultsProvider({ branchId, yearId, children }: BranchYear & { children: ReactNode }) {
-  const value = useMemo<ShellDefaults>(
-    () => ({ branchId, yearId, filters: branchId === null ? {} : ({ 'filter[branch_id]': String(branchId) } as Record<string, string>) }),
-    [branchId, yearId],
-  );
+// Every list opens filtered by the branch and dated within the year (S1-06 part 2, conventions C4).
+function DefaultsProvider({ branchId, yearId, year, children }: BranchYear & { year: FiscalYear | undefined; children: ReactNode }) {
+  const from = year?.start_date;
+  const to = year?.end_date;
+  const value = useMemo<ShellDefaults>(() => {
+    const filters: Record<string, string> = {};
+    if (branchId !== null) filters['filter[branch_id]'] = String(branchId);
+    if (from && to) Object.assign(filters, { 'filter[date_from]': from, 'filter[date_to]': to });
+    return { branchId, yearId, filters };
+  }, [branchId, yearId, from, to]);
   return <ShellDefaultsContext.Provider value={value}>{children}</ShellDefaultsContext.Provider>;
 }
 
@@ -139,6 +142,13 @@ function Banners({ me, signOutFailed }: { me: Me; signOutFailed: boolean }) {
   );
 }
 
+/** The year that contains today in the company's time zone, else the latest open year (S1-06 part 2); the list is newest first. */
+function defaultYear(years: FiscalYear[] | undefined, timezone: string | undefined): number | null {
+  if (!years || !timezone) return null;
+  const today = lastDays(1, timezone).to;
+  return (years.find((y) => y.start_date <= today && today <= y.end_date) ?? years.find((y) => y.status === 'open'))?.id ?? null;
+}
+
 function subscriptionCard(me: Me): SidebarSubscription | null {
   if (me.read_only) return { kind: 'read_only' };
   if (me.subscription?.status === 'trial' && me.subscription.trial_days_left !== null) {
@@ -158,7 +168,7 @@ function ShellSkeleton() {
   );
 }
 
-export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
+export function AppShell() {
   const { t } = useTranslation();
   const { data: me, error, refetch, isFetching } = useMe();
   const location = useLocation();
@@ -173,6 +183,9 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
   // requires two-factor of a user who has none (S1-06 part 4), never the platform owner's.
   const blocked = me ? me.require_two_factor && !me.user.two_factor_enabled : true;
   const branches = useActiveBranches(Boolean(me && !me.user.is_platform_owner && !blocked));
+  // The years of the year switch, newest first; hidden while the company has none (PK-00 point 3).
+  const fiscalYears = useFiscalYears(Boolean(me && !me.user.is_platform_owner && !blocked));
+  const yearList = fiscalYears.data?.data.length ? fiscalYears.data.data : undefined;
 
   // The drawer closes when a link in it moves to another page.
   const [drawerPath, setDrawerPath] = useState(location.pathname);
@@ -212,10 +225,9 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
   const switchProps = {
     userId: me.user.id,
     branches: company ? branches.data : undefined,
-    years: company ? lists.years : undefined,
+    years: company ? yearList : undefined,
     defaultBranchId: me.user.branch_id,
-    // The year that contains today, else the latest open year: worked out when the years carry dates (PK-04).
-    defaultYearId: null,
+    defaultYearId: defaultYear(yearList, me.company?.timezone),
   };
   // A picked branch that has left the list since (switched off on S1-11) gives way to the stored choice, checked again.
   const pickedBranch = picked?.choice.branchId;
@@ -230,7 +242,7 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
     hasSwitches ? (
       <BranchYearSwitch key={switchKey} {...switchProps} onChange={onSwitch} className={className} />
     ) : (
-      company && branches.isLoading && <BranchYearSwitchSkeleton withYear={Boolean(switchProps.years)} />
+      company && (branches.isLoading || fiscalYears.isLoading) && <BranchYearSwitchSkeleton withYear={fiscalYears.isLoading} />
     );
 
   const sidebar = {
@@ -280,7 +292,7 @@ export function AppShell({ lists = {} }: { lists?: SwitchLists }) {
         />
         <Banners me={me} signOutFailed={signOut.isError} />
         <Content>
-          <DefaultsProvider branchId={choice.branchId} yearId={choice.yearId}>
+          <DefaultsProvider branchId={choice.branchId} yearId={choice.yearId} year={yearList?.find((y) => y.id === choice.yearId)}>
             <Outlet />
           </DefaultsProvider>
         </Content>

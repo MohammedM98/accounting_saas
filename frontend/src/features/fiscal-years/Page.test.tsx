@@ -64,7 +64,7 @@ const periodsOf = (y: Year, locked = 0): Period[] => {
     start_date: `${calendar}-${pad(index + 1)}-01`,
     end_date: `${calendar}-${pad(index + 1)}-${LAST_DAY[index]}`,
     status: index < locked ? 'locked' : 'open',
-    locked_at: index < locked ? `${calendar}-${pad(index + 2)}-03T09:15:00.000000Z` : null,
+    locked_at: index < locked ? `${calendar}-${pad(index + 1)}-28T09:15:00.000000Z` : null,
     locked_by: index < locked ? { id: 1, name: 'سامر خليل' } : null,
     drafts_count: 0,
   }));
@@ -180,7 +180,7 @@ describe('S2-04 Fiscal years and periods', () => {
     expect(sent).toEqual(['create 2026 2026-01-01 2026-12-31']);
     // The new year is selected, with its periods in the end pane.
     await waitFor(() => expect(router.state.location.pathname).toBe('/fiscal-years/10'));
-    expect(await yearRow('2026')).toHaveAttribute('aria-selected', 'true');
+    await waitFor(async () => expect(await yearRow('2026')).toHaveAttribute('aria-selected', 'true'));
     await periodRow('كانون الثاني 2026');
     const rows = bodyRows(await periodTable());
     expect(rows.map((row) => within(row).getAllByRole('cell')[1]?.textContent)).toEqual(MONTHS.map((month) => `${month} 2026`));
@@ -211,7 +211,11 @@ describe('S2-04 Fiscal years and periods', () => {
     // The server's refusal stays in the dialog; nothing changes on the screen.
     expect(await within(confirm).findByText(ORDER)).toBeInTheDocument();
     expect(sent).toEqual(['lock شباط 2026']);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(within(await periodRow('شباط 2026')).getByText('مفتوحة')).toBeInTheDocument();
+    // The list was read again: January shows open, as the server has it.
+    await waitFor(async () => expect(within(await periodRow('كانون الثاني 2026')).getByText('مفتوحة')).toBeInTheDocument());
   });
 
   it('Given January to March are locked, when February is unlocked, then it is refused with `period_lock_order`; when March is unlocked, it opens', async () => {

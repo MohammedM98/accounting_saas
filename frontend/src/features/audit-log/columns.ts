@@ -18,6 +18,9 @@ const RECORD_SCREENS: Record<string, { ability: Ability; to: (id: number) => str
   currencies: { ability: 'currencies.manage', to: () => '/currencies' },
   // S2-03 (decision 81): the rate's currency is in the row's values, the screen lists every currency.
   exchange_rates: { ability: 'currencies.manage', to: () => '/currencies' },
+  // S2-04 (decision 81): a year opens with its periods; a period's year is in no column of the row.
+  fiscal_years: { ability: 'periods.manage', to: (id) => `/fiscal-years/${id}` },
+  periods: { ability: 'periods.manage', to: () => '/fiscal-years' },
   journal_entries: { ability: 'journal.view', to: (id) => `/journal-entries/${id}` },
 };
 
