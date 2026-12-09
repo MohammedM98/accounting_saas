@@ -163,6 +163,10 @@ function LeaveGuard() {
   const blocker = useBlocker(true);
   // The dialog also reports itself closed after "ترك التغييرات": only "إلغاء", Escape and the close button stay.
   const leaving = useRef(false);
+  // A move let through may keep the form on screen (a new address of the same page): the next one asks afresh.
+  useEffect(() => {
+    if (blocker.state === 'blocked') leaving.current = false;
+  }, [blocker.state]);
   useEffect(() => {
     // preventDefault asks in current browsers; returnValue in the older ones still in use.
     const ask = (event: BeforeUnloadEvent) => {

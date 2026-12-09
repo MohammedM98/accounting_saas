@@ -257,6 +257,39 @@ describe('the page foundations', () => {
     expect(unload()).toBe(false);
   });
 
+  it('the guard asks again after a move it let through that kept the form on screen (a new address of the same page)', async () => {
+    function Guarded() {
+      const [changed, setChanged] = useState(false);
+      return (
+        <FormPage header={<h1>الإعدادات</h1>} leaveGuard={changed} onSubmit={() => {}}>
+          <input aria-label='الاسم' onChange={() => setChanged(true)} />
+          <Link to='/settings?tab=numbering'>الترقيم</Link>
+          <Link to='/users'>المستخدمون</Link>
+        </FormPage>
+      );
+    }
+    const router = createMemoryRouter([
+      { path: '/settings', element: <Guarded /> },
+      { path: '/users', element: <h1>القائمة</h1> },
+    ], { initialEntries: ['/settings'] });
+    render(
+      <Providers>
+        <RouterProvider router={router} />
+      </Providers>,
+    );
+    fireEvent.change(screen.getByLabelText('الاسم'), { target: { value: 'سلمى' } });
+    fireEvent.click(screen.getByRole('link', { name: 'الترقيم' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'ترك التغييرات' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=numbering'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    // Still changed, still on screen: the next move asks, and "إلغاء" closes the question.
+    fireEvent.click(screen.getByRole('link', { name: 'المستخدمون' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(router.state.location.pathname).toBe('/settings');
+  });
+
   it('the form page has one main action', () => {
     const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
     const { container } = render(
