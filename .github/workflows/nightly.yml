@@ -23,8 +23,8 @@ jobs:
         options: --health-cmd="redis-cli ping" --health-interval=5s --health-retries=20
     env: { DB_CONNECTION: mysql, DB_HOST: 127.0.0.1, DB_PORT: 3306, DB_DATABASE: accounting_test, DB_USERNAME: root, DB_PASSWORD: root, REDIS_HOST: 127.0.0.1 }
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with: { php-version: "8.3", extensions: "bcmath, intl, mbstring, pdo_mysql, redis, zip", coverage: none }
       - working-directory: backend
         run: |

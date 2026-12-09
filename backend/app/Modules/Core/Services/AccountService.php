@@ -14,7 +14,7 @@ use SensitiveParameter;
  */
 final class AccountService
 {
-    public function __construct(private readonly SessionTerminator $sessions, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly SessionTerminator $sessions, private readonly AuditLogger $audit, private readonly PasswordResetService $resets) {}
 
     /** @param  array{name: string, phone?: ?string}  $data */
     public function updateProfile(User $user, array $data): User
@@ -46,6 +46,7 @@ final class AccountService
             $user->forceFill(['password' => $password]); // hashed by the model's cast
             User::forSignIn()->whereKey($user->id)->update(['password' => $user->getAuthPassword()]);
             $this->audit->securityEvent('updated', $user, ['action' => 'password_changed']);
+            $this->resets->forget($user); // a link sent before no longer works
 
             $current = SessionTerminator::currentId();
             $current !== null ? $this->sessions->endOthers($user, $current) : $this->sessions->endAll($user);

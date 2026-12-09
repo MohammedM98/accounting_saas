@@ -52,6 +52,7 @@ final class RegistrationService
         // Signed in through the cookie session (a client that is not the frontend has none to keep).
         Auth::guard('web')->login($owner);
         if (request()->hasSession()) {
+            request()->session()->forget(SignInService::PENDING); // another user's waiting two-factor sign-in, as SignInService does
             request()->session()->regenerate();
         }
 

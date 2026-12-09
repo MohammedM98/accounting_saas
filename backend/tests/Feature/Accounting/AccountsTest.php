@@ -156,6 +156,26 @@ it('V-02 refuses a parent that is final, of another type, or a child', function 
         ->and(inCo($owner, fn () => Account::query()->count()))->toBe(52);
 });
 
+it('a tree deeper than level 255 is refused with invalid_parent, not a 500', function () {
+    $owner = company();
+    $group11 = acc($owner, '11');
+    inCo($owner, fn () => Account::query()->whereKey($group11->id)->update(['level' => 255]));
+
+    // A child under a group at the last level the column holds (finding 8 of the audit).
+    refusedWith(send($owner, 'POST', '/api/v1/accounts', form(['code' => '1199', 'type' => 'asset', 'parent_id' => $group11->id])),
+        'invalid_parent', ['parent_id']);
+
+    // A move whose subtree would pass it.
+    inCo($owner, fn () => Account::query()->whereKey($group11->id)->update(['level' => 254]));
+    $top = send($owner, 'POST', '/api/v1/accounts', form(['code' => '7', 'type' => 'asset', 'is_group' => true]))->assertCreated()->json('data.id');
+    $leaf = send($owner, 'POST', '/api/v1/accounts', form(['code' => '7001', 'type' => 'asset', 'parent_id' => $top]))->assertCreated()->json('data.id');
+    refusedWith(send($owner, 'PUT', "/api/v1/accounts/{$top}", form(['code' => '7', 'type' => 'asset', 'is_group' => true, 'parent_id' => $group11->id])),
+        'invalid_parent', ['parent_id']);
+
+    expect(inCo($owner, fn () => Account::query()->whereKey([$top, $leaf])->orderBy('id')->pluck('level', 'id')->all()))->toBe([$top => 1, $leaf => 2])
+        ->and(acc($owner, '7')->parent_id)->toBeNull();
+});
+
 it('refuses a revenue account limited to USD', function () {
     $owner = company();
 
