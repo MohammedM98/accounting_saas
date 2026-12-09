@@ -49,13 +49,14 @@ final class PasswordResetService
     public function deliver(string $email, int $askedAt): void
     {
         $email = Str::lower($email);
-        $changedAt = Cache::get(self::CHANGED.$email);
-        if ($askedAt <= (is_int($changedAt) ? $changedAt : 0) || $askedAt <= now()->subMinutes(self::expire())->getTimestampMs()) {
-            return;
-        }
-        // Under the user's row lock, so two jobs for one email write the token row one after the other.
-        DB::transaction(function () use ($email): void {
+        // Under the user's row lock, so two jobs for one email write the token row one after the other,
+        // and a password change, which writes its mark under that lock, is either seen here or comes after.
+        DB::transaction(function () use ($email, $askedAt): void {
             $user = User::forSignIn()->where('email', $email)->where('is_active', true)->lockForUpdate()->first();
+            $changedAt = Cache::get(self::CHANGED.$email); // Redis hands the number back as a string
+            if ($askedAt <= (is_numeric($changedAt) ? (int) $changedAt : 0) || $askedAt <= now()->subMinutes(self::expire())->getTimestampMs()) {
+                return;
+            }
             if ($user !== null) {
                 $user->notify(new ResetPassword($this->tokens()->create($user)));
             }

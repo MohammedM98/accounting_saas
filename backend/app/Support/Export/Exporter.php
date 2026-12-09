@@ -131,7 +131,7 @@ final class Exporter
     private static function killGroup(?int $leader): void
     {
         if ($leader !== null && $leader > 1) {
-            @posix_kill(-$leader, 9); // SIGKILL, without needing pcntl for the constant
+            posix_kill(-$leader, 9); // SIGKILL; ESRCH when the group is already gone
         }
     }
 

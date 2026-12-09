@@ -13,6 +13,7 @@ use Illuminate\Hashing\HashManager;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -397,4 +398,21 @@ it('a reset job that waited in the queue longer than a link lives is not sent', 
     app()->call([$job, 'handle']);
 
     expect(tokenRows())->toBe(0)->and(sentMail())->toHaveCount(0);
+});
+
+it('a reset link asked for before the password change is not sent when the cache is Redis, as on the server', function () {
+    config(['cache.default' => 'redis']); // Redis hands a number back as a string
+    $sami = sami();
+    $job = new SendPasswordResetLink('sami@alamal.ps');
+    travel(1)->seconds();
+
+    try {
+        app(AccountService::class)->changePassword(stored($sami), 'Own-Pass-2026');
+        travel(1)->seconds();
+        app()->call([$job, 'handle']);
+
+        expect(tokenRows())->toBe(0)->and(sentMail())->toHaveCount(0);
+    } finally {
+        Cache::store('redis')->forget('password-changed|sami@alamal.ps');
+    }
 });

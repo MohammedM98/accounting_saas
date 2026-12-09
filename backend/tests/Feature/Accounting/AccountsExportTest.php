@@ -264,6 +264,9 @@ it('a PDF export is limited to 5 a minute per user, with the Arabic 429; Excel a
         ->assertExactJson(['message' => __('errors.too_many_attempts', [], 'ar'), 'code' => 'too_many_attempts']);
 
     export($owner, 'format=xlsx')->assertOk();
+    // The format the controller reads, from a JSON body too, is the one the limiter counts.
+    Auth::forgetGuards();
+    actingAs($owner, 'web')->json('GET', '/api/v1/accounts/export', ['format' => 'pdf'])->assertStatus(429);
     export($viewer, 'format=pdf')->assertOk();
 });
 

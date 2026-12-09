@@ -44,7 +44,7 @@ final class RateLimitServiceProvider extends ServiceProvider
         });
         // A PDF export starts a whole Chromium: 5 a minute per user (owner point 24 (a) of PK-04-P3-04).
         // An Excel export of the same route stays under the api limiter alone.
-        RateLimiter::for('pdf-export', fn (Request $request) => $request->query('format') === 'pdf'
+        RateLimiter::for('pdf-export', fn (Request $request) => $request->input('format') === 'pdf' // where validation reads it, a JSON body included
             ? Limit::perMinute(5)->by('user|'.($request->user()?->getAuthIdentifier() ?? $request->ip()))
             : Limit::none());
     }
