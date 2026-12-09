@@ -19,7 +19,7 @@ beforeEach(fn () => TestRoutes::amounts());
 afterEach(fn () => TestRoutes::drop());
 
 it('R-09 refuses 1e3 and 10.12345 with invalid_amount', function (mixed $amount) {
-    $message = 'المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية';
+    $message = 'المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية، ولا أكثر من خانات عملته';
 
     postJson('api/v1/test/amounts', ['amount' => $amount])->assertStatus(422)->assertExactJson([
         'message' => $message, 'code' => Amount::CODE, 'errors' => ['amount' => [$message]],
