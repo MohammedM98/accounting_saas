@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Route;
 // An {account} is read inside the company; the platform owner gets 403 (the binding is in AppServiceProvider).
 Route::get('accounts', [AccountController::class, 'index']);
 // The whole chart as a file (screens S1, point 2), on accounts.view.
-Route::get('accounts/export', [AccountExportController::class, 'export']);
+Route::get('accounts/export', [AccountExportController::class, 'export'])->middleware('throttle:pdf-export');
 Route::get('accounts/{account}', [AccountController::class, 'show'])->whereNumber('account');
 Route::post('accounts', [AccountController::class, 'store']);
 Route::put('accounts/{account}', [AccountController::class, 'update'])->whereNumber('account');

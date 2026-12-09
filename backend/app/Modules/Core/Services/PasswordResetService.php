@@ -10,6 +10,7 @@ use App\Support\Exceptions\ApiException;
 use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Auth\Passwords\TokenRepositoryInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -23,6 +24,9 @@ use SensitiveParameter;
  */
 final class PasswordResetService
 {
+    /** The cache key, before the email, of the time its password last changed. */
+    private const CHANGED = 'password-changed|';
+
     /** The hash a token is checked against when the email has no link, so every reset checks one hash. */
     private static ?string $unknown = null;
 
@@ -37,12 +41,21 @@ final class PasswordResetService
         SendPasswordResetLink::dispatch(Str::lower($email));
     }
 
-    /** Run by SendPasswordResetLink: a known active user gets a new token, which replaces an earlier one, and the email. */
-    public function deliver(string $email): void
+    /**
+     * Run by SendPasswordResetLink: a known active user gets a new token, which replaces an earlier one,
+     * and the email. Not when the link was asked for ($askedAt, in milliseconds) before the password last
+     * changed (forget), nor longer ago than a link lives, when that mark may have expired.
+     */
+    public function deliver(string $email, int $askedAt): void
     {
+        $email = Str::lower($email);
+        $changedAt = Cache::get(self::CHANGED.$email);
+        if ($askedAt <= (is_int($changedAt) ? $changedAt : 0) || $askedAt <= now()->subMinutes(self::expire())->getTimestampMs()) {
+            return;
+        }
         // Under the user's row lock, so two jobs for one email write the token row one after the other.
         DB::transaction(function () use ($email): void {
-            $user = User::forSignIn()->where('email', Str::lower($email))->where('is_active', true)->lockForUpdate()->first();
+            $user = User::forSignIn()->where('email', $email)->where('is_active', true)->lockForUpdate()->first();
             if ($user !== null) {
                 $user->notify(new ResetPassword($this->tokens()->create($user)));
             }
@@ -64,13 +77,13 @@ final class PasswordResetService
             // Exactly one hash check whatever is missing (user, row, or the right token), so the time of a
             // refusal does not say whether the email has an account or a pending link.
             $matches = Hash::check($token, is_string($row?->token) ? $row->token : self::$unknown ??= Hash::make(Str::random(40)));
-            $fresh = $row !== null && Carbon::parse($row->created_at)->addMinutes((int) config('auth.passwords.users.expire'))->isFuture();
+            $fresh = $row !== null && Carbon::parse($row->created_at)->addMinutes(self::expire())->isFuture();
             if ($user === null || ! $user->is_active || ! $matches || ! $fresh) {
                 return false;
             }
 
             User::forSignIn()->whereKey($user->id)->update(['password' => Hash::make($password), 'failed_login_count' => 0, 'locked_until' => null]);
-            $this->tokens()->delete($user);
+            $this->forget($user);
             $this->sessions->endAll($user);
             $this->audit->securityEvent('updated', $user, ['action' => 'password_reset']);
 
@@ -81,10 +94,21 @@ final class PasswordResetService
         }
     }
 
-    /** Ends a link waiting for $user: a password changed another way leaves no working link behind (SB-07). */
+    /**
+     * Ends a link waiting for $user, and one asked for until now whose job has not run yet: a password
+     * changed leaves no working link behind (SB-07). The mark lives as long as a link, the age past
+     * which deliver() writes none anyway.
+     */
     public function forget(User $user): void
     {
         $this->tokens()->delete($user);
+        Cache::put(self::CHANGED.Str::lower($user->email), now()->getTimestampMs(), now()->addMinutes(self::expire()));
+    }
+
+    /** How long a link lives, in minutes (config/auth.php). */
+    private static function expire(): int
+    {
+        return (int) config('auth.passwords.users.expire');
     }
 
     private function tokens(): TokenRepositoryInterface

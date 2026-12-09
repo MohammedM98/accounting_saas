@@ -14,6 +14,7 @@ use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Writer\XLSX\Entity\SheetView;
+use OpenSpout\Writer\XLSX\Options;
 use OpenSpout\Writer\XLSX\Writer;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -23,7 +24,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * The file answers of the program (screens S1, point 2: an export answers a file, not JSON;
  * docs/packages/PK-04.md section 1, decisions 80 and 84).
  *
- * Excel through openspout, streamed, right to left, every cell a StringCell: openspout would read a
+ * Excel through openspout, written whole to a temporary folder, then answered as a stream, right to
+ * left, every cell a StringCell: openspout would read a
  * string that starts with = as a formula, and an amount stays the text of its four decimals, never a
  * float. A PDF is a Blade view that extends print/layout, written to a temporary folder and printed by
  * headless Chromium called directly, the folder deleted whether the print succeeds or not. The page
@@ -55,15 +57,25 @@ final class Exporter
      */
     public function xlsx(string $name, array $headers, iterable $rows): StreamedResponse
     {
-        return new StreamedResponse(function () use ($headers, $rows): void {
-            $writer = new Writer;
-            $writer->openToFile('php://output');
+        // Written whole before the answer, in a folder of its own that also holds openspout's working
+        // files: a failure midway is an error answer and leaves no partial file (AUDIT-FX-02).
+        $folder = self::folder();
+        try {
+            $writer = new Writer(new Options(tempFolder: $folder));
+            $writer->openToFile("{$folder}/file.xlsx");
             $writer->getCurrentSheet()->setSheetView(new SheetView(rightToLeft: true, freezeRow: 2));
             $writer->addRow(self::row($headers, (new Style)->withFontBold(true)));
             foreach ($rows as $cells) {
                 $writer->addRow(self::row($cells));
             }
             $writer->close();
+            $xlsx = (string) file_get_contents("{$folder}/file.xlsx");
+        } finally {
+            File::deleteDirectory($folder);
+        }
+
+        return new StreamedResponse(function () use ($xlsx): void {
+            echo $xlsx;
         }, 200, $this->download($name, 'xlsx', self::XLSX));
     }
 
@@ -81,13 +93,20 @@ final class Exporter
             throw new InvalidArgumentException("No view {$view} to print.");
         }
         $html = $views->make($view, $this->frame() + $data)->render(); // the frame's values win over the caller's
-        $folder = sys_get_temp_dir().'/export-'.Str::random(40);
-        File::makeDirectory($folder, 0700);
+        $folder = self::folder();
         try {
             File::put("{$folder}/page.html", $html);
-            $result = Process::timeout((int) config('export.timeout'))
+            // Chromium leads a process group of its own (setsid), killed whole once the print ends, so a
+            // print stopped at the time limit leaves none of its helper processes behind (AUDIT-FX-02).
+            $process = Process::timeout((int) config('export.timeout'))
                 ->env(['HOME' => $folder, 'XDG_CONFIG_HOME' => $folder, 'XDG_CACHE_HOME' => $folder])
-                ->run($this->chromium($folder));
+                ->start(['setsid', ...$this->chromium($folder)]);
+            $leader = $process->id(); // read now: a stopped process has no id
+            try {
+                $result = $process->wait();
+            } finally {
+                self::killGroup($leader);
+            }
             $pdf = is_file("{$folder}/page.pdf") ? (string) file_get_contents("{$folder}/page.pdf") : '';
             if (! $result->successful() || ! str_starts_with($pdf, '%PDF-')) {
                 throw new RuntimeException("Chromium could not print the PDF (exit {$result->exitCode()}): ".Str::limit($result->errorOutput(), 2000));
@@ -97,6 +116,23 @@ final class Exporter
         }
 
         return new Response($pdf, 200, $this->download($name, 'pdf', 'application/pdf'));
+    }
+
+    /** A fresh temporary folder only this process can read. */
+    private static function folder(): string
+    {
+        $folder = sys_get_temp_dir().'/export-'.Str::random(40);
+        File::makeDirectory($folder, 0700);
+
+        return $folder;
+    }
+
+    /** Kills what is left of the process group $leader leads; none left is fine. */
+    private static function killGroup(?int $leader): void
+    {
+        if ($leader !== null && $leader > 1) {
+            @posix_kill(-$leader, 9); // SIGKILL, without needing pcntl for the constant
+        }
     }
 
     /**

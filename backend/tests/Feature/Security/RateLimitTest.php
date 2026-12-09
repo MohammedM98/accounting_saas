@@ -145,6 +145,7 @@ const OWN_LIMITER = [
     'POST /api/v1/reset-password' => 'forgot-password',
     'POST /api/v1/two-factor-challenge' => 'two-factor',
     'POST /api/v1/me/two-factor/confirm' => 'two-factor',
+    'GET /api/v1/accounts/export' => 'pdf-export',
 ];
 
 /**

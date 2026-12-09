@@ -350,3 +350,51 @@ it('a reset link stops working after an owner changes the user\'s email, so a ne
     refusedToken(reset($link['token'], $link['email']));
     expect(tokenRows())->toBe(0);
 });
+
+// AUDIT-FX-02: a link asked for before a password change is not written when its job runs after it.
+
+it('a reset link asked for before the password is changed in My account is not sent when its job runs after the change', function () {
+    $sami = sami();
+    $job = new SendPasswordResetLink('sami@alamal.ps'); // asked for now, still waiting in the queue
+    travel(1)->seconds();
+
+    app(AccountService::class)->changePassword(stored($sami), 'Own-Pass-2026');
+    travel(1)->seconds();
+    app()->call([$job, 'handle']);
+
+    expect(tokenRows())->toBe(0)->and(sentMail())->toHaveCount(0);
+});
+
+it('a reset link asked for before the password is reset by an earlier link is not sent when its job runs after the reset', function () {
+    sami();
+    forgot('sami@alamal.ps')->assertOk();
+    $link = lastLink();
+    $job = new SendPasswordResetLink('sami@alamal.ps');
+    travel(1)->seconds();
+
+    reset($link['token'], $link['email'])->assertOk();
+    travel(1)->seconds();
+    app()->call([$job, 'handle']);
+
+    expect(tokenRows())->toBe(0)->and(sentMail())->toHaveCount(1);
+});
+
+it('a reset link asked for after the password change is still sent', function () {
+    $sami = sami();
+    app(AccountService::class)->changePassword(stored($sami), 'Own-Pass-2026');
+    travel(1)->seconds();
+
+    forgot('sami@alamal.ps')->assertOk();
+
+    expect(tokenRows())->toBe(1)->and(sentMail())->toHaveCount(1);
+});
+
+it('a reset job that waited in the queue longer than a link lives is not sent', function () {
+    sami();
+    $job = new SendPasswordResetLink('sami@alamal.ps');
+    travel((int) config('auth.passwords.users.expire') + 1)->minutes();
+
+    app()->call([$job, 'handle']);
+
+    expect(tokenRows())->toBe(0)->and(sentMail())->toHaveCount(0);
+});

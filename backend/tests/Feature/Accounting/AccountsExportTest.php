@@ -10,6 +10,7 @@ use App\Support\Export\Exporter;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\View;
@@ -17,6 +18,7 @@ use Illuminate\Testing\TestResponse;
 use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Reader\XLSX\Reader;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\PdfText;
 
@@ -197,7 +199,7 @@ it('exports a PDF whose text holds the Arabic names', function () {
 });
 
 it('the PDF page loads nothing from the network (a host name and an IP address)', function () {
-    $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error) ?: throw new \RuntimeException((string) $error);
+    $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error) ?: throw new RuntimeException((string) $error);
     $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
     View::addNamespace('fixtures', base_path('tests/Fixtures/views'));
     $owner = company();
@@ -246,4 +248,63 @@ it('a viewer may export', function () {
     export($owner, 'format=csv')->assertUnprocessable()->assertJson(['code' => 'validation_failed'])->assertJsonValidationErrors('format');
     export($owner, '')->assertUnprocessable()->assertJsonValidationErrors('format');
     export($owner, 'format=xlsx&filter[type]=cash')->assertUnprocessable()->assertJsonValidationErrors('filter.type');
+});
+
+// AUDIT-FX-02: owner point 24 (a), (b) and (d) of PK-04-P3-04.
+
+it('a PDF export is limited to 5 a minute per user, with the Arabic 429; Excel and another user are not counted', function () {
+    config(['export.chromium' => base_path('tests/Fixtures/bin/chromium-prints')]);
+    $owner = company();
+    $viewer = member($owner, 'viewer');
+
+    for ($i = 0; $i < 5; $i++) {
+        export($owner, 'format=pdf')->assertOk();
+    }
+    export($owner, 'format=pdf')->assertStatus(429)->assertHeader('Retry-After')
+        ->assertExactJson(['message' => __('errors.too_many_attempts', [], 'ar'), 'code' => 'too_many_attempts']);
+
+    export($owner, 'format=xlsx')->assertOk();
+    export($viewer, 'format=pdf')->assertOk();
+});
+
+it('a Chromium that passes the time limit leaves no helper process behind', function () {
+    $pids = (string) tempnam(sys_get_temp_dir(), 'pids');
+    putenv("EXPORT_TEST_PIDS={$pids}");
+    $_SERVER['EXPORT_TEST_PIDS'] = $pids; // Symfony's Process passes on what both getenv() and $_SERVER hold
+    config(['export.chromium' => base_path('tests/Fixtures/bin/chromium-hangs'), 'export.timeout' => 1]);
+    $owner = company();
+    $alive = function (int $pid): bool {
+        $stat = @file_get_contents("/proc/{$pid}/stat");
+
+        return is_string($stat) && preg_match('/^\d+ \(.*\) Z /', $stat) !== 1; // a zombie has ended
+    };
+
+    try {
+        expect(fn () => inCompanyOf($owner, fn () => app(Exporter::class)->pdf('print.accounts', ['title' => 'ش', 'headers' => [], 'rows' => []], 'ش')))
+            ->toThrow(ProcessTimedOutException::class);
+        $helper = (int) trim((string) file_get_contents($pids));
+        expect($helper)->toBeGreaterThan(0);
+        usleep(200_000);
+        expect($alive($helper))->toBeFalse();
+    } finally {
+        putenv('EXPORT_TEST_PIDS');
+        unset($_SERVER['EXPORT_TEST_PIDS']);
+        foreach (array_filter(array_map('intval', file($pids) ?: [])) as $pid) {
+            @posix_kill($pid, SIGKILL);
+        }
+        @unlink($pids);
+    }
+});
+
+it('an Excel file that fails midway answers an error and leaves no partial file', function () {
+    $before = scandir(sys_get_temp_dir());
+    $rows = (function () {
+        yield ['1', 'الأصول'];
+        throw new RuntimeException('The rows could not be read.');
+    })();
+
+    $build = fn () => TestResponse::fromBaseResponse(inCompanyOf(company(), fn () => app(Exporter::class)->xlsx('test', ['الرمز', 'الاسم'], $rows)))->streamedContent();
+
+    expect($build)->toThrow(RuntimeException::class, 'The rows could not be read.')
+        ->and(array_values(array_diff((array) scandir(sys_get_temp_dir()), (array) $before)))->toBe([]);
 });
