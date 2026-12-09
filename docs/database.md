@@ -1044,7 +1044,7 @@ Registration creates these rows in one transaction. Each package adds its part t
 | PK-03 | Default settings |
 | PK-04 | The default chart of accounts with the system accounts of conventions C7 (reviewed by the accountant in week 4) |
 | PK-06 | The tax `VAT16` at 16% on `vat_output` and `vat_input`, set as `default_sales_tax_id` and `default_purchase_tax_id` |
-| PK-10 | A `trial` subscription on the default plan |
+| PK-10 | The registration plan `starter` is inserted by a migration, not seeded (decision 96); the demo company gets a yearly paid (`active`) period on it |
 
 The owner creates the first fiscal year in flow F2; it is not seeded. Creating it creates its 12 periods and its `document_sequences` rows.
 

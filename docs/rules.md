@@ -393,10 +393,10 @@ Package: PK-02 (email is PK-01's; the plan limits are added in PK-10)
 
 ### V-33 A read-only company
 
-Statement: When the current subscription is `expired` or `suspended`, the company can sign in and read, but every write is refused, except the subscription routes, data export, and the user's own account security: the password, two-factor and sessions routes (`/api/v1/me/password`, `/api/v1/me/two-factor`, `/api/v1/me/sessions`), because security must not depend on paying (owner's decision 3).
-Enforced in: middleware (on every `POST`, `PUT`, `PATCH` and `DELETE` route under `/api/v1`, except the subscription routes, sign-out, export and the user's own password, two-factor and sessions routes, it reads the current subscription row).
+Statement: When the current subscription is `expired` or `suspended`, or a `trial` or paid period is past its end before the hourly job marks it, the company can sign in and read, but every write is refused, for every role, except the subscription routes, data export, the e-mail verification resend (`POST /api/v1/email/verification-notification`), and the user's own account security: the password, two-factor and sessions routes (`/api/v1/me/password`, `/api/v1/me/two-factor`, `/api/v1/me/sessions`), because security must not depend on paying (owner's decision 3).
+Enforced in: middleware (on every `POST`, `PUT`, `PATCH` and `DELETE` route under `/api/v1`, except the subscription routes, sign-out, export, the verification resend and the user's own password, two-factor and sessions routes, it reads the current subscription row, before any ability check).
 Error: 423 `company_read_only`.
-Test: `backend/tests/Feature/Platform/SubscriptionTest.php` › `V-33 makes an expired company read-only`: expires the subscription, then for every write route expects 423, and for `GET` routes, export, the subscription routes and the user's own password, two-factor and sessions routes expects success.
+Test: `backend/tests/Feature/Platform/SubscriptionTest.php` › `V-33 makes an expired company read-only`: expires the subscription, then for every write route expects 423, and for `GET` routes, export, the subscription routes, the verification resend and the user's own password, two-factor and sessions routes expects success.
 Package: PK-10
 
 ### V-34 Imported opening balances
