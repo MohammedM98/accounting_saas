@@ -29,7 +29,7 @@ show "assertions removed" "$(grep -E '^[^:]+: -.*(expect\(|->assert|assert[A-Z]|
 show "skips, todos and onlys added" "$(grep -E '^[^:]+: \+.*(->skip[A-Za-z]*\(|->todo\(|->only\(\)|\btodo\(|\.skip(If)?\(|\.runIf\(|\.only\(|\.fixme\(|\.fails?\(|\bx(it|describe|test)\(|markTestSkipped|markTestIncomplete)' <<<"$diff" || true)"
 show "timeouts removed or added" "$({ grep -iE '^[^:]+: -.*timeout' <<<"$removed"; grep -iE '^[^:]+: \+.*timeout' <<<"$diff"; } || true)"
 show "test files deleted or renamed away" "$(git diff --name-only --no-renames --diff-filter=D "${range[@]}" -- "${paths[@]}" | grep -E "$tests" || true)"
-show "check, CI and lint config changed" "$(git diff --name-only "${range[@]}" -- scripts .github/workflows .gitleaks.toml \
+show "check, CI, lint and test-support files changed" "$(git diff --name-only "${range[@]}" -- scripts .github/workflows .gitleaks.toml \
   backend/phpstan.neon backend/pint.json backend/phpunit.xml backend/tests/Pest.php backend/tests/TestCase.php backend/tests/Support frontend/src/test \
   frontend/package.json frontend/eslint.config.js frontend/eslint-rules 'frontend/tsconfig*.json' frontend/playwright.config.ts frontend/vite.config.ts)"
 if [ "$found" = 0 ]; then echo "test-guard: no removed assertion, skip, timeout change or deleted test file"; fi

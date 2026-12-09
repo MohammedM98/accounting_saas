@@ -15,9 +15,12 @@ test('example review: S2-01 and S2-03', async ({ page }, info) => {
 
   await page.goto('/accounts');
   await expect(page.getByRole('heading', { level: 1, name: 'شجرة الحسابات' })).toBeVisible();
+  // Wait for the data itself, or the shot shows the loading skeleton.
+  await expect(page.getByText('الأصول', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await shoot(page, info, 'accounts');
 
   await page.goto('/currencies');
-  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'العملات وأسعار الصرف' })).toBeVisible();
+  await expect(page.getByText('USD', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await shoot(page, info, 'currencies');
 });

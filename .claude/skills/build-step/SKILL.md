@@ -48,7 +48,7 @@ Use `ponytail`. The inner loop is the step's own tests and the files around them
 3. Run `/code-review` on the change, then `/ponytail-review`, each in a `general-purpose` subagent given the diff against `origin/claude/epic-goodall-vxb26a` (`origin/HEAD`). Fix what they find, then run `./scripts/check.sh` again.
 4. A step that touches a screen also gets:
    - the `ui-ux-pro-max` pre-delivery checklist, and an `unslop` audit after reading its `references/rtl.md`;
-   - screenshots against the real backend: write `frontend/e2e-review/<step code>.review.ts` (copy `example.review.ts`: register, open the screen, `shoot()` each state the screen part names), then run `scripts/review-shots.sh <step code>`. It takes 1280 and 390, light and dark, into `docs/review/<step code>/`, reduced to 64 colours. Open and look at every image before writing about it; fix what they show (sideways scroll, clipped text, wrong direction, contrast) and take them again. Commit the images and the `.review.ts` file.
+   - screenshots against the real backend: write `frontend/e2e-review/<step code>.review.ts` (copy `example.review.ts`: keep its `beforeAll`, register, open the screen, wait for its data, then `shoot()` each state the screen part names), then run `scripts/review-shots.sh <step code>`. It takes 1280 and 390, light and dark, into `docs/review/<step code>/`, reduced to 64 colours. Open and look at every image before writing about it; fix what they show (sideways scroll, clipped text, wrong direction, contrast) and take them again. Commit the images and the `.review.ts` file.
 5. A package's last step also gets `/security-review`.
 
 ### Report
