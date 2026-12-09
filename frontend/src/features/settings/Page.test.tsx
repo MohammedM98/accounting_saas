@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
 import type { Me } from '@/lib/permissions';
@@ -22,11 +22,13 @@ beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {};
 });
 
+afterEach(() => localStorage.clear());
+
 type Answer = typeof settingsAnswer.data;
 type Body = { company?: Partial<Answer['company']>; settings?: Partial<Answer['settings']> };
 
 /** The settings API, and `/me` following the stored `require_two_factor`, as `MeResource` reads it. */
-function api({ locked = false, who = 'owner' as MeAnswer, twoFactor = true, sequences = sequencesAnswer.data as unknown[] } = {}) {
+function api({ locked = false, who = 'owner' as MeAnswer, twoFactor = true, sequences = sequencesAnswer.data as unknown[], years = [] as { id: number; name: string }[] } = {}) {
   const state: { answer: Answer; who: MeAnswer; twoFactor: boolean; locked: boolean } = {
     answer: { ...settingsAnswer.data, settings: { ...settingsAnswer.data.settings }, base_currency_locked: locked },
     who,
@@ -45,6 +47,13 @@ function api({ locked = false, who = 'owner' as MeAnswer, twoFactor = true, sequ
       if (!meAnswers[state.who].data.abilities.includes('settings.manage')) return HttpResponse.json({ message: 'لا تملك صلاحية هذا الإجراء', code: 'forbidden' }, { status: 403 });
       return HttpResponse.json({ data: { ...state.answer, base_currency_locked: state.locked } });
     }),
+    // The fiscal years of the shell's switch and of the numbering tab's select (PK-04-P4-04), newest first.
+    http.get('*/api/v1/fiscal-years', () =>
+      HttpResponse.json({
+        data: years.map(({ id, name }) => ({ id, name, start_date: `${name}-01-01`, end_date: `${name}-12-31`, status: 'open', closed_at: null, closed_by: null, closing_entry: null })),
+        meta: { page: 1, per_page: 100, total: years.length, next_year: { name: '', start_date: '', end_date: '' } },
+      }),
+    ),
     http.get('*/api/v1/document-sequences', ({ request }) => {
       sent.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ data: sequences });
@@ -160,8 +169,12 @@ describe('S1-12 Company settings', () => {
     state.twoFactor = false;
     const router = open('/journal-entries');
     await waitFor(() => expect(router.state.location.pathname).toBe('/account/two-factor'));
+    // Shown, not only routed: a navigation started while the redirect is still rendering lands on the
+    // same redirect, which does not run again (it was lost about once in 20 runs on a busy machine).
+    await screen.findByRole('tablist', { name: 'أقسام حسابي' });
     act(() => void router.navigate('/settings'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/account/two-factor'));
+    expect(await screen.findByRole('tablist', { name: 'أقسام حسابي' })).toBeInTheDocument();
   });
 
   it('Given an accountant, when they open /settings, then the 403 page shows (refused)', async () => {
@@ -172,8 +185,9 @@ describe('S1-12 Company settings', () => {
     expect(sent).toEqual([]);
   });
 
-  it('the numbering tab lists the seven series of the year that contains today, read-only', async () => {
-    const { sent } = api();
+  it("the numbering tab lists the seven series of the shell's year, read-only, and its select reads another year", async () => {
+    localStorage.setItem(`shell.year.${meAnswers.owner.data.user.id}`, '3');
+    const { sent } = api({ years: [{ id: 4, name: '2027' }, { id: 3, name: '2026' }] });
     open('/settings/numbering');
     const table = await screen.findByRole('table', { name: 'ترقيم المستندات' });
     await within(table).findByText('SI-2026-00125');
@@ -192,17 +206,24 @@ describe('S1-12 Company settings', () => {
     expect(within(rows[1]!).getByText('125')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('SI-2026-00125').closest('[dir=ltr]')).not.toBeNull();
     expect(screen.getByText('تُعطى الأرقام عند الترحيل أو الاعتماد فقط، بلا فجوات')).toBeInTheDocument();
-    // Read-only (screens S1, point 14): no "حفظ", no year select until PK-04-P4-04 (decision 76).
+    // Read-only (screens S1, point 14): no "حفظ". The year select opens on the shell's year (decision 76).
     expect(screen.queryByRole('button', { name: 'حفظ' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('tabpanel')).queryByRole('combobox')).not.toBeInTheDocument();
-    const asked = new URL(sent.find((call) => call.url.includes('document-sequences'))!.url);
-    expect(asked.searchParams.has('filter[series]')).toBe(false);
+    const select = within(screen.getByRole('tabpanel')).getByRole('combobox', { name: 'السنة المالية' });
+    expect(select).toHaveTextContent('2026');
+    const series = () => sent.filter((call) => call.url.includes('document-sequences')).map((call) => new URL(call.url).searchParams.get('filter[series]'));
+    expect(series()).toEqual(['2026']);
+    fireEvent.keyDown(select, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: '2027' }));
+    await waitFor(() => expect(series()).toEqual(['2026', '2027']));
   });
 
   it('the numbering tab before the first fiscal year says so, with the link to the fiscal years', async () => {
-    api({ sequences: [] });
+    const { sent } = api({ sequences: [] });
     open('/settings/numbering');
     expect(await screen.findByText('تظهر الأرقام بعد إنشاء أول سنة مالية')).toBeInTheDocument();
+    // No year to choose: no select, and the server answers the year that contains today (decision 71).
+    expect(within(screen.getByRole('tabpanel')).queryByRole('combobox')).not.toBeInTheDocument();
+    expect(sent.filter((call) => call.url.includes('document-sequences')).map((call) => new URL(call.url).searchParams.has('filter[series]'))).toEqual([false]);
     expect(screen.getByRole('link', { name: 'السنوات المالية' })).toHaveAttribute('href', '/fiscal-years');
   });
 

@@ -123,7 +123,8 @@ function open(path = '/accounts') {
   return router;
 }
 
-const table = () => screen.findByRole('table', { name: 'شجرة الحسابات' });
+// The first wait covers the app's cold start (lazy route, /me, the shell's lists), which can pass 1 s on a busy runner.
+const table = () => screen.findByRole('table', { name: 'شجرة الحسابات' }, { timeout: 5000 });
 const bodyRows = (t: HTMLElement) => within(t).getAllByRole('row').filter((row) => row.closest('tbody'));
 const rowOf = async (name: string) => {
   const t = await table();

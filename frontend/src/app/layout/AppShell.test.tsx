@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
@@ -5,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
 import { navigation as fullPage } from '@/lib/api';
+import { lastDays } from '@/lib/date';
 import { can, type Me } from '@/lib/permissions';
 import { meAnswers, type MeAnswer } from '@/test/mocks/me';
 import { server } from '@/test/setup';
@@ -185,7 +187,7 @@ describe('the app shell', () => {
 
     expect(screen.getByTestId('filter')).toHaveTextContent('{"filter[branch_id]":"2"}');
     expect(screen.getByTestId('new-entry')).toHaveTextContent('2');
-    // The year switch stays hidden: PK-04 serves the years.
+    // The year switch stays hidden while the company has no fiscal year (the default mock).
     expect(screen.queryByRole('combobox', { name: 'السنة المالية' })).not.toBeInTheDocument();
   });
 
@@ -211,9 +213,116 @@ describe('the app shell', () => {
     expect(branch).toHaveTextContent('رام الله');
     fireEvent.keyDown(branch, { key: 'Enter' });
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['كل الفروع', 'الفرع الرئيسي', 'رام الله']);
-    // One read of the active branches (decision 74); the year switch waits for PK-04.
+    // One read of the active branches (decision 74); no year switch before the first fiscal year.
     expect(reads).toEqual([`?${new URLSearchParams({ 'filter[is_active]': '1', per_page: '100', sort: 'name' })}`]);
     expect(screen.queryByRole('combobox', { name: 'السنة المالية' })).not.toBeInTheDocument();
+  });
+
+  it('the year switch lists the years, newest first', async () => {
+    as('accountant');
+    const today = lastDays(1, 'Asia/Hebron').to;
+    const calendar = Number(today.slice(0, 4));
+    const year = (id: number, at: number, status: 'open' | 'closed') => ({
+      id,
+      name: String(at),
+      start_date: `${at}-01-01`,
+      end_date: `${at}-12-31`,
+      status,
+      closed_at: null,
+      closed_by: null,
+      closing_entry: null,
+    });
+    const reads: URLSearchParams[] = [];
+    server.use(
+      http.get('*/api/v1/fiscal-years', ({ request }) => {
+        reads.push(new URL(request.url).searchParams);
+        // As the server sorts them by default (-start_date): next year first, though today is in this one.
+        const data = [year(4, calendar + 1, 'open'), year(3, calendar, 'open'), year(2, calendar - 1, 'closed')];
+        return HttpResponse.json({ data, meta: { page: 1, per_page: 100, total: 3, next_year: { name: '', start_date: '', end_date: '' } } });
+      }),
+    );
+    function Defaults() {
+      return <output data-testid='filter'>{JSON.stringify(useShellDefaults())}</output>;
+    }
+    open('/journal-entries', [{ element: <AppShell />, children: [{ path: '/journal-entries', element: <Defaults /> }] }]);
+
+    // The year that contains today is the default (S1-06 part 2), and every list opens dated within it.
+    const select = await screen.findByRole('combobox', { name: 'السنة المالية' });
+    expect(select).toHaveTextContent(String(calendar));
+    const defaults = () => JSON.parse(screen.getByTestId('filter').textContent!) as { yearId: number; filters: Record<string, string> };
+    expect(defaults().yearId).toBe(3);
+    expect(defaults().filters).toMatchObject({ 'filter[date_from]': `${calendar}-01-01`, 'filter[date_to]': `${calendar}-12-31` });
+    fireEvent.keyDown(select, { key: 'Enter' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([String(calendar + 1), String(calendar), String(calendar - 1)]);
+    fireEvent.click(screen.getByRole('option', { name: String(calendar - 1) }));
+    expect(defaults().yearId).toBe(2);
+    expect(defaults().filters).toMatchObject({ 'filter[date_from]': `${calendar - 1}-01-01`, 'filter[date_to]': `${calendar - 1}-12-31` });
+    // One read of the years, all of them on one page.
+    expect(reads.map((q) => q.get('per_page'))).toEqual(['100']);
+  });
+
+  it('the switch waits for the years when the branches answer first', async () => {
+    as('accountant');
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const year = { id: 3, name: '2026', start_date: '2026-01-01', end_date: '2026-12-31', status: 'open', closed_at: null, closed_by: null, closing_entry: null };
+    server.use(
+      http.get('*/api/v1/fiscal-years', async () => {
+        await answered;
+        return HttpResponse.json({ data: [year], meta: { page: 1, per_page: 100, total: 1, next_year: { name: '', start_date: '', end_date: '' } } });
+      }),
+    );
+    open('/dashboard');
+    await sidebar();
+    // The branches have answered (the default mock); the branch select still waits for the years.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('combobox', { name: 'الفرع' })).toBeNull();
+    answer();
+    expect(await screen.findByRole('combobox', { name: 'الفرع' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'السنة المالية' })).toHaveTextContent('2026');
+  });
+
+  it('a picked year that is deleted since gives way to the default year', async () => {
+    as('accountant');
+    const today = lastDays(1, 'Asia/Hebron').to;
+    const calendar = Number(today.slice(0, 4));
+    const year = (id: number, at: number) => ({ id, name: String(at), start_date: `${at}-01-01`, end_date: `${at}-12-31`, status: 'open', closed_at: null, closed_by: null, closing_entry: null });
+    let data = [year(4, calendar + 1), year(3, calendar)];
+    server.use(http.get('*/api/v1/fiscal-years', () => HttpResponse.json({ data, meta: { page: 1, per_page: 100, total: data.length, next_year: { name: '', start_date: '', end_date: '' } } })));
+    function Defaults() {
+      const queryClient = useQueryClient();
+      return (
+        <main>
+          <output data-testid='year'>{String(useShellDefaults().yearId)}</output>
+          <button type='button' onClick={() => void queryClient.invalidateQueries({ queryKey: ['fiscal-years'] })}>
+            read again
+          </button>
+        </main>
+      );
+    }
+    open('/journal-entries', [{ element: <AppShell />, children: [{ path: '/journal-entries', element: <Defaults /> }] }]);
+
+    const select = await screen.findByRole('combobox', { name: 'السنة المالية' });
+    fireEvent.keyDown(select, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: String(calendar + 1) }));
+    expect(screen.getByTestId('year')).toHaveTextContent('4');
+    // The next year is deleted on S2-04: the switch and the defaults both go back to this year.
+    data = [year(3, calendar)];
+    fireEvent.click(screen.getByRole('button', { name: 'read again' }));
+    await waitFor(() => expect(screen.getByTestId('year')).toHaveTextContent('3'));
+    expect(screen.getByRole('combobox', { name: 'السنة المالية' })).toHaveTextContent(String(calendar));
+  });
+
+  it('with no year containing today, the year switch opens on the latest open year', async () => {
+    as('accountant');
+    const year = (id: number, at: number, status: 'open' | 'closed') => ({ id, name: String(at), start_date: `${at}-01-01`, end_date: `${at}-12-31`, status, closed_at: null, closed_by: null, closing_entry: null });
+    server.use(
+      http.get('*/api/v1/fiscal-years', () =>
+        HttpResponse.json({ data: [year(9, 1999, 'closed'), year(8, 1998, 'open'), year(7, 1997, 'open')], meta: { page: 1, per_page: 100, total: 3, next_year: { name: '', start_date: '', end_date: '' } } }),
+      ),
+    );
+    open('/dashboard');
+    expect(await screen.findByRole('combobox', { name: 'السنة المالية' })).toHaveTextContent('1998');
   });
 
   it("a user whose own branch was switched off starts on all branches, not on the missing one", async () => {

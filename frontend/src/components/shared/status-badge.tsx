@@ -1,3 +1,4 @@
+import { RiLockLine } from '@remixicon/react';
 import { useTranslation } from 'react-i18next';
 import * as Badge from '@/components/ui/status-badge';
 
@@ -28,11 +29,13 @@ export const STATUS_STATES = {
 export type StatusKind = keyof typeof STATUS_STATES;
 export type StatusState<K extends StatusKind> = (typeof STATUS_STATES)[K][number];
 
-type Meaning = 'done' | 'waiting' | 'problem' | 'quiet' | 'draft' | 'label';
+type Meaning = 'done' | 'waiting' | 'problem' | 'quiet' | 'locked' | 'draft' | 'label';
 
 // What each state means to the person reading the list: done (green), waiting on money or a step
 // (amber), a problem to act on (red), finished with nothing to do (grey), not yet final (outlined);
-// a label is no state at all (a group account), outlined with no dot, so it never reads as "معطَّل".
+// a label is no state at all (a group account), outlined with no dot, so it never reads as "معطَّل";
+// locked (a locked period, a closed year) is the grey of `faded` with a lock in place of the dot, so it
+// never reads as "معطَّل" either (ui-prompts: `locked` is an alias of `faded`).
 const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   draft: 'draft',
   posted: 'done',
@@ -49,8 +52,8 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   cleared: 'done',
   returned: 'problem',
   open: 'done',
-  locked: 'quiet',
-  closed: 'quiet',
+  locked: 'locked',
+  closed: 'locked',
   trial: 'waiting',
   active: 'done',
   expired: 'problem',
@@ -78,6 +81,7 @@ const LOOK = {
   waiting: { variant: 'light', status: 'pending' },
   problem: { variant: 'light', status: 'failed' },
   quiet: { variant: 'light', status: 'disabled' },
+  locked: { variant: 'light', status: 'disabled' },
   draft: { variant: 'stroke', status: 'disabled' },
   label: { variant: 'stroke', status: 'disabled' },
 } as const;
@@ -98,7 +102,7 @@ export function StatusBadge({ kind, state, overdue = false }: StatusBadgeProps) 
   const meaning: Meaning = kind === 'audit_event' ? (state === 'login_failed' ? 'problem' : 'quiet') : MEANING[state];
   const badge = (
     <Badge.Root {...LOOK[meaning]}>
-      {meaning !== 'label' && <Badge.Dot />}
+      {meaning === 'locked' ? <Badge.Icon as={RiLockLine} aria-hidden /> : meaning !== 'label' && <Badge.Dot />}
       {t(`status.${kind}.${state}`)}
     </Badge.Root>
   );
