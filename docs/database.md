@@ -415,7 +415,7 @@ A row is one currency a company uses. Registration seeds ILS (the base currency,
 | `name_ar` | varchar(50) | no | | |
 | `name_en` | varchar(50) | no | | |
 | `symbol` | varchar(10) | no | | |
-| `decimal_places` | tinyint unsigned | no | 2 | A document line in this currency is rounded to it (conventions C2). Storage always has 4 places |
+| `decimal_places` | tinyint unsigned | no | 2 | A calculated document line in this currency is rounded to it, and a typed amount may not have more places (conventions C2, decision 95). Storage always has 4 places |
 | `is_base` | bool | no | 0 | |
 | `base_marker` | tinyint | yes | generated | `IF(is_base, 1, NULL)` stored. Allows only one base currency |
 | `is_active` | bool | no | 1 | The base currency cannot be switched off |

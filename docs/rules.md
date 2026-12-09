@@ -69,9 +69,9 @@ Package: PK-07 (PK-08 adds vouchers and cheques, PK-05 the year close, PK-11 the
 
 ### R-05 Posting only to final, active accounts
 
-Statement: A booked line is always on an account that is a final account (`is_group = 0`), active, and of the entry's company; never on a group account.
-Enforced in: PostingService (checks every line's account when posting); database constraint (the composite foreign key `(tenant_id, account_id)` refuses another company's account).
-Error: 422 `account_not_postable`, with the field lines.n.account_id.
+Statement: A booked line is always on an account that is a final account (`is_group = 0`), active, and of the entry's company; never on a group account. One exception: a reversing entry copies the original's lines, so an account switched off after the original was posted stays on its reversal (V-03 keeps the account final; `PK-05-P1-01`, for the accountant in week 7).
+Enforced in: PostingService (checks every line's account when posting, except a reversal's copied lines); database constraint (the composite foreign key `(tenant_id, account_id)` refuses another company's account).
+Error: 422 `account_not_postable` (a group account), `account_inactive` (a switched-off account, V-04), with the field lines.n.account_id.
 Test: `backend/tests/Rules/R05Test.php`: posts a line on a group account, on a switched-off account, and on an account id of another company (the API answers 422 from the company-scoped `exists` rule, and a raw insert is refused by the composite foreign key; no line is ever posted); approves an invoice whose line account became a group after the draft was saved.
 Package: PK-05
 
@@ -162,7 +162,7 @@ Package: PK-05 (it needs `journal_lines`; PK-04 builds the account form without 
 ### V-04 An inactive account accepts no new line
 
 Statement: A switched-off account cannot be chosen on a new or edited draft line, invoice line, tax, cash account, partner or voucher; lines posted before it was switched off stay.
-Enforced in: Form Request of every form that names an account (the account must be active); R-05 refuses it again at posting.
+Enforced in: Form Request of every form that names an account (the account must be active); R-05 refuses it again at posting with the same code.
 Error: 422 `account_inactive`, field of the account.
 Test: `backend/tests/Feature/Accounting/JournalEntriesTest.php` › `V-04 refuses an inactive account on a draft line`: switches an account off and saves a draft line, an invoice line and a voucher counter account on it.
 Package: PK-05
@@ -185,7 +185,7 @@ Package: PK-04
 
 ### V-07 A year closes only when it is ready
 
-Statement: A fiscal year closes only when all its periods are locked and its trial balance balances; closing posts the closing entry of section 4 and sets `status`, `closed_at`, `closed_by` and `closing_entry_id` in one transaction, and a closed year does not reopen in version 1.
+Statement: A fiscal year closes only when all its periods are locked, its trial balance balances and every earlier year of the company is closed (`PK-05-P1-01`); closing posts the closing entry of section 4 and sets `status`, `closed_at`, `closed_by` and `closing_entry_id` in one transaction, and a closed year does not reopen in version 1.
 Enforced in: the year-close service (checks the periods and the trial balance under a lock on the year, then calls PostingService with `type = 'closing'`).
 Error: 409 `year_close_blocked`.
 Test: `FiscalYearsTest.php` › `V-07 closes only a fully locked, balanced year`: closes with one open period (refused); closes a ready year and checks revenue and expense accounts are zero for the year and `retained_earnings` took the difference; closes it again (refused).
@@ -194,7 +194,7 @@ Package: PK-05
 ### V-08 Exchange rates
 
 Statement: A rate is above zero, there is at most one per currency and date, no rate is stored for the base currency, and the base currency always counts at rate 1.
-Enforced in: Form Request (`rate > 0`, the currency is not the base currency, unique per currency and date); database constraint (check `rate > 0`, unique `(tenant_id, currency_id, rate_date)`); PostingService (sets rate 1 on every base-currency line, whatever was sent).
+Enforced in: Form Request (`rate > 0`, the currency is not the base currency, unique per currency and date; a journal line's foreign rate above zero, the rate of a base-currency line not checked because it becomes 1); database constraint (check `rate > 0`, unique `(tenant_id, currency_id, rate_date)`); PostingService (sets rate 1 on every base-currency line, whatever was sent).
 Error: 422 `rate_invalid`, field rate or currency_id; 422 `rate_date_taken`, field rate_date.
 Test: `backend/tests/Feature/Accounting/ExchangeRatesTest.php` › `V-08 refuses zero, duplicate and base-currency rates`: sends `0`, `-1`, two rates for USD on one date, and a rate for ILS; posts an ILS line with rate `2` and checks it was stored with rate 1.
 Package: PK-04
@@ -912,7 +912,7 @@ Every `code` the API returns with 409, 422 or 423, the rule behind it, and the A
 | `fiscal_year_overlap` | 422 | V-05 | السنة المالية تتداخل مع سنة موجودة |
 | `fiscal_year_invalid_range` | 422 | V-05 | السنة المالية تبدأ أول الشهر وتنتهي آخره ولا تزيد على 12 شهراً |
 | `period_lock_order` | 409 | V-06 | تُقفل الفترات بالترتيب، ولا يُفتح إلا آخر فترة مقفلة |
-| `year_close_blocked` | 409 | V-07 | لا يمكن إقفال السنة: يجب إقفال كل فتراتها وتوازن ميزان المراجعة |
+| `year_close_blocked` | 409 | V-07 | لا يمكن إقفال السنة: يجب إقفال كل فتراتها وتوازن ميزان المراجعة، وإقفال السنوات التي قبلها |
 | `rate_invalid` | 422 | V-08 | سعر الصرف يجب أن يكون أكبر من صفر، ولا يُدخل سعر لعملة الأساس |
 | `rate_date_taken` | 422 | V-08 | يوجد سعر لهذه العملة في هذا التاريخ |
 | `base_currency_locked` | 409 | V-09 | لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد |
