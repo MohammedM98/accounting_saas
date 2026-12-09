@@ -58,7 +58,7 @@ Nine files in `src/components/shared/layout/`, built in UI-3B. Every screen sits
 | --- | --- | --- |
 | `AuthPage` | Product name; one centred card on the page ground with title, form, the link under it | Public forms |
 | `ListPage` | `PageHeader`; toolbar (`FilterBar`, "عرض الإحصاءات", export, the one main action); statistics strip; `DataTable` with its bulk bar; pager | Lists; lists with a dialog form; two-pane and master-detail lists (two `DataTable`s side by side, the second one a page of its own on a phone); a read-only matrix |
-| `FormPage` | `PageHeader` with the main action; message area; sections in one column; bottom bar on a phone | Simple forms |
+| `FormPage` | `PageHeader` with the main action; message area; sections in one column; bottom bar on a phone; the unsaved-changes guard on every move inside the app and on closing the tab (decision 93) | Simple forms |
 | `DocumentFormPage` | `PageHeader` with state and the unsaved mark; message area; header fields in a grid; lines area (`LinesEditor`); `TotalsPanel` at the end side under the lines; attachments area; bottom bar on a phone with the totals fixed above it | Document forms with lines |
 | `DocumentViewPage` | `PageHeader` with state and the actions the API's `can` allows; banners; information grid; lines (`DataTable`); `TotalsPanel`; related sections; "السجل" link; print | Document views; detail pages with action dialogs |
 | `ReportPage` | `PageHeader` with print and export; report bar (filters and "عرض"); figure strip; `DataTable` with the API's totals row, no checkbox, no bulk bar; pager when the report pages | Reports |

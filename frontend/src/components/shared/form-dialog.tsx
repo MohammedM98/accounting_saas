@@ -7,11 +7,11 @@ import * as Button from '@/components/ui/button';
 import * as Modal from '@/components/ui/modal';
 import { ApiError } from '@/lib/api';
 
-// The dialog form of a list screen (ui-prompts 1.3: S2-03's currency and rate, S2-04's new year): the
+// The dialog form of a list screen (ui-prompts 1.3: S1-11's branch, S2-03's currency and rate, S2-04's new year): the
 // fields in one column, "حفظ" first and "إلغاء". A 422 whose fields are all here shows beside them, with
 // the focus on the first refused one; any other refusal at the top. The dialog stays open with what was
 // typed. Enter in a field saves; Escape, the close button and "إلغاء" close it, asking first when a
-// field changed, and never while it saves; a click outside never drops what was typed. On a phone it
+// field changed (decision 93), and never while it saves; a click outside never drops what was typed. On a phone it
 // takes the whole screen. It has no trigger: the focus goes back to what opened it, else `returnFocus`.
 
 export type FormDialogProps<Form extends FieldValues, Values> = {
@@ -124,9 +124,9 @@ export function FormDialog<Form extends FieldValues, Values>({
       <ConfirmDialog
         open={leaving}
         onOpenChange={setLeaving}
-        title={t('users.form.leaveTitle')}
-        body={t('users.form.leaveBody')}
-        confirmLabel={t('users.form.leave')}
+        title={t('leaveGuard.title')}
+        body={t('leaveGuard.body')}
+        confirmLabel={t('leaveGuard.leave')}
         tone='error'
         onConfirm={onClose}
       />

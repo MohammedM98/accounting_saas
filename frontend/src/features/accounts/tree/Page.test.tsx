@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -210,6 +210,26 @@ describe('S2-01 Chart of accounts', () => {
     // A flat list: no chevrons, no count of top-level accounts.
     expect(within(await table()).queryByRole('button', { name: /^فتح/ })).toBeNull();
     expect(screen.queryByText(/حسابات رئيسية/)).toBeNull();
+  });
+
+  it('a phone card is laid out the same in the tree and in a search: the code and name on its first line, the path under it', async () => {
+    api();
+    // Each card of the phone's list: its first line, and the text under it.
+    const cardOf = async (name: string) => {
+      const list = await screen.findByRole('list', { name: 'شجرة الحسابات' });
+      const item = (await within(list).findAllByText(name))[0]!.closest('li')!;
+      const [first, ...under] = Array.from(item.querySelector('a, button:not([aria-label]), div')!.children);
+      return { first: first!.textContent, under: under.map((line) => line.textContent) };
+    };
+    open('/accounts?search=%D8%B5%D9%86%D8%AF%D9%88%D9%82');
+    expect(await cardOf('الصندوق الرئيسي')).toEqual({ first: '1101الصندوق الرئيسي', under: ['الأصول › الأصول المتداولة'] });
+    expect(await cardOf('شيكات في الصندوق')).toEqual({ first: '1103شيكات في الصندوقحساب نظام', under: ['الأصول › الأصول المتداولة'] });
+    cleanup();
+
+    api();
+    open();
+    await expand('الأصول');
+    expect(await cardOf('الأصول المتداولة')).toEqual({ first: '11الأصول المتداولة', under: [] });
   });
 
   it('switching off asks first, then sends deactivate and says so', async () => {

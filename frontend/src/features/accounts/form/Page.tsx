@@ -4,7 +4,6 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { EntityPicker } from '@/components/shared/entity-picker';
 import { FormField } from '@/components/shared/form-field';
 import { FormPage, FormSection } from '@/components/shared/layout/form-page';
@@ -107,7 +106,6 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
   // A save stays busy until the form has left for S2-01, so a second Ctrl+S sends nothing.
   const [returning, setReturning] = useState(false);
   const busy = save.isPending || returning;
-  const [leaving, setLeaving] = useState(false);
 
   // An empty form opens on the code, or on the parent when the address names none (part 4); a refused
   // field takes the focus once the fieldset is enabled again.
@@ -155,11 +153,8 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
     });
 
   // Back to the S2-01 entry that opened the form, with its filters, or to S2-01 when the form was opened another way.
-  const back = () => void (fromTree ? navigate(-1) : navigate('/accounts'));
-  const leave = () => {
-    if (form.formState.isDirty) setLeaving(true);
-    else back();
-  };
+  // A changed form asks first: FormPage's guard (decision 93).
+  const leave = () => void (fromTree ? navigate(-1) : navigate('/accounts'));
 
   const refuseSelf = () => {
     form.setError('parent_id', { type: 'self', message: t('accounts.form.parentSelf') });
@@ -254,6 +249,7 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
             autoFocus={Boolean(account)}
           />
         }
+        leaveGuard={form.formState.isDirty && !busy}
         main={
           <Button.Root type='submit' variant='primary' mode='filled' size='small' disabled={busy} aria-busy={busy}>
             {busy ? t('accounts.form.saving') : t('accounts.form.save')}
@@ -344,15 +340,6 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
           </fieldset>
         </FormProvider>
       </FormPage>
-      <ConfirmDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        title={t('accounts.form.leaveTitle')}
-        body={t('accounts.form.leaveBody')}
-        confirmLabel={t('accounts.form.leave')}
-        tone='error'
-        onConfirm={back}
-      />
     </>
   );
 }
