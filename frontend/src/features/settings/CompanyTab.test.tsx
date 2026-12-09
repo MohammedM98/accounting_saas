@@ -90,6 +90,30 @@ describe('S1-12 Company settings, the company data tab', () => {
     expect(await currency()).toHaveTextContent('USD');
   });
 
+  it('the base currency offers the active currencies of GET /api/v1/currencies (decision 75)', async () => {
+    const reads: URLSearchParams[] = [];
+    api();
+    server.use(
+      http.get('*/api/v1/currencies', ({ request }) => {
+        reads.push(new URL(request.url).searchParams);
+        const rows = [
+          { id: 1, code: 'ILS', name_ar: 'شيكل', is_active: true },
+          { id: 4, code: 'EUR', name_ar: 'يورو', is_active: true },
+          { id: 2, code: 'USD', name_ar: 'دولار أمريكي', is_active: true },
+        ];
+        return HttpResponse.json({ data: rows, meta: { page: 1, per_page: 100, total: rows.length } });
+      }),
+    );
+    open();
+    const select = await currency();
+    fireEvent.click(select);
+    fireEvent.keyDown(select, { key: 'Enter' });
+    // Each by its code and Arabic name, as the account form's select (decision 88); JOD was switched off.
+    const options = (await screen.findAllByRole('option')).map((option) => option.textContent);
+    expect(options).toEqual(['ILS — شيكل', 'EUR — يورو', 'USD — دولار أمريكي']);
+    expect(reads[0]?.get('filter[is_active]')).toBe('1');
+  });
+
   it('the base currency is disabled when locked', async () => {
     api({ locked: true });
     open();

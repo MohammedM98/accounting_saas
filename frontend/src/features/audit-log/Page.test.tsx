@@ -55,6 +55,10 @@ const ACCOUNT: Row = {
   id: 10, created_at: '2026-12-01T07:00:00Z', event: 'updated', auditable_type: 'accounts', auditable_id: 5, label: '1101',
   user: { id: 1, name: 'سامر خليل' }, ip_address: '10.0.0.7', user_agent: UA, old_values: { name_ar: 'الصندوق' }, new_values: { name_ar: 'الصندوق الرئيسي' },
 };
+const RATE: Row = {
+  id: 12, created_at: '2026-12-02T07:00:00Z', event: 'updated', auditable_type: 'exchange_rates', auditable_id: 4, label: '2026-03-10',
+  user: { id: 1, name: 'سامر خليل' }, ip_address: '10.0.0.7', user_agent: UA, old_values: { rate: '3.65000000' }, new_values: { rate: '3.70000000' },
+};
 const UNKNOWN_EMAIL: Row = {
   id: 7, created_at: '2026-11-28T07:00:00Z', event: 'login_failed', auditable_type: null, auditable_id: null, label: null,
   user: null, ip_address: '203.0.113.9', user_agent: UA, old_values: null, new_values: { email: 'someone@example.com' },
@@ -253,6 +257,12 @@ describe('S1-13 Audit log', () => {
     api([ACCOUNT], { me: 'accountant' });
     open();
     expect(within(await table()).getByRole('link', { name: '1101' })).toHaveAttribute('href', '/accounts/5/edit');
+  });
+
+  it('links an exchange rate to S2-03 (decision 81), for currencies.manage only', async () => {
+    api([RATE], { me: 'accountant' });
+    open();
+    expect(within(await table()).getByRole('link', { name: '2026-03-10' })).toHaveAttribute('href', '/currencies');
   });
 
   it('the accountant sees the label as text where the screen is not theirs', async () => {
