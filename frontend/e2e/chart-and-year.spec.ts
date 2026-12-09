@@ -1,13 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, register } from './support/page';
+import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, newBrowser, register } from './support/page';
 
 // PK-04-P6-02: F2 from the settings to the users (plan B11) in a browser against the real backend
 // (docs/tests.md section 8): the company registers and lands on S1-12; its link opens the seeded chart
 // of S2-01; "الأصول" opens; a search for "صندوق" shows its matches with their paths; the bank
 // "بنك فلسطين" is added under the seeded group "البنوك" through S2-02; S2-03 takes a USD rate, which
-// shows as the latest; S2-04 creates 2026 with its 12 periods, locks January, refuses February's
-// unlock (V-06), and its link opens the users of S1-08. The five tests are one flow on one company,
+// shows as the latest; S2-04 creates 2026 with its 12 periods and locks January; February can be
+// neither locked ahead of January nor unlocked out of order (V-06, on the screen and on the server);
+// and its link opens the users of S1-08. The five tests are one flow on one company,
 // in order (serial), so a project registers once.
 
 test.describe.configure({ mode: 'serial' });
@@ -21,7 +22,7 @@ let page: Page;
 
 test.beforeAll(async ({ browser }) => {
   resetBackend();
-  page = await (await browser.newContext()).newPage();
+  page = await newBrowser(browser);
 });
 
 test.afterAll(async () => {
@@ -40,8 +41,8 @@ function rowOf(scope: Page | Locator, text: string | RegExp) {
 
 /** The body rows of a named table, or the items of the named list that stands for it on a phone. */
 function listOf(scope: Page | Locator, name: string) {
-  // Both are drawn, one hidden by the width: only the shown one counts.
-  return scope.getByRole('table', { name }).locator('tbody').getByRole('row').or(scope.getByRole('list', { name }).getByRole('listitem')).filter({ visible: true });
+  // Both are drawn, one hidden by the width (display: none), which getByRole leaves out.
+  return scope.getByRole('table', { name }).locator('tbody').getByRole('row').or(scope.getByRole('list', { name }).getByRole('listitem'));
 }
 
 /** An answer of the API to this browser, waited for while `act` runs. */
@@ -158,7 +159,8 @@ test('a USD rate shows as the latest', async () => {
   const day = data.rate_date.split('-').reverse().join('/');
   const rates = listOf(page, 'أسعار الصرف');
   await expect(rates).toHaveCount(1);
-  await expect(rates).toContainText([new RegExp(`${day}.*3\\.65000000|3\\.65000000.*${day}`)]);
+  await expect(rates).toContainText(day);
+  await expect(rates).toContainText('3.65000000');
 
   // The currencies list shows it as USD's latest, and so does the latest-rate endpoint of the documents.
   if (isPhone()) await page.getByRole('link', { name: 'العودة إلى العملات' }).click();
@@ -184,7 +186,7 @@ test('the first year makes 12 periods', async () => {
 
   await page.getByRole('button', { name: 'سنة مالية جديدة' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'سنة مالية جديدة' });
-  await field(page, 'اسم السنة').fill('2026');
+  await dialog.getByRole('textbox', { name: 'اسم السنة', exact: true }).fill('2026');
   await dialog.getByRole('textbox', { name: 'تاريخ البداية' }).fill('01/01/2026');
   await dialog.getByRole('textbox', { name: 'تاريخ النهاية' }).fill('31/12/2026');
   const saved = await answer('POST', '/api/v1/fiscal-years', () => dialog.getByRole('button', { name: 'حفظ', exact: true }).click());
@@ -231,18 +233,25 @@ async function periodMenu(number: number) {
 }
 
 test('January locks and February cannot be unlocked first', async () => {
+  await expect(page).toHaveURL(/\/fiscal-years\/\d+$/);
+  const yearId = new URL(page.url()).pathname.split('/')[2];
+  const list = await get(page, `/api/v1/periods?filter[fiscal_year_id]=${yearId}`);
+  const [jan, feb] = ((await list.json()) as { data: { id: number }[] }).data;
   const periods = listOf(page, 'الفترات');
   const january = periods.nth(0);
   const february = periods.nth(1);
-  // Only the first open period can be locked (V-06): February has no action yet.
+
+  // Only the first open period can be locked (V-06): February has no action on the screen, and the
+  // server refuses to lock it ahead of January.
   await expect(february.getByRole('button', { name: 'إجراءات 2', exact: true })).toHaveCount(0);
+  await expectRefused(await write(`/api/v1/periods/${feb!.id}/lock`));
 
   const menu = await periodMenu(1);
   await expect(menu.getByRole('menuitem')).toHaveText(['إقفال']);
   await menu.getByRole('menuitem', { name: 'إقفال', exact: true }).click();
-  const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+  const confirm = page.getByRole('alertdialog');
   await expect(confirm).toContainText('بعد الإقفال لا يُرحَّل ولا يُعتمد أي مستند بتاريخ من 01/01/2026 إلى 31/01/2026');
-  const locked = await answer('POST', /^\/api\/v1\/periods\/\d+\/lock$/, () => confirm.getByRole('button', { name: 'إقفال', exact: true }).click());
+  const locked = await answer('POST', `/api/v1/periods/${jan!.id}/lock`, () => confirm.getByRole('button', { name: 'إقفال', exact: true }).click());
   expect(locked.status()).toBe(200);
   await expect(confirm).toBeHidden();
   await expect(january).toContainText('مقفلة');
@@ -258,22 +267,13 @@ test('January locks and February cannot be unlocked first', async () => {
   await page.keyboard.press('Escape');
   await expect(febMenu).toBeHidden();
 
-  // And the server refuses to unlock February ahead of January (V-06).
-  const yearId = new URL(page.url()).pathname.split('/')[2];
-  const list = await get(page, `/api/v1/periods?filter[fiscal_year_id]=${yearId}`);
-  const { data } = (await list.json()) as {
-    data: { id: number; number: number; status: string }[];
-  };
-  expect(data.map((p) => p.status)).toEqual(['locked', ...Array<string>(11).fill('open')]);
-  const refused = await page.request.post(`/api/v1/periods/${data[1]!.id}/unlock`, {
-    headers: {
-      Accept: 'application/json',
-      Referer: page.url(),
-      'X-XSRF-TOKEN': await xsrf(page),
-    },
-  });
-  expect(refused.status()).toBe(409);
-  expect(((await refused.json()) as { code: string }).code).toBe('period_lock_order');
+  // The unlock order on the server: with February locked too, January cannot be unlocked before it;
+  // February is unlocked first, and the year is back to January alone locked.
+  expect((await write(`/api/v1/periods/${feb!.id}/lock`)).status()).toBe(200);
+  await expectRefused(await write(`/api/v1/periods/${jan!.id}/unlock`));
+  expect((await write(`/api/v1/periods/${feb!.id}/unlock`)).status()).toBe(200);
+  const after = await get(page, `/api/v1/periods?filter[fiscal_year_id]=${yearId}`);
+  expect(((await after.json()) as { data: { status: string }[] }).data.map((p) => p.status)).toEqual(['locked', ...Array<string>(11).fill('open')]);
 
   // F2's next step: the users of S1-08.
   if (isPhone()) await page.getByRole('link', { name: 'العودة إلى السنوات المالية' }).click();
@@ -283,8 +283,15 @@ test('January locks and February cannot be unlocked first', async () => {
   await expectArabicPage(page);
 });
 
-/** The XSRF cookie of the browser, for a write of the API with its session. */
-async function xsrf(p: Page) {
-  const cookie = (await p.context().cookies()).find((c) => c.name === 'XSRF-TOKEN');
-  return decodeURIComponent(cookie?.value ?? '');
+/** A `POST` of the API with the browser's session and its XSRF token (SB-06). */
+async function write(path: string) {
+  const cookie = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN');
+  expect(cookie, 'the XSRF-TOKEN cookie of the session').toBeDefined();
+  return page.request.post(path, { headers: { Accept: 'application/json', Referer: page.url(), 'X-XSRF-TOKEN': decodeURIComponent(cookie!.value) } });
+}
+
+/** V-06's refusal. */
+async function expectRefused(response: Awaited<ReturnType<typeof write>>) {
+  expect(response.status()).toBe(409);
+  expect(((await response.json()) as { code: string }).code).toBe('period_lock_order');
 }
