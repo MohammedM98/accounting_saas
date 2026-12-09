@@ -100,7 +100,7 @@ PK-10 (subscriptions, plan limits, read-only company, the platform owner's scree
 
 Its files: `backend/app/Modules/Platform/…` (new), `backend/app/Support/PlanLimits.php`, `backend/app/Modules/Core/Http/Resources/MeResource.php`, `backend/bootstrap/app.php`, `backend/lang/ar/errors.php`, `frontend/src/features/subscription/…`, `frontend/src/features/platform/…`, `frontend/src/app/layout/AppShell.tsx`, `frontend/src/lib/api.ts`.
 
-What must stay late: `PK-10-P1-01` (confirm against PK-09's code) becomes "against PK-04's code"; `PK-10-P5-01` and `PK-10-P6-01` to `P6-05` stay after PK-09, because V-33 ("a read-only company writes nothing") is tested "from every door", which means every write route of PK-05 to PK-09, and the P6 maps are shared with every package. The middleware of `PK-10-P3-02` must then cover routes that do not exist yet; a route added later is covered only if the middleware sits on the whole company route group, which is the safe way to build it anyway. Gain: about 15 steps (2 working days) off the critical path.
+What must stay late: `PK-10-P1-01` (confirm against PK-09's code) becomes "against PK-04's code"; `PK-10-P5-01` and `PK-10-P6-01` to `P6-05` stay after PK-09, because V-33 ("a read-only company writes nothing") is tested "from every door", which means every write route of PK-05 to PK-09, and the P6 maps are shared with every package. The middleware of `PK-10-P3-02` must then cover routes that do not exist yet; a route added later is covered only if the middleware sits on the whole company route group, which is the safe way to build it anyway. Gain: about 14 steps (P2 to P4, nearly 2 working days) off the critical path.
 
 ### Lane C: PK-12's server work beside the packages
 
@@ -137,7 +137,7 @@ At 8 steps a working day, with the waits of section 2 in order:
 2. PK-05 (31 steps without the review), then the accountant's entry review (`PK-05-P6-07`). Its answers feed `PK-07-P6-01` and `PK-08-P6-01`.
 3. PK-06, PK-07, PK-08 (88 steps).
 4. PK-09 (25 steps), then the accountant's statement review (`PK-09-P6-06`).
-5. PK-10, PK-11 (39 steps; 15 fewer with lane B).
+5. PK-10, PK-11 (39 steps; 14 fewer with lane B).
 6. PK-12 (20 steps; 7 fewer with lane C), then the pilot week, which restarts on any accounting error.
 
 With lanes A, B and C together, about 45 to 55 of the 212 steps leave the critical path (roughly 6 working days at 8 a day). The waits outside the code (staging, three accountant reviews, tags, pilot week) are longer than that, so the first thing that shortens the project is the staging server and the accountant's dates, not parallel sessions.
