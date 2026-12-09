@@ -103,7 +103,7 @@ Package: PK-01
 
 Statement: Every amount is `decimal(18,4)` in MySQL, a numeric string calculated with `bcmath` in PHP, and a string with four decimals in JSON; no amount is ever a float.
 Enforced in: database (column types of database section 1; the docs check refuses `float` and `double`); the `Money` helper (the only place that calculates); casts (amount attributes use a decimal-string cast); API Resource (formats amounts as `"1234.5000"`); Form Request (amounts must match `^-?\d{1,14}(\.\d{1,4})?$`).
-Error: 422 `invalid_amount` (an amount sent with more than four decimals, in exponent form, or out of range).
+Error: 422 `invalid_amount` (an amount sent with more than four decimals, in exponent form, or out of range; a journal line's amount with more decimal places than its currency, decision 95).
 Test: `backend/tests/Rules/R09Test.php`: sends `"0.1"` three times on a line and checks the total is exactly `"0.3000"`; sends `1e3` and `"10.12345"` and expects 422; reads every money field of every resource and checks it is a string with four decimals. Architecture test `backend/tests/Arch/MoneyTest.php`: a static scan fails the build on `float` type hints, `(float)`, `floatval(`, `round(`, `number_format(` and the `+ - * /` operators on variables named like amounts in `app/Modules`, and on `->float(` or `->double(` in `database/migrations`; the frontend lint forbids `parseFloat` and `Number(` on amount fields.
 Package: PK-00 (the helper and the scan; every package keeps it green)
 
@@ -902,7 +902,7 @@ Every `code` the API returns with 409, 422 or 423, the rule behind it, and the A
 | `period_locked` | 409 | R-03, V-16 | الفترة مقفلة ولا تقبل أي حركة بهذا التاريخ |
 | `account_not_postable` | 422 | R-05, V-13 | لا يمكن الترحيل إلى هذا الحساب: يجب أن يكون حساباً فرعياً نشطاً |
 | `number_taken` | 409 | R-07 | رقم المستند مستخدم، أعد المحاولة |
-| `invalid_amount` | 422 | R-09 | المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية |
+| `invalid_amount` | 422 | R-09 | المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية، ولا أكثر من خانات عملته |
 | `has_history` | 409 | R-12 | لا يمكن الحذف لأن لهذا السجل حركات، ويمكن تعطيله |
 | `account_code_taken` | 422 | V-01 | رمز الحساب مستخدم في شجرة الحسابات |
 | `invalid_parent` | 422 | V-02 | الحساب الأب يجب أن يكون حساباً رئيسياً من النوع نفسه |

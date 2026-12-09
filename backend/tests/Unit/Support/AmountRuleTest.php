@@ -28,5 +28,5 @@ it('R-09 fails with the code invalid_amount and its Arabic message', function ()
         ->and(Amount::CODE)->toBe('invalid_amount')
         ->and($validator->failed())->toHaveKey('amount.'.Amount::class)
         ->and($validator->errors()->first('amount'))
-        ->toBe('المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية');
+        ->toBe('المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية، ولا أكثر من خانات عملته');
 });
