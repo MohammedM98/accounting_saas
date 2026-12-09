@@ -9,6 +9,7 @@ use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\PdfText;
 use Tests\Support\TwoCompanies;
 
@@ -24,6 +25,7 @@ uses(RefreshDatabase::class);
 
 afterEach(fn () => app(TenantContext::class)->clear());
 
+/** @return TestResponse<Response> */
 function listAs(User $user, string $uri): TestResponse
 {
     Auth::forgetGuards();
@@ -48,7 +50,7 @@ it('SB-03 a filter by a group or a currency of another company lists nothing and
     foreach (["filter[currency_id]={$usd}", "filter[parent_id]={$group}"] as $filter) {
         expect(listAs($c->b, "/api/v1/accounts?{$filter}")->json('data'))->toBe([]);
         $pdf = PdfText::of((string) listAs($c->b, "/api/v1/accounts/export?format=pdf&{$filter}")->getContent());
-        expect($pdf)->not->toContain('بنك فلسطين دولار')->not->toContain('1111');
+        expect($pdf)->not->toContain('بنك فلسطين دولار')->and($pdf)->not->toContain('1111');
     }
 });
 
@@ -60,7 +62,7 @@ it('a picker user without accounts.view gets no balance and no export', function
 
     expect($rows)->not->toBeEmpty();
     foreach ($rows as $row) {
-        expect(array_keys($row))->not->toContain('balance')->not->toContain('balance_side');
+        expect($row)->not->toHaveKey('balance')->and($row)->not->toHaveKey('balance_side');
     }
     Auth::forgetGuards();
     actingAs($clerk, 'web')->get('/api/v1/accounts/export?format=xlsx', ['Accept' => 'application/json'])->assertForbidden();

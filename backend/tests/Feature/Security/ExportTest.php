@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\PdfText;
 use Tests\Support\TwoCompanies;
 
@@ -41,6 +42,7 @@ function sheetXml(string $xlsx): string
     }
 }
 
+/** @return TestResponse<Response> */
 function exportAs(User $user, string $format): TestResponse
 {
     Auth::forgetGuards();
@@ -63,7 +65,9 @@ it('an account named =1+1 is exported as text', function () {
     foreach (FORMULAS as $name) {
         expect($sheet)->toContain('t="inlineStr"><is><t>'.htmlspecialchars($name, ENT_XML1 | ENT_COMPAT).'</t></is>');
     }
-    expect($sheet)->not->toContain('<f>')->not->toContain('<f ')->not->toContain('<v>')->not->toContain('t="n"')->not->toContain('t="str"');
+    foreach (['<f>', '<f ', '<v>', 't="n"', 't="str"'] as $notText) {
+        expect($sheet)->not->toContain($notText);
+    }
 
     // PDF: the names are printed as they were typed.
     $pdf = PdfText::of((string) exportAs($owner, 'pdf')->getContent());
@@ -79,5 +83,6 @@ it('Chromium runs no script while it prints a page (decision 80)', function () {
     $response = app(TenantContext::class)->run((int) $owner->tenant_id,
         fn () => app(Exporter::class)->pdf('fixtures::export-script', ['title' => 'صفحة فيها نص برمجي'], 'script'));
 
-    expect(PdfText::of((string) $response->getContent()))->toContain('SCRIPT DID NOT RUN')->not->toContain('SCRIPT RAN');
+    expect(PdfText::of((string) $response->getContent()))->toContain('SCRIPT DID NOT RUN')
+        ->and(PdfText::of((string) $response->getContent()))->not->toContain('SCRIPT RAN');
 });
