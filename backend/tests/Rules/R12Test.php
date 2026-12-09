@@ -3,6 +3,8 @@
 namespace Tests\Rules\R12;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
@@ -14,6 +16,7 @@ use App\Support\ReferenceGuard;
 use App\Support\Sequence;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -171,6 +174,56 @@ it('R-12 refuses to delete a year whose series gave a number', function () {
     Auth::forgetGuards();
     actingAs($owner, 'web')->deleteJson("/api/v1/fiscal-years/{$second->id}")->assertOk();
     expect($rows())->toBe([1, 12, 7]);
+});
+
+it('R-12 an exchange rate may be deleted', function () {
+    // Nothing points at a rate (screens S2, S2-03 point 6): the guard passes and the endpoint deletes it.
+    $tenant = Tenant::factory()->create();
+    app(CompanyRoles::class)->seed($tenant);
+    [$owner, $kept, $rate] = asCompany($tenant, function () {
+        $owner = User::factory()->role('owner')->create();
+        $usd = Currency::factory()->create(['code' => 'USD']);
+        $rate = fn (string $date) => ExchangeRate::factory()->create(['currency_id' => $usd->id, 'rate_date' => $date, 'created_by' => $owner->id]);
+
+        return [$owner, $rate('2026-03-01'), $rate('2026-03-02')];
+    });
+
+    asCompany($tenant, fn () => expect(guard($rate))->toBeNull());
+    actingAs($owner, 'web')->deleteJson("/api/v1/exchange-rates/{$rate->id}")->assertOk()->assertExactJson(['data' => ['deleted' => true]]);
+    expect(DB::table('exchange_rates')->pluck('id')->all())->toBe([$kept->id]);
+});
+
+it('R-12 the restrict keys refuse a raw delete of an account, a currency and a year with history', function () {
+    $tenant = Tenant::factory()->create();
+    [$group, $usd, $limited, $year] = asCompany($tenant, function () {
+        $owner = User::factory()->create();
+        $group = Account::factory()->group()->create();
+        Account::factory()->create(['parent_id' => $group->id, 'level' => 2]);
+        $usd = Currency::factory()->create(['code' => 'USD']);
+        ExchangeRate::factory()->create(['currency_id' => $usd->id, 'created_by' => $owner->id]);
+        $jod = Currency::factory()->create(['code' => 'JOD']);
+        Account::factory()->create(['currency_id' => $jod->id]);
+
+        return [$group, $usd, $jod, app(FiscalYearService::class)->create(['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31'])];
+    });
+
+    // A group with a child, a currency with a rate, a currency an account is limited to, a year with its periods.
+    foreach ([['accounts', $group->id], ['currencies', $usd->id], ['currencies', $limited->id], ['fiscal_years', $year->id]] as [$table, $id]) {
+        expect(fn () => DB::table($table)->where('id', $id)->delete())->toThrow(QueryException::class)
+            ->and(DB::table($table)->where('id', $id)->exists())->toBeTrue();
+    }
+    expect(DB::table('periods')->where('fiscal_year_id', $year->id)->count())->toBe(12);
+});
+
+it('R-12 no route deletes a period on its own', function () {
+    // A period goes only with its year, through the guarded year delete (above).
+    $deletes = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($route) => in_array('DELETE', $route->methods(), true))
+        ->map(fn ($route) => $route->uri())
+        ->filter(fn (string $uri) => preg_match('#(^|/)periods?(/\{\w+\??\})?$#', $uri) === 1)
+        ->values()->all();
+
+    expect($deletes)->toBe([]);
 });
 
 it('R-12 no route deletes a user, a currency or a company', function () {
