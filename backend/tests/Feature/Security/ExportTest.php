@@ -69,11 +69,14 @@ it('an account named =1+1 is exported as text', function () {
         expect($sheet)->not->toContain($notText);
     }
 
-    // PDF: the names are printed as they were typed.
-    $pdf = PdfText::of((string) exportAs($owner, 'pdf')->getContent());
-    foreach (FORMULAS as $name) {
-        expect($pdf)->toContain($name);
-    }
+});
+
+it('an account named as markup is printed as its text', function () {
+    $owner = TwoCompanies::make()->a;
+    $markup = 'a<i>x</i> & <b>y</b>z'; // Latin letters at both ends, so the cell's right-to-left order leaves the brackets as typed
+    app(TenantContext::class)->run((int) $owner->tenant_id, fn () => Account::query()->where('code', '1101')->sole()->update(['name_ar' => $markup]));
+
+    expect(PdfText::of((string) exportAs($owner, 'pdf')->getContent()))->toContain($markup);
 });
 
 it('Chromium runs no script while it prints a page (decision 80)', function () {
@@ -83,6 +86,8 @@ it('Chromium runs no script while it prints a page (decision 80)', function () {
     $response = app(TenantContext::class)->run((int) $owner->tenant_id,
         fn () => app(Exporter::class)->pdf('fixtures::export-script', ['title' => 'صفحة فيها نص برمجي'], 'script'));
 
-    expect(PdfText::of((string) $response->getContent()))->toContain('SCRIPT DID NOT RUN')
-        ->and(PdfText::of((string) $response->getContent()))->not->toContain('SCRIPT RAN');
+    $text = PdfText::of((string) $response->getContent());
+    foreach (['INLINE', 'HANDLER', 'FRAME'] as $way) {
+        expect($text)->toContain("{$way} DID NOT RUN")->and($text)->not->toContain("{$way} RAN");
+    }
 });

@@ -157,7 +157,7 @@ it('SB-04 ignores system_key, level, is_base and status on the PK-04 routes', fu
     expect($row('accounts', $id, [...$accountColumns, 'name_ar']))->toBe(['tenant_id' => $owner->tenant_id, 'parent_id' => $banks, 'level' => $level,
         'system_key' => null, 'is_active' => 1, 'name_ar' => 'بنك القدس']);
     // A seeded system account keeps its key when renamed, whatever key is sent.
-    $seeded = $row('accounts', $receivables, ['code', 'type', 'normal_balance', 'parent_id', 'system_key', 'level']);
+    $seeded = $row('accounts', $receivables, ['tenant_id', 'code', 'type', 'normal_balance', 'parent_id', 'system_key', 'level', 'is_active']);
     signedAs($owner)->putJson("/api/v1/accounts/{$receivables}", [...$seeded, 'name_ar' => 'ذمم العملاء المحليين', ...$planted])->assertOk();
     expect($row('accounts', $receivables, array_keys($seeded)))->toBe($seeded)
         ->and(DB::table('accounts')->where('tenant_id', $b)->where('name_ar', 'بنك فلسطين')->exists())->toBeFalse();
@@ -193,5 +193,5 @@ it('SB-04 ignores system_key, level, is_base and status on the PK-04 routes', fu
     $january = (int) DB::table('periods')->where('fiscal_year_id', $year)->where('number', 1)->value('id');
     signedAs($owner)->postJson("/api/v1/periods/{$january}/lock", ['locked_by' => $companies->b->id, 'locked_at' => $stamp, 'status' => 'open'])->assertOk();
     expect($row('periods', $january, ['status', 'locked_by']))->toBe(['status' => 'locked', 'locked_by' => $owner->id])
-        ->and(DB::table('periods')->where('id', $january)->value('locked_at'))->not->toBe($stamp);
+        ->and((string) DB::table('periods')->where('id', $january)->value('locked_at'))->toStartWith(now()->format('Y-m-d'));
 });

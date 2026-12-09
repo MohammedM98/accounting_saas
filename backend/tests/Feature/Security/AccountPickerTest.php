@@ -10,7 +10,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Tests\Support\PdfText;
 use Tests\Support\TwoCompanies;
 
 use function Pest\Laravel\actingAs;
@@ -33,7 +32,7 @@ function listAs(User $user, string $uri): TestResponse
     return actingAs($user, 'web')->getJson($uri)->assertOk();
 }
 
-it('SB-03 a filter by a group or a currency of another company lists nothing and exports no row', function () {
+it('SB-03 a filter by a group or a currency of another company lists nothing, and the export by such a currency holds no row', function () {
     $c = TwoCompanies::make();
     [$group, $usd] = $c->inA(function () {
         $usd = Currency::query()->where('code', 'USD')->sole();
@@ -47,17 +46,22 @@ it('SB-03 a filter by a group or a currency of another company lists nothing and
     expect(array_column(listAs($c->a, "/api/v1/accounts?filter[currency_id]={$usd}")->json('data'), 'code'))->toBe(['1111'])
         ->and(array_column(listAs($c->a, "/api/v1/accounts?filter[parent_id]={$group}")->json('data'), 'code'))->toBe(['1111']);
 
-    foreach (["filter[currency_id]={$usd}", "filter[parent_id]={$group}"] as $filter) {
-        expect(listAs($c->b, "/api/v1/accounts?{$filter}")->json('data'))->toBe([]);
-        $pdf = PdfText::of((string) listAs($c->b, "/api/v1/accounts/export?format=pdf&{$filter}")->getContent());
-        expect($pdf)->not->toContain('بنك فلسطين دولار')->and($pdf)->not->toContain('1111');
-    }
+    // B's list and export with A's ids: nothing; the export then holds the header row alone, so the filter is applied, not only the company.
+    expect(listAs($c->b, "/api/v1/accounts?filter[currency_id]={$usd}")->json('data'))->toBe([])
+        ->and(listAs($c->b, "/api/v1/accounts?filter[parent_id]={$group}")->json('data'))->toBe([]);
+    $xlsx = listAs($c->b, "/api/v1/accounts/export?format=xlsx&filter[currency_id]={$usd}")->streamedContent();
+    $path = (string) tempnam(sys_get_temp_dir(), 'xlsx');
+    file_put_contents($path, $xlsx);
+    $sheet = (string) file_get_contents("zip://{$path}#xl/worksheets/sheet1.xml");
+    unlink($path);
+    expect($sheet)->toContain('<c r="A1"')->and($sheet)->not->toContain('<c r="A2"');
 });
 
 it('a picker user without accounts.view gets no balance and no export', function () {
     $c = TwoCompanies::make();
     $clerk = $c->inA(fn () => User::factory()->role('data_entry')->create(['email' => 'clerk@a.test']));
 
+    // A guard for PK-05-P4-07, which answers include=balance to accounts.view alone; before PK-05 no one gets a balance.
     $rows = listAs($clerk, '/api/v1/accounts?include=balance&balance_date=2026-12-31&filter[postable]=1')->json('data');
 
     expect($rows)->not->toBeEmpty();

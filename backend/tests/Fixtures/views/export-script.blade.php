@@ -2,8 +2,10 @@
 @extends('print.layout')
 
 @section('content')
-    <p id="left">SCRIPT DID NOT RUN</p>
-    <script>document.getElementById('left').textContent = 'SCRIPT RAN INLINE';</script>
-    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="" onerror="document.body.append('SCRIPT RAN ONERROR')">
-    <iframe src="javascript:parent.document.body.append('SCRIPT RAN URL')"></iframe>
+    <p id="inline">INLINE DID NOT RUN</p>
+    <p id="handler">HANDLER DID NOT RUN</p>
+    <p id="frame">FRAME DID NOT RUN</p>
+    <script>document.getElementById('inline').textContent = 'INLINE RAN';</script>
+    <img src="data:image/png;base64,AAAA" alt="" onerror="document.getElementById('handler').textContent = 'HANDLER RAN'">
+    <iframe src="javascript:parent.document.getElementById('frame').textContent = 'FRAME RAN'"></iframe>
 @endsection
