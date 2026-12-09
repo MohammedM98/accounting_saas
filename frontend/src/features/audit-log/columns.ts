@@ -16,6 +16,8 @@ const RECORD_SCREENS: Record<string, { ability: Ability; to: (id: number) => str
   permissions: { ability: 'roles.view', to: () => '/roles' },
   accounts: { ability: 'accounts.manage', to: (id) => `/accounts/${id}/edit` },
   currencies: { ability: 'currencies.manage', to: () => '/currencies' },
+  // S2-03 (decision 81): the rate's currency is in the row's values, the screen lists every currency.
+  exchange_rates: { ability: 'currencies.manage', to: () => '/currencies' },
   journal_entries: { ability: 'journal.view', to: (id) => `/journal-entries/${id}` },
 };
 

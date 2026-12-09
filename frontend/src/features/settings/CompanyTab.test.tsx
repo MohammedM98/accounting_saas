@@ -106,11 +106,11 @@ describe('S1-12 Company settings, the company data tab', () => {
     );
     open();
     const select = await currency();
+    await waitFor(() => expect(reads).toHaveLength(1));
     fireEvent.click(select);
     fireEvent.keyDown(select, { key: 'Enter' });
     // Each by its code and Arabic name, as the account form's select (decision 88); JOD was switched off.
-    const options = (await screen.findAllByRole('option')).map((option) => option.textContent);
-    expect(options).toEqual(['ILS — شيكل', 'EUR — يورو', 'USD — دولار أمريكي']);
+    await waitFor(() => expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['ILS — شيكل', 'EUR — يورو', 'USD — دولار أمريكي']));
     expect(reads[0]?.get('filter[is_active]')).toBe('1');
   });
 

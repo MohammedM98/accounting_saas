@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { branchHandlers } from './branches';
+import { currencyHandlers } from './currencies';
 import { meAnswers, type MeAnswer } from './me';
 import { pickerHandlers } from './pickers';
 import { settingsHandlers } from './settings';
@@ -16,4 +17,5 @@ export const handlers = [
   ...pickerHandlers,
   ...settingsHandlers,
   ...branchHandlers,
+  ...currencyHandlers,
 ];

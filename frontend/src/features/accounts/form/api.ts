@@ -8,8 +8,8 @@ import type { AccountValues } from './schema';
 
 export type AccountRecord = Omit<Account, 'path'> & { parent: { id: number; code: string; name_ar: string } | null };
 
-/** A currency of the select (decision 88). */
-export type CurrencyOption = { id: number; code: string; name_ar: string };
+// The currency select's list (decision 88) is S2-03's, shared with S1-12's base currency.
+export { useActiveCurrencies, type CurrencyOption } from '@/features/currencies/api';
 
 const accountQueryKey = (id: string) => [...accountsQueryKey, 'one', id] as const;
 
@@ -18,15 +18,6 @@ const readAccount = (id: string) => api.get<{ data: AccountRecord }>(`/api/v1/ac
 /** `GET /api/v1/accounts/{id}`: the edited account, or the parent the address names. Another company's answers 404. */
 export function useAccount(id: string | null | undefined) {
   return useQuery({ queryKey: accountQueryKey(id ?? ''), queryFn: () => readAccount(id!), enabled: Boolean(id) });
-}
-
-/** The company's active currencies, a few, in one call. */
-export function useActiveCurrencies() {
-  return useQuery({
-    queryKey: ['currencies', 'active'],
-    queryFn: () => api.get<{ data: CurrencyOption[] }>('/api/v1/currencies?filter[is_active]=1&per_page=100'),
-    select: (answer) => answer.data,
-  });
 }
 
 /** `POST /api/v1/accounts`, or `PUT /api/v1/accounts/{id}`; both answer the account. */

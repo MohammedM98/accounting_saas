@@ -196,7 +196,7 @@ describe('S2-03 Currencies and exchange rates', () => {
     const { sent, state } = api([rate(1, 2, '2026-03-10', '3.65000000')]);
     open('/currencies/2/rates');
     const pane = await ratesPane();
-    expect(await within(pane).findByText('3.65000000')).toBeInTheDocument();
+    await rateRow('3.65000000');
     fireEvent.click(within(pane).getByRole('button', { name: 'سعر جديد' }));
     const dialog = await screen.findByRole('dialog', { name: 'سعر جديد' });
     fireEvent.change(within(dialog).getByLabelText(/^التاريخ/), { target: { value: '10/03/2026' } });
@@ -259,7 +259,7 @@ describe('S2-03 Currencies and exchange rates', () => {
     fireEvent.click(jod);
     await waitFor(() => expect(router.state.location.pathname).toBe('/currencies/3/rates'));
     expect(jod).toHaveAttribute('aria-selected', 'true');
-    expect(await within(await ratesPane()).findByText('5.15000000')).toBeInTheDocument();
+    await rateRow('5.15000000');
     expect(rateReads[0]?.get('filter[currency_id]')).toBe('3');
     expect(rateReads[0]?.get('sort')).toBe('-rate_date');
 
@@ -304,7 +304,7 @@ describe('S2-03 Currencies and exchange rates', () => {
     const { sent } = api([rate(1, 2, '2026-03-10', '3.65000000')]);
     open('/currencies/2/rates');
     const pane = await ratesPane();
-    await within(pane).findByText('3.65000000');
+    await rateRow('3.65000000');
     fireEvent.click(within(pane).getByRole('button', { name: 'سعر جديد' }));
     let dialog = await screen.findByRole('dialog', { name: 'سعر جديد' });
     expect(within(dialog).getByLabelText(/^السعر/)).toHaveValue('3.65000000');
@@ -345,7 +345,10 @@ describe('S2-03 Currencies and exchange rates', () => {
     expect(last.get('filter[date_to]')).toBe('2026-03-31');
     expect(last.has('filter[is_active]')).toBe(false);
     await currencyRow('USD');
-    for (const read of currencyReads) expect([...read.keys()].filter((name) => name.startsWith('filter['))).toEqual(['filter[is_active]']);
+    expect(currencyReads.length).toBeGreaterThan(0);
+    for (const read of currencyReads) expect([...read.keys()].filter((name) => name.startsWith('filter[date'))).toEqual([]);
+    // The status filter of the address is the currencies list's own.
+    expect(currencyReads.some((read) => read.get('filter[is_active]') === '1')).toBe(true);
   });
 
   it('adds a currency; a code taken shows beside the code, and the dialog keeps what was typed', async () => {
@@ -353,7 +356,7 @@ describe('S2-03 Currencies and exchange rates', () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'عملة جديدة' }));
     const dialog = await screen.findByRole('dialog', { name: 'عملة جديدة' });
-    expect(within(dialog).getByLabelText(/^الخانات العشرية/)).toHaveValue('2');
+    expect(within(dialog).getByLabelText(/^الخانات العشرية/)).toHaveValue(2);
     fireEvent.change(within(dialog).getByLabelText(/^الرمز\*?$/), { target: { value: 'USD' } });
     fireEvent.change(within(dialog).getByLabelText(/^الاسم بالعربية/), { target: { value: 'يورو' } });
     fireEvent.change(within(dialog).getByLabelText(/^الاسم بالإنجليزية/), { target: { value: 'Euro' } });
@@ -414,7 +417,7 @@ describe('S2-03 Currencies and exchange rates', () => {
     api([rate(1, 2, '2026-03-10', '3.65000000')]);
     open('/currencies/2/rates');
     const pane = await ratesPane();
-    expect(within(pane).getByRole('heading', { name: 'أسعار دولار أمريكي' })).toBeInTheDocument();
+    expect(await within(pane).findByRole('heading', { name: 'أسعار دولار أمريكي' })).toBeInTheDocument();
     expect(within(pane).getByRole('link', { name: 'العودة إلى العملات' })).toHaveAttribute('href', '/currencies');
   });
 

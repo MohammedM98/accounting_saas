@@ -16,6 +16,7 @@ import { AccountFormPage } from '@/features/accounts/form/Page';
 import { AccountsTreePage } from '@/features/accounts/tree/Page';
 import { AuditLogPage } from '@/features/audit-log/Page';
 import { BranchesPage } from '@/features/branches/Page';
+import { CurrenciesPage } from '@/features/currencies/Page';
 import { RolesPage } from '@/features/roles/Page';
 import { SettingsScreen } from '@/features/settings/Page';
 import { UserFormPage } from '@/features/users/form/Page';
@@ -118,7 +119,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage /> };
+const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/currencies': <CurrenciesPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage /> };
 // A screen whose tabs are routes of their own (S1-12).
 const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 
@@ -182,6 +183,15 @@ export function createRoutes(lists?: SwitchLists): RouteObject[] {
                 </RequireAbility>
               ),
             })),
+            // S2-03's rates of one currency: the end pane beside the list, or on a phone a page of its own.
+            {
+              path: '/currencies/:id/rates',
+              element: (
+                <RequireAbility ability='currencies.manage'>
+                  <CurrenciesPage />
+                </RequireAbility>
+              ),
+            },
             // S1-07, open to every signed-in user; its two-factor tab is where require_two_factor sends.
             { path: '/account/:tab?/*', element: <AccountPage /> },
             // An unknown route: the 404 variant (S1-14).
