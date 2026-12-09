@@ -1,0 +1,6 @@
+#!/bin/sh
+# A stand-in for a Chromium that hangs: starts a helper process, as Chromium's renderer and GPU
+# processes are, writes the helper's id to $EXPORT_TEST_PIDS, and never prints.
+sleep 300 &
+echo "$!" >> "$EXPORT_TEST_PIDS"
+exec sleep 300
