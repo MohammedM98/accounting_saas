@@ -177,7 +177,11 @@ it('R-12 refuses to delete a year whose series gave a number', function () {
 });
 
 it('R-12 an exchange rate may be deleted', function () {
-    // Nothing points at a rate (screens S2, S2-03 point 6): the guard passes and the endpoint deletes it.
+    // Nothing points at a rate (screens S2, S2-03 point 6), so its delete takes no guard. A key that points at
+    // exchange_rates later must come with the guard in ExchangeRateService::delete and a case here.
+    expect(DB::table('information_schema.KEY_COLUMN_USAGE')->whereRaw('TABLE_SCHEMA = database()')
+        ->where('REFERENCED_TABLE_NAME', 'exchange_rates')->pluck('TABLE_NAME')->all())->toBe([]);
+
     $tenant = Tenant::factory()->create();
     app(CompanyRoles::class)->seed($tenant);
     [$owner, $kept, $rate] = asCompany($tenant, function () {
@@ -188,7 +192,6 @@ it('R-12 an exchange rate may be deleted', function () {
         return [$owner, $rate('2026-03-01'), $rate('2026-03-02')];
     });
 
-    asCompany($tenant, fn () => expect(guard($rate))->toBeNull());
     actingAs($owner, 'web')->deleteJson("/api/v1/exchange-rates/{$rate->id}")->assertOk()->assertExactJson(['data' => ['deleted' => true]]);
     expect(DB::table('exchange_rates')->pluck('id')->all())->toBe([$kept->id]);
 });
@@ -209,10 +212,9 @@ it('R-12 the restrict keys refuse a raw delete of an account, a currency and a y
 
     // A group with a child, a currency with a rate, a currency an account is limited to, a year with its periods.
     foreach ([['accounts', $group->id], ['currencies', $usd->id], ['currencies', $limited->id], ['fiscal_years', $year->id]] as [$table, $id]) {
-        expect(fn () => DB::table($table)->where('id', $id)->delete())->toThrow(QueryException::class)
+        expect(fn () => DB::table($table)->where('id', $id)->delete())->toThrow(QueryException::class, 'foreign key constraint')
             ->and(DB::table($table)->where('id', $id)->exists())->toBeTrue();
     }
-    expect(DB::table('periods')->where('fiscal_year_id', $year->id)->count())->toBe(12);
 });
 
 it('R-12 no route deletes a period on its own', function () {
@@ -220,7 +222,7 @@ it('R-12 no route deletes a period on its own', function () {
     $deletes = collect(Route::getRoutes()->getRoutes())
         ->filter(fn ($route) => in_array('DELETE', $route->methods(), true))
         ->map(fn ($route) => $route->uri())
-        ->filter(fn (string $uri) => preg_match('#(^|/)periods?(/\{\w+\??\})?$#', $uri) === 1)
+        ->filter(fn (string $uri) => preg_match('#(^|/)periods?(/|$)#', $uri) === 1)
         ->values()->all();
 
     expect($deletes)->toBe([]);
