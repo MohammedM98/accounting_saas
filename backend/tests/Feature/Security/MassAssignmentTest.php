@@ -132,3 +132,66 @@ it('SB-04 ignores tenant_id, is_default and is_active on the branch routes', fun
     expect($columns($id))->toBe([...$created, 'name' => 'رام الله التحتا'])
         ->and(DB::table('branches')->where('tenant_id', $companies->b->tenant_id)->get()->all())->toEqual($before);
 });
+
+it('SB-04 ignores system_key, level, is_base and status on the PK-04 routes', function () {
+    $companies = TwoCompanies::make();
+    $owner = $companies->a;
+    $b = (int) $companies->b->tenant_id;
+    [$receivables, $banks, $usd] = [
+        (int) DB::table('accounts')->where('tenant_id', $owner->tenant_id)->where('code', '1102')->value('id'),
+        (int) DB::table('accounts')->where('tenant_id', $owner->tenant_id)->where('code', '1110')->value('id'),
+        (int) DB::table('currencies')->where('tenant_id', $owner->tenant_id)->where('code', 'USD')->value('id'),
+    ];
+    $row = fn (string $table, int $id, array $columns): array => (array) DB::table($table)->where('id', $id)->first($columns);
+    $stamp = '2026-01-01 00:00:00';
+
+    // Accounts: the level comes from the tree, system_key from the seeded chart only, is_active from its own routes.
+    $accountColumns = ['tenant_id', 'parent_id', 'level', 'system_key', 'is_active'];
+    $planted = ['id' => 999_999, 'tenant_id' => $b, 'level' => 9, 'system_key' => 'planted_key', 'is_active' => false, 'is_base' => true, 'status' => 'closed'];
+    $form = ['parent_id' => $banks, 'code' => '1111', 'name_ar' => 'بنك فلسطين', 'type' => 'asset', 'normal_balance' => 'debit'];
+    $id = (int) signedAs($owner)->postJson('/api/v1/accounts', [...$form, ...$planted])->assertCreated()->json('data.id');
+    $level = (int) DB::table('accounts')->where('id', $banks)->value('level') + 1;
+    expect($id)->not->toBe(999_999)
+        ->and($row('accounts', $id, $accountColumns))->toBe(['tenant_id' => $owner->tenant_id, 'parent_id' => $banks, 'level' => $level, 'system_key' => null, 'is_active' => 1]);
+    signedAs($owner)->putJson("/api/v1/accounts/{$id}", [...$form, 'name_ar' => 'بنك القدس', ...$planted])->assertOk();
+    expect($row('accounts', $id, [...$accountColumns, 'name_ar']))->toBe(['tenant_id' => $owner->tenant_id, 'parent_id' => $banks, 'level' => $level,
+        'system_key' => null, 'is_active' => 1, 'name_ar' => 'بنك القدس']);
+    // A seeded system account keeps its key when renamed, whatever key is sent.
+    $seeded = $row('accounts', $receivables, ['code', 'type', 'normal_balance', 'parent_id', 'system_key', 'level']);
+    signedAs($owner)->putJson("/api/v1/accounts/{$receivables}", [...$seeded, 'name_ar' => 'ذمم العملاء المحليين', ...$planted])->assertOk();
+    expect($row('accounts', $receivables, array_keys($seeded)))->toBe($seeded)
+        ->and(DB::table('accounts')->where('tenant_id', $b)->where('name_ar', 'بنك فلسطين')->exists())->toBeFalse();
+
+    // Currencies: is_base follows the company's settings and is_active has its own routes.
+    $currencyColumns = ['tenant_id', 'code', 'is_base', 'is_active'];
+    $id = (int) signedAs($owner)->postJson('/api/v1/currencies', ['code' => 'EUR', 'name_ar' => 'يورو', 'name_en' => 'Euro', 'symbol' => '€',
+        'decimal_places' => 2, ...$planted])->assertCreated()->json('data.id');
+    expect($row('currencies', $id, $currencyColumns))->toBe(['tenant_id' => $owner->tenant_id, 'code' => 'EUR', 'is_base' => 0, 'is_active' => 1]);
+    signedAs($owner)->putJson("/api/v1/currencies/{$usd}", ['name_ar' => 'دولار', 'name_en' => 'Dollar', 'symbol' => '$', 'code' => 'XXX',
+        'decimal_places' => 0, ...$planted])->assertOk();
+    expect($row('currencies', $usd, [...$currencyColumns, 'decimal_places']))->toBe(['tenant_id' => $owner->tenant_id, 'code' => 'USD',
+        'is_base' => 0, 'is_active' => 1, 'decimal_places' => 2]);
+
+    // Exchange rates: created_by is the signed-in user; the currency of a rate never changes.
+    $rate = (int) signedAs($owner)->postJson('/api/v1/exchange-rates', ['currency_id' => $usd, 'rate_date' => '2026-03-10', 'rate' => '3.70',
+        'created_by' => $companies->b->id, ...$planted])->assertCreated()->json('data.id');
+    signedAs($owner)->putJson("/api/v1/exchange-rates/{$rate}", ['rate_date' => '2026-03-11', 'rate' => '3.71', 'currency_id' => $id,
+        'created_by' => $companies->b->id, ...$planted])->assertOk();
+    expect($row('exchange_rates', $rate, ['tenant_id', 'currency_id', 'created_by', 'rate']))
+        ->toBe(['tenant_id' => $owner->tenant_id, 'currency_id' => $usd, 'created_by' => $owner->id, 'rate' => '3.71000000']);
+
+    // Fiscal years: the status, the closing and the periods' locks are the server's.
+    $year = (int) signedAs($owner)->postJson('/api/v1/fiscal-years', ['name' => '2031', 'start_date' => '2031-01-01', 'end_date' => '2031-12-31',
+        ...$planted, 'closed_at' => $stamp, 'closed_by' => $owner->id, 'locked_at' => $stamp, 'locked_by' => $owner->id,
+        'periods' => [['number' => 1, 'status' => 'locked']]])->assertCreated()->json('data.id');
+    expect($row('fiscal_years', $year, ['tenant_id', 'status', 'closed_at', 'closed_by']))
+        ->toBe(['tenant_id' => $owner->tenant_id, 'status' => 'open', 'closed_at' => null, 'closed_by' => null])
+        ->and(DB::table('periods')->where('fiscal_year_id', $year)->get(['tenant_id', 'status', 'locked_at', 'locked_by'])->unique()->values()->map(fn ($p) => (array) $p)->all())
+        ->toBe([['tenant_id' => $owner->tenant_id, 'status' => 'open', 'locked_at' => null, 'locked_by' => null]]);
+
+    // Locking a period takes no input: the stamp and the user are the server's.
+    $january = (int) DB::table('periods')->where('fiscal_year_id', $year)->where('number', 1)->value('id');
+    signedAs($owner)->postJson("/api/v1/periods/{$january}/lock", ['locked_by' => $companies->b->id, 'locked_at' => $stamp, 'status' => 'open'])->assertOk();
+    expect($row('periods', $january, ['status', 'locked_by']))->toBe(['status' => 'locked', 'locked_by' => $owner->id])
+        ->and(DB::table('periods')->where('id', $january)->value('locked_at'))->not->toBe($stamp);
+});
