@@ -247,7 +247,7 @@ def load():
         m = re.match(r"(PK-\d\d)", r[0])
         if m:
             tables_of[m.group(1)] = re.findall(r"[a-z_]+", r[1].split("(")[0])
-    pkgs = []
+    pkgs, step_state = [], {}
     for r in table(section(pk_index, "1. The 13 packages", "packages.md"), "packages.md", "packages"):
         m = re.match(r"(PK-\d\d) (.+)", r[1])
         if not m:
@@ -258,6 +258,8 @@ def load():
         steps = re.findall(r"^- \[([ x])\] `(" + code + r"-P\d-\d\d)`", text, re.M)
         ticks = [t for t, _ in steps]
         first_open = next((c for t, c in steps if t == " "), None)
+        for t, c, nl in re.findall(r"^- \[([ x])\] `(" + code + r"-P\d-\d\d)`.*\n(?:  - (?!Needs:).*\n)*  - Needs:(.*)$", text, re.M):
+            step_state[c] = (t == "x", re.findall(r"PK-\d\d-P\d-\d\d", nl))
         n_steps = num(r[5], f"packages.md {code}")
         need(len(ticks) == n_steps, f"packages/{code}.md: {len(ticks)} steps, packages.md says {n_steps}")
         n_tables = num(a7[code][3], f"A7 {code}")
@@ -270,6 +272,9 @@ def load():
             "steps": n_steps, "done": ticks.count("x"), "est_end": est[code][1], "next": first_open,
         })
     need(len(pkgs) == 13, f"packages.md: {len(pkgs)} packages, expected 13")
+    need(sum(p["steps"] for p in pkgs) == len(step_state), "packages: a step has no Needs line")
+    # decision 89: a step can start when every step its Needs line names is ticked
+    d["startable"] = [c for c, (done, needs) in step_state.items() if not done and all(step_state[n][0] for n in needs)]
     d["pkgs"] = pkgs
     tot = table(section(pk_index, "1. The 13 packages", "packages.md"), "packages.md", "packages")[-1]
     d["total_weeks"] = num(tot[3], "packages.md total weeks")
@@ -824,7 +829,7 @@ def render(d):
         nxt_head, nxt = "موافقتك", f'موافقتك على الخطة، ثم أول خطوة بناء <code dir="ltr">{pk[0]["next"]}</code>'
     elif cur:
         where = f'البناء جارٍ: {cur["code"]} {esc(cur["name"])}، {cur["done"]} من {cur["steps"]} خطوة.'
-        nxt_head, nxt = "الخطوة التالية", f'<code dir="ltr">{cur["next"]}</code>'
+        nxt_head, nxt = "الخطوات التي يمكن أن تبدأ", "، ".join(f'<code dir="ltr">{c}</code>' for c in d["startable"]) + " (حسب سطر Needs؛ البوابات تنتظر خادم التجربة)"
     else:
         where = "الحزم كلها مُغلقة: الإصدار الأول منجز."
         nxt_head, nxt = "التشغيل", "الفحص الليلي ومتابعة الأخطاء، وحزمة جديدة واحدة في كل مرة من القائمة اللاحقة."
@@ -907,7 +912,7 @@ def render(d):
     w('<div class="panel"><h3>الطرق الأربع</h3><ol class="qs" style="margin-top:12px">' + "".join(f"<li>{inline(x)}</li>" for x in d["options"]) + "</ol></div></section>")
 
     # 4 packages
-    w(f'<section id="packages"><div class="sec-head"><h2>الحزم ({len(pk)})</h2><p>حزمة لا تبدأ قبل أن تُغلق التي قبلها. الحالة من الخطوات المؤشَّرة في ملف كل حزمة.</p></div><ul class="pkgs">')
+    w(f'<section id="packages"><div class="sec-head"><h2>الحزم ({len(pk)})</h2><p>تبدأ كل خطوة حين تُؤشَّر الخطوات التي يذكرها سطر Needs فيها؛ والبوابات والإغلاقات تصطف بترتيب الحزم (القرار 89). الحالة من الخطوات المؤشَّرة في ملف كل حزمة.</p></div><ul class="pkgs">')
     w('<li class="head"><span>الحزمة</span><span>الاسم والجداول</span><span>أسابيع</span><span>جداول</span><span>شاشات</span><span>خطوات</span><span>الحالة</span></li>')
     for p in pk:
         tbl = " ".join(p["table_names"]) or "—"

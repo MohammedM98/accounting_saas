@@ -27,7 +27,7 @@ A file that does not exist yet has not been written yet; its step in `docs/steps
 ## One step per session
 
 1. Read `docs/steps.md`. Do the one step you were given, and nothing from the next step.
-2. If the step before it is not ticked, stop and say so.
+2. If a step its "Needs" line names is not ticked, stop and say so.
 3. Read `docs/conventions.md`, the step's brief or package file, and the plan files it names, before writing anything. Follow the brief's format exactly; `scripts/check-docs.py` counts headings.
 4. Do not guess. If the plan files do not answer a question, take the safest reading, write it under "Points for the owner" in the step's Arabic summary, and say it in the report.
 5. When the plan and the task disagree, the plan wins, or the plan is changed first in its own commit.
