@@ -21,7 +21,7 @@ Things this environment cannot do, so do not try them: build the app's Docker im
 
 ## 1. Read, in this order
 
-1. The step's block in `docs/packages/PK-nn.md`. If the step before it is not ticked, stop and report it (CLAUDE.md, "One step per session").
+1. The step's block in `docs/packages/PK-nn.md`. If a step its "Needs" line names is not ticked, stop and report it (CLAUDE.md, "One step per session").
 2. The last three entries of `docs/progress.md`.
 3. `docs/conventions.md`, then every plan file the step's block names (screens, rules, database, tests), and `docs/decisions.md` where the block points at a decision.
 

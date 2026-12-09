@@ -54,7 +54,7 @@ Each step writes reference files in English in `docs/` and a short Arabic summar
 
 ## Phase B onwards — Build
 
-The build steps are the coded steps of `docs/packages/PK-nn.md` (written in `ST-04`), in package order. Each one is a session:
+The build steps are the coded steps of `docs/packages/PK-nn.md` (written in `ST-04`), in package order; a step starts when the steps its "Needs" line names are ticked, so some steps of two packages run side by side (decisions 89, 91 and 92; section 1 of `docs/packages.md`). Each one is a session:
 
 > Do step `PK-00-P2-01` from `docs/packages/PK-00.md`.
 
