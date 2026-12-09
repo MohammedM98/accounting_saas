@@ -164,7 +164,11 @@ function LeaveGuard() {
   // The dialog also reports itself closed after "ترك التغييرات": only "إلغاء", Escape and the close button stay.
   const leaving = useRef(false);
   useEffect(() => {
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    // preventDefault asks in current browsers; returnValue in the older ones still in use.
+    const ask = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
   }, []);
