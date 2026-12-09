@@ -30,7 +30,7 @@ export function CurrencyDialog({ currency, onClose, returnFocus }: { currency: C
   const [leaving, setLeaving] = useState(false);
   // The dialog has no trigger: the focus goes back to whatever opened it ("عملة جديدة"), else the row.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
-  const resolver = zodResolver(currency ? currencyNamesSchema(t) : currencySchema(t)) as Resolver<CurrencyForm, unknown, CurrencyValues | CurrencyNames>;
+  const resolver = zodResolver(currency ? currencyNamesSchema(t) : currencySchema(t)) as unknown as Resolver<CurrencyForm, unknown, CurrencyValues | CurrencyNames>;
   const form = useForm<CurrencyForm, unknown, CurrencyValues | CurrencyNames>({
     resolver,
     defaultValues: {

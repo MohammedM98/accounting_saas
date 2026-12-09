@@ -108,7 +108,7 @@ export function RatesPane({ currency, loading, manage }: { currency: Currency | 
         source={{ queryKey: [...ratesQueryKey, currency.id], endpoint: '/api/v1/exchange-rates', params: { 'filter[currency_id]': String(currency.id) } }}
         defaultSort='-rate_date'
         urlFilters={RATE_FILTERS}
-        onFilterRefused={(errors) => setRangeError(errors && Object.values(errors)[0]?.[0])}
+        onFilterRefused={(errors) => setRangeError((errors && Object.values(errors)[0]?.[0]) ?? undefined)}
         onRowOpen={manage ? (rate) => setEditing({ rate }) : undefined}
         empty={
           filtered
