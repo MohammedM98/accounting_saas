@@ -19,7 +19,7 @@ final class ResetPasswordRequest extends FormRequest
     {
         return [
             'token' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'string', 'email', 'max:191'],
+            'email' => ['required', 'string', 'ascii', 'email', 'max:191'],
             'password' => ['required', 'string', 'confirmed', new PasswordRule],
         ];
     }

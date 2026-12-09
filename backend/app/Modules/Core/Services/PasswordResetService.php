@@ -81,6 +81,12 @@ final class PasswordResetService
         }
     }
 
+    /** Ends a link waiting for $user: a password changed another way leaves no working link behind (SB-07). */
+    public function forget(User $user): void
+    {
+        $this->tokens()->delete($user);
+    }
+
     private function tokens(): TokenRepositoryInterface
     {
         $broker = Password::broker();

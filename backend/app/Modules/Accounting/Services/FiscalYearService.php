@@ -117,12 +117,14 @@ final class FiscalYearService
     /**
      * Refused with has_history when a number was given in the year's series, one of its periods is
      * locked (decision 86) or a row points at one of its periods; else its sequences and periods go, then the year once nothing else points at it.
-     * The year, its periods and its sequences are locked first (the locks PostingService takes), so no
+     * The company, then the year, its periods and its sequences are locked first (the locks PostingService takes), so no
      * number or entry arrives between the checks and the deletes.
      */
     public function delete(FiscalYear $year): void
     {
         DB::transaction(function () use ($year): void {
+            // The company first, as create() does, so a delete and a create never lock in crossed orders.
+            Tenant::query()->lockForUpdate()->findOrFail($this->context->id());
             $year = FiscalYear::query()->lockForUpdate()->findOrFail($year->id);
             $periods = Period::query()->where('fiscal_year_id', $year->id)->orderBy('number')->lockForUpdate()->get();
             // By the whole unique key, so only these seven rows are locked, not the company's other series.

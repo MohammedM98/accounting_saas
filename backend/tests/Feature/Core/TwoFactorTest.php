@@ -612,6 +612,20 @@ it('a pending sign-in left in the browser ends when another user signs in there'
     $browser->send('GET', '/api/v1/me')->assertOk()->assertJsonPath('data.user.id', $lina->id);
 });
 
+it('a pending sign-in left in the browser ends when a new company is registered there', function () {
+    $ahmad = ahmad();
+    $browser = signIn($ahmad);
+
+    $browser->send('POST', '/api/v1/register', [
+        'company' => ['name' => 'شركة النور', 'base_currency_code' => 'ILS'],
+        'user' => ['name' => 'نور', 'email' => 'owner@alnoor.ps', 'password' => 'noor2026pass', 'password_confirmation' => 'noor2026pass'],
+    ])->assertCreated();
+
+    // The new owner's code tries are no longer counted against the waiting user (finding 6 of the audit).
+    challenge($browser, ['code' => codeAt()])->assertUnauthorized();
+    $browser->send('GET', '/api/v1/me')->assertOk()->assertJsonPath('data.user.email', 'owner@alnoor.ps');
+});
+
 it('a code of a new secret is accepted in the step a code of the old secret was used in', function () {
     $ahmad = ahmad();
     challenge(signIn($ahmad), ['code' => codeAt()])->assertOk();
