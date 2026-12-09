@@ -64,7 +64,10 @@ jobs:
         run: |
           (cd backend && composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader)
           # The dev pages and the flow wireframes open on staging (conventions C6).
-          (cd frontend && npm ci && VITE_SHOW_DEV_PAGES=1 npm run build)
+          # --ignore-scripts: no package's install script runs on the runner the SSH key is written to
+          # next, so none can leave a process behind to read it; the build needs none (only fsevents,
+          # macOS-only, has one in the lock).
+          (cd frontend && npm ci --ignore-scripts && VITE_SHOW_DEV_PAGES=1 npm run build)
 
       - name: SSH key
         if: steps.server.outputs.ready == 'true'

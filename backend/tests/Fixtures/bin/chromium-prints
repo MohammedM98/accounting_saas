@@ -1,0 +1,7 @@
+#!/bin/sh
+# A stand-in for Chromium in the export tests: writes a tiny PDF where --print-to-pdf= says, at once.
+for arg in "$@"; do
+    case "$arg" in
+        --print-to-pdf=*) printf '%%PDF-1.4\n%%stand-in\n' > "${arg#--print-to-pdf=}" ;;
+    esac
+done

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 use RuntimeException;
+use Tests\Support\Browser;
 
 use function Pest\Laravel\postJson;
 use function Pest\Laravel\travel;
@@ -32,6 +33,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(fn () => Notification::fake());
 afterEach(function () {
+    app()['env'] = 'testing';
     Branch::flushEventListeners();
     app(TenantContext::class)->clear();
 });
@@ -230,4 +232,20 @@ it('SB-07 refuses a breached password in production only', function () {
     } finally {
         app()['env'] = 'testing';
     }
+});
+
+it('registering a company in a browser ends the remember-me sign-in an earlier user left there', function () {
+    $tenant = Tenant::factory()->create();
+    $earlier = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create(['email' => 'sami@alamal.ps']));
+    config(['session.driver' => 'database']);
+    app()['env'] = 'local';
+    $browser = new Browser(Browser::frontend());
+    $browser->send('GET', '/sanctum/csrf-cookie')->assertNoContent();
+    $browser->send('POST', '/api/v1/login', ['email' => $earlier->email, 'password' => 'password', 'remember' => true])->assertOk();
+
+    $browser->send('POST', '/api/v1/register', form())->assertCreated();
+
+    // The new owner's session ends; the cookie the earlier user left must not sign them back in.
+    unset($browser->cookies[config('session.cookie')]);
+    $browser->send('GET', '/api/v1/me')->assertUnauthorized();
 });
