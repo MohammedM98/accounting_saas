@@ -20,7 +20,8 @@ import { ApiError } from '@/lib/api';
 import { ErrorPage } from '@/app/errors/ErrorPage';
 import { FailureAlert } from '@/features/auth/failure';
 import type { Reveal } from '../tree/api';
-import { parentsOf, useAccount, useActiveCurrencies, useSaveAccount, type AccountRecord, type CurrencyOption } from './api';
+import { useActiveCurrencies, type CurrencyOption } from '@/features/currencies/api';
+import { parentsOf, useAccount, useSaveAccount, type AccountRecord } from './api';
 import { accountSchema, ANY_CURRENCY, natureOf, takesCurrency, TYPES, type AccountForm, type AccountValues } from './schema';
 
 // S2-02 Account form (docs/screens/S2.md) on FormPage, after S1-09's pattern: the three sections, the

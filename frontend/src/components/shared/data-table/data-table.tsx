@@ -71,8 +71,16 @@ export type DataTableProps<Row extends { id: number | string }> = {
   onFilterRefused?: (errors: Record<string, string[]> | null) => void;
   /** The safe bulk actions (print, export, delete drafts); none, no checkbox column. */
   bulkActions?: BulkAction<Row>[];
-  /** Sends the page address's `search` and `filter[…]` (written by the screen's FilterBar), and goes back to page 1 when they change. */
-  urlFilters?: boolean;
+  /**
+   * Sends the page address's `search` and `filter[…]` (written by the screen's FilterBar), and goes back to page 1 when they change.
+   * Given names, only those: two lists on one page (S2-03) each send their own, since a list refuses another's filters.
+   */
+  urlFilters?: boolean | string[];
+  /**
+   * The row chosen in a two-pane list (S2-03), whose own list the end pane shows; null for none. Given, each row
+   * says whether it is the one, and Up and Down move the choice with the focus (`onRowOpen` is told the new row).
+   */
+  selected?: number | string | null;
   /** Shows `meta.totals` under the ledger's double rule, as the API gives them (base-currency money columns). */
   totals?: boolean;
   /** Translation key of the text, and the next action. */
@@ -378,6 +386,7 @@ export function DataTable<Row extends { id: number | string }>({
   onFilterRefused,
   bulkActions,
   urlFilters,
+  selected,
   totals,
   empty,
   tree,
@@ -392,7 +401,11 @@ export function DataTable<Row extends { id: number | string }>({
   // The page's filters, as FilterBar wrote them into the address; a change goes back to page 1.
   const [address] = useSearchParams();
   // A filter with no value filters nothing ("الكل" kept in the address).
-  const filters = useMemo(() => (urlFilters ? [...address].filter(([name, value]) => isFilterParam(name) && value !== '') : []), [address, urlFilters]);
+  const filterNames = Array.isArray(urlFilters) ? urlFilters.join(' ') : null;
+  const filters = useMemo(
+    () => (urlFilters ? [...address].filter(([name, value]) => isFilterParam(name) && value !== '' && (filterNames === null || filterNames.split(' ').includes(name))) : []),
+    [address, urlFilters, filterNames],
+  );
   // The screen's own params (a record's filter) count as filters too.
   const filterKey = JSON.stringify([filters, source.params ?? null]);
   const [seenFilters, setSeenFilters] = useState(filterKey);
@@ -601,7 +614,12 @@ export function DataTable<Row extends { id: number | string }>({
       // The next row, past an open row's view.
       let step = down ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling;
       while (step && !step.hasAttribute('data-row-id')) step = down ? step.nextElementSibling : step.previousElementSibling;
-      if (step instanceof HTMLElement) step.focus();
+      if (step instanceof HTMLElement) {
+        step.focus();
+        // In a two-pane list the choice follows: the end pane shows the new row's list.
+        const next = selected !== undefined && onRowOpen ? rows.find((r) => r.id === step.getAttribute('data-row-id')) : undefined;
+        if (next) onRowOpen!(next.original);
+      }
     } else if (event.key === 'Enter' || (event.key === ' ' && expand && !onRowOpen && !rowHref)) {
       event.preventDefault();
       open(row);
@@ -681,12 +699,14 @@ export function DataTable<Row extends { id: number | string }>({
     const isOpen = Boolean(expand) && expanded === id;
     const focusable = opens || depth !== null;
     const isMarked = depth !== null && tree!.mark === id;
+    const isChosen = selected !== undefined && selected !== null && String(selected) === id;
     return (
       <Fragment key={id}>
         <Table.Row
           ref={isMarked ? takeMark : undefined}
           data-marked={isMarked || undefined}
           data-selected={isTicked || undefined}
+          aria-selected={selected === undefined ? undefined : isChosen}
           aria-expanded={expand && !onRowOpen && !rowHref ? isOpen : undefined}
           aria-controls={isOpen ? `view-${id}` : undefined}
           data-open={isOpen || undefined}
@@ -706,7 +726,11 @@ export function DataTable<Row extends { id: number | string }>({
             </Table.Cell>
           )}
           {visible.map((column, index) => (
-            <Table.Cell key={column.key} data-type={column.type} className={cn(cellClass, (isTicked || isMarked) && tickedCell, isMarked && index === 0 && tickedBar, isOpen && 'bg-bg-weak-50')}>
+            <Table.Cell
+              key={column.key}
+              data-type={column.type}
+              className={cn(cellClass, (isTicked || isMarked || isChosen) && tickedCell, (isMarked || isChosen) && index === 0 && tickedBar, isOpen && 'bg-bg-weak-50')}
+            >
               {column.type === 'actions' ? (
                 <RowMenu
                   column={column}

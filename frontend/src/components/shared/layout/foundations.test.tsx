@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { AuthFoundation } from '@/app/dev/foundations/Auth';
@@ -15,7 +15,7 @@ import { DashboardPage } from './dashboard-page';
 import { DocumentFormPage } from './document-form-page';
 import { DocumentViewPage, InfoGrid } from './document-view-page';
 import { FormPage, FormSection } from './form-page';
-import { ListPage } from './list-page';
+import { ListPage, PaneHeader } from './list-page';
 import { SettingsPage } from './settings-page';
 import { TreePage } from './tree-page';
 import { ReportPage } from './report-page';
@@ -69,6 +69,39 @@ describe('the page foundations', () => {
     // "عرض الإحصاءات" off and nothing ticked: the strip and the bulk bar leave no empty region behind.
     rerender(withProviders(<ListPage header={<h1>فواتير المبيعات</h1>} toolbar={<span />} table={<table />} pager={<p>الصفحات</p>} />));
     expect(regions(container)).toEqual(['header', 'toolbar', 'table', 'pager']);
+  });
+
+  it('a two-pane list puts the end pane beside the table, and a phone shows the pane its route names', () => {
+    const { container, rerender } = render(
+      withProviders(<ListPage header={<h1>العملات وأسعار الصرف</h1>} table={<table aria-label='العملات' />} side={<section aria-label='أسعار الصرف' />} />),
+    );
+    expect(regions(container)).toEqual(['header', 'panes', 'table', 'side']);
+    const pane = (name: string) => container.querySelector<HTMLElement>(`[data-region="${name}"]`)!;
+    // The phone opens on the table; the side is a page of its own.
+    expect(pane('side')).toHaveClass('max-md:hidden');
+    expect(pane('table')).not.toHaveClass('max-md:hidden');
+    rerender(withProviders(<ListPage header={<h1>العملات وأسعار الصرف</h1>} table={<table />} side={<section />} phonePane='side' />));
+    expect(pane('table')).toHaveClass('max-md:hidden');
+    expect(pane('header')).toHaveClass('max-md:hidden');
+    expect(pane('side')).not.toHaveClass('max-md:hidden');
+  });
+
+  it('a pane header names its pane, with a back link on a phone and its action', () => {
+    render(
+      withProviders(
+        <MemoryRouter>
+          <section aria-labelledby='rates'>
+            <PaneHeader id='rates' title='أسعار دولار أمريكي' back={{ to: '/currencies', label: 'العودة إلى العملات' }} action={<button type='button'>سعر جديد</button>} />
+          </section>
+        </MemoryRouter>,
+      ),
+    );
+    expect(screen.getByRole('region', { name: 'أسعار دولار أمريكي' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'أسعار دولار أمريكي' })).toBeInTheDocument();
+    const back = screen.getByRole('link', { name: 'العودة إلى العملات' });
+    expect(back).toHaveAttribute('href', '/currencies');
+    expect(back).toHaveClass('md:hidden');
+    expect(screen.getByRole('button', { name: 'سعر جديد' })).toBeInTheDocument();
   });
 
   it('the report page has no checkbox column and has a totals row', () => {

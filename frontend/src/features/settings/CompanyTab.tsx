@@ -11,14 +11,15 @@ import * as Select from '@/components/ui/select';
 import * as Textarea from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api';
 import { FailureAlert } from '@/features/auth/failure';
-import { CURRENCIES } from '@/features/auth/register/schema';
+import { useActiveCurrencies } from '@/features/currencies/api';
 import { fieldRefusals, useSaveSettings, type Settings } from './api';
 import { LogoField } from './LogoField';
 import { companyForm, companySchema, type CompanyForm, type CompanyValues } from './schema';
 
 // The company data tab of S1-12 (part 1, item 4): "الهوية", "التواصل" and "الطباعة", and "حفظ" at the end.
-// The country and the time zone are text. The base currency is a select of ILS, USD and JOD until
-// PK-04 lists the currencies (decision 75), disabled with its line once `base_currency_locked` (V-09).
+// The country and the time zone are text. The base currency is a select of the company's active
+// currencies (decision 75), each by its code and Arabic name as in S2-02's select (decision 88),
+// disabled with its line once `base_currency_locked` (V-09).
 // A refused field shows beside it, anything else at the top. A read-only company sees every field
 // locked and no "حفظ", "رفع" or "إزالة" (part 4).
 
@@ -50,6 +51,7 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
   const form = useForm<CompanyForm, unknown, CompanyValues>({ resolver: zodResolver(companySchema(t)), defaultValues: companyForm(data) });
   const busy = save.isPending;
   const locked = data.base_currency_locked;
+  const currencies = useActiveCurrencies();
   const label = (key: string) => t(`settings.company.${key}`);
 
   // The first field the server refused takes focus once the fieldset is enabled again.
@@ -102,8 +104,10 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
     </FormField>
   );
 
-  // The current code stays a choice even if it is none of the three (decision 75).
-  const codes = [...new Set([...CURRENCIES, data.company.base_currency_code])];
+  // The stored code stays a choice while the list loads, or if it fails (the select then offers it alone).
+  const stored = data.company.base_currency_code;
+  const options: [string, string][] = (currencies.data ?? []).map((c) => [c.code, `${c.code} — ${c.name_ar}`]);
+  if (!options.some(([code]) => code === stored)) options.unshift([stored, stored]);
 
   const body = (
     <FormProvider {...form}>
@@ -121,7 +125,7 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
               { label: label('timezone'), value: data.company.timezone, ltr: true },
             ]}
           />
-          <FormField name='company.base_currency_code' label={label('baseCurrency')} required hint={locked ? label('currencyLocked') : undefined}>
+          <FormField name='company.base_currency_code' label={label('baseCurrency')} required hint={locked ? label('currencyLocked') : currencies.isError ? label('currenciesFailed') : undefined}>
             {({ required, ...field }) => (
               <Controller
                 control={form.control}
@@ -132,9 +136,9 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
                       <Select.Value />
                     </Select.Trigger>
                     <Select.Content>
-                      {codes.map((code) => (
+                      {options.map(([code, name]) => (
                         <Select.Item key={code} value={code}>
-                          {t(`auth.register.currencies.${code}`, { defaultValue: code })}
+                          {name}
                         </Select.Item>
                       ))}
                     </Select.Content>
@@ -143,6 +147,13 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
               />
             )}
           </FormField>
+          {currencies.isError && !locked && (
+            <div>
+              <Button.Root type='button' variant='neutral' mode='stroke' size='xsmall' onClick={() => void currencies.refetch()} disabled={currencies.isFetching} aria-busy={currencies.isFetching}>
+                {t('state.retry')}
+              </Button.Root>
+            </div>
+          )}
         </FormSection>
         <FormSection title={label('contact')}>
           {area('settings.company_address', 'address')}

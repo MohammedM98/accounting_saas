@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { range } from '@/test/range';
@@ -198,6 +198,65 @@ describe('DataTable', () => {
     const card = within(cards).getAllByRole('listitem')[0]!;
     expect(card).toHaveTextContent('مؤسسة الريان للتجارة');
     expect(card).toHaveTextContent('4,250.00');
+  });
+
+  it('a selected row is marked, and Up and Down move the selection with the focus (S2-03 part 7)', async () => {
+    server.use(http.get('*/api/v1/users', ({ request }) => page(users.slice(0, 3), new URL(request.url))));
+    const opened: number[] = [];
+    function Selecting() {
+      const [selected, setSelected] = useState<number | null>(null);
+      return (
+        <DataTable<User>
+          caption='dev.components.table.caption'
+          columns={userColumns}
+          source={{ queryKey: ['users', 'select'], endpoint: '/api/v1/users' }}
+          selected={selected}
+          onRowOpen={(row) => {
+            opened.push(row.id);
+            setSelected(row.id);
+          }}
+          empty={{ text: 'dev.components.table.empty' }}
+        />
+      );
+    }
+    renderIn(<Selecting />);
+    await within(await screen.findByRole('table')).findByText('مستخدم 01');
+    const [first, second] = bodyRows();
+    expect(first).toHaveAttribute('aria-selected', 'false');
+    fireEvent.click(first!);
+    await waitFor(() => expect(bodyRows()[0]).toHaveAttribute('aria-selected', 'true'));
+    bodyRows()[0]!.focus();
+    fireEvent.keyDown(bodyRows()[0]!, { key: 'ArrowDown' });
+    await waitFor(() => expect(bodyRows()[1]).toHaveAttribute('aria-selected', 'true'));
+    expect(bodyRows()[1]).toHaveFocus();
+    expect(bodyRows()[0]).toHaveAttribute('aria-selected', 'false');
+    expect(second).toBeDefined();
+    expect(opened).toEqual([1, 2]);
+  });
+
+  it('urlFilters given by name sends only those parameters of the address', async () => {
+    const asked: URLSearchParams[] = [];
+    server.use(
+      http.get('*/api/v1/users', ({ request }) => {
+        const url = new URL(request.url);
+        asked.push(url.searchParams);
+        return page(users, url);
+      }),
+    );
+    renderIn(
+      <DataTable<User>
+        caption='dev.components.table.caption'
+        columns={userColumns}
+        source={{ queryKey: ['users', 'named'], endpoint: '/api/v1/users' }}
+        urlFilters={['filter[is_active]']}
+        empty={{ text: 'dev.components.table.empty' }}
+      />,
+      '/?filter[is_active]=1&filter[date_from]=2026-03-01&search=x',
+    );
+    await within(await screen.findByRole('table')).findByText('مستخدم 01');
+    expect(asked[0]?.get('filter[is_active]')).toBe('1');
+    expect(asked[0]?.has('filter[date_from]')).toBe(false);
+    expect(asked[0]?.has('search')).toBe(false);
   });
 
   describe('tree mode', () => {

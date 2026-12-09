@@ -90,6 +90,54 @@ describe('S1-12 Company settings, the company data tab', () => {
     expect(await currency()).toHaveTextContent('USD');
   });
 
+  it('the base currency offers the active currencies of GET /api/v1/currencies (decision 75)', async () => {
+    const reads: URLSearchParams[] = [];
+    api();
+    server.use(
+      http.get('*/api/v1/currencies', ({ request }) => {
+        reads.push(new URL(request.url).searchParams);
+        const rows = [
+          { id: 1, code: 'ILS', name_ar: 'شيكل', is_active: true },
+          { id: 4, code: 'EUR', name_ar: 'يورو', is_active: true },
+          { id: 2, code: 'USD', name_ar: 'دولار أمريكي', is_active: true },
+        ];
+        return HttpResponse.json({ data: rows, meta: { page: 1, per_page: 100, total: rows.length } });
+      }),
+    );
+    open();
+    const select = await currency();
+    await waitFor(() => expect(reads).toHaveLength(1));
+    fireEvent.click(select);
+    fireEvent.keyDown(select, { key: 'Enter' });
+    // Each by its code and Arabic name, as the account form's select (decision 88); JOD was switched off.
+    await waitFor(() => expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['ILS — شيكل', 'EUR — يورو', 'USD — دولار أمريكي']));
+    expect(reads[0]?.get('filter[is_active]')).toBe('1');
+  });
+
+  it('a failed read of the currencies says so under the base currency, with a retry', async () => {
+    api();
+    let fail = true;
+    server.use(
+      http.get('*/api/v1/currencies', () =>
+        fail
+          ? HttpResponse.json({ message: 'down' }, { status: 500 })
+          : HttpResponse.json({ data: [{ id: 2, code: 'USD', name_ar: 'دولار أمريكي', is_active: true }], meta: { page: 1, per_page: 100, total: 1 } }),
+      ),
+    );
+    open();
+    await currency();
+    // Two retries first (app/providers.tsx), about three seconds.
+    const retry = await screen.findByRole('button', { name: 'إعادة المحاولة' }, { timeout: 6000 });
+    expect(screen.getByText('تعذّر تحميل العملات، فلا تظهر إلا العملة المحفوظة')).toBeInTheDocument();
+    fail = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'إعادة المحاولة' })).toBeNull());
+    const select = await currency();
+    fireEvent.click(select);
+    fireEvent.keyDown(select, { key: 'Enter' });
+    await waitFor(() => expect(screen.getAllByRole('option').map((option) => option.textContent)).toContain('USD — دولار أمريكي'));
+  });
+
   it('the base currency is disabled when locked', async () => {
     api({ locked: true });
     open();
