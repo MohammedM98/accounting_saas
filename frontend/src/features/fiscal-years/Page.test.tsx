@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
 import type { Me } from '@/lib/permissions';
@@ -178,6 +178,8 @@ describe('S2-04 Fiscal years and periods', () => {
 
     expect(await screen.findByText('أُنشئت السنة 2026 بفتراتها')).toBeInTheDocument();
     expect(sent).toEqual(['create 2026 2026-01-01 2026-12-31']);
+    // The empty state's button is gone: the focus goes to the page's title, not to the body.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'السنوات المالية والفترات' })).toHaveFocus());
     // The new year is selected, with its periods in the end pane.
     await waitFor(() => expect(router.state.location.pathname).toBe('/fiscal-years/10'));
     await waitFor(async () => expect(await yearRow('2026')).toHaveAttribute('aria-selected', 'true'));
@@ -260,6 +262,25 @@ describe('S2-04 Fiscal years and periods', () => {
     expect(state.years).toHaveLength(1);
   });
 
+  it('a 422 that also names a field outside the dialog shows beside the name and, at the top, the rest of the refusal', async () => {
+    api();
+    server.use(
+      http.post('*/api/v1/fiscal-years', () =>
+        HttpResponse.json({ message: 'بيانات غير صالحة', code: 'validation_failed', errors: { name: ['الاسم مستعمل'], series: ['سلسلة غير صالحة'] } }, { status: 422 }),
+      ),
+    );
+    open();
+    const add = await screen.findAllByRole('button', { name: 'سنة مالية جديدة' });
+    await waitFor(() => expect(add[0]).toBeEnabled());
+    fireEvent.click(add[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'سنة مالية جديدة' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    const name = within(dialog).getByLabelText(/^اسم السنة/);
+    await waitFor(() => expect(name).toHaveAttribute('aria-invalid', 'true'));
+    expect(name).toHaveAccessibleDescription(expect.stringContaining('الاسم مستعمل'));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('بيانات غير صالحة');
+  });
+
   it('lists the years newest first with their status; the locked period shows its own badge, who locked it and its drafts', async () => {
     const y2025 = { ...year(2, '2025', 2025, 'closed'), closed_at: '2026-01-20T08:00:00.000000Z' };
     const y2026 = year(3, '2026', 2026);
@@ -322,13 +343,17 @@ describe('S2-04 Fiscal years and periods', () => {
     expect(sent).toEqual(['delete year 3', 'delete year 4']);
     await waitFor(() => expect(router.state.location.pathname).toBe('/fiscal-years'));
     await waitFor(async () => expect(bodyRows(await yearTable())).toHaveLength(1));
+    // The deleted year's pane is gone: the focus goes to the years table, not to the page's body.
+    await waitFor(async () => expect(await yearRow('2026')).toHaveFocus());
   });
 
   it('a closed year shows no lock, unlock or delete', async () => {
-    const y2025 = year(2, '2025', 2025, 'closed');
+    const y2025 = { ...year(2, '2025', 2025, 'closed'), closing_entry: { id: 77, number: 'JV-2025-00090' } };
     api({ years: [y2025], periods: periodsOf(y2025, 12) });
     open('/fiscal-years/2');
     const december = await periodRow('كانون الأول 2025');
+    // Its closing entry is a column of the list, linking to S2-07 (part 3).
+    expect(within(await yearRow('2025')).getByRole('link', { name: 'JV-2025-00090' })).toHaveAttribute('href', '/journal-entries/77');
     expect(actionsOf(december)).toBeNull();
     expect(within(await pane()).queryByRole('button', { name: 'حذف السنة' })).toBeNull();
   });
@@ -351,6 +376,25 @@ describe('S2-04 Fiscal years and periods', () => {
     expect(screen.queryAllByRole('button', { name: /^إجراءات/ })).toHaveLength(0);
     // Creating and deleting a year are `periods.manage`'s.
     expect(screen.getByRole('button', { name: 'سنة مالية جديدة' })).toBeInTheDocument();
+  });
+
+  it('"سنة مالية جديدة" waits for the list, so the dialog always opens on the proposal of meta.next_year', async () => {
+    api();
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get('*/api/v1/fiscal-years', async () => {
+        await answered;
+        return HttpResponse.json({ data: [], meta: { page: 1, per_page: 100, total: 0, next_year: { name: '2026', start_date: '2026-01-01', end_date: '2026-12-31' } } });
+      }),
+    );
+    open();
+    const add = await screen.findByRole('button', { name: 'سنة مالية جديدة' });
+    expect(add).toBeDisabled();
+    answer();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'سنة مالية جديدة' })[0]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole('button', { name: 'سنة مالية جديدة' })[0]!);
+    expect(within(await screen.findByRole('dialog', { name: 'سنة مالية جديدة' })).getByLabelText(/^اسم السنة/)).toHaveValue('2026');
   });
 
   it('closing the new-year dialog after a change asks first, and keeps what was typed when the user stays', async () => {
@@ -378,5 +422,25 @@ describe('S2-04 Fiscal years and periods', () => {
     open();
     await yearRow('2026');
     expect(screen.queryByRole('link', { name: 'الخطوة التالية: المستخدمون' })).toBeNull();
+  });
+
+  describe('on a phone', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('a year deleted on its page opened from the list goes back to the list, leaving one list entry in the history', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+      const y2026 = year(3, '2026', 2026);
+      const y2027 = year(4, '2027', 2027);
+      api({ years: [y2026, y2027], periods: [...periodsOf(y2026), ...periodsOf(y2027)] });
+      const router = open();
+      fireEvent.click(await yearRow('2027'));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/fiscal-years/4'));
+      expect(router.state.historyAction).toBe('PUSH');
+      fireEvent.click(await within(await screen.findByRole('region', { name: 'السنة المالية 2027' })).findByRole('button', { name: 'حذف السنة' }));
+      const confirm = await screen.findByRole('alertdialog', { name: 'حذف السنة 2027؟' });
+      fireEvent.click(within(confirm).getByRole('button', { name: 'حذف السنة' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/fiscal-years'));
+      expect(router.state.historyAction).toBe('POP');
+    });
   });
 });

@@ -17,15 +17,15 @@ type Field = keyof YearForm;
 const FIELDS: Field[] = ['name', 'start_date', 'end_date'];
 const FORM_ID = 'fiscal-year-form';
 
-export function YearDialog({ next, onCreated, onClose }: { next: NextYear | undefined; onCreated: (year: FiscalYear) => void; onClose: () => void }) {
+export function YearDialog({ next, onCreated, onClose }: { next: NextYear; onCreated: (year: FiscalYear) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const save = useCreateYear();
   const form = useForm<YearForm, unknown, YearValues>({
     resolver: zodResolver(yearSchema(t)),
     defaultValues: {
-      name: next?.name ?? '',
-      start_date: next?.start_date ?? '',
-      end_date: next?.end_date ?? '',
+      name: next.name,
+      start_date: next.start_date,
+      end_date: next.end_date,
     },
   });
 
@@ -56,7 +56,8 @@ export function YearDialog({ next, onCreated, onClose }: { next: NextYear | unde
         onCreated(year);
       }}
       onClose={onClose}
-      returnFocus={() => null}
+      // The empty state's button is gone after the first year: the focus goes to the page's title.
+      returnFocus={() => document.querySelector<HTMLElement>('main h1')}
       failure={FailureAlert}
     >
       <FormField name='name' label={t('fiscalYears.form.name')} required hint={t('fiscalYears.form.help')}>

@@ -243,7 +243,9 @@ export function PeriodsPane({
           toast.show({
             message: t('fiscalYears.pane.deleted', { name: year.name }),
           });
-          void navigate(`/fiscal-years${search}`, { replace: true });
+          // On a phone the pane was pushed from the list: going back leaves one list entry in the history.
+          if (fromList) void navigate(-1);
+          else void navigate(`/fiscal-years${search}`, { replace: true });
         }}
         // The year is gone: the focus goes to the years table.
         returnFocus={() => document.querySelector<HTMLElement>(`table[aria-label="${t('fiscalYears.list.caption')}"] tbody tr[data-row-id]`)}

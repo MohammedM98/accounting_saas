@@ -37,7 +37,8 @@ export function useShellDefaults(): ShellDefaults {
 }
 
 // One value per choice, so a page reading it re-renders only when the branch or year changes.
-// Every list opens filtered by the branch and dated within the year (S1-06 part 2, conventions C4).
+// Every list opens filtered by the branch and dated within the year (S1-06 part 2, conventions C4). A list
+// whose endpoint caps the range (the audit log's 92 days) keeps its own dates and takes the branch only.
 function DefaultsProvider({ branchId, yearId, year, children }: BranchYear & { year: FiscalYear | undefined; children: ReactNode }) {
   const from = year?.start_date;
   const to = year?.end_date;
@@ -229,20 +230,26 @@ export function AppShell() {
     defaultBranchId: me.user.branch_id,
     defaultYearId: defaultYear(yearList, me.company?.timezone),
   };
-  // A picked branch that has left the list since (switched off on S1-11) gives way to the stored choice, checked again.
+  // A picked branch or year that has left the list since (a branch switched off on S1-11, a year deleted
+  // on S2-04) gives way to the stored choice, checked again.
   const pickedBranch = picked?.choice.branchId;
-  const stillListed = pickedBranch === null || pickedBranch === undefined || !switchProps.branches || switchProps.branches.some((b) => b.id === pickedBranch);
+  const pickedYear = picked?.choice.yearId;
+  const stillListed =
+    (pickedBranch === null || pickedBranch === undefined || !switchProps.branches || switchProps.branches.some((b) => b.id === pickedBranch)) &&
+    (pickedYear === null || pickedYear === undefined || !switchProps.years || switchProps.years.some((y) => y.id === pickedYear));
   const choice = picked?.userId === me.user.id && stillListed ? picked.choice : readBranchYear(me.user.id, switchProps);
   const onSwitch = (next: BranchYear) => setPicked({ userId: me.user.id, choice: next });
   // Both copies (top bar, drawer) start again from the stored choice whenever it changes.
   const switchKey = `${choice.branchId}-${choice.yearId}`;
   const hasSwitches = Boolean(switchProps.branches ?? switchProps.years);
-  // Holds the switch's place while the branches load, so the top bar does not jump.
+  // Holds the switch's place until both the branches and the years have answered, so the top bar does
+  // not jump (nor the switch start again) when one comes after the other.
+  const switchesLoading = Boolean(company) && (branches.isLoading || fiscalYears.isLoading);
   const switchSlot = (className?: string) =>
-    hasSwitches ? (
-      <BranchYearSwitch key={switchKey} {...switchProps} onChange={onSwitch} className={className} />
+    switchesLoading ? (
+      <BranchYearSwitchSkeleton withYear={fiscalYears.isLoading || Boolean(switchProps.years)} />
     ) : (
-      company && (branches.isLoading || fiscalYears.isLoading) && <BranchYearSwitchSkeleton withYear={fiscalYears.isLoading} />
+      hasSwitches && <BranchYearSwitch key={switchKey} {...switchProps} onChange={onSwitch} className={className} />
     );
 
   const sidebar = {

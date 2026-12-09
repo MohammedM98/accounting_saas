@@ -43,6 +43,13 @@ const COLUMNS: Column<FiscalYear>[] = [
     status: 'year',
   },
   { key: 'closed_at', header: 'fiscalYears.list.closedAt', type: 'moment' },
+  // S2-07 is PK-05's; the link is there for the closed years it makes.
+  {
+    key: 'closing_entry.number',
+    header: 'fiscalYears.list.closingEntry',
+    type: 'code',
+    href: (year) => (year.closing_entry ? `/journal-entries/${year.closing_entry.id}` : undefined),
+  },
 ];
 
 export function FiscalYearsPage() {
@@ -63,12 +70,6 @@ export function FiscalYearsPage() {
       replace: !phone,
       state: phone ? { fromList: true } : undefined,
     });
-  const add = (variant: 'filled' | 'stroke') => (
-    <Button.Root variant={variant === 'filled' ? 'primary' : 'neutral'} mode={variant} size='small' onClick={() => setCreating(true)}>
-      <Button.Icon as={RiAddLine} />
-      {t('fiscalYears.list.new')}
-    </Button.Root>
-  );
 
   return (
     <ListPage
@@ -81,6 +82,8 @@ export function FiscalYearsPage() {
                   label: t('fiscalYears.list.new'),
                   icon: RiAddLine,
                   onClick: () => setCreating(true),
+                  // The dialog opens on the server's proposal (meta.next_year), so not before the list answers.
+                  disabled: !years.data,
                 }
               : undefined
           }
@@ -117,7 +120,12 @@ export function FiscalYearsPage() {
               none
                 ? {
                     text: 'fiscalYears.list.empty',
-                    action: manage && add('stroke'),
+                    action: manage && (
+                      <Button.Root variant='neutral' mode='stroke' size='small' onClick={() => setCreating(true)}>
+                        <Button.Icon as={RiAddLine} />
+                        {t('fiscalYears.list.new')}
+                      </Button.Root>
+                    ),
                   }
                 : { text: 'fiscalYears.list.emptyFiltered' }
             }
@@ -131,7 +139,7 @@ export function FiscalYearsPage() {
               </Link>
             </LinkButton.Root>
           )}
-          {creating && <YearDialog next={years.data?.meta.next_year} onCreated={choose} onClose={() => setCreating(false)} />}
+          {creating && years.data && <YearDialog next={years.data.meta.next_year} onCreated={choose} onClose={() => setCreating(false)} />}
         </div>
       }
       side={

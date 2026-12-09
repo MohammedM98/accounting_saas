@@ -32,7 +32,18 @@ export type FormDialogProps<Form extends FieldValues, Values> = {
   children: ReactNode;
 };
 
-export function FormDialog<Form extends FieldValues, Values>({ title, id, form, fields, save, onSaved, onClose, returnFocus, failure: Failure, children }: FormDialogProps<Form, Values>) {
+export function FormDialog<Form extends FieldValues, Values>({
+  title,
+  id,
+  form,
+  fields,
+  save,
+  onSaved,
+  onClose,
+  returnFocus,
+  failure: Failure,
+  children,
+}: FormDialogProps<Form, Values>) {
   const { t } = useTranslation();
   const [leaving, setLeaving] = useState(false);
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -64,7 +75,12 @@ export function FormDialog<Form extends FieldValues, Values>({ title, id, form, 
     else onClose();
   };
 
-  const fieldRefusal = error instanceof ApiError && error.status === 422 && fields.some((name) => error.errors[name]);
+  // Only a refusal whose fields are all here stays beside them; one that names another field shows at the top too.
+  const fieldRefusal =
+    error instanceof ApiError &&
+    error.status === 422 &&
+    Object.keys(error.errors).length > 0 &&
+    Object.keys(error.errors).every((name) => (fields as readonly string[]).includes(name));
 
   return (
     <>
