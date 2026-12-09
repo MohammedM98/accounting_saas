@@ -125,7 +125,7 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
               { label: label('timezone'), value: data.company.timezone, ltr: true },
             ]}
           />
-          <FormField name='company.base_currency_code' label={label('baseCurrency')} required hint={locked ? label('currencyLocked') : undefined}>
+          <FormField name='company.base_currency_code' label={label('baseCurrency')} required hint={locked ? label('currencyLocked') : currencies.isError ? label('currenciesFailed') : undefined}>
             {({ required, ...field }) => (
               <Controller
                 control={form.control}
@@ -147,6 +147,13 @@ export function CompanyTab({ data, readOnly, children }: { data: Settings; readO
               />
             )}
           </FormField>
+          {currencies.isError && !locked && (
+            <div>
+              <Button.Root type='button' variant='neutral' mode='stroke' size='xsmall' onClick={() => void currencies.refetch()} disabled={currencies.isFetching} aria-busy={currencies.isFetching}>
+                {t('state.retry')}
+              </Button.Root>
+            </div>
+          )}
         </FormSection>
         <FormSection title={label('contact')}>
           {area('settings.company_address', 'address')}

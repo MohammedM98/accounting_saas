@@ -8,9 +8,6 @@ import type { AccountValues } from './schema';
 
 export type AccountRecord = Omit<Account, 'path'> & { parent: { id: number; code: string; name_ar: string } | null };
 
-// The currency select's list (decision 88) is S2-03's, shared with S1-12's base currency.
-export { useActiveCurrencies, type CurrencyOption } from '@/features/currencies/api';
-
 const accountQueryKey = (id: string) => [...accountsQueryKey, 'one', id] as const;
 
 const readAccount = (id: string) => api.get<{ data: AccountRecord }>(`/api/v1/accounts/${id}`).then((answer) => answer.data);

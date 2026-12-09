@@ -13,7 +13,7 @@ import { useCan } from '@/lib/permissions';
 import { FailureAlert } from '@/features/auth/failure';
 import { currenciesQueryKey, useCurrency, useCurrencySwitch, type Currency } from './api';
 import { CurrencyDialog } from './CurrencyDialog';
-import { RatesPane } from './RatesPane';
+import { RATE_FILTERS, RatesPane } from './RatesPane';
 
 // S2-03 Currencies and exchange rates (docs/screens/S2.md) on ListPage with two panes: the currencies,
 // sorted by code and filtered by status, then the chosen currency's rates (RatesPane). The choice is
@@ -40,7 +40,14 @@ export function CurrenciesPage() {
   const manage = can('currencies.manage');
   const caption = t('currencies.list.caption');
 
-  const choose = (currency: Currency) => void navigate(`/currencies/${currency.id}/rates${search}`, { replace: !phone });
+  // The status filter stays; a date range belongs to one currency's rates. A switch's failure belongs to the list.
+  const choose = (currency: Currency) => {
+    const params = new URLSearchParams(search);
+    for (const name of RATE_FILTERS) params.delete(name);
+    const query = params.toString();
+    flip.reset();
+    void navigate(`/currencies/${currency.id}/rates${query ? `?${query}` : ''}`, { replace: !phone, state: phone ? { fromList: true } : undefined });
+  };
   // A choice made while a switch runs is ignored; each answers in a toast.
   const turn = (currency: Currency, on: boolean) =>
     !flip.isPending &&
@@ -123,7 +130,14 @@ export function CurrenciesPage() {
           )}
         </>
       }
-      side={<RatesPane currency={chosen.data} loading={id !== undefined && chosen.isPending} manage={manage} />}
+      side={
+        <RatesPane
+          currency={chosen.data}
+          loading={id !== undefined && chosen.isPending}
+          failed={chosen.isError ? { retry: () => void chosen.refetch(), retrying: chosen.isFetching } : undefined}
+          manage={manage}
+        />
+      }
       phonePane={id === undefined ? 'table' : 'side'}
     />
   );

@@ -77,7 +77,7 @@ export function CurrencyDialog({ currency, onClose, returnFocus }: { currency: C
   const fieldRefusal = error instanceof ApiError && error.status === 422 && FIELDS.some((name) => error.errors[name]);
   const message = error && !fieldRefusal && <FailureAlert error={error} />;
 
-  const input = (name: Field, { ltr = false, required = true, type = 'text', locked }: { ltr?: boolean; required?: boolean; type?: string; locked?: string } = {}) => (
+  const input = (name: Field, { ltr = false, required = true, numeric = false, locked }: { ltr?: boolean; required?: boolean; numeric?: boolean; locked?: string } = {}) => (
     <FormField name={name} label={t(`currencies.form.${name}`)} required={required && locked === undefined} hint={locked !== undefined ? t('currencies.form.locked') : undefined} disabled={locked !== undefined}>
       {(props) => (
         <Input.Root hasError={props['aria-invalid']}>
@@ -86,7 +86,7 @@ export function CurrencyDialog({ currency, onClose, returnFocus }: { currency: C
               // Set at creation and shown, not sent: an edit takes the three names only.
               <Input.Input {...props} value={locked} readOnly disabled dir={ltr ? 'ltr' : undefined} />
             ) : (
-              <Input.Input {...props} {...form.register(name)} type={type} dir={ltr ? 'ltr' : undefined} autoComplete='off' inputMode={type === 'number' ? 'numeric' : undefined} />
+              <Input.Input {...props} {...form.register(name)} dir={ltr ? 'ltr' : undefined} autoComplete='off' inputMode={numeric ? 'numeric' : undefined} />
             )}
           </Input.Wrapper>
         </Input.Root>
@@ -119,7 +119,7 @@ export function CurrencyDialog({ currency, onClose, returnFocus }: { currency: C
                   {input('name_ar')}
                   {input('name_en', { ltr: true })}
                   {input('symbol')}
-                  {input('decimal_places', { ltr: true, type: 'number', locked: currency && String(currency.decimal_places) })}
+                  {input('decimal_places', { ltr: true, numeric: true, locked: currency && String(currency.decimal_places) })}
                 </fieldset>
               </form>
             </Modal.Body>

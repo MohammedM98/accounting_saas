@@ -36,13 +36,24 @@ export type ListPageProps = {
   phonePane?: 'table' | 'side';
 };
 
-/** The heading of a pane (an h2 that names its `<section>` by `id`); on a phone, the back link to the first pane; its one action at the end. */
-export function PaneHeader({ id, title, back, action }: { id: string; title: string; back?: { to: string; label: string }; action?: ReactNode }) {
+/**
+ * The heading of a pane (an h2 that names its `<section>` by `id`); on a phone, the back link to the
+ * first pane (`onClick` in its place, such as a step back in history); its one action at the end.
+ */
+export function PaneHeader({ id, title, back, action }: { id: string; title: string; back?: { to: string; label: string; onClick?: () => void }; action?: ReactNode }) {
   return (
     <div className='flex min-h-9 flex-wrap items-center gap-2'>
       {back && (
         <CompactButton.Root asChild variant='ghost' size='large' className='md:hidden'>
-          <Link to={back.to} aria-label={back.label}>
+          <Link
+            to={back.to}
+            aria-label={back.label}
+            onClick={(event) => {
+              if (!back.onClick) return;
+              event.preventDefault();
+              back.onClick();
+            }}
+          >
             {/* Back points to the start: drawn for a left-to-right page, mirrored here to point right. */}
             <CompactButton.Icon as={RiArrowLeftLine} className='mirror-rtl' />
           </Link>

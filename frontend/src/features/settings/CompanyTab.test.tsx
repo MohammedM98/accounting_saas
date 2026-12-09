@@ -114,6 +114,30 @@ describe('S1-12 Company settings, the company data tab', () => {
     expect(reads[0]?.get('filter[is_active]')).toBe('1');
   });
 
+  it('a failed read of the currencies says so under the base currency, with a retry', async () => {
+    api();
+    let fail = true;
+    server.use(
+      http.get('*/api/v1/currencies', () =>
+        fail
+          ? HttpResponse.json({ message: 'down' }, { status: 500 })
+          : HttpResponse.json({ data: [{ id: 2, code: 'USD', name_ar: 'دولار أمريكي', is_active: true }], meta: { page: 1, per_page: 100, total: 1 } }),
+      ),
+    );
+    open();
+    await currency();
+    // Two retries first (app/providers.tsx), about three seconds.
+    const retry = await screen.findByRole('button', { name: 'إعادة المحاولة' }, { timeout: 6000 });
+    expect(screen.getByText('تعذّر تحميل العملات، فلا تظهر إلا العملة المحفوظة')).toBeInTheDocument();
+    fail = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'إعادة المحاولة' })).toBeNull());
+    const select = await currency();
+    fireEvent.click(select);
+    fireEvent.keyDown(select, { key: 'Enter' });
+    await waitFor(() => expect(screen.getAllByRole('option').map((option) => option.textContent)).toContain('USD — دولار أمريكي'));
+  });
+
   it('the base currency is disabled when locked', async () => {
     api({ locked: true });
     open();

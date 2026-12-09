@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
 import { lastDays } from '@/lib/date';
@@ -356,7 +356,7 @@ describe('S2-03 Currencies and exchange rates', () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'عملة جديدة' }));
     const dialog = await screen.findByRole('dialog', { name: 'عملة جديدة' });
-    expect(within(dialog).getByLabelText(/^الخانات العشرية/)).toHaveValue(2);
+    expect(within(dialog).getByLabelText(/^الخانات العشرية/)).toHaveValue('2');
     fireEvent.change(within(dialog).getByLabelText(/^الرمز\*?$/), { target: { value: 'USD' } });
     fireEvent.change(within(dialog).getByLabelText(/^الاسم بالعربية/), { target: { value: 'يورو' } });
     fireEvent.change(within(dialog).getByLabelText(/^الاسم بالإنجليزية/), { target: { value: 'Euro' } });
@@ -419,6 +419,74 @@ describe('S2-03 Currencies and exchange rates', () => {
     const pane = await ratesPane();
     expect(await within(pane).findByRole('heading', { name: 'أسعار دولار أمريكي' })).toBeInTheDocument();
     expect(within(pane).getByRole('link', { name: 'العودة إلى العملات' })).toHaveAttribute('href', '/currencies');
+  });
+
+  it('a failed read of the chosen currency shows an error with a retry in the pane, not "choose"', async () => {
+    api([rate(1, 2, '2026-03-10', '3.65000000')]);
+    let fail = true;
+    // The pane's own read of the chosen currency is the one without a sort.
+    server.use(
+      http.get('/api/v1/currencies', ({ request }) => {
+        if (fail && !new URL(request.url).searchParams.has('sort')) return HttpResponse.json({ message: 'down' }, { status: 500 });
+        return undefined;
+      }),
+    );
+    open('/currencies/2/rates');
+    const pane = await ratesPane();
+    // Two retries first (app/providers.tsx), about three seconds.
+    const retry = await within(pane).findByRole('button', { name: 'إعادة المحاولة' }, { timeout: 6000 });
+    expect(within(pane).queryByText('اختر عملة من القائمة لتظهر أسعارها هنا')).toBeNull();
+    fail = false;
+    fireEvent.click(retry);
+    expect(await within(pane).findByRole('heading', { name: 'أسعار دولار أمريكي' })).toBeInTheDocument();
+  });
+
+  it('a rate and places typed on an Arabic keyboard are sent in Western digits', async () => {
+    const { sent } = api([rate(1, 2, '2026-03-10', '3.65000000')]);
+    open('/currencies/2/rates');
+    const menu = await openMenu(await rateRow('3.65000000'));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'تعديل' }));
+    let dialog = await screen.findByRole('dialog', { name: 'تعديل سعر' });
+    fireEvent.change(within(dialog).getByLabelText(/^السعر/), { target: { value: '٣٫٨٠' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    expect(await screen.findByText('تم الحفظ')).toBeInTheDocument();
+    expect(sent).toEqual(['update rate 1 2026-03-10 3.80']);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'عملة جديدة' }));
+    dialog = await screen.findByRole('dialog', { name: 'عملة جديدة' });
+    fireEvent.change(within(dialog).getByLabelText(/^الرمز\*?$/), { target: { value: 'EUR' } });
+    fireEvent.change(within(dialog).getByLabelText(/^الاسم بالعربية/), { target: { value: 'يورو' } });
+    fireEvent.change(within(dialog).getByLabelText(/^الاسم بالإنجليزية/), { target: { value: 'Euro' } });
+    fireEvent.change(within(dialog).getByLabelText(/^الرمز المختصر/), { target: { value: '€' } });
+    fireEvent.change(within(dialog).getByLabelText(/^الخانات العشرية/), { target: { value: '٣' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(sent).toContain('create EUR 3'));
+  });
+
+  it('choosing another currency drops the date range of the rates, and keeps the status filter', async () => {
+    api([rate(1, 2, '2026-03-10', '3.65000000'), rate(2, 3, '2026-01-05', '5.15000000')]);
+    const router = open('/currencies/2/rates?filter[date_from]=2026-03-01&filter[date_to]=2026-03-31&filter[is_active]=1');
+    await rateRow('3.65000000');
+    fireEvent.click(await currencyRow('JOD'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/currencies/3/rates'));
+    expect(router.state.location.search).toBe('?filter%5Bis_active%5D=1');
+    expect(await rateRow('5.15000000')).toBeDefined();
+  });
+
+  describe('on a phone', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('the back arrow of a rates page opened from the list goes back in history, not forward', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+      api([rate(1, 2, '2026-03-10', '3.65000000')]);
+      const router = open();
+      fireEvent.click(await currencyRow('USD'));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/currencies/2/rates'));
+      expect(router.state.historyAction).toBe('PUSH');
+      fireEvent.click(within(await ratesPane()).getByRole('link', { name: 'العودة إلى العملات' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/currencies'));
+      expect(router.state.historyAction).toBe('POP');
+    });
   });
 
   it('a read-only company sees both panes without any button or row menu', async () => {

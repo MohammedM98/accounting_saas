@@ -706,7 +706,7 @@ export function DataTable<Row extends { id: number | string }>({
           ref={isMarked ? takeMark : undefined}
           data-marked={isMarked || undefined}
           data-selected={isTicked || undefined}
-          aria-selected={selected === undefined ? undefined : String(original.id) === String(selected)}
+          aria-selected={selected === undefined ? undefined : isChosen}
           aria-expanded={expand && !onRowOpen && !rowHref ? isOpen : undefined}
           aria-controls={isOpen ? `view-${id}` : undefined}
           data-open={isOpen || undefined}

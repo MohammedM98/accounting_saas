@@ -1,7 +1,7 @@
 import { RiAddLine, RiDeleteBinLine, RiEditLine } from '@remixicon/react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import type { Column } from '@/components/shared/data-table/data-table';
 import { DataTable } from '@/components/shared/data-table/data-table';
@@ -27,10 +27,11 @@ export const RATE_FILTERS = ['filter[date_from]', 'filter[date_to]'];
 /** The rates table of the page, by its name: two lists on one page share row ids. */
 const rateRow = (caption: string, id: number) => document.querySelector<HTMLElement>(`table[aria-label="${caption}"] tr[data-row-id="${id}"]`);
 
-export function RatesPane({ currency, loading, manage }: { currency: Currency | undefined; loading: boolean; manage: boolean }) {
+export function RatesPane({ currency, loading, failed, manage }: { currency: Currency | undefined; loading: boolean; failed?: { retry: () => void; retrying: boolean }; manage: boolean }) {
   const { t } = useTranslation();
   const heading = useId();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
+  const navigate = useNavigate();
   const [address, setAddress] = useSearchParams();
   const [editing, setEditing] = useState<{ rate?: Rate } | null>(null);
   const [asking, setAsking] = useState<Rate | null>(null);
@@ -38,14 +39,22 @@ export function RatesPane({ currency, loading, manage }: { currency: Currency | 
   const remove = useDeleteRate();
   const caption = t('currencies.rates.caption');
 
-  const back = { to: `/currencies${search}`, label: t('currencies.rates.back') };
+  // Opened from the list on a phone, back is a step back in history, so the system back leaves the screen.
+  const fromList = (state as { fromList?: boolean } | null)?.fromList === true;
+  const back = { to: `/currencies${search}`, label: t('currencies.rates.back'), onClick: fromList ? () => void navigate(-1) : undefined };
   const header = (title: string, action?: ReactNode) => <PaneHeader id={heading} title={title} back={back} action={action} />;
 
   if (!currency) {
     return (
       <section aria-labelledby={heading} className='flex flex-col gap-4'>
         {header(t('currencies.rates.caption'))}
-        {loading ? <StateBlock state='loading' shape='table' /> : <StateBlock state='empty' text={t('currencies.rates.choose')} />}
+        {loading ? (
+          <StateBlock state='loading' shape='table' />
+        ) : failed ? (
+          <StateBlock state='error' message={t('currencies.rates.loadError')} onRetry={failed.retry} retrying={failed.retrying} />
+        ) : (
+          <StateBlock state='empty' text={t('currencies.rates.choose')} />
+        )}
       </section>
     );
   }
