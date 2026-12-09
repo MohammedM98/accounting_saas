@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { z } from 'zod';
+import { westernDigits } from '@/lib/digits';
 
 // The fields of S2-03 part 2, as the form sends them; the server's rules are its own (a code of three
 // capital letters free in the company, places 0–4, a rate above zero with up to eight decimals, one
@@ -8,8 +9,7 @@ import { z } from 'zod';
 
 /** Arabic-Indic digits and the Arabic decimal point, as an Arabic keyboard types them, in Western form. */
 const western = (typed: string) =>
-  typed
-    .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 0xf))
+  westernDigits(typed)
     .replace(/٫/g, '.')
     .replace(/\s/g, '');
 

@@ -8,6 +8,7 @@ import { Calendar } from '@/components/ui/datepicker';
 import * as Input from '@/components/ui/input';
 import * as Popover from '@/components/ui/popover';
 import { formatDate } from '@/lib/date';
+import { westernDigits } from '@/lib/digits';
 
 // DateInput (conventions C1, ui-prompts UI-4): shows and takes `dd/mm/yyyy`, gives `YYYY-MM-DD`. Typing
 // works without the calendar; a typed day that does not exist, or one half typed, gives "" and the
@@ -73,7 +74,7 @@ export function DateInput({ value, onChange, size, onBlur, disabled, readOnly, r
     if (next !== value) onChange(next);
   };
   const change = (event: ChangeEvent<HTMLInputElement>) => {
-    const typed = event.target.value.replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) & 0xf));
+    const typed = westernDigits(event.target.value);
     setText(typed);
     give(parse(typed));
   };
