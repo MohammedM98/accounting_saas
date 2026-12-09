@@ -5,6 +5,8 @@ namespace Tests\Feature\Core\PasswordReset;
 use App\Modules\Core\Jobs\SendPasswordResetLink;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\AccountService;
+use App\Modules\Core\Services\UserService;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Hashing\HashManager;
@@ -285,3 +287,42 @@ it('every reset checks exactly one hash, so the time of a refusal does not say w
         expect(Hash::getFacadeRoot()->checks - $before)->toBe(1, $email);
     }
 });
+
+// Findings 2 and 3 of the whole-repo audit (docs/review/audit-pk00-pk04/report.md).
+
+it('a reset link stops working after the password is changed in My account', function () {
+    $sami = sami();
+    forgot('sami@alamal.ps')->assertOk();
+    $link = lastLink();
+
+    app(AccountService::class)->changePassword(stored($sami), 'Own-Pass-2026');
+
+    refusedToken(reset($link['token'], $link['email']));
+    expect(Hash::check('Own-Pass-2026', stored($sami)->password))->toBeTrue()->and(tokenRows())->toBe(0);
+});
+
+it('a reset link stops working after an owner sets a new password for the user', function () {
+    $sami = sami();
+    forgot('sami@alamal.ps')->assertOk();
+    $link = lastLink();
+
+    app(TenantContext::class)->run((int) $sami->tenant_id, fn () => app(UserService::class)->update(stored($sami), ['password' => 'Owner-Set-2026']));
+
+    refusedToken(reset($link['token'], $link['email']));
+    expect(Hash::check('Owner-Set-2026', stored($sami)->password))->toBeTrue()->and(tokenRows())->toBe(0);
+});
+
+it('an accented or invisible-character variant of an email is refused, so it cannot pass the per-email limits', function (string $variant) {
+    sami();
+    $refused = fn (TestResponse $response) => $response->assertStatus(422)->assertJsonPath('code', 'validation_failed')
+        ->assertJsonPath('errors.email.0', __('validation.custom.email.ascii', [], 'ar'));
+
+    $refused(forgot($variant));
+    $refused(reset(str_repeat('a', 64), $variant));
+    $refused(withServerVariables(['REMOTE_ADDR' => '10.0.0.1'])->flushHeaders()->postJson('/api/v1/login', ['email' => $variant, 'password' => 'password']));
+
+    expect(tokenRows())->toBe(0)->and(sentMail())->toHaveCount(0);
+})->with([
+    'an accent' => 'sámi@alamal.ps',
+    'a soft hyphen' => "sa\u{00AD}mi@alamal.ps",
+]);

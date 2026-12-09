@@ -14,7 +14,7 @@ use function Pest\Laravel\call;
 */
 
 const POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; "
-    ."font-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+    ."font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 const HEADERS = [
     'Content-Security-Policy' => POLICY,

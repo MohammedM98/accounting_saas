@@ -15,6 +15,7 @@ use App\Support\Exceptions\ApiException;
 use App\Support\Sequence;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\Auth;
@@ -342,6 +343,30 @@ it('a number taken while the year is deleted refuses the delete', function () {
         ->and($outputs[1])->toStartWith('refused has_history ')
         ->and((int) explode(' ', $outputs[1])[2])->toBeGreaterThanOrEqual(150)
         ->and(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
+});
+
+it('deleting a fiscal year takes the company lock first, as creating one does', function () {
+    $owner = company();
+    createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated();
+
+    // Another connection holds the company's row, as a create does: the delete must wait on it before
+    // it locks the year, its periods and its sequences, so the two never lock in crossed orders
+    // (finding 9 of the audit). With a one-second wait the delete gives up instead of passing it.
+    config(['database.connections.holder' => config('database.connections.mysql')]);
+    $holder = DB::connection('holder');
+    $holder->beginTransaction();
+    $holder->table('tenants')->where('id', $owner->tenant_id)->lockForUpdate()->first();
+    DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
+    try {
+        expect(fn () => inCo($owner, fn () => app(FiscalYearService::class)->delete(year($owner, '2026'))))
+            ->toThrow(QueryException::class, 'Lock wait timeout');
+    } finally {
+        DB::statement('SET SESSION innodb_lock_wait_timeout = DEFAULT');
+        $holder->rollBack();
+        DB::purge('holder');
+    }
+
+    expect(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
 });
 
 // The rest of the contract.

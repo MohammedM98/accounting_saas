@@ -42,18 +42,18 @@ jobs:
           fi
 
       - if: steps.server.outputs.ready == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - if: steps.server.outputs.ready == 'true'
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: "8.3"
           extensions: bcmath, intl, mbstring, pdo_mysql, redis, zip
           coverage: none
       - if: steps.server.outputs.ready == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22" # the web image builds on node:22 (deploy/compose/web.Dockerfile)
           cache: npm
@@ -90,6 +90,10 @@ jobs:
       - name: Migrate and restart the queue worker
         if: steps.server.outputs.ready == 'true'
         run: ssh staging 'cd /var/www/accounting/backend && php artisan migrate --force && php artisan config:cache && php artisan route:cache && php artisan event:cache && php artisan queue:restart'
+      # The key leaves the runner before the dev packages below install and run.
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/staging ~/.ssh/config
 
       - name: GET /up
         if: steps.server.outputs.ready == 'true'
