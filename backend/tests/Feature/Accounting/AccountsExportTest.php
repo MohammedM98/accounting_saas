@@ -300,14 +300,33 @@ it('a Chromium that passes the time limit leaves no helper process behind', func
 });
 
 it('an Excel file that fails midway answers an error and leaves no partial file', function () {
-    $before = scandir(sys_get_temp_dir());
-    $rows = (function () {
+    // What this process opened in the temporary folder during the export, by its entry there: the
+    // Exporter's own folder, and openspout's should it ever write outside it. Another process may write
+    // to the temporary folder at any time, an export of its own included, so the test looks only at these.
+    $tmp = rtrim(sys_get_temp_dir(), '/').'/';
+    $open = function () use ($tmp): array {
+        $entries = [];
+        foreach (glob('/proc/self/fd/*') ?: [] as $fd) {
+            $file = (string) @readlink($fd);
+            if (str_starts_with($file, $tmp)) {
+                $entries[] = $tmp.explode('/', substr($file, strlen($tmp)))[0];
+            }
+        }
+
+        return array_unique($entries);
+    };
+    $before = $open();
+    $writing = [];
+    $rows = (function () use ($open, $before, &$writing) {
         yield ['1', 'الأصول'];
+        $writing = array_values(array_diff($open(), $before));
         throw new RuntimeException('The rows could not be read.');
     })();
 
     $build = fn () => TestResponse::fromBaseResponse(inCompanyOf(company(), fn () => app(Exporter::class)->xlsx('test', ['الرمز', 'الاسم'], $rows)))->streamedContent();
 
     expect($build)->toThrow(RuntimeException::class, 'The rows could not be read.')
-        ->and(array_values(array_diff((array) scandir(sys_get_temp_dir()), (array) $before)))->toBe([]);
+        ->and($writing)->toHaveCount(1) // one folder, so the check below cannot pass vacuously
+        ->and(basename($writing[0]))->toStartWith('export-')
+        ->and(file_exists($writing[0]))->toBeFalse();
 });
