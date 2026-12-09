@@ -59,6 +59,14 @@ const RATE: Row = {
   id: 12, created_at: '2026-12-02T07:00:00Z', event: 'updated', auditable_type: 'exchange_rates', auditable_id: 4, label: '2026-03-10',
   user: { id: 1, name: 'سامر خليل' }, ip_address: '10.0.0.7', user_agent: UA, old_values: { rate: '3.65000000' }, new_values: { rate: '3.70000000' },
 };
+const YEAR: Row = {
+  id: 13, created_at: '2026-12-03T07:00:00Z', event: 'created', auditable_type: 'fiscal_years', auditable_id: 3, label: '2026',
+  user: { id: 1, name: 'سامر خليل' }, ip_address: '10.0.0.7', user_agent: UA, old_values: null, new_values: { name: '2026' },
+};
+const PERIOD: Row = {
+  id: 14, created_at: '2026-12-04T07:00:00Z', event: 'locked', auditable_type: 'periods', auditable_id: 301, label: 'كانون الثاني 2026',
+  user: { id: 1, name: 'سامر خليل' }, ip_address: '10.0.0.7', user_agent: UA, old_values: { status: 'open' }, new_values: { status: 'locked' },
+};
 const UNKNOWN_EMAIL: Row = {
   id: 7, created_at: '2026-11-28T07:00:00Z', event: 'login_failed', auditable_type: null, auditable_id: null, label: null,
   user: null, ip_address: '203.0.113.9', user_agent: UA, old_values: null, new_values: { email: 'someone@example.com' },
@@ -263,6 +271,14 @@ describe('S1-13 Audit log', () => {
     api([RATE], { me: 'accountant' });
     open();
     expect(within(await table()).getByRole('link', { name: '2026-03-10' })).toHaveAttribute('href', '/currencies');
+  });
+
+  it('links a fiscal year to its periods on S2-04 and a period to S2-04 (decision 81), for periods.manage only', async () => {
+    api([YEAR, PERIOD], { me: 'accountant' });
+    open();
+    const t = await table();
+    expect(within(t).getByRole('link', { name: '2026' })).toHaveAttribute('href', '/fiscal-years/3');
+    expect(within(t).getByRole('link', { name: 'كانون الثاني 2026' })).toHaveAttribute('href', '/fiscal-years');
   });
 
   it('the accountant sees the label as text where the screen is not theirs', async () => {
