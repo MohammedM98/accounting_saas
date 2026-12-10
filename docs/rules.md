@@ -257,8 +257,8 @@ Package: PK-06 (it adds `journal_lines.partner_id`)
 
 ### V-16 Reversing an entry
 
-Statement: A booked entry is reversed at most once, by a reversing entry dated in an open period on or after the original's date; an entry made by a document (an invoice, a voucher, a cheque event or a year close) is reversed only through its document, never from the journal screen.
-Enforced in: PostingService (`reverse()` refuses `status = 'reversed'`, a source document, and a date before the original; R-03 for the period); database constraint (unique `(tenant_id, reversal_of_id)`); Policy (`journal.reverse`).
+Statement: A booked entry is reversed at most once, by a reversing entry dated in an open period on or after the original's date (an `opening` entry on its own date only, so the months between never hold two opening balances, decision 107); an entry made by a document (an invoice, a voucher, a cheque event or a year close) is reversed only through its document, never from the journal screen.
+Enforced in: PostingService (`reverse()` refuses `status = 'reversed'`, a source document, a date before the original, and for an `opening` entry any date but its own, 422 `validation_failed` on `entry_date` (added by PK-11); R-03 for the period); database constraint (unique `(tenant_id, reversal_of_id)`); Policy (`journal.reverse`).
 Error: 409 `already_reversed`; 409 `reverse_through_document`; 409 `period_locked` (R-03).
 Test: `JournalEntriesTest.php` › `V-16 reverses once and never a document's entry`: reverses a manual entry twice (second refused), reverses an invoice's entry from `/journal-entries/{id}/reverse` (refused), dates a reversal in a locked period (refused); reverses two at once in parallel and checks only one reversal exists.
 Package: PK-05 (PK-07 and PK-08 add their documents to the test)
@@ -401,7 +401,7 @@ Package: PK-10
 
 ### V-34 Imported opening balances
 
-Statement: An opening-balance file is posted whole or not at all: every row names an existing, final, active account of the company (never a cheque account), control-account rows name a partner (V-15), the debits equal the credits, and the fiscal year has no opening entry that is still live (an opening entry that was reversed does not count).
+Statement: An opening-balance file is posted whole or not at all: every row names an existing, final, active account of the company (never a cheque account), control-account rows name a partner (V-15), the debits equal the credits, and the fiscal year is the company's first booked year: no booked entry is dated before its start, and no year of the company has an opening entry that is still live (an opening entry that was reversed does not count; decision 107).
 Enforced in: the import service (validates every row first, collects every error by row number, then posts one `opening` entry through PostingService in one transaction); Policy (`data.import`).
 Error: 422 `import_invalid`, with errors keyed by row number.
 Test: `backend/tests/Feature/Platform/ImportTest.php` › `V-34 refuses the whole file when one row is wrong`: a file of 50 rows with one unknown account code, one with a group account, one that does not balance by 0.01, one with a row on `notes_receivable`; each leaves no entry and no row written; a correct file posts one entry; a second file is refused until that entry is reversed, and then accepted.
@@ -487,8 +487,8 @@ Check: The response is an API Resource whose `toArray()` lists its fields by han
 
 ### SB-09 Uploads
 
-Statement: An upload is a PDF, JPEG or PNG detected from its content, at most 5 MB, at most 10 files per document; it is stored on the private disk under the company's folder with a random name, and served only through an endpoint that authorizes the document it belongs to.
-Enforced in: Form Request (`mimetypes`, `max:5120`, count); the attachment service (random path under `tenant_id`); Policy (the document's `view` ability); configuration (the private disk has no public URL).
+Statement: An upload is a PDF, JPEG or PNG detected from its content, at most 5 MB, at most 10 files per document; it is stored on the private disk under the company's folder with a random name, and served only through an endpoint that authorizes the document it belongs to. The opening-balance file of V-34 is an `.xlsx` detected from its content, at most 2 MB, read without external entities and never stored (decision 107).
+Enforced in: Form Request (`mimetypes`, `max:5120`, count; the import file through `FileCheck` with the `.xlsx` type and 2 MB); the attachment service (random path under `tenant_id`); Policy (the document's `view` ability); configuration (the private disk has no public URL).
 Error: 422 `file_invalid`, field file.
 Test: `backend/tests/Feature/Security/UploadTest.php` › `SB-09 refuses wrong files and serves only to the company`: a PHP file renamed `.pdf`; a 6 MB PDF; an 11th file; downloads company A's file as company B (404) and by its storage path (no route).
 Package: PK-07
@@ -705,7 +705,7 @@ Every line is in the base currency at rate 1; the entry is dated the year's `end
 | Credit | each row's account | the row's partner, on a control account | the row's opening credit | the import row: credit |
 | Debit or credit | `opening_balances` | | only when the file has a row for it | the import row |
 
-One `opening` entry, dated the first day of the fiscal year, with no source. The file must balance by itself (V-34), so the service adds no balancing line of its own: the user puts any amount they cannot place on a row for `opening_balances`, and the accountant clears it later. A company has at most one opening entry per fiscal year; it is corrected by reversing it from the journal screen and importing again.
+One `opening` entry, dated the first day of the fiscal year, with no source. The file must balance by itself (V-34), so the service adds no balancing line of its own: the user puts any amount they cannot place on a row for `opening_balances`, and the accountant clears it later. A company has at most one live opening entry, in its first booked year (V-34); it is corrected by reversing it from the journal screen, on its own date (V-16), and importing again.
 
 ### 4.19 Worked examples
 
