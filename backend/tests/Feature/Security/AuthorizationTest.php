@@ -5,6 +5,7 @@ namespace Tests\Feature\Security\Authorization;
 use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
+use App\Modules\Platform\Models\Plan;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\AbilityMap;
 use Tests\Support\ApiRoutes;
+use Tests\Support\Subscriptions;
 use Tests\Support\TwoCompanies;
 
 use function Pest\Laravel\actingAs;
@@ -50,6 +52,8 @@ function oneCompany(): array
         'tax_number' => '562345678', 'base_currency_code' => 'ILS'],
         ['name' => 'سامي خليل', 'email' => 'owner@nour.test', 'phone' => '0599123456', 'password' => TwoCompanies::PASSWORD]);
     Auth::forgetGuards(); // registration signs its owner in
+    // The walk adds users and switches branches on as the owner: a plan with no limit, so V-32 never answers first.
+    Subscriptions::onPlan($owner, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
     $member = fn (string $role, string $email) => app(TenantContext::class)->run((int) $owner->tenant_id,
         fn () => User::factory()->role($role)->create(['email' => $email, 'password' => Hash::make(TwoCompanies::PASSWORD)]));
 
