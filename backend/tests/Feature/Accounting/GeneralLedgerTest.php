@@ -361,14 +361,20 @@ it('the export holds every line of the range', function () {
     ledger($owner, [], ['format' => 'csv'], '/export')->assertUnprocessable()->assertJsonValidationErrors('format');
 });
 
-it('refuses an export past 10,000 lines before reading a line', function () {
-    $owner = Books::company();
+/** $count lines of 1.00 on 1101 on 05/03: one posted entry, its first line copied in a few raw inserts (the count only, not balanced). */
+function manyLines(int $count): void
+{
     $entry = deposit('2026-03-05', '1.00');
     $line = (array) DB::table('journal_lines')->where('journal_entry_id', $entry->id)->where('line_no', 1)->first();
-    $more = array_map(fn (int $no) => ['line_no' => $no] + array_diff_key($line, ['id' => 0, 'line_no' => 0]), range(3, 10002));
+    $more = array_map(fn (int $no) => ['line_no' => $no] + array_diff_key($line, ['id' => 0, 'line_no' => 0]), range(3, $count + 1));
     foreach (array_chunk($more, 2000) as $chunk) {
-        DB::table('journal_lines')->insert($chunk); // 10,001 lines on 1101 in a few inserts, for the count only
+        DB::table('journal_lines')->insert($chunk);
     }
+}
+
+it('refuses an export past 10,000 lines before reading a line', function () {
+    $owner = Books::company();
+    manyLines(10001);
 
     DB::flushQueryLog();
     DB::enableQueryLog();
@@ -378,4 +384,23 @@ it('refuses an export past 10,000 lines before reading a line', function () {
     expect(array_filter($queries, fn (string $sql) => str_contains($sql, ' over ')))->toBe([]);
     // The screen still pages through them.
     expect(ledger($owner)->assertOk()->json('meta.total'))->toBe(10001);
+});
+
+it('prints a PDF of 5,000 lines and refuses 5,001', function () {
+    $owner = Books::company();
+    manyLines(5000);
+
+    // The PDF's cap: 5,000 lines print within config/export.php's time limit (about 10 s on a CI runner).
+    $pdf = ledger($owner, [], ['format' => 'pdf'], '/export')->assertOk();
+    expect($pdf->headers->get('Content-Type'))->toBe('application/pdf')
+        ->and(PdfText::of((string) $pdf->getContent()))->toContain('5000.0000');
+
+    manyLines(1); // one more line: 5,001
+    ledger($owner, [], ['format' => 'pdf'], '/export')->assertUnprocessable()->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors('filter');
+    // Excel still takes them.
+    expect(sheet(ledger($owner, [], ['format' => 'xlsx'], '/export')->assertOk()->streamedContent()))->toHaveCount(5004);
+});
+
+it('refuses a page past 100,000', function () {
+    ledger(Books::company(), [], ['page' => 100001])->assertUnprocessable()->assertJsonValidationErrors('page');
 });
