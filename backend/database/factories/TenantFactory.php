@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  * The other columns take the table's defaults (PS, ILS, ar, Asia/Hebron, active). A company created
  * here has the trial a company had before PK-10 (decision 96's migration): 14 days on starter from now,
  * written with DB::table and no audit row, so its writes are not refused as read-only (V-33, decision
- * 98); withoutSubscription() leaves it with no row, as a test of the subscriptions themselves needs.
+ * 99); withoutSubscription() leaves it with no row, as a test of the subscriptions themselves needs.
  *
  * @extends Factory<Tenant>
  */
