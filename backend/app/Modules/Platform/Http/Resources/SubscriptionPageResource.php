@@ -14,7 +14,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * The answer of GET /api/v1/subscription (S5-01 part 5). Moments are UTC, ISO 8601; prices are
  * four-decimal strings. The notes of a row are the platform owner's and never appear (SB-08).
  * trial_days_left is a trial's only, as GET /api/v1/me gives it; days_left is a paid period's
- * (0 once past its end), null for a trial or a row without a paid end.
+ * (0 once past its end), null for a trial or a row without a paid end. ends_on is the last covered day
+ * and suspended_on the suspension's day, Y-m-d in the company's time zone, so the screen computes no date.
  */
 final class SubscriptionPageResource extends JsonResource
 {
@@ -27,7 +28,9 @@ final class SubscriptionPageResource extends JsonResource
     public function toArray(Request $request): array
     {
         $c = $this->page->current;
-        $days = $c === null ? null : app(CurrentSubscription::class)->daysLeft($c, $this->page->timezone);
+        $subscriptions = app(CurrentSubscription::class);
+        $tz = $this->page->timezone;
+        $days = $c === null ? null : $subscriptions->daysLeft($c, $tz);
         $trial = $c?->status === SubscriptionStatus::Trial;
 
         return [
@@ -37,7 +40,9 @@ final class SubscriptionPageResource extends JsonResource
                 'starts_at' => $c->starts_at->toIso8601ZuluString(),
                 'trial_ends_at' => $c->trial_ends_at?->toIso8601ZuluString(),
                 'current_period_ends_at' => $c->current_period_ends_at?->toIso8601ZuluString(),
+                'ends_on' => $subscriptions->lastDay($c, $tz)?->toDateString(),
                 'suspended_at' => $c->suspended_at?->toIso8601ZuluString(),
+                'suspended_on' => CurrentSubscription::suspendedOn($c, $tz),
                 'trial_days_left' => $trial ? $days : null,
                 'days_left' => ! $trial && $c->current_period_ends_at !== null ? $days : null,
                 'plan' => self::plan($c->plan),
@@ -51,6 +56,7 @@ final class SubscriptionPageResource extends JsonResource
                 'starts_at' => $s->starts_at->toIso8601ZuluString(),
                 'trial_ends_at' => $s->trial_ends_at?->toIso8601ZuluString(),
                 'current_period_ends_at' => $s->current_period_ends_at?->toIso8601ZuluString(),
+                'ends_on' => $subscriptions->lastDay($s, $tz)?->toDateString(),
                 'plan' => ['id' => $s->plan->id, 'name_ar' => $s->plan->name_ar],
             ])->all(),
             'contact' => [
