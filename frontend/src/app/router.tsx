@@ -20,6 +20,7 @@ import { CurrenciesPage } from '@/features/currencies/Page';
 import { FiscalYearsPage } from '@/features/fiscal-years/Page';
 import { RolesPage } from '@/features/roles/Page';
 import { SettingsScreen } from '@/features/settings/Page';
+import { SubscriptionPage } from '@/features/subscription/Page';
 import { UserFormPage } from '@/features/users/form/Page';
 import { UsersListPage } from '@/features/users/list/Page';
 
@@ -120,7 +121,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage /> };
+const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage />, '/subscription': <SubscriptionPage /> };
 // A screen whose tabs are routes of their own (S1-12).
 const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 

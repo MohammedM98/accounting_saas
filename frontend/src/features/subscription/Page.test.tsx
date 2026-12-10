@@ -121,8 +121,13 @@ async function sendRequest(message = '') {
   const buttons = await screen.findAllByRole('button', { name: 'طلب تجديد أو تغيير الباقة' });
   fireEvent.click(buttons[0]!);
   const dialog = await screen.findByRole('dialog', { name: 'طلب تجديد أو تغيير الباقة' });
-  if (message) fireEvent.change(within(dialog).getByLabelText('رسالة'), { target: { value: message } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'إرسال الطلب' }));
+  // Focus starts on the plan (part 7).
+  await waitFor(() => expect(within(dialog).getByRole('combobox', { name: /^الباقة المطلوبة/ })).toHaveFocus());
+  const text = within(dialog).getByLabelText('رسالة');
+  if (message) fireEvent.change(text, { target: { value: message } });
+  // Ctrl+Enter in the message sends; Enter alone is a new line.
+  fireEvent.keyDown(text, { key: 'Enter' });
+  fireEvent.keyDown(text, { key: 'Enter', ctrlKey: true });
   return dialog;
 }
 

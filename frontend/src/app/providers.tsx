@@ -1,5 +1,5 @@
 import { DirectionProvider } from '@radix-ui/react-direction';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18n from 'i18next';
 import { useState, type ReactNode } from 'react';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
@@ -25,7 +25,18 @@ function retry(failureCount: number, error: unknown) {
 }
 
 export function createQueryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry }, mutations: { retry: false } } });
+  const client: QueryClient = new QueryClient({
+    defaultOptions: { queries: { retry }, mutations: { retry: false } },
+    // A write refused because the subscription ended while the page was open (V-33): the shell reads
+    // `GET /api/v1/me` again, so its read-only banner shows and the write buttons hide. The form keeps
+    // what was typed, with the refusal at its top.
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        if ((error as { status?: unknown }).status === 423) void client.invalidateQueries({ queryKey: ['me'] });
+      },
+    }),
+  });
+  return client;
 }
 
 export function Providers({ children }: { children: ReactNode }) {

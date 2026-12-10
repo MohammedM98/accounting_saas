@@ -25,7 +25,8 @@ export type DashboardPageProps = {
   widgets: DashboardWidget[];
 };
 
-function Widget({ title, action, children }: Omit<DashboardWidget, 'key'>) {
+/** A titled panel of the grid; also a detail page's own panels (S5-01). */
+export function Widget({ title, action, children }: Omit<DashboardWidget, 'key'>) {
   const titleId = useId();
   return (
     <section

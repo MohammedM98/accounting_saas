@@ -76,10 +76,13 @@ type Guard = { ability?: Ability; platform?: boolean; write?: boolean };
  */
 export function RequireAbility({ ability, platform = false, write = false, children }: Guard & { children: ReactNode }) {
   const { data: me } = useMe();
+  // A form route opened while the company is read-only is the subscription page of S1-14; one that was
+  // open when the subscription ended stays, so a refused save (423) keeps what was typed.
+  const [openedReadOnly] = useState(() => Boolean(write && ability && me && !can(me, ability)));
   if (!me) return null;
   const allowed = platform ? me.user.is_platform_owner : !me.user.is_platform_owner && (!ability || holds(me, ability));
   if (!allowed) return <ErrorPage variant='forbidden' />;
-  if (write && ability && !can(me, ability)) return <ErrorPage variant='read_only' />;
+  if (openedReadOnly) return <ErrorPage variant='read_only' />;
   return children;
 }
 
@@ -133,7 +136,16 @@ function Banners({ me, signOutFailed }: { me: Me; signOutFailed: boolean }) {
           )}
         </Banner>
       )}
-      {trialDays !== null && <Banner label={t('shell.banner.trial', { count: trialDays })} icon={RiTimeLine} status='warning' />}
+      {trialDays !== null && (
+        <Banner label={t('shell.banner.trial', { count: trialDays })} icon={RiTimeLine} status='warning'>
+          {/* S5-01's flow: the trial banner also leads to the subscription page, for the owner. */}
+          {can(me, 'subscription.manage') && (
+            <LinkButton.Root asChild variant='black' size='medium' underline>
+              <Link to='/subscription'>{t('shell.banner.renew')}</Link>
+            </LinkButton.Root>
+          )}
+        </Banner>
+      )}
       {!me.user.email_verified_at && (
         <Banner label={t('shell.banner.unverified')} icon={RiMailLine} status='information'>
           <ResendLink />

@@ -2,7 +2,8 @@ import type { Ability, Me } from '@/lib/permissions';
 
 // One `GET /api/v1/me` answer per role, and one for a read-only company (screens S1-06, part 5).
 // `company_header` is null for the platform owner, who has no company.
-// Abilities per role from conventions C5. `subscription` is null until PK-10 serves it.
+// Abilities per role from conventions C5. `subscription` as PK-10 serves it: a paid period for the
+// company roles, so no banner shows; `trial_days_left` is a trial's only.
 
 const dataEntry: Ability[] = [
   'invoices.create',
@@ -101,7 +102,7 @@ const companyMe = (u: Me['user'], abilities: Ability[]): Me => ({
   user: u,
   abilities,
   company,
-  subscription: null,
+  subscription: { status: 'active', trial_ends_at: null, current_period_ends_at: '2027-11-30T22:00:00Z', trial_days_left: null },
   read_only: false,
   require_two_factor: false,
   company_header: companyHeader,
@@ -141,7 +142,7 @@ export const meAnswers = {
       status: 'expired',
       trial_ends_at: '2026-10-15T00:00:00.000000Z',
       current_period_ends_at: '2026-11-15T00:00:00.000000Z',
-      trial_days_left: 0,
+      trial_days_left: null,
     },
     read_only: true,
   }),
