@@ -38,10 +38,11 @@ const icons: Record<ErrorVariant, RemixiconComponentType> = {
   read_only: RiTimeLine,
 };
 
-// The date the subscription ended: the API's last covered day in the company's time zone (S1-14 part 2,
-// PK-10-FX-01). A value not in that form leaves the variant's own text, so the page never fails on it.
+// The date the subscription ended, as the API gives it in the company's time zone (S1-14 part 2,
+// PK-10-FX-01): the day of a suspension, else the last covered day. A value not in that form leaves
+// the variant's own text, so the page never fails on it.
 function endedOn(me: Me | undefined): string | null {
-  const ended = me?.subscription?.ends_on;
+  const ended = me?.subscription?.suspended_on ?? me?.subscription?.ends_on;
   if (!ended) return null;
   try {
     return formatDate(ended);

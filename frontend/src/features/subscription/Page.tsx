@@ -44,7 +44,6 @@ function Current({ current, cycle }: { current: NonNullable<Answer['current']>; 
   const readOnly = useMe().data?.read_only ?? false;
   const suspended = current.status === 'suspended';
   const trial = current.status === 'trial';
-  // The end that applies: the trial's, else the paid period's (part 1.2).
   // The API's dates in the company's time zone (decision 112): the day of the suspension, else the last covered day.
   const end = date(suspended ? current.suspended_on : current.ends_on);
   const left = trial ? current.trial_days_left : current.days_left;
