@@ -139,7 +139,7 @@ it('a renewal request queues one email and writes no row', function () {
             && str_contains($html, 'شركة النور للتجارة') && str_contains($html, 'سامي خليل') && str_contains($html, 'owner@nour.test')
             && str_contains($html, 'الاحترافية') && str_contains($html, 'سنوي') === false && str_contains($html, 'شهري')
             && str_contains($html, '&lt;b&gt;شهريًا&lt;/b&gt;') // the message is escaped
-            && str_contains($html, 'company #'.$owner->tenant_id);
+            && str_contains($html, 'رقم الشركة <bdi>'.$owner->tenant_id.'</bdi>') && $mail->hasReplyTo('owner@nour.test');
     });
 
     // An inactive plan, an unknown cycle and a message over 1,000 characters are refused; nothing more is queued.
@@ -147,6 +147,12 @@ it('a renewal request queues one email and writes no row', function () {
         'message' => str_repeat('a', 1001)])->assertUnprocessable()->assertJsonPath('code', 'validation_failed')
         ->assertJsonValidationErrors(['plan_id', 'billing_cycle', 'message'], 'errors');
     Mail::assertQueuedCount(1);
+
+    // The company's own current plan stays a valid choice after the platform owner switches it off (decision 101).
+    DB::table('plans')->where('code', 'starter')->update(['is_active' => false]);
+    call($owner, 'POST', '/api/v1/subscription/renewal-request', ['plan_id' => DB::table('plans')->where('code', 'starter')->value('id'),
+        'billing_cycle' => 'yearly'])->assertOk();
+    Mail::assertQueuedCount(2);
 });
 
 it('the fourth request of a day gets 429', function () {

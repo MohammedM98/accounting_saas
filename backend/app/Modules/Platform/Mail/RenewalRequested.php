@@ -34,7 +34,7 @@ final class RenewalRequested extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'طلب تجديد اشتراك: '.$this->company);
+        return new Envelope(replyTo: [$this->senderEmail], subject: 'طلب تجديد اشتراك: '.$this->company);
     }
 
     public function content(): Content
