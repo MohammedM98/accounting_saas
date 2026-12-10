@@ -13,14 +13,14 @@ import { useSaveCostCenter, type CostCenter } from './api';
 import { costCenterSchema, type CostCenterForm, type CostCenterValues } from './schema';
 
 // The dialog form of S2-08 on the shared FormDialog: "مركز تكلفة جديد" or "تعديل مركز تكلفة", the four
-// fields of part 2 in one column. The parent is picked among the active groups; "إضافة
+// fields of part 2 in one column. The parent is picked among the groups (`filter[is_group]=1`); "إضافة
 // مركز فرعي" opens it under its row. A refused field shows beside it (the code taken, a parent that is
 // final or below the center, the kind of a center lines name), any other refusal at the top.
 
 const FIELDS = ['parent_id', 'code', 'name', 'is_group'] as const;
 const FORM_ID = 'cost-center-form';
-// Active groups only: a switched-off group takes no new center (decision under the delegation).
-const GROUPS = { 'filter[is_group]': '1', 'filter[is_active]': '1' };
+// Every group, a switched-off one too (decision 121).
+const GROUPS = { 'filter[is_group]': '1' };
 
 type Parent = Pick<CostCenter, 'id' | 'code' | 'name'>;
 

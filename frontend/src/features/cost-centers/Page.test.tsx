@@ -140,7 +140,7 @@ describe('S2-08 Cost centers', () => {
     const parent = within(dialog).getByRole('combobox', { name: /^المركز الأب/ });
     fireEvent.change(parent, { target: { value: 'الفروع' } });
     fireEvent.click(await screen.findByRole('option', { name: /الفروع/ }, { timeout: 3000 }));
-    expect(reads.some((read) => read.includes('filter[is_group]=1') && read.includes('filter[is_active]=1') && read.includes('search=الفروع'))).toBe(true);
+    expect(reads.some((read) => read.includes('filter[is_group]=1') && !read.includes('filter[is_active]') && read.includes('search=الفروع'))).toBe(true);
     fireEvent.change(within(dialog).getByRole('textbox', { name: /^الرمز/ }), { target: { value: 'BR-03' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: /^الاسم/ }), { target: { value: 'نقطة البيع' } });
     // Made final on the server meanwhile.
