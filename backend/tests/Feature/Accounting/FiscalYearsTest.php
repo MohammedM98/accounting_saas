@@ -493,11 +493,11 @@ function booked(User $owner, string $date, array $lines): JournalEntry
     });
 }
 
-/** Locks periods 1 to $through of the year $name, in order, as $owner. */
+/** Locks the open periods up to $through of the year $name, in order, as $owner. */
 function lockYear(User $owner, string $name, int $through = 12): void
 {
     inCo($owner, function () use ($owner, $name, $through): void {
-        foreach (Period::query()->where('fiscal_year_id', year($owner, $name)->id)->where('number', '<=', $through)->orderBy('number')->get() as $period) {
+        foreach (Period::query()->where('fiscal_year_id', year($owner, $name)->id)->where('number', '<=', $through)->where('status', 'open')->orderBy('number')->get() as $period) {
             app(PeriodLockService::class)->lock($period, $owner);
         }
     });
@@ -539,7 +539,7 @@ it('V-07 closes only a fully locked, balanced year', function () {
         ->assertJsonPath('data.closing_entry.number', 'JV-2026-00004');
     $entryId = $response->json('data.closing_entry.id');
 
-    $entry = inCo($owner, fn () => JournalEntry::query()->findOrFail($entryId));
+    $entry = inCo($owner, fn () => JournalEntry::query()->whereKey($entryId)->sole());
     expect([$entry->entry_date->toDateString(), $entry->type->value, $entry->status->value, $entry->branch_id, $entry->source_type, $entry->source_id,
         $entry->period_id, $entry->total_debit, $entry->total_credit])
         ->toBe(['2026-12-31', 'closing', 'posted', null, 'fiscal_years', $id,
@@ -579,6 +579,7 @@ it('the preview names the open periods and writes nothing', function () {
     expect(written($owner))->toBe($before);
 
     lockYear($owner, '2026');
+    $before = written($owner);
     send($owner, 'GET', "/api/v1/fiscal-years/{$id}/close-preview")->assertOk()
         ->assertJsonPath('data.all_periods_locked', true)->assertJsonPath('data.open_periods', [])->assertJsonPath('data.can_close', true);
     expect(written($owner))->toBe($before)->and(year($owner, '2026')->status->value)->toBe('open');
@@ -614,7 +615,7 @@ it('the closing entry has no branch', function () {
 
     $entryId = send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk()->json('data.closing_entry.id');
 
-    expect(inCo($owner, fn () => JournalEntry::query()->findOrFail($entryId)->branch_id))->toBeNull()
+    expect(inCo($owner, fn () => JournalEntry::query()->whereKey($entryId)->sole()->branch_id))->toBeNull()
         ->and(closingLines($owner, $entryId))->toBe([['4101', '1000.0000', '0.0000', null], ['3103', '0.0000', '1000.0000', null]]);
 });
 

@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * One fiscal year of a company (database section 4), divided into its periods. Its name is also
- * the series of its document numbers (decision 68). closing_entry_id comes with PK-05.
+ * the series of its document numbers (decision 68). A closed year names its closing entry (V-07).
  *
  * @property int $id
  * @property int $tenant_id
@@ -26,7 +26,9 @@ use Illuminate\Support\Carbon;
  * @property FiscalYearStatus $status
  * @property Carbon|null $closed_at
  * @property int|null $closed_by
+ * @property int|null $closing_entry_id
  * @property-read User|null $closer
+ * @property-read JournalEntry|null $closingEntry
  */
 #[UseFactory(FiscalYearFactory::class)]
 class FiscalYear extends Model
@@ -55,6 +57,22 @@ class FiscalYear extends Model
     public function closer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    /**
+     * The entry that closed the year (closing_entry_id), none when its revenue and expense netted to zero.
+     *
+     * @return BelongsTo<JournalEntry, $this>
+     */
+    public function closingEntry(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'closing_entry_id');
+    }
+
+    /** The close is audited as closed (PK-05 section 1, Events), any other change as updated. */
+    public function auditUpdateEvent(): string
+    {
+        return $this->getOriginal('status') === FiscalYearStatus::Open && $this->status === FiscalYearStatus::Closed ? 'closed' : 'updated';
     }
 
     /** @return HasMany<Period, $this> */

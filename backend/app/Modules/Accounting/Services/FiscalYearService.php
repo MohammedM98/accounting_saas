@@ -36,14 +36,14 @@ final class FiscalYearService
     ) {}
 
     /**
-     * A page of the company's years, newest first unless asked, with the user who closed each.
+     * A page of the company's years, newest first unless asked, with the user who closed each and its closing entry.
      *
      * @param  array{page?: int, per_page?: int, sort?: string, filter?: array{status?: string}}  $query
      * @return LengthAwarePaginator<int, FiscalYear>
      */
     public function list(array $query): LengthAwarePaginator
     {
-        return FiscalYear::query()->with('closer:id,name')
+        return FiscalYear::query()->with(['closer:id,name', 'closingEntry:id,number'])
             ->when($query['filter']['status'] ?? null, fn ($years, string $status) => $years->where('status', $status))
             ->orderBy('start_date', ($query['sort'] ?? '-start_date') === 'start_date' ? 'asc' : 'desc')
             ->paginate(perPage: $query['per_page'] ?? 25, page: $query['page'] ?? 1);

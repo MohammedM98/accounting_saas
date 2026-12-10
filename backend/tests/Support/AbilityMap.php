@@ -194,7 +194,7 @@ final class AbilityMap
             'DELETE /api/v1/fiscal-years/{fiscalYear}' => fn (User $caller) => self::needs(['periods.manage'], ['fiscalYear' => self::yearOf($caller)]),
             // PK-05-P3-11: the close preview and the close of a year on periods.lock; each caller closes a one-month year of its own,
             // its only period locked and every earlier open year of its company closed first (V-07).
-            'GET /api/v1/fiscal-years/{fiscalYear}/close-preview' => fn (User $caller) => self::needs(['periods.lock'], ['fiscalYear' => self::yearOf($caller)]),
+            'GET /api/v1/fiscal-years/{fiscalYear}/close-preview' => fn (User $caller) => self::needs(['periods.lock'], ['fiscalYear' => self::januaryOf($caller, 9000, false)->fiscal_year_id]),
             'POST /api/v1/fiscal-years/{fiscalYear}/close' => fn (User $caller) => self::needs(['periods.lock'], ['fiscalYear' => self::closableYearOf($caller)],
                 sees: fn (TestResponse $r) => $r->json('data.status') === 'closed'),
             // PK-04: the periods of S2-04 are listed on periods.manage (and read on reports.view for S2-09's "هذه الفترة", PK-05-P3-10)
