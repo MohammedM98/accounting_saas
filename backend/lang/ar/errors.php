@@ -114,15 +114,13 @@ return [
     'trial_extension' => 'تُمدَّد التجربة لشركة لم تدفع من قبل فقط، إلى تاريخ بعد اليوم وبعد نهايتها الحالية',
     'subscription_not_running' => 'الاشتراك موقوف أو منتهٍ',
 
-<<<<<<< HEAD
-    // Not codes: the messages of validation_failed on a reversal (V-16, PK-05-P3-04).
-    'reverse_not_booked' => 'يُعكس القيد المرحّل فقط، ولا يُعكس قيد عكس',
-    'reverse_before_entry' => 'تاريخ العكس لا يسبق تاريخ القيد',
-    'reverse_date_invalid' => 'اكتب تاريخ العكس كاملاً',
-=======
     // Not codes: the field messages of validation_failed on a block or unblock of the platform owner (PK-10-P3-07, S5-06).
     'confirm_name' => 'اكتب اسم الشركة كما هو للتأكيد',
     'company_already_blocked' => 'الشركة محظورة من قبل',
     'company_not_blocked' => 'الشركة غير محظورة',
->>>>>>> 626e6cadb5bcffba2088bb6edf12d4922ba7527c
+
+    // Not codes: the messages of validation_failed on a reversal (V-16, PK-05-P3-04).
+    'reverse_not_booked' => 'يُعكس القيد المرحّل فقط، ولا يُعكس قيد عكس',
+    'reverse_before_entry' => 'تاريخ العكس لا يسبق تاريخ القيد',
+    'reverse_date_invalid' => 'اكتب تاريخ العكس كاملاً',
 ];
