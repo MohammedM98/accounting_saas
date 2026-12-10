@@ -227,7 +227,8 @@ it('R-02 a posted entry and its lines refuse update and delete even inside the g
     // A model read while the entry was a draft is checked against the stored row, not its own copy.
     $draft = JournalEntry::factory()->create();
     $stale = JournalEntry::findOrFail($draft->id);
-    $staleLine = JournalLine::factory()->for($draft)->create();
+    $staleLine = JournalLine::factory()->for($draft)->create(['debit' => '5.0000', 'base_debit' => '5.0000']);
+    JournalLine::factory()->for($draft)->create(['line_no' => 2, 'debit' => '0.0000', 'credit' => '5.0000', 'base_credit' => '5.0000']);
     JournalWriteGuard::run(fn () => $draft->forceFill(['status' => 'posted', 'number' => 'JV-2026-00009', 'fiscal_year_id' => $entry->fiscal_year_id,
         'period_id' => $entry->period_id, 'total_debit' => '5.0000', 'total_credit' => '5.0000'])->save());
     expect($notDraft(fn () => $stale->forceFill(['description' => 'قديم'])->save()))->toBe(['entry_not_draft', 409])
@@ -238,8 +239,7 @@ it('R-02 a posted entry and its lines refuse update and delete even inside the g
 it('R-02 a posted entry accepts only status reversed and reversed_by_id', function () {
     company();
     $original = postedEntry();
-    $reversal = JournalEntry::factory()->posted(FiscalYear::query()->sole(), Period::query()->sole())
-        ->create(['type' => 'reversal', 'reversal_of_id' => $original->id]);
+    $reversal = postedEntry(['type' => 'reversal', 'reversal_of_id' => $original->id]);
     $try = function (array $values) use ($original) {
         $model = JournalEntry::findOrFail($original->id);
         try {
@@ -272,7 +272,8 @@ it('R-02 a posted entry accepts only status reversed and reversed_by_id', functi
 it('R-01 the database refuses a posted entry with unequal or zero totals', function () {
     company();
     $year = FiscalYear::factory()->create();
-    $period = Period::factory()->create(['fiscal_year_id' => $year->id]);
+    $period = Period::factory()->create(['fiscal_year_id' => $year->id, 'number' => 3, 'name' => 'آذار 2026',
+        'start_date' => '2026-03-01', 'end_date' => '2026-03-31']);
     $posted = fn (array $head) => fn () => JournalEntry::factory()->posted($year, $period)->create($head);
 
     expect($posted(['total_debit' => '100.0000', 'total_credit' => '90.0000']))->toThrow(QueryException::class, 'journal_entries_balanced_check')
@@ -286,7 +287,8 @@ it('R-01 the database refuses a posted entry with unequal or zero totals', funct
     $draft = JournalEntry::factory()->create(['total_debit' => '100.0000', 'total_credit' => '90.0000']);
     expect($draft->refresh()->number)->toBeNull()->and($draft->period_id)->toBeNull()->and($draft->fiscal_year_id)->toBeNull()
         ->and($draft->total_debit)->toBe('100.0000')
-        ->and($posted(['total_debit' => '100.0000', 'total_credit' => '100.0000'])())->toBeInstanceOf(JournalEntry::class);
+        // Equal totals above zero pass the same check, on an entry posted with its two lines.
+        ->and(postedEntry(['total_debit' => '100.0000', 'total_credit' => '100.0000'])->status)->toBe(JournalEntryStatus::Posted);
 });
 
 it('V-10 the database refuses a line with both sides', function () {

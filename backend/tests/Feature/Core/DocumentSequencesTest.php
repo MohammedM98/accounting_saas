@@ -105,7 +105,7 @@ it('lists seven rows with SI-2026-00001 as example', function () {
     // The other company sees its own numbers only.
     expect(array_column(sequences($other, '2026')->json('data'), 'example')[1])->toBe('SI-2026-00002')
         ->and(sequences($other, '2027')->json('data'))->toBe([]);
-});
+})->group('books-unchecked'); // takes numbers with no document (books:check query 9; docs/tests.md section 6)
 
 it('is the owner\'s and read-only', function () {
     $owner = registered('owner@nour.test');

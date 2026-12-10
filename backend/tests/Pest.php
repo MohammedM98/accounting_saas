@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Pest\TestSuite;
 use PHPUnit\Framework\AssertionFailedError;
 use Tests\TestCase;
 
@@ -17,8 +18,9 @@ use Tests\TestCase;
 */
 
 pest()->extend(TestCase::class)->afterEach(function () {
-    $usesDatabase = array_intersect([RefreshDatabase::class, DatabaseTruncation::class], class_uses_recursive($this)) !== [];
-    if ($usesDatabase && ! in_array('books-unchecked', $this->groups(), true)) {
+    $test = TestSuite::getInstance()->test;
+    $usesDatabase = $test !== null && array_intersect([RefreshDatabase::class, DatabaseTruncation::class], class_uses_recursive($test)) !== [];
+    if ($usesDatabase && ! in_array('books-unchecked', $test->groups(), true)) {
         assertBooksClean();
     }
 })->in('Feature', 'Unit', 'Rules');

@@ -222,7 +222,7 @@ it('Given 2026 has given no number, when it is deleted, then its 12 periods and 
 
     send($owner, 'DELETE', "/api/v1/fiscal-years/{$id}")->assertStatus(409)->assertJsonPath('code', 'has_history');
     expect(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
-});
+})->group('books-unchecked'); // takes numbers with no document (books:check query 9; docs/tests.md section 6)
 
 it('the numbering list answers the year that contains today', function () {
     $owner = company();
@@ -245,7 +245,7 @@ it('the numbering list answers the year that contains today', function () {
     travelTo('2027-08-01 09:00:00');
     send($owner, 'GET', '/api/v1/document-sequences')->assertOk()->assertExactJson(['data' => []]);
     expect(send($owner, 'GET', '/api/v1/document-sequences?filter[series]=2026/2027')->json('data'))->toHaveCount(7);
-});
+})->group('books-unchecked'); // takes numbers with no document (books:check query 9; docs/tests.md section 6)
 
 it('proposes the next year from the start month', function () {
     $owner = company();
@@ -354,7 +354,7 @@ it('a number taken while the year is deleted refuses the delete', function () {
         ->and($outputs[1])->toStartWith('refused has_history ')
         ->and((int) explode(' ', $outputs[1])[2])->toBeGreaterThanOrEqual(150)
         ->and(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
-});
+})->group('books-unchecked'); // takes numbers with no document (books:check query 9; docs/tests.md section 6)
 
 it('deleting a fiscal year takes the company lock first, as creating one does', function () {
     $owner = company();

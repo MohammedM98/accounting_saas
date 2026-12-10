@@ -137,7 +137,7 @@ it('R-07 four processes taking five numbers each get 1 to 20 with no gap', funct
         ['JV-2026-00020', 'JV-2026-00020', $tenant->id],
     );
     expect((int) $row->matches)->toBe(1)->and((int) $row->n)->toBe(20);
-});
+})->group('books-unchecked'); // takes numbers with no document (books:check query 9; docs/tests.md section 6)
 
 it('R-07 two posts at once get two numbers, no gap, no repeat', function () {
     $tenant = companyWithSequences();
@@ -150,7 +150,7 @@ it('R-07 two posts at once get two numbers, no gap, no repeat', function () {
     expect(sortedNumbers($perProcess))->toBe(journalNumbers(1, 2))
         ->and(max([0, ...$waits]))->toBeGreaterThanOrEqual(150)
         ->and(nextNumber($tenant))->toBe(3);
-});
+})->group('books-unchecked'); // takes numbers with no document (books:check query 9; docs/tests.md section 6)
 
 it('R-07 a failed transaction gives its number back', function () {
     $tenant = companyWithSequences();
@@ -175,7 +175,7 @@ it('R-07 a failed transaction gives its number back', function () {
     });
 
     expect(nextNumber($tenant))->toBe(6);
-});
+})->group('books-unchecked'); // takes numbers with no document (books:check query 9; docs/tests.md section 6)
 
 it('R-07 a new series starts at 1', function () {
     $tenant = companyWithSequences();
@@ -204,7 +204,7 @@ it('R-07 a new series starts at 1', function () {
     });
 
     expect(nextNumber($tenant, 'journal_entry', '2027'))->toBe(2);
-});
+})->group('books-unchecked'); // takes numbers with no document (books:check query 9; docs/tests.md section 6)
 
 it('R-07 next outside a transaction throws', function () {
     $tenant = companyWithSequences();

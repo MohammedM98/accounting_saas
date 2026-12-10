@@ -95,7 +95,7 @@ it('query 10 finds a line on a group account and a post after the lock', functio
     [$code] = check();
     expect($code)->toBe(0);
 
-    DB::update("UPDATE journal_lines SET account_id = ? WHERE journal_entry_id = ? AND line_no = 1", [Books::acc('1110')->id, $onGroup->id]);
+    DB::update('UPDATE journal_lines SET account_id = ? WHERE journal_entry_id = ? AND line_no = 1', [Books::acc('1110')->id, $onGroup->id]);
     DB::update('UPDATE journal_entries je JOIN periods p ON p.id = je.period_id SET je.posted_at = p.locked_at + INTERVAL 1 HOUR WHERE je.id = ?',
         [$afterLock->id]);
 

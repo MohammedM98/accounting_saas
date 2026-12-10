@@ -29,7 +29,7 @@ final class BooksCheck extends Command
                 .($tenant === null ? '' : ' AND x.tenant_id = ?');
             $rows = DB::select($sql, $tenant === null ? [] : [(int) $tenant]);
             // Query 10 returns an entry once per broken line; it is printed once.
-            $lines = array_unique(array_map(fn (object $row) => "tenant {$row->tenant_id} invariant {$invariant}: ".$this->describe($row), $rows));
+            $lines = array_unique(array_map(fn (object $row) => $this->describe($invariant, (array) $row), $rows));
             foreach ($lines as $line) {
                 $this->line($line);
             }
@@ -49,9 +49,10 @@ final class BooksCheck extends Command
         return rtrim(str_replace('{numbered}', $numbered, (string) file_get_contents($file)), ";\n ");
     }
 
-    private function describe(object $row): string
+    /** @param array<string, mixed> $row */
+    private function describe(int $invariant, array $row): string
     {
-        return implode(', ', array_map(fn (string $column, mixed $value) => $column.'='.($value ?? 'NULL'),
-            array_keys((array) $row), array_values((array) $row)));
+        return "tenant {$row['tenant_id']} invariant {$invariant}: ".implode(', ', array_map(
+            fn (string $column, mixed $value) => $column.'='.($value ?? 'NULL'), array_keys($row), array_values($row)));
     }
 }
