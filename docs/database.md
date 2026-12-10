@@ -688,11 +688,11 @@ A row is one customer, one supplier, or one party that is both. Its balance is t
 | `tax_number` | varchar(30) | yes | NULL | |
 | `phone` | varchar(30) | yes | NULL | |
 | `email` | varchar(191) | yes | NULL | |
-| `address` | text | yes | NULL | |
+| `address` | text | yes | NULL | Up to 500 characters (the Form Request, decision 103) |
 | `currency_id` | id | yes | NULL | → `currencies`. Proposed currency for its documents |
 | `receivable_account_id` | id | yes | NULL | → `accounts`. The control account its customer lines go to. Set to the `receivables` system account unless the user picks another final asset account |
 | `payable_account_id` | id | yes | NULL | → `accounts`. The control account its supplier lines go to. Set to `payables` by default |
-| `credit_limit` | money | yes | NULL | NULL = no limit. A warning in version 1, not a block |
+| `credit_limit` | money | yes | NULL | NULL = no limit, 0 = no credit, never below zero. Kept for a customer only (decision 103). A warning in version 1, not a block |
 | `payment_terms_days` | smallint unsigned | yes | NULL | Proposes the due date |
 | `notes` | text | yes | NULL | |
 | `is_active` | bool | no | 1 | |
@@ -705,7 +705,7 @@ Keys and indexes:
 - Foreign keys: `tenant_id` → `tenants` restrict; `(tenant_id, currency_id)` → `currencies` restrict; `(tenant_id, receivable_account_id)` and `(tenant_id, payable_account_id)` → `accounts` restrict.
 - Index `(tenant_id, name)`.
 
-Checks: `is_customer = 1 OR is_supplier = 1`, `is_customer = 0 OR receivable_account_id IS NOT NULL`, `is_supplier = 0 OR payable_account_id IS NOT NULL`.
+Checks: `is_customer = 1 OR is_supplier = 1`, `is_customer = 0 OR receivable_account_id IS NOT NULL`, `is_supplier = 0 OR payable_account_id IS NOT NULL`, `credit_limit IS NULL OR credit_limit >= 0`.
 
 Rules: partner code unique; a partner is a customer, a supplier or both; customer balances equal the receivables account (invariant); companies are isolated; nothing with history is deleted.
 
@@ -913,7 +913,7 @@ A row is one cheque: incoming (received from a customer) or outgoing (issued to 
 | `currency_id` | id | no | | → `currencies`. The voucher's currency |
 | `status` | state | no | | Incoming: `in_hand`, `deposited`, `collected`, `bounced`. Outgoing: `issued`, `cleared`, `returned` |
 | `cash_account_id` | id | yes | NULL | → `cash_accounts`. The bank it is deposited in (incoming), or drawn on (outgoing, required). NULL while an incoming cheque is in hand |
-| `issued_bank_id` | id | yes | | → `cash_accounts` (no foreign key of its own; the same id as `cash_account_id`). Stored generated column, so no default: `cash_account_id` for an outgoing cheque that is not `returned`, NULL for an incoming or a returned one. Added for the unique key below (decision 103) |
+| `issued_bank_id` | id | yes | | → `cash_accounts` (no foreign key of its own; the same id as `cash_account_id`). Stored generated column, so no default: `cash_account_id` for an outgoing cheque that is not `returned`, NULL for an incoming or a returned one. Added for the unique key below (decision 104) |
 | `created_at` | ts | yes | NULL | |
 | `updated_at` | ts | yes | NULL | |
 

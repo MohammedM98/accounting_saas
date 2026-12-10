@@ -251,7 +251,7 @@ Package: PK-05
 
 Statement: A line on a control account names a partner, and that account is the partner's own receivable or payable account; a voucher's counter account is never a control account.
 Enforced in: Form Request (journal lines, invoices and vouchers: `partner_id` required on a control account, the account equals the partner's control account; counter account not a control account); PostingService (checks again). A control account is any account a partner of the company names in `receivable_account_id` or `payable_account_id`, and always `receivables` and `payables`.
-Error: 422 `partner_required` or `partner_account_mismatch`, field lines.n.partner_id or counter_account_id.
+Error: 422 `partner_required` or `partner_account_mismatch`, field lines.n.partner_id or counter_account_id; a switched-off partner on a manual line is 422 `validation_failed`, field lines.n.partner_id (no code of its own).
 Test: `backend/tests/Feature/Accounting/JournalEntriesTest.php` › `V-15 asks for the partner on control accounts`: a manual line on `receivables` with no partner; a line on `receivables` naming a supplier whose control account is `payables`; a receipt voucher with counter account `receivables`.
 Package: PK-06 (it adds `journal_lines.partner_id`)
 
@@ -353,7 +353,7 @@ Package: PK-08
 
 ### V-28 What an allocation may settle
 
-Statement: An allocation is not above the invoice's open balance, and the invoice is approved or partly paid, of the voucher's partner and currency, of the matching kind (a receipt settles sales invoices, a payment settles purchase invoices), and dated on or before the voucher; the invoice may be of any branch (decision 103).
+Statement: An allocation is not above the invoice's open balance, and the invoice is approved or partly paid, of the voucher's partner and currency, of the matching kind (a receipt settles sales invoices, a payment settles purchase invoices), and dated on or before the voucher; the invoice may be of any branch (decision 104).
 Enforced in: Form Request; the voucher service (reads the invoice with `SELECT … FOR UPDATE` at posting and checks the open balance again, so two vouchers cannot settle the same money).
 Error: 422 `allocation_exceeds_balance`, field allocations.n.amount; 422 `allocation_invoice_invalid`, field allocations.n.invoice_id.
 Test: `VouchersTest.php` › `V-28 settles only the open balance of a matching invoice`: allocates 1,200 to an invoice of 1,160; a receipt against a purchase invoice; another partner's invoice; a JOD invoice from a USD voucher; an invoice dated after the voucher; two vouchers of 1,000 against an invoice of 1,160 posted in parallel (one refused).
@@ -369,7 +369,7 @@ Package: PK-08 (the cash-box check in PostingService is added in PK-06 with `cas
 
 ### V-30 Cheques
 
-Statement: Every cheque has a number, a bank name, a due date not before its voucher's date and an amount above zero; a voucher paid by cheque names a partner, and its cheques add up to its amount; an outgoing cheque names the bank account it is drawn on, and its number is used once on that bank while the cheque is not returned (decision 103).
+Statement: Every cheque has a number, a bank name, a due date not before its voucher's date and an amount above zero; a voucher paid by cheque names a partner, and its cheques add up to its amount; an outgoing cheque names the bank account it is drawn on, and its number is used once on that bank while the cheque is not returned (decision 104).
 Enforced in: Form Request; database constraint (`amount > 0`, `direction = 'incoming' OR cash_account_id IS NOT NULL`, `cheque_number`, `bank_name`, `due_date` not null, unique `(tenant_id, issued_bank_id, cheque_number)`); the voucher service (sums the cheques and checks the due dates and the outgoing numbers at posting).
 Error: 422 `cheques_total_mismatch`, field cheques; missing fields, a due date before the voucher's and an outgoing number already used on its bank by a cheque not returned give 422 `validation_failed`, field cheques.n.field.
 Test: `backend/tests/Feature/Trade/ChequesTest.php` › `V-30 needs complete cheques that add up`: a cheque without a number; two cheques of 400 on a voucher of 1,000; a cheque voucher with a counter account and no partner; a cheque due before its voucher; an outgoing number twice on one bank.
