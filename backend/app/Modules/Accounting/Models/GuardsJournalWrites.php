@@ -18,7 +18,11 @@ trait GuardsJournalWrites
     /** Set by the event's check, taken by the one write that follows it. */
     private bool $writeChecked = false;
 
-    /** Throws ApiException entry_not_draft when $event ('updating', 'deleting') reaches a posted entry. */
+    /**
+     * Throws ApiException entry_not_draft when $event ('creating', 'updating', 'deleting') reaches a
+     * posted entry. The stored row is read FOR UPDATE: a plain read inside a transaction sees its
+     * snapshot, which may still show a draft that another request has since posted.
+     */
     abstract protected function assertDraft(string $event): void;
 
     public static function bootGuardsJournalWrites(): void
@@ -29,9 +33,7 @@ trait GuardsJournalWrites
                 if (! JournalWriteGuard::isOpen()) {
                     throw new LogicException(static::class.' is written only through PostingService (R-10).');
                 }
-                if ($event !== 'creating') {
-                    $model->assertDraft($event);
-                }
+                $model->assertDraft($event);
                 $model->writeChecked = true;
             });
         }

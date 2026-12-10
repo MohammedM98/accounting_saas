@@ -63,11 +63,16 @@ class JournalLine extends Model
         return (new JournalBuilder($query))->setModel($this);
     }
 
-    /** The stored status of the line's entry decides, and of the entry it moves to, if it moves. */
+    /**
+     * The stored status of the line's entry decides, read under the entry's row lock: a line is added
+     * to, changed on, moved to or removed from a draft only. Lines go on before the head is posted.
+     */
     protected function assertDraft(string $event): void
     {
-        $entries = array_unique(array_filter([$this->getOriginal('journal_entry_id'), $event === 'updating' ? $this->journal_entry_id : null]));
-        if (JournalEntry::query()->whereKey($entries)->where('status', '!=', JournalEntryStatus::Draft->value)->exists()) {
+        $entries = array_unique(array_filter([$event === 'creating' ? null : $this->getOriginal('journal_entry_id'),
+            $event === 'deleting' ? null : $this->journal_entry_id]));
+        $statuses = JournalEntry::query()->whereKey($entries)->lockForUpdate()->pluck('status');
+        if ($statuses->contains(fn (JournalEntryStatus $status) => $status !== JournalEntryStatus::Draft)) {
             throw self::notDraft();
         }
     }

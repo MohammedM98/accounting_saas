@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Models;
 
+use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Support\TenantBuilder;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
@@ -122,10 +123,10 @@ class JournalBuilder extends TenantBuilder
         throw self::bulk('forceDelete');
     }
 
-    /** The mark is good for one write only. */
+    /** The mark is good for one write only, and only inside the guard. */
     private function takeOwnRow(string $method): void
     {
-        if (! $this->ownRow) {
+        if (! $this->ownRow || ! JournalWriteGuard::isOpen()) {
             throw self::bulk($method);
         }
         $this->ownRow = false;

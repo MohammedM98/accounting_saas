@@ -76,12 +76,16 @@ class JournalEntry extends Model
     }
 
     /**
-     * The stored status decides, not this model's copy, which may have been read before a post. A
+     * The stored status decides, read under its row lock, not this model's copy, which may have been read before a post. A
      * posted entry takes only the reversal's two columns together; a reversed one takes nothing.
      */
     protected function assertDraft(string $event): void
     {
-        $stored = static::query()->whereKey($this->getOriginal('id'))->value('status');
+        // A new head may be written in any state; the database's checks hold a posted one.
+        if ($event === 'creating') {
+            return;
+        }
+        $stored = static::query()->whereKey($this->getOriginal('id'))->lockForUpdate()->value('status');
         if ($stored === JournalEntryStatus::Draft) {
             return;
         }

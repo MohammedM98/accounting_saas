@@ -59,11 +59,14 @@ function postedEntry(array $head = []): JournalEntry
     $year = FiscalYear::query()->first() ?? FiscalYear::factory()->create();
     $period = Period::query()->first() ?? Period::factory()->create(['fiscal_year_id' => $year->id, 'number' => 3,
         'name' => 'آذار 2026', 'start_date' => '2026-03-01', 'end_date' => '2026-03-31']);
-    $entry = JournalEntry::factory()->posted($year, $period)->create($head);
+    // Lines go on while it is a draft; then the head is posted, as PostingService does.
+    $posted = JournalEntry::factory()->posted($year, $period)->make($head);
+    $entry = JournalEntry::factory()->create(['entry_date' => $posted->entry_date, 'description' => $posted->description]);
     JournalLine::factory()->for($entry)->create(['line_no' => 1, 'debit' => '100.0000', 'base_debit' => '100.0000']);
     JournalLine::factory()->for($entry)->create(['line_no' => 2, 'debit' => '0.0000', 'credit' => '100.0000', 'base_credit' => '100.0000']);
+    JournalWriteGuard::run(fn () => $entry->forceFill(collect($posted->getAttributes())->except(['entry_date', 'description', 'created_by'])->all())->save());
 
-    return $entry;
+    return $entry->refresh();
 }
 
 /**
@@ -103,7 +106,10 @@ it('R-10 create, update and delete throw outside the guard', function () {
         ->and(fn () => $entry->forceFill(['description' => 'تغيير'])->save())->toThrow(LogicException::class)
         ->and(fn () => $line->forceFill(['debit' => '5.0000'])->save())->toThrow(LogicException::class)
         ->and(fn () => $line->delete())->toThrow(LogicException::class)
-        ->and(fn () => $entry->delete())->toThrow(LogicException::class);
+        ->and(fn () => $entry->delete())->toThrow(LogicException::class)
+        // The builder's own-row mark is no way round the guard.
+        ->and(fn () => JournalEntry::query()->ownRowWrite()->update(['description' => 'x']))->toThrow(LogicException::class)
+        ->and(fn () => JournalLine::query()->ownRowWrite()->delete())->toThrow(LogicException::class);
 
     // A write that throws inside the guard leaves it closed, so the next write outside is refused.
     expect(fn () => JournalWriteGuard::run(function () {
@@ -207,6 +213,8 @@ it('R-02 a posted entry and its lines refuse update and delete even inside the g
         ->and($notDraft(fn () => JournalEntry::findOrFail($entry->id)->delete()))->toBe(['entry_not_draft', 409])
         ->and($notDraft(fn () => $line->forceFill(['debit' => '90.0000'])->save()))->toBe(['entry_not_draft', 409])
         ->and($notDraft(fn () => JournalLine::findOrFail($line->id)->delete()))->toBe(['entry_not_draft', 409])
+        // A new line on the posted entry.
+        ->and($notDraft(fn () => JournalLine::factory()->for($entry)->create(['line_no' => 3])))->toBe(['entry_not_draft', 409])
         // A line moved from a draft onto the posted entry.
         ->and($notDraft(function () use ($entry) {
             $draftLine = JournalLine::factory()->for(JournalEntry::factory())->create();
