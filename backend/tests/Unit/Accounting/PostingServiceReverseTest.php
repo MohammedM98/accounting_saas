@@ -134,11 +134,12 @@ it('an entry whose source_type is invoices is refused from the journal with reve
 
 it('V-16 reverses once and never a document\'s entry', function () {
     $entry = posted([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')]);
+    $stale = JournalEntry::query()->findOrFail($entry->id);
     Books::posting()->reverse($entry, '2026-03-20', 'عكس');
     Books::refused(fn () => Books::posting()->reverse($entry, '2026-03-20', 'عكس'), 'already_reversed', status: 409);
-    // The model's copy read before the reversal is still refused: the original's row decides.
-    Books::refused(fn () => Books::posting()->reverseForDocument($entry->replicate()->forceFill(['id' => $entry->id]), '2026-03-20', 'عكس', source('vouchers', 1)),
-        'already_reversed', status: 409);
+    // A copy read before the reversal still says posted: the original's row, read under its lock, decides.
+    expect($stale->status)->toBe(JournalEntryStatus::Posted);
+    Books::refused(fn () => Books::posting()->reverse($stale, '2026-03-20', 'عكس'), 'already_reversed', status: 409);
 
     $invoice = invoiceEntry([Books::line('1101', '50.00'), Books::line('4101', '0', '50.00')]);
     Books::refused(fn () => Books::posting()->reverse($invoice, '2026-03-20', 'عكس'), 'reverse_through_document', status: 409);
@@ -177,8 +178,8 @@ it('the reversing entry copies currency, rate and swapped base amounts, rounding
         ->and($now->map->only($fields)->all())->toBe($was->map->only($fields)->all())
         ->and($now->map(fn (JournalLine $l) => [$l->debit, $l->credit, $l->base_debit, $l->base_credit])->all())
         ->toBe($was->map(fn (JournalLine $l) => [$l->credit, $l->debit, $l->base_credit, $l->base_debit])->all())
-        ->and($now[4]->account_id)->toBe(Books::acc('5302')->id)
-        ->and([$now[4]->debit, $now[4]->base_debit, $now[4]->exchange_rate])->toBe(['0.0100', '0.0100', '1.00000000'])
+        ->and($now->last()?->account_id)->toBe(Books::acc('5302')->id)
+        ->and([$now->last()?->debit, $now->last()?->base_debit, $now->last()?->exchange_rate])->toBe(['0.0100', '0.0100', '1.00000000'])
         ->and([$reversal->total_debit, $reversal->total_credit])->toBe(['370.5500', '370.5500'])
         ->and($reversal->branch_id)->toBe($original->branch_id)
         ->and($reversal->description)->toBe('عكس')

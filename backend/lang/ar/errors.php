@@ -113,4 +113,8 @@ return [
     'period_end' => 'نهاية الفترة بعد بدايتها وبعد اليوم',
     'trial_extension' => 'تُمدَّد التجربة لشركة لم تدفع من قبل فقط، إلى تاريخ بعد اليوم وبعد نهايتها الحالية',
     'subscription_not_running' => 'الاشتراك موقوف أو منتهٍ',
+
+    // Not codes: the messages of validation_failed on a reversal (V-16, PK-05-P3-04).
+    'reverse_not_booked' => 'يُعكس القيد المرحّل فقط، ولا يُعكس قيد عكس',
+    'reverse_before_entry' => 'تاريخ العكس لا يسبق تاريخ القيد',
 ];
