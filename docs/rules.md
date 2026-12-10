@@ -40,7 +40,7 @@ These never bend. Each has a file in `backend/tests/Rules/` (conventions C3) who
 Statement: A booked entry has at least two lines, and the sum of its base debits equals the sum of its base credits and is above zero.
 Enforced in: database constraint (`journal_entries` check `status = 'draft' OR (total_debit = total_credit AND total_debit > 0)`); PostingService (counts the lines; when at least one line is not in the base currency and the base sides differ by `0.05` or less, adds the `rounding` line of conventions C2; then compares the sums and refuses any difference; it writes `total_debit` and `total_credit` itself). An entry whose lines are all in the base currency gets no rounding line: any difference is refused.
 Error: 422 `entry_unbalanced`, or 422 `entry_too_few_lines`, with the field lines.
-Test: `backend/tests/Rules/R01Test.php`: posts an entry with debit 100 and credit 99.99 through the API and through `PostingService::post()`; posts a one-line entry; posts a USD entry whose base sides differ by `0.06` (refused) and by `0.01` (accepted with a `rounding` line); updates `total_debit` of a posted entry by raw SQL and expects the database check to refuse it.
+Test: `backend/tests/Rules/R01Test.php`: posts an entry with debit 100 and credit 99.99 through the API and through `PostingService::post()`; posts a one-line entry; posts a USD entry whose base sides differ by `0.06` (refused) and by `0.01` (accepted with a `rounding` line); updates `total_debit` of a posted entry by raw SQL and expects the database check to refuse it (from PK-12 on the `mysql_deploy` connection, so the check is proven behind the journal guard).
 Package: PK-05
 
 ### R-02 A posted entry is never edited or deleted
@@ -48,7 +48,7 @@ Package: PK-05
 Statement: Once an entry is posted, its head and lines never change and it is never deleted; the only way to undo it is a new reversing entry, and the only change to the original is its `status` becoming `reversed` and its `reversed_by_id` being set.
 Enforced in: PostingService (the only writer; it allows the two changes above and nothing else); model event (an `updating` or `deleting` listener on the journal entry and journal line models throws when the entry is not a draft); Policy (`update` and `delete` allow drafts only); database constraint (foreign keys restrict deleting an entry that a document, a cheque event, a fiscal year or another entry points at).
 Error: 409 `entry_not_draft`.
-Test: `backend/tests/Rules/R02Test.php`: sends `PUT` and `DELETE` to a posted entry; changes a line's `debit` through the model and through `save()` on the entry; calls `delete()` on a posted line; every try fails and the row is unchanged afterwards. Then reverses the entry and checks the original's lines are byte-for-byte the same.
+Test: `backend/tests/Rules/R02Test.php`: sends `PUT` and `DELETE` to a posted entry; changes a line's `debit` through the model and through `save()` on the entry; calls `delete()` on a posted line; every try fails and the row is unchanged afterwards. Then reverses the entry and checks the original's lines are byte-for-byte the same. From PK-12, raw SQL as the application user against the journal guard: a line of a posted entry changed, added or removed, the entry deleted or its date changed, all refused; a draft's lines free; a reversal passes, and a reversal that also changes another column is refused.
 Package: PK-05
 
 ### R-03 A locked period accepts nothing
