@@ -301,7 +301,7 @@ it('refuses USD 10.125 with invalid_amount and saves JOD 10.125 (decision 95)', 
 
     expect(service()->saveDraft(head(), [line('1101', '10.125', '0', $jod)])->lines()->value('debit'))->toBe('10.1250')
         ->and(service()->saveDraft(head(), [line('1101', '10.12', '0', $usd)])->lines()->value('debit'))->toBe('10.1200')
-        // Trailing zeros are no decimal places: 10.120 is 10.12 (decision 102).
+        // Trailing zeros are no decimal places: 10.120 is 10.12 (decision 103).
         ->and(service()->saveDraft(head(), [line('1101', '10.120', '0', $usd)])->lines()->value('debit'))->toBe('10.1200');
 });
 
