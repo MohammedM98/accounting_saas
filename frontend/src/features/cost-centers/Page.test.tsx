@@ -191,6 +191,16 @@ describe('S2-08 Cost centers', () => {
     expect(await screen.findByText('تعذّر تنفيذ الإجراء. أعد المحاولة')).toBeInTheDocument();
   });
 
+  it('Enter on "مركز رئيسي", the last field, saves the form and leaves the switch as it was', async () => {
+    const { sent, bodies } = api();
+    open();
+    fireEvent.keyDown(await rowOf('المشاريع'), { key: 'Enter' });
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل مركز تكلفة' });
+    fireEvent.keyDown(within(dialog).getByRole('switch', { name: /^مركز رئيسي/ }), { key: 'Enter' });
+    await waitFor(() => expect(sent).toEqual(['update 4']));
+    expect(bodies).toEqual([{ parent_id: null, code: 'PR', name: 'المشاريع', is_group: false }]);
+  });
+
   it('Given a data-entry user, when they open /cost-centers, then the 403 page shows (refused)', async () => {
     const { reads } = api({ me: 'data_entry' });
     open();
@@ -208,7 +218,7 @@ describe('S2-08 Cost centers', () => {
     // The kind badge and the count of sub-centers.
     expect(within(top).getByText('مركز رئيسي')).toBeInTheDocument();
     expect(within(await rowOf('المشاريع')).getByText('مركز فرعي')).toBeInTheDocument();
-    expect(screen.getByText('مركزان رئيسيان')).toBeInTheDocument();
+    expect(screen.getByText('مركزان في المستوى الأعلى')).toBeInTheDocument();
     await expand('الفروع');
     expect(await within(t).findByText('المستودع')).toBeInTheDocument();
     expect(reads.at(-1)).toBe('page=1&per_page=100&sort=code&filter[is_active]=1&filter[parent_id]=1');

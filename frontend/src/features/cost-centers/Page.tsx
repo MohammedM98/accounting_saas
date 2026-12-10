@@ -63,15 +63,17 @@ export function CostCentersPage() {
 
   const manage = can('cost-centers.manage');
   const searching = Boolean(address.get('search'));
-  // Only the default view (no search, active centers) can mean there is no center at all.
-  const filtered = searching || address.get(STATUS) !== '1';
+  // Only a search or the switched-off centers can hide every center; with none, there is no center
+  // yet (or, on "نشط", none active), and the empty state says what centers are for.
+  const filtered = searching || address.get(STATUS) === '0';
   const edit = (center: CostCenter) => setEditing({ center });
+  const ask = (center: CostCenter, name: 'deactivate' | 'delete') => !action.isPending && setAsking({ center, action: name });
   const columns = costCenterColumns(
     manage
       ? {
           addChild: (parent) => setEditing({ parent }),
           edit,
-          off: (center) => !action.isPending && setAsking({ center, action: 'deactivate' }),
+          off: (center) => ask(center, 'deactivate'),
           on: (center) =>
             !action.isPending &&
             action.mutate(
@@ -81,7 +83,7 @@ export function CostCentersPage() {
                 onError: (error) => toast.show({ message: refusal(error) ?? t('costCenters.list.failed'), tone: 'warning' }),
               },
             ),
-          remove: (center) => !action.isPending && setAsking({ center, action: 'delete' }),
+          remove: (center) => ask(center, 'delete'),
         }
       : null,
     searching,
@@ -162,7 +164,8 @@ export function CostCentersPage() {
               onConfirm={async () => {
                 const { center, action: name } = asking!;
                 await action.mutateAsync({ center, action: name });
-                gone.current = true;
+                // A switched-off row stays when every status shows; it keeps the focus then.
+                gone.current = name === 'delete' || address.get(STATUS) === '1';
                 toast.show({ message: t(name === 'delete' ? 'costCenters.list.deleted' : 'costCenters.list.deactivated', { name: center.name }) });
               }}
               error={refusal(action.error)}

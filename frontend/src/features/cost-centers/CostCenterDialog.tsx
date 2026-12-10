@@ -62,7 +62,10 @@ export function CostCenterDialog({ center, parent: under, onClose }: { center?: 
       onSaved={() => toast.show({ message: t(center ? 'costCenters.form.saved' : 'costCenters.form.added') })}
       onClose={onClose}
       // Opened from the row menu, the opener (the menu item) is gone: the row takes the focus instead.
-      returnFocus={() => (center ? document.querySelector<HTMLElement>(`tr[data-row-id="${center.id}"]`) : null)}
+      returnFocus={() => {
+        const row = center ?? under;
+        return row ? document.querySelector<HTMLElement>(`tr[data-row-id="${row.id}"]`) : null;
+      }}
       failure={FailureAlert}
     >
       <FormField name='parent_id' label={t('costCenters.form.parent_id')} hint={t('costCenters.form.parentHint')}>
@@ -98,7 +101,21 @@ export function CostCenterDialog({ center, parent: under, onClose }: { center?: 
           <Controller
             name='is_group'
             control={form.control}
-            render={({ field: { ref, value, onChange, onBlur } }) => <Switch.Root {...props} ref={ref} checked={value} onCheckedChange={onChange} onBlur={onBlur} />}
+            render={({ field: { ref, value, onChange, onBlur } }) => (
+              <Switch.Root
+                {...props}
+                ref={ref}
+                checked={value}
+                onCheckedChange={onChange}
+                onBlur={onBlur}
+                // The last field: Enter saves (part 7), as in a text field; Space still flips it.
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  document.querySelector<HTMLFormElement>(`#${FORM_ID}`)?.requestSubmit();
+                }}
+              />
+            )}
           />
         )}
       </FormField>
