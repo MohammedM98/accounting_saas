@@ -22,7 +22,7 @@ return [
         .'id and by remember token (TenantUserProvider), by email (TenantUserProvider, SignInService) and by '
         .'id (the email link); the writes that follow go by that user\'s own id, PK-01. PK-10-P3-04 also reads the '
         .'platform owner\'s email (is_platform_owner = true, the email column only) as the renewal request\'s address '
-        .'when config/platform.php has none (RenewalRequests, decision 102)',
+        .'when config/platform.php has none (RenewalRequests, decision 103)',
     ]],
     'app/Modules/Core/Services/SessionTerminator.php' => ['DB::table(' => [
         'sessions has no tenant_id and no model: its rows are deleted by the user_id of a user already read in '
