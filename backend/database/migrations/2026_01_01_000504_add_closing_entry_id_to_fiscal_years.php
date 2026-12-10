@@ -20,6 +20,8 @@ return new class extends Migration
     {
         Schema::table('fiscal_years', function (Blueprint $table) {
             $table->dropForeign(['tenant_id', 'closing_entry_id']);
+            // The index MySQL made for that key would otherwise stay behind on tenant_id alone.
+            $table->dropIndex('fiscal_years_tenant_id_closing_entry_id_foreign');
             $table->dropColumn('closing_entry_id');
         });
     }
