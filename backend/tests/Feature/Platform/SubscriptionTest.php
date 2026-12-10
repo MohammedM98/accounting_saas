@@ -7,16 +7,14 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Platform\Models\Subscription;
 use App\Modules\Platform\Services\SubscriptionService;
-use App\Support\PublicRoutes;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Subscriptions;
@@ -138,12 +136,8 @@ it('a trial past its end is read-only before the job runs', function () {
 });
 
 it('reads, sign-out, the verification resend and the subscription routes pass', function () {
-    // The subscription page and the renewal request are PK-10-P3-04's; stand-ins at their paths, in the
-    // /api/v1 group, show that the middleware lets them through.
-    Route::middleware('api')->prefix('api/v1')->middleware(PublicRoutes::GROUP)->group(function () {
-        Route::get('subscription', fn () => new JsonResource(['page' => true]));
-        Route::post('subscription/renewal-request', fn () => new JsonResource(['sent' => true]));
-    });
+    Mail::fake();
+    config(['platform.contact.email' => 'sales@platform.test']);
     $owner = owner();
     expire($owner);
 
@@ -151,8 +145,10 @@ it('reads, sign-out, the verification resend and the subscription routes pass', 
     send($owner, 'GET', '/api/v1/settings')->assertOk();
     send($owner, 'GET', '/api/v1/users')->assertOk();
     send($owner, 'GET', '/api/v1/me')->assertOk();
-    send($owner, 'GET', '/api/v1/subscription')->assertOk()->assertExactJson(['data' => ['page' => true]]);
-    send($owner, 'POST', '/api/v1/subscription/renewal-request')->assertOk()->assertExactJson(['data' => ['sent' => true]]);
+    send($owner, 'GET', '/api/v1/subscription')->assertOk()->assertJsonPath('data.current.status', 'expired');
+    send($owner, 'POST', '/api/v1/subscription/renewal-request', ['plan_id' => DB::table('plans')->where('code', 'starter')->value('id'),
+        'billing_cycle' => 'monthly'])->assertOk()->assertExactJson(['data' => ['sent' => true]]);
+    Mail::assertQueuedCount(1);
     send($owner, 'POST', '/api/v1/email/verification-notification')->assertOk()->assertExactJson(['data' => ['sent' => true]]);
     send($owner, 'POST', '/api/v1/logout')->assertOk()->assertExactJson(['data' => ['signed_out' => true]]);
 });
