@@ -591,6 +591,8 @@ export function DataTable<Row extends { id: number | string }>({
   const shown = visible.filter((c) => c.type !== 'actions');
   // A tree card keeps its line for the name: only a money column takes the amount's place there.
   const amount = shown.slice(3).find((c) => c.type === 'money') ?? (tree ? undefined : shown.slice(3).find((c) => c.type === 'status'));
+  // A document's card keeps its status badge beside the amount (S2-05, S3's lists): under it, after the first three.
+  const badge = !tree && amount?.type === 'money' ? shown.slice(3).find((c) => c.type === 'status') : undefined;
   const opens = Boolean(rowHref ?? onRowOpen ?? expand);
   const view = (row: Row) => expand && <RowView label={expand.label} columns={expand.columns} lines={expand.lines(row)} facts={expand.facts(row)} empty={expand.empty} />;
   const open = (row: Row) => {
@@ -784,7 +786,7 @@ export function DataTable<Row extends { id: number | string }>({
             )}
           </span>
           <span className='flex flex-wrap items-center gap-x-3 gap-y-1 text-paragraph-sm text-text-sub-600'>
-            {rest.map((column) => (
+            {[...rest, ...(badge ? [badge] : [])].map((column) => (
               <span key={column.key}>
                 <CellValue column={column} row={original} base={base} inLink={opens} />
               </span>

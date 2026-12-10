@@ -2487,5 +2487,47 @@
       "tooMany_other": "أرسلت ثلاثة طلبات خلال يوم. يمكنك الطلب مرة أخرى بعد {{count}} ساعة، أو التواصل معنا مباشرة",
       "planRequired": "اختر الباقة"
     }
+  },
+  "journal": {
+    "list": {
+      "title": "القيود اليومية",
+      "caption": "القيود اليومية",
+      "new": "قيد جديد",
+      "export": "تصدير",
+      "search": "ابحث بالرقم أو البيان أو المرجع",
+      "number": "الرقم",
+      "date": "التاريخ",
+      "description": "البيان",
+      "reference": "المرجع",
+      "type": "النوع",
+      "status": "الحالة",
+      "amount": "المبلغ",
+      "lines": "عدد السطور",
+      "branch": "الفرع",
+      "createdBy": "أنشأه",
+      "postedAt": "رُحِّل في",
+      "account": "الحساب",
+      "actions": "إجراءات",
+      "edit": "تعديل",
+      "delete": "حذف",
+      "deleteTitle": "حذف المسودة",
+      "deleteBody": "ستُحذف مسودة «⁨{{description}}⁩» نهائيًا. لم يُرحَّل منها شيء إلى الدفاتر.",
+      "deleted": "حُذفت المسودة",
+      "empty": "لا قيود في هذه الفترة",
+      "exportFailed": "تعذّر تصدير القيود"
+    },
+    "types": {
+      "manual": "يدوي",
+      "opening": "افتتاحي",
+      "sales_invoice": "فاتورة مبيعات",
+      "purchase_invoice": "فاتورة مشتريات",
+      "sales_return": "مرتجع مبيعات",
+      "purchase_return": "مرتجع مشتريات",
+      "receipt": "قبض",
+      "payment": "صرف",
+      "cheque": "شيك",
+      "closing": "إقفال",
+      "reversal": "عكس"
+    }
   }
 }
