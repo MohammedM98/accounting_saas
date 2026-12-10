@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { range } from '@/test/range';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
@@ -13,6 +13,13 @@ import { server } from '@/test/setup';
 // the server and gives a draft's number and totals as null; `DELETE /api/v1/journal-entries/{id}`
 // deletes a draft or answers 409 `entry_not_draft`; `GET …/export?format=xlsx` takes the same filters.
 // The screen calculates nothing: every date, amount and count is the API's.
+
+// Radix Select asks the browser for these; jsdom has none.
+beforeAll(() => {
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => {};
+  Element.prototype.scrollIntoView ??= () => {};
+});
 
 type Entry = {
   id: number;

@@ -18,6 +18,7 @@ import { AuditLogPage } from '@/features/audit-log/Page';
 import { BranchesPage } from '@/features/branches/Page';
 import { CurrenciesPage } from '@/features/currencies/Page';
 import { FiscalYearsPage } from '@/features/fiscal-years/Page';
+import { JournalListPage } from '@/features/journal/list/Page';
 import { RolesPage } from '@/features/roles/Page';
 import { SettingsScreen } from '@/features/settings/Page';
 import { SubscriptionPage } from '@/features/subscription/Page';
@@ -121,7 +122,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage />, '/subscription': <SubscriptionPage /> };
+const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/journal-entries': <JournalListPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage />, '/subscription': <SubscriptionPage /> };
 // A screen whose tabs are routes of their own (S1-12).
 const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 
@@ -158,6 +159,8 @@ export function createRoutes(): RouteObject[] {
             ...(
               [
                 ['/journal-entries/new', 'journal.create', null],
+                // S2-06 of a draft, opened from S2-05's rows and menu (PK-05-P4-02 builds it).
+                ['/journal-entries/:id/edit', 'journal.create', null],
                 ['/sales-invoices/new', 'invoices.create', null],
                 // S1-09; S1-08's rows and "مستخدم جديد" open it.
                 ['/users/new', 'users.manage', <UserFormPage />],
@@ -183,6 +186,15 @@ export function createRoutes(): RouteObject[] {
                 </RequireAbility>
               ),
             })),
+            // S2-07, opened from S2-05's rows (PK-05-P4-04 builds it).
+            {
+              path: '/journal-entries/:id',
+              element: (
+                <RequireAbility ability='journal.view'>
+                  <Pending />
+                </RequireAbility>
+              ),
+            },
             // S2-03's rates of one currency: the end pane beside the list, or on a phone a page of its own.
             {
               path: '/currencies/:id/rates',
