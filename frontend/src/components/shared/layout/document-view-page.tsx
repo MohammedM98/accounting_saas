@@ -10,7 +10,7 @@ import { pageColumn } from './list-page';
 // copies): the page header with the state and the actions the API's `can` allows, then "طباعة" and
 // "السجل"; the banners; the information grid; the lines; the totals at the end side; the related
 // sections. A view writes nothing in place, so it has no bottom bar: on a phone the actions wrap
-// under the title. The print sheet itself is `PrintLayout` (PK-00-P4-1x); nothing that acts is printed.
+// under the title. The print sheet itself is `PrintLayout`, given as `sheet`; nothing that acts is printed.
 
 export type DocumentViewPageProps = {
   /** `PageHeader` (PK-00-P4-13): the number, or "مسودة", and the `StatusBadge`. */
@@ -31,6 +31,11 @@ export type DocumentViewPageProps = {
   totals?: ReactNode;
   /** The attachments (PK-07), the payments of an invoice, the entries a document made. */
   related?: ReactNode;
+  /**
+   * The document's `PrintLayout` sheet. It sits in the page out of sight and out of the reading order, so
+   * "طباعة" and the browser's own Ctrl+P print it alone (print.css), never the screen.
+   */
+  sheet?: ReactNode;
 };
 
 export type InfoItem = { key: string; label: string; value: ReactNode; wide?: boolean };
@@ -54,17 +59,18 @@ export function InfoGrid({ items }: { items: InfoItem[] }) {
   );
 }
 
-export function DocumentViewPage({ header, actions, onPrint, history, banners, info, lines, totals, related }: DocumentViewPageProps) {
+export function DocumentViewPage({ header, actions, onPrint, history, banners, info, lines, totals, related, sheet }: DocumentViewPageProps) {
   const { t } = useTranslation();
+  // S2-07 part 1.1's order: "طباعة", then what `can` allows ("PDF", "عكس القيد", "تعديل"), then "السجل".
   const tools = (actions || onPrint || history) && (
     <>
-      {actions}
       {onPrint && (
         <Button.Root type='button' variant='neutral' mode='stroke' size='small' onClick={onPrint}>
           <Button.Icon as={RiPrinterLine} />
           {t('foundations.view.print')}
         </Button.Root>
       )}
+      {actions}
       {history}
     </>
   );
@@ -93,6 +99,11 @@ export function DocumentViewPage({ header, actions, onPrint, history, banners, i
       {related && (
         <div data-region='related' className='flex flex-col gap-4'>
           {related}
+        </div>
+      )}
+      {sheet && (
+        <div className='hidden print:block' aria-hidden>
+          {sheet}
         </div>
       )}
     </div>
