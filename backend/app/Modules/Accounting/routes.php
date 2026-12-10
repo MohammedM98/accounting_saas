@@ -6,6 +6,7 @@ use App\Modules\Accounting\Http\Controllers\CostCenterController;
 use App\Modules\Accounting\Http\Controllers\CurrencyController;
 use App\Modules\Accounting\Http\Controllers\ExchangeRateController;
 use App\Modules\Accounting\Http\Controllers\FiscalYearController;
+use App\Modules\Accounting\Http\Controllers\GeneralLedgerController;
 use App\Modules\Accounting\Http\Controllers\JournalEntryController;
 use App\Modules\Accounting\Http\Controllers\JournalExportController;
 use App\Modules\Accounting\Http\Controllers\JournalPostController;
@@ -77,3 +78,8 @@ Route::put('cost-centers/{costCenter}', [CostCenterController::class, 'update'])
 Route::post('cost-centers/{costCenter}/deactivate', [CostCenterController::class, 'deactivate'])->whereNumber('costCenter');
 Route::post('cost-centers/{costCenter}/activate', [CostCenterController::class, 'activate'])->whereNumber('costCenter');
 Route::delete('cost-centers/{costCenter}', [CostCenterController::class, 'destroy'])->whereNumber('costCenter');
+
+// The general ledger of S2-09 (PK-05-P3-10) on reports.view: one page, and the file of every line of the range
+// (Excel, or the PDF that prints it, under pdf-export).
+Route::get('reports/general-ledger', [GeneralLedgerController::class, 'index']);
+Route::get('reports/general-ledger/export', [GeneralLedgerController::class, 'export'])->name('reports.general-ledger.export')->middleware('throttle:pdf-export');

@@ -147,6 +147,7 @@ const OWN_LIMITER = [
     'POST /api/v1/me/two-factor/confirm' => 'two-factor',
     'GET /api/v1/accounts/export' => 'pdf-export',
     'GET /api/v1/journal-entries/{journalEntry}/export' => 'pdf-export',
+    'GET /api/v1/reports/general-ledger/export' => 'pdf-export',
     'POST /api/v1/subscription/renewal-request' => 'renewal',
 ];
 

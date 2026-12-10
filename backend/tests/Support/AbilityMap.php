@@ -192,8 +192,9 @@ final class AbilityMap
             'POST /api/v1/fiscal-years' => fn (User $caller) => self::needs(['periods.manage'], body: ['name' => (string) (3000 + $caller->id),
                 'start_date' => (3000 + $caller->id).'-01-01', 'end_date' => (3000 + $caller->id).'-12-31']),
             'DELETE /api/v1/fiscal-years/{fiscalYear}' => fn (User $caller) => self::needs(['periods.manage'], ['fiscalYear' => self::yearOf($caller)]),
-            // PK-04: the periods of S2-04 are listed on periods.manage and locked or unlocked on periods.lock, each caller on a year of its own.
-            'GET /api/v1/periods' => fn (User $caller) => self::needs(['periods.manage'],
+            // PK-04: the periods of S2-04 are listed on periods.manage (and read on reports.view for S2-09's "هذه الفترة", PK-05-P3-10)
+            // and locked or unlocked on periods.lock, each caller on a year of its own.
+            'GET /api/v1/periods' => fn (User $caller) => self::needs(['periods.manage', 'reports.view'],
                 body: ['filter' => ['fiscal_year_id' => self::januaryOf($caller, 6000, false)->fiscal_year_id]]),
             'POST /api/v1/periods/{period}/lock' => fn (User $caller) => self::needs(['periods.lock'], ['period' => self::januaryOf($caller, 7000, false)->id]),
             'POST /api/v1/periods/{period}/unlock' => fn (User $caller) => self::needs(['periods.lock'], ['period' => self::januaryOf($caller, 8000, true)->id]),
@@ -211,6 +212,9 @@ final class AbilityMap
             // PK-05-P3-07: the list's Excel file and one entry's PDF on journal.view.
             'GET /api/v1/journal-entries/export' => fn () => self::needs(['journal.view'], body: ['format' => 'xlsx']),
             'GET /api/v1/journal-entries/{journalEntry}/export' => fn (User $caller) => self::needs(['journal.view'], ['journalEntry' => self::draftOf($caller)], ['format' => 'pdf']),
+            // PK-05-P3-10: the general ledger of S2-09 and its file on reports.view, on a new account of the caller's.
+            'GET /api/v1/reports/general-ledger' => fn (User $caller) => self::needs(['reports.view'], body: self::ledgerQuery($caller)),
+            'GET /api/v1/reports/general-ledger/export' => fn (User $caller) => self::needs(['reports.view'], body: ['format' => 'xlsx'] + self::ledgerQuery($caller)),
             // PK-05-P3-08: the cost centers of S2-08, listed and read one by one by cost-centers.manage and the pickers (screens S2, point 1),
             // written on cost-centers.manage; each write acts on a new center of the caller's that nothing points at.
             'GET /api/v1/cost-centers' => fn () => self::needs(['cost-centers.manage', ...self::CENTER_PICKERS]),
@@ -288,6 +292,16 @@ final class AbilityMap
 
             return $account->id;
         });
+    }
+
+    /**
+     * March 2026 of a new final account of $user's company.
+     *
+     * @return array<string, mixed>
+     */
+    private static function ledgerQuery(User $user): array
+    {
+        return ['filter' => ['account_id' => self::accountOf($user, true), 'date_from' => '2026-03-01', 'date_to' => '2026-03-31']];
     }
 
     /** A new final center of $user's company that nothing points at, switched on or off; its id. */

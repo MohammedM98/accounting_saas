@@ -10,6 +10,7 @@ use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Policies\ReportPolicy;
 use App\Modules\Core\Auth\TenantUserProvider;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
@@ -68,6 +69,8 @@ class AppServiceProvider extends ServiceProvider
         // The platform owner's routes (SB-01): EnsurePlatformOwner refuses everyone else first; their
         // controllers authorize 'platform' too, as every controller method authorizes (SB-02).
         Gate::define('platform', fn (User $user): bool => $user->is_platform_owner);
+        // The reports under /api/v1/reports/ have no model to guess a policy from: 'reports' asks ReportPolicy (PK-05-P3-10).
+        Gate::define('reports', [ReportPolicy::class, 'view']);
 
         // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear}, {period}, {journalEntry} or {costCenter} of a path is read inside the company. The platform owner has
         // none and holds no company ability: 403, before the read would run without a company
