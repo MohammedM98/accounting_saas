@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Modules\Accounting\Console\AccountingProbe;
+use App\Modules\Accounting\Console\BooksCheck;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
@@ -55,8 +56,8 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('testing')) {
             $this->commands([SequenceProbe::class, AccountingProbe::class]);
         }
-        // PK-10: the one way to create the platform owner (no route).
-        $this->commands([CreatePlatformOwner::class]);
+        // PK-10: the one way to create the platform owner (no route). PK-05: the invariants of rules section 5.
+        $this->commands([CreatePlatformOwner::class, BooksCheck::class]);
 
         // The 'tenant' users provider of config/auth.php.
         Auth::provider('tenant', fn (Application $app, array $config) => new TenantUserProvider($app->make(Hasher::class), $config['model']));

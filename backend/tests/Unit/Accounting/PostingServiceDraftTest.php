@@ -125,12 +125,8 @@ function refused(callable $fn, string $code, ?string $field = null, int $status 
 /** A saved draft marked posted behind the service's back, as a post in another request would. */
 function postBehind(JournalEntry $draft): void
 {
-    $year = FiscalYear::query()->firstOrFail();
-    $period = Period::query()->where('number', 3)->firstOrFail();
-    $copy = JournalEntry::query()->findOrFail($draft->id);
-    JournalWriteGuard::run(fn () => $copy->forceFill(['status' => 'posted', 'fiscal_year_id' => $year->id, 'period_id' => $period->id,
-        'number' => 'JV-2026-00001', 'total_debit' => '100.0000', 'total_credit' => '100.0000', 'posted_by' => owner()->id,
-        'posted_at' => now()])->save());
+    // Another request's post, on its own copy of the row: $draft keeps what it read.
+    service()->post(JournalEntry::query()->findOrFail($draft->id));
 }
 
 it('V-11 saves an unbalanced draft and a one-line draft', function () {

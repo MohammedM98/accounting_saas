@@ -5,7 +5,9 @@ namespace Tests\Feature\Core\AuditLogs;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
@@ -187,8 +189,15 @@ it('a journal entry is labelled by its number, a draft by its id', function () {
         $year = FiscalYear::factory()->create(['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
         $period = Period::factory()->for($year)->create(['start_date' => '2026-03-01', 'end_date' => '2026-03-31']);
 
-        return [JournalEntry::factory()->create(['created_by' => $owner->id]),
-            JournalEntry::factory()->posted($year, $period)->create(['created_by' => $owner->id, 'number' => 'JV-2026-00001'])];
+        // The posted one gets its two lines while a draft, then its posted head, as PostingService does.
+        $posted = JournalEntry::factory()->posted($year, $period)->make(['number' => 'JV-2026-00001']);
+        $draft = JournalEntry::factory()->create(['created_by' => $owner->id]);
+        $entry = JournalEntry::factory()->create(['created_by' => $owner->id]);
+        JournalLine::factory()->for($entry)->create(['line_no' => 1, 'debit' => '100.0000', 'base_debit' => '100.0000']);
+        JournalLine::factory()->for($entry)->create(['line_no' => 2, 'debit' => '0.0000', 'credit' => '100.0000', 'base_credit' => '100.0000']);
+        JournalWriteGuard::run(fn () => $entry->forceFill(collect($posted->getAttributes())->except(['entry_date', 'description', 'created_by'])->all())->save());
+
+        return [$draft, $entry];
     });
 
     $rows = logs($owner, ['filter' => period('2026-03-10', '2026-03-10') + ['auditable_type' => 'journal_entries']])->assertOk()->json('data');
