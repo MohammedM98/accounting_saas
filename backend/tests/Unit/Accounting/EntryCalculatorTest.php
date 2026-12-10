@@ -5,6 +5,8 @@ namespace Tests\Unit\Accounting\EntryCalculator;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Services\EntryCalculator;
 use App\Modules\Accounting\Services\EntryTotals;
+use App\Support\InvalidAmount;
+use App\Support\Money;
 
 /*
 | EntryCalculator of PK-05's contract: base amounts as round(amount × rate) to the base currency's
@@ -140,9 +142,20 @@ it('the difference is before the rounding line and balanced after it', function 
         ->and(calc([line(USD, '3.70', debit: '100.00'), line(ILS, null, credit: '370.00')])->roundingLine)->toBeNull();
 });
 
-// One target per expectation: Pest's array form of expect() let a violation through.
-foreach ([EntryCalculator::class, EntryTotals::class] as $class) {
-    it(class_basename($class).' makes no database call', function () use ($class) {
-        expect($class)->not->toUse(['Illuminate\\Database', 'Illuminate\\Support\\Facades\\DB', 'Illuminate\\Support\\Facades\\Schema']);
-    });
-}
+it('refuses a float rate, a float amount and a foreign line without a rate', function (mixed $line) {
+    (new EntryCalculator)->calculate([$line], currency(ILS, 'ILS', 2), ROUNDING);
+})->throws(InvalidAmount::class)->with([
+    'float rate' => [['currency_id' => USD, 'exchange_rate' => 3.7055, 'debit' => '1.00', 'credit' => '0']],
+    'float amount' => [['currency_id' => ILS, 'exchange_rate' => null, 'debit' => 1.5, 'credit' => '0']],
+    'no rate' => [['currency_id' => USD, 'exchange_rate' => null, 'debit' => '1.00', 'credit' => '0']],
+]);
+
+// One target per expectation (Pest's array form of expect() let a violation through); toOnlyUse also
+// keeps out every model and query class but the Currency it is given (decision 99).
+it('EntryCalculator makes no database call', function () {
+    expect(EntryCalculator::class)->toOnlyUse([Currency::class, Money::class, InvalidAmount::class, EntryTotals::class]);
+});
+
+it('EntryTotals makes no database call', function () {
+    expect(EntryTotals::class)->toUseNothing();
+});
