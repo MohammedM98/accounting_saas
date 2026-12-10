@@ -46,7 +46,12 @@ function platformLeaks(string $root, array $tables): array
                 && preg_match('/^\\\\?App\\\\Modules\\\\(Accounting|Trade|Reports)\\\\/', $token->text, $m) === 1) {
                 $found[] = "{$path}:{$token->line}  {$m[1]}";
             }
-            if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE]) && preg_match_all($words, $token->text, $m) > 0) {
+            if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE])) {
+                // A class named in a string (the container, a morph map) reaches the books too.
+                if (preg_match('/App\\\\{1,2}Modules\\\\{1,2}(Accounting|Trade|Reports)\\\\/', $token->text, $m) === 1) {
+                    $found[] = "{$path}:{$token->line}  {$m[1]}";
+                }
+                preg_match_all($words, $token->text, $m);
                 foreach ($m[1] as $table) {
                     $found[] = "{$path}:{$token->line}  table {$table}";
                 }
@@ -67,7 +72,8 @@ it('the platform module imports nothing of Accounting or Trade', function () {
             "{$fixture}:5  Accounting",
             "{$fixture}:7  Trade",
             "{$fixture}:17  table journal_lines",
-            "{$fixture}:20  table accounts",
+            "{$fixture}:19  Reports",
+            "{$fixture}:21  table accounts",
         ])
         ->and(platformLeaks(Scan::backend().'/app/Modules/Platform', $tables))->toBe([]);
 });

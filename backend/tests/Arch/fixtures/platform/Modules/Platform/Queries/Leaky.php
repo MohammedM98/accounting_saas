@@ -16,7 +16,8 @@ final class Leaky
         $invoices = Invoice::query()->count();
         $lines = DB::select('select count(*) from journal_lines where tenant_id = ?', [1]);
         $tenants = Tenant::query()->count(); // a platform table: not a finding
+        $report = app('App\\Modules\\Reports\\Services\\TrialBalance');
 
-        return [$count, $invoices, $lines, $tenants, 'accounts'];
+        return [$count, $invoices, $lines, $tenants, $report, 'accounts'];
     }
 }

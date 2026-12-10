@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Validator;
  * one platform owner (is_platform_owner = 1, no company); there is no route. The password is typed at
  * the prompt twice, never on the command line, and follows PasswordRule. The same email resets the
  * password and ends the platform owner's sessions; another email while a platform owner exists is
- * refused unless --replace, which moves the one row to it. Each run writes a platform audit row
+ * refused unless --replace, which moves the one row to it and clears its two-factor. Each run writes a platform audit row
  * (created or updated) with the email only.
  */
 final class CreatePlatformOwner extends Command
@@ -57,8 +57,11 @@ final class CreatePlatformOwner extends Command
 
                 return;
             }
+            // A new person (--replace) sets up their own two-factor: the old one's would lock them out.
+            $twoFactor = $owner->email === $email ? []
+                : ['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null];
             User::forSignIn()->whereKey($owner->id)->update(['email' => $email, 'password' => $hash,
-                'failed_login_count' => 0, 'locked_until' => null]);
+                'failed_login_count' => 0, 'locked_until' => null, ...$twoFactor]);
             $sessions->endAll($owner);
             $audit->platformEvent('updated', $owner, $owner->email === $email ? null : ['email' => $owner->email],
                 ['email' => $email, 'action' => 'password_changed']);

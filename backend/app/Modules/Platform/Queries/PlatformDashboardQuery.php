@@ -29,6 +29,9 @@ final class PlatformDashboardQuery
 
     public const LIST_LIMIT = 10;
 
+    /** V-33's end of an active row (CurrentSubscription::end): the period's, else the trial's; none never ends. */
+    private const ACTIVE_NOT_ENDED = '(coalesce(current_period_ends_at, trial_ends_at) is null or coalesce(current_period_ends_at, trial_ends_at) > ?)';
+
     /**
      * @return array{
      *     figures: array{companies_total: array{value: int, previous: int, change: string|null}, trial_count: int, active_count: int, inactive_count: int, blocked_count: int},
@@ -51,7 +54,7 @@ final class PlatformDashboardQuery
         $states = array_fill_keys(array_map(fn (SubscriptionStatus $s) => $s->value, SubscriptionStatus::cases()), 0);
         $byState = $this->current()->selectRaw('case '
             ."when status = 'trial' and (trial_ends_at is null or trial_ends_at > ?) then 'trial' "
-            ."when status = 'active' and (coalesce(current_period_ends_at, trial_ends_at) is null or coalesce(current_period_ends_at, trial_ends_at) > ?) then 'active' "
+            ."when status = 'active' and ".self::ACTIVE_NOT_ENDED." then 'active' "
             ."when status = 'suspended' then 'suspended' else 'expired' end as state, count(*) as n", [$now, $now])
             ->groupBy('state')->pluck('n', 'state');
         foreach ($byState as $state => $n) {
@@ -90,7 +93,7 @@ final class PlatformDashboardQuery
     private function mrr(Carbon $now): array
     {
         $groups = $this->current()->where('status', SubscriptionStatus::Active)
-            ->where(fn ($q) => $q->whereNull('current_period_ends_at')->orWhere('current_period_ends_at', '>', $now))
+            ->whereRaw(self::ACTIVE_NOT_ENDED, [$now])
             ->selectRaw('plan_id, billing_cycle, count(*) as n')->groupBy('plan_id', 'billing_cycle')->with('plan')->get();
 
         $monthly = $yearly = [];

@@ -174,10 +174,12 @@ it('platform:owner never takes the password on the command line', function () {
         ->expectsQuestion('Password', 'Platform-Owner-2027!')->expectsQuestion('Password again', 'Platform-Owner-2028!')->assertFailed();
     expect(Hash::check('Platform-Owner-2026!', User::forSignIn()->whereKey($owner->id)->value('password')))->toBeTrue();
 
-    // The same email resets the password.
+    // The same email resets the password and ends the platform owner's sessions.
+    DB::table('sessions')->insert(['id' => 'platform-session', 'user_id' => $owner->id, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
     ownerCommand(['email' => 'admin@platform.test'])
         ->expectsQuestion('Password', 'Platform-Owner-2027!')->expectsQuestion('Password again', 'Platform-Owner-2027!')->assertSuccessful();
     expect(Hash::check('Platform-Owner-2027!', User::forSignIn()->whereKey($owner->id)->value('password')))->toBeTrue()
+        ->and(DB::table('sessions')->where('user_id', $owner->id)->exists())->toBeFalse()
         ->and(DB::table('audit_logs')->whereNull('tenant_id')->where('auditable_type', 'users')->pluck('event')->all())->toBe(['created', 'updated']);
 });
 
@@ -194,11 +196,14 @@ it('platform:owner refuses a second email without --replace', function () {
     ownerCommand(['email' => 'taken@nour.test', '--replace' => true])->assertFailed();
     expect(User::forSignIn()->where('is_platform_owner', true)->pluck('email')->all())->toBe(['owner@platform.test']);
 
+    DB::table('users')->where('id', $owner->id)->update(['two_factor_secret' => 'old-secret', 'two_factor_confirmed_at' => now()]);
     ownerCommand(['email' => 'other@platform.test', '--replace' => true])
         ->expectsQuestion('Password', 'Platform-Owner-2026!')->expectsQuestion('Password again', 'Platform-Owner-2026!')->assertSuccessful();
     $moved = User::forSignIn()->where('is_platform_owner', true)->sole();
     expect($moved->id)->toBe($owner->id)
         ->and($moved->email)->toBe('other@platform.test')
         ->and(Hash::check('Platform-Owner-2026!', $moved->password))->toBeTrue()
+        ->and($moved->two_factor_secret)->toBeNull()
+        ->and($moved->two_factor_confirmed_at)->toBeNull()
         ->and(User::forSignIn()->whereKey($user->id)->value('email'))->toBe('taken@nour.test');
 });
