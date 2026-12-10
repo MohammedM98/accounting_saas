@@ -254,7 +254,10 @@ describe('the page foundations', () => {
     expect(router.state.location.pathname).toBe('/users/new');
     fireEvent.click(within(dialog).getByRole('button', { name: 'ترك التغييرات' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
-    expect(unload()).toBe(false);
+    // The router's state moves at once, but React draws the new page later (a transition); the listener goes
+    // in LeaveGuard's effect cleanup, which can run just after that: wait for the list page, then for the cleanup.
+    await screen.findByRole('heading', { name: 'القائمة' });
+    await waitFor(() => expect(unload()).toBe(false));
   });
 
   it('the guard asks again after a move it let through that kept the form on screen (a new address of the same page)', async () => {
