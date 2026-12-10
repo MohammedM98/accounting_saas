@@ -18,10 +18,10 @@ final class RenewalRequests
     /** @param  array{plan_id: int|string, billing_cycle: string, message?: string|null}  $data */
     public function send(User $sender, array $data): void
     {
-        $tenant = $sender->tenant()->firstOrFail();
+        $tenant = $sender->tenant ?? throw new \LogicException('A renewal request needs a company.');
         $mail = new RenewalRequested($tenant->id, $tenant->name, $sender->name, $sender->email, $sender->phone,
             Plan::query()->findOrFail($data['plan_id'])->name_ar, $data['billing_cycle'],
-            ($data['message'] ?? '') === '' ? null : $data['message']);
+            $data['message'] ?? null);
 
         $to = config('platform.contact.email') ?? User::forSignIn()->where('is_platform_owner', true)->value('email');
         if (is_string($to)) {

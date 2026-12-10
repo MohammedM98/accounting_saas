@@ -112,6 +112,12 @@ it('the accountant gets 403', function () {
     call($accountant, 'POST', '/api/v1/subscription/renewal-request', request(Plan::factory()->pro()->create()))
         ->assertForbidden()->assertJsonPath('code', 'forbidden');
     Mail::assertNothingQueued();
+
+    // Decision 101: a role without the ability is not counted, so it never uses up the owner's three.
+    foreach (range(1, 4) as $i) {
+        call($accountant, 'POST', '/api/v1/subscription/renewal-request', request(Plan::query()->where('code', 'pro')->firstOrFail()))->assertForbidden();
+    }
+    call($owner, 'POST', '/api/v1/subscription/renewal-request', request(Plan::query()->where('code', 'pro')->firstOrFail()))->assertOk();
 });
 
 it('a renewal request queues one email and writes no row', function () {
