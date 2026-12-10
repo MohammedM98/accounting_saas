@@ -111,7 +111,8 @@ it('the database refuses an end before the start', function () {
         ->and(insertYear($other->id, '2026', '2026-01-01', '2026-12-31'))->toBeInt()
         ->and(DB::table('fiscal_years')->count())->toBe(2)
         ->and(uniqueKeys('fiscal_years'))->toBe(['id', 'tenant_id,id', 'tenant_id,name', 'tenant_id,start_date'])
-        ->and(Schema::hasColumn('fiscal_years', 'closing_entry_id'))->toBeFalse();
+        // PK-05 adds closing_entry_id (database section 2).
+        ->and(Schema::hasColumn('fiscal_years', 'closing_entry_id'))->toBeTrue();
 });
 
 it('the database refuses period number 13', function () {
@@ -147,6 +148,7 @@ it('a period cannot point at another company\'s year', function () {
         ->and(foreignKeys('fiscal_years'))->toBe([
             ['tenant_id', 'tenants', 'id', 'restrict', 'restrict'],
             ['tenant_id,closed_by', 'users', 'tenant_id,id', 'restrict', 'restrict'],
+            ['tenant_id,closing_entry_id', 'journal_entries', 'tenant_id,id', 'restrict', 'restrict'],
         ])
         ->and(foreignKeys('periods'))->toBe([
             ['tenant_id', 'tenants', 'id', 'restrict', 'restrict'],
