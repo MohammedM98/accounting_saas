@@ -488,7 +488,7 @@ Check: The response is an API Resource whose `toArray()` lists its fields by han
 ### SB-09 Uploads
 
 Statement: An upload is a PDF, JPEG or PNG detected from its content, at most 5 MB, at most 10 files per document; it is stored on the private disk under the company's folder with a random name, and served only through an endpoint that authorizes the document it belongs to. The opening-balance file of V-34 is an `.xlsx` detected from its content, at most 2 MB, read without external entities and never stored (decision 105).
-Enforced in: Form Request (`mimetypes`, `max:5120`, count); the attachment service (random path under `tenant_id`); Policy (the document's `view` ability); configuration (the private disk has no public URL).
+Enforced in: Form Request (`mimetypes`, `max:5120`, count; the import file through `FileCheck` with the `.xlsx` type and 2 MB); the attachment service (random path under `tenant_id`); Policy (the document's `view` ability); configuration (the private disk has no public URL).
 Error: 422 `file_invalid`, field file.
 Test: `backend/tests/Feature/Security/UploadTest.php` › `SB-09 refuses wrong files and serves only to the company`: a PHP file renamed `.pdf`; a 6 MB PDF; an 11th file; downloads company A's file as company B (404) and by its storage path (no route).
 Package: PK-07
