@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
@@ -42,6 +43,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class AbilityMap
 {
+    /** The abilities, besides cost-centers.manage, of the screens whose pickers and filters read cost centers (screens S2, point 1). */
+    private const CENTER_PICKERS = ['journal.create', 'invoices.create', 'vouchers.create', 'reports.view'];
+
     /** The abilities of a route that needs only a session. */
     public const SIGNED_IN = [];
 
@@ -207,6 +211,16 @@ final class AbilityMap
             // PK-05-P3-07: the list's Excel file and one entry's PDF on journal.view.
             'GET /api/v1/journal-entries/export' => fn () => self::needs(['journal.view'], body: ['format' => 'xlsx']),
             'GET /api/v1/journal-entries/{journalEntry}/export' => fn (User $caller) => self::needs(['journal.view'], ['journalEntry' => self::draftOf($caller)], ['format' => 'pdf']),
+            // PK-05-P3-08: the cost centers of S2-08, listed and read one by one by cost-centers.manage and the pickers (screens S2, point 1),
+            // written on cost-centers.manage; each write acts on a new center of the caller's that nothing points at.
+            'GET /api/v1/cost-centers' => fn () => self::needs(['cost-centers.manage', ...self::CENTER_PICKERS]),
+            'GET /api/v1/cost-centers/{costCenter}' => fn (User $caller) => self::needs(['cost-centers.manage', ...self::CENTER_PICKERS], ['costCenter' => self::centerOf($caller, true)]),
+            'POST /api/v1/cost-centers' => fn (User $caller) => self::needs(['cost-centers.manage'], body: self::centerForm("N{$caller->id}")),
+            'PUT /api/v1/cost-centers/{costCenter}' => fn (User $caller) => self::needs(['cost-centers.manage'], ['costCenter' => self::centerOf($caller, true)],
+                self::centerForm("E{$caller->id}")),
+            'POST /api/v1/cost-centers/{costCenter}/deactivate' => fn (User $caller) => self::needs(['cost-centers.manage'], ['costCenter' => self::centerOf($caller, true)]),
+            'POST /api/v1/cost-centers/{costCenter}/activate' => fn (User $caller) => self::needs(['cost-centers.manage'], ['costCenter' => self::centerOf($caller, false)]),
+            'DELETE /api/v1/cost-centers/{costCenter}' => fn (User $caller) => self::needs(['cost-centers.manage'], ['costCenter' => self::centerOf($caller, true)]),
             // PK-10: the company's subscription page and its renewal request (S5-01) are the owner's.
             'GET /api/v1/subscription' => fn () => self::needs(['subscription.manage']),
             'POST /api/v1/subscription/renewal-request' => fn () => self::needs(['subscription.manage'],
@@ -274,6 +288,27 @@ final class AbilityMap
 
             return $account->id;
         });
+    }
+
+    /** A new final center of $user's company that nothing points at, switched on or off; its id. */
+    private static function centerOf(User $user, bool $active): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, function () use ($active): int {
+            $center = CostCenter::factory()->create();
+            $center->forceFill(['is_active' => $active])->save();
+
+            return $center->id;
+        });
+    }
+
+    /**
+     * The body of the dialog of S2-08: a final center at the top level.
+     *
+     * @return array<string, mixed>
+     */
+    public static function centerForm(string $code): array
+    {
+        return ['parent_id' => null, 'code' => $code, 'name' => 'مركز '.$code, 'is_group' => false];
     }
 
     /** A new foreign currency of $user's company, switched on or off; its id. */

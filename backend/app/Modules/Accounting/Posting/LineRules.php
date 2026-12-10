@@ -45,7 +45,8 @@ final class LineRules
         }
 
         $accounts = self::byId(Account::query(), $lines, 'account_id');
-        $centers = self::byId(CostCenter::query(), $lines, 'cost_center_id');
+        // FOR SHARE: a center made a group or deleted at that moment waits for this save, or this save reads it changed (CostCenterService).
+        $centers = self::byId(CostCenter::query()->sharedLock(), $lines, 'cost_center_id');
         $currencies = self::byId(Currency::query(), $lines, 'currency_id');
         $reserved = in_array($type, [JournalEntryType::Manual, JournalEntryType::Opening], true);
 

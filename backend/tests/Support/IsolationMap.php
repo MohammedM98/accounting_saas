@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
@@ -265,6 +266,14 @@ final class IsolationMap
             'GET /api/v1/journal-entries/export' => fn (TwoCompanies $c) => self::refused('filter.account_id', [],
                 ['format' => 'xlsx', 'filter' => ['account_id' => self::accountOfA($c, '1101')]]),
             'GET /api/v1/journal-entries/{journalEntry}/export' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => AbilityMap::entryOf($c->a, true)], ['format' => 'pdf']),
+            // PK-05-P3-08: the cost centers of S2-08. A's group lists nothing in B and is no parent there; A's center is not found.
+            'GET /api/v1/cost-centers' => fn (TwoCompanies $c) => self::emptyList(['filter' => ['parent_id' => self::centerOfA($c)]]),
+            'GET /api/v1/cost-centers/{costCenter}' => fn (TwoCompanies $c) => self::notFound(['costCenter' => self::centerOfA($c)]),
+            'POST /api/v1/cost-centers' => fn (TwoCompanies $c) => self::refused('parent_id', ['parent_id' => self::centerOfA($c)] + AbilityMap::centerForm('20')),
+            'PUT /api/v1/cost-centers/{costCenter}' => fn (TwoCompanies $c) => self::notFound(['costCenter' => self::centerOfA($c)], AbilityMap::centerForm('10')),
+            'POST /api/v1/cost-centers/{costCenter}/deactivate' => fn (TwoCompanies $c) => self::notFound(['costCenter' => self::centerOfA($c)]),
+            'POST /api/v1/cost-centers/{costCenter}/activate' => fn (TwoCompanies $c) => self::notFound(['costCenter' => self::centerOfA($c)]),
+            'DELETE /api/v1/cost-centers/{costCenter}' => fn (TwoCompanies $c) => self::notFound(['costCenter' => self::centerOfA($c)]),
             // PK-10: the subscription page takes no id. A pays, so A has an earlier row and an active one; B sees its own trial and no history.
             'GET /api/v1/subscription' => function (TwoCompanies $c) {
                 Subscriptions::onPlan($c->a, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
@@ -345,6 +354,17 @@ final class IsolationMap
 
         return $c->inA(fn () => JournalEntry::factory()->hasLines(1, ['account_id' => self::accountOfA($c, '1101'), 'currency_id' => self::currencyOfA($c, 'ILS')])
             ->create(['created_by' => $c->a->id])->id);
+    }
+
+    /** Company A's group center 10 with its final child 11, made once; the group's id. */
+    private static function centerOfA(TwoCompanies $c): int
+    {
+        return $c->inA(function (): int {
+            $group = CostCenter::query()->firstOrCreate(['code' => '10'], ['name' => 'الإدارة', 'is_group' => true]);
+            CostCenter::query()->firstOrCreate(['code' => '11'], ['parent_id' => $group->id, 'name' => 'فرع رام الله']);
+
+            return $group->id;
+        });
     }
 
     /** A new branch of company A that nothing points at, switched on or off; its id. */

@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Queries;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
@@ -52,6 +53,7 @@ final class AuditLogQuery
         'fiscal_years' => [FiscalYear::class, ['name']],
         'periods' => [Period::class, ['name']],
         'accounts' => [Account::class, ['code']],
+        'cost_centers' => [CostCenter::class, ['code', 'name']],
         // A posted entry by its number; a draft has none, so its label is empty and falls back to its id below.
         'journal_entries' => [JournalEntry::class, ['number']],
         // A subscription row by its plan's code and its status, with no link (PK-10, lookahead Q-X-03).

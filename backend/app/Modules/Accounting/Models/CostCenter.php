@@ -40,7 +40,7 @@ class CostCenter extends Model
 
     protected function casts(): array
     {
-        return ['is_group' => 'boolean', 'is_active' => 'boolean'];
+        return ['parent_id' => 'integer', 'is_group' => 'boolean', 'is_active' => 'boolean'];
     }
 
     /** @return BelongsTo<CostCenter, $this> */
