@@ -1,0 +1,132 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\CostCenter;
+use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Models\JournalLine;
+use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Services\FiscalYearService;
+use App\Modules\Accounting\Services\PeriodLockService;
+use App\Modules\Accounting\Services\PostingService;
+use App\Modules\Accounting\Support\JournalWriteGuard;
+use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\RegistrationService;
+use App\Support\Exceptions\ApiException;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\Auth;
+use PHPUnit\Framework\AssertionFailedError;
+
+/**
+ * The company of docs/packages/PK-05.md section 2 for the posting tests: the seeded chart, ILS the
+ * base, the year 2026 with twelve periods, 1111 "بنك فلسطين" limited to USD, cost centers 10 (group)
+ * and 11 (final); signed in as its owner, in its company context.
+ */
+final class Books
+{
+    public static function company(string $email = 'owner@amal.test'): User
+    {
+        $owner = app(RegistrationService::class)->register(['name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'ILS'],
+            ['name' => 'سامي', 'email' => $email, 'password' => 'amal2026pass']);
+        Auth::forgetGuards();
+        app(TenantContext::class)->set((int) $owner->tenant_id);
+        Auth::setUser($owner);
+        app(FiscalYearService::class)->create(['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+        Account::create(['parent_id' => self::acc('1110')->id, 'code' => '1111', 'name_ar' => 'بنك فلسطين', 'type' => 'asset',
+            'normal_balance' => 'debit', 'level' => 4, 'currency_id' => self::cur('USD')->id]);
+        $group = CostCenter::create(['code' => '10', 'name' => 'الإدارة', 'is_group' => true]);
+        CostCenter::create(['parent_id' => $group->id, 'code' => '11', 'name' => 'فرع رام الله']);
+
+        return $owner;
+    }
+
+    public static function acc(string $code): Account
+    {
+        return Account::query()->where('code', $code)->firstOrFail();
+    }
+
+    public static function cur(string $code): Currency
+    {
+        return Currency::query()->where('code', $code)->firstOrFail();
+    }
+
+    /**
+     * @param  array<string, mixed>  $with
+     * @return array<string, mixed>
+     */
+    public static function head(array $with = []): array
+    {
+        return [...['entry_date' => '2026-03-10', 'branch_id' => Branch::query()->value('id'), 'description' => 'قيد يدوي', 'reference' => null], ...$with];
+    }
+
+    /**
+     * One line, ILS unless said.
+     *
+     * @param  array<string, mixed>  $with
+     * @return array<string, mixed>
+     */
+    public static function line(string $account, string $debit, string $credit = '0', array $with = []): array
+    {
+        return [...['account_id' => self::acc($account)->id, 'cost_center_id' => null, 'description' => null,
+            'currency_id' => self::cur('ILS')->id, 'exchange_rate' => null, 'debit' => $debit, 'credit' => $credit], ...$with];
+    }
+
+    /**
+     * A USD line at $rate.
+     *
+     * @return array<string, mixed>
+     */
+    public static function usd(string $account, string $debit, string $credit, string $rate): array
+    {
+        return self::line($account, $debit, $credit, ['currency_id' => self::cur('USD')->id, 'exchange_rate' => $rate]);
+    }
+
+    /**
+     * A manual draft dated 10/03/2026 unless said.
+     *
+     * @param  array<int, array<string, mixed>>  $lines
+     * @param  array<string, mixed>  $head
+     */
+    public static function draft(array $lines, array $head = []): JournalEntry
+    {
+        return self::posting()->saveDraft(self::head($head), $lines);
+    }
+
+    public static function posting(): PostingService
+    {
+        return app(PostingService::class);
+    }
+
+    /** Locks periods 1 to $through of 2026, in order, as the owner. */
+    public static function lockThrough(int $through): void
+    {
+        /** @var User $owner */
+        $owner = Auth::user();
+        foreach (range(1, $through) as $number) {
+            app(PeriodLockService::class)->lock(Period::query()->where('number', $number)->firstOrFail(), $owner);
+        }
+    }
+
+    /** Expects $fn to throw ApiException $code ($status), with $field among its errors when given; nothing written, the guard closed. */
+    public static function refused(callable $fn, string $code, ?string $field = null, int $status = 422): ApiException
+    {
+        $entries = JournalEntry::count();
+        $lines = JournalLine::count();
+        try {
+            $fn();
+        } catch (ApiException $e) {
+            expect($e->errorCode)->toBe($code)->and($e->status)->toBe($status);
+            if ($field !== null) {
+                expect($e->errors)->toHaveKey($field);
+            }
+            expect(JournalEntry::count())->toBe($entries)->and(JournalLine::count())->toBe($lines)
+                ->and(JournalWriteGuard::isOpen())->toBeFalse();
+
+            return $e;
+        }
+        throw new AssertionFailedError("Expected ApiException {$code}.");
+    }
+}

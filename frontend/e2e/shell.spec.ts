@@ -53,7 +53,7 @@ const platformOwner = {
 };
 
 const expired = {
-  subscription: { status: 'expired', trial_ends_at: '2026-10-15T00:00:00.000000Z', current_period_ends_at: '2026-11-15T00:00:00.000000Z', trial_days_left: 0 },
+  subscription: { status: 'expired', trial_ends_at: '2026-10-15T00:00:00.000000Z', current_period_ends_at: '2026-11-15T00:00:00.000000Z', ends_on: '2026-11-15', suspended_on: null, trial_days_left: 0 },
   read_only: true,
 };
 

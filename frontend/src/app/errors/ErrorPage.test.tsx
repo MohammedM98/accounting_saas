@@ -295,10 +295,22 @@ describe('the error pages', () => {
     as('data_entry', (me) => ({
       ...me,
       read_only: true,
-      subscription: { status: 'expired', trial_ends_at: '2026-10-15T00:00:00.000000Z', current_period_ends_at: null, trial_days_left: 0 },
+      subscription: { status: 'expired', trial_ends_at: '2026-10-15T00:00:00.000000Z', current_period_ends_at: null, ends_on: '2026-10-15', suspended_on: null, trial_days_left: 0 },
     }));
     open('/sales-invoices/new');
 
     expect(await screen.findByText('انتهى في 15/10/2026')).toBeInTheDocument();
+  });
+
+  it('a suspended subscription shows the day of the suspension, not its paid end', async () => {
+    as('data_entry', (me) => ({
+      ...me,
+      read_only: true,
+      subscription: { status: 'suspended', trial_ends_at: null, current_period_ends_at: '2027-11-30T22:00:00Z', ends_on: '2027-11-30', suspended_on: '2026-12-05', trial_days_left: null },
+    }));
+    open('/sales-invoices/new');
+
+    expect(await screen.findByText('انتهى في 05/12/2026')).toBeInTheDocument();
+    expect(screen.queryByText('انتهى في 30/11/2027')).not.toBeInTheDocument();
   });
 });

@@ -98,6 +98,12 @@ class JournalEntry extends Model
         }
     }
 
+    /** The audit event of a saved change: a draft becoming posted is 'posted', any other change 'updated' (PK-05 section 1, Events). */
+    public function auditUpdateEvent(): string
+    {
+        return $this->getOriginal('status') === JournalEntryStatus::Draft && $this->status === JournalEntryStatus::Posted ? 'posted' : 'updated';
+    }
+
     /** @return HasMany<JournalLine, $this> */
     public function lines(): HasMany
     {
