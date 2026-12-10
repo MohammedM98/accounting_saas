@@ -11,6 +11,7 @@ use App\Modules\Accounting\Models\Period;
 use App\Modules\Core\Auth\TenantUserProvider;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
+use App\Modules\Platform\Console\CreatePlatformOwner;
 use App\Modules\Platform\Services\CurrentSubscription;
 use App\Support\Console\SequenceProbe;
 use App\Support\TenantContext;
@@ -49,6 +50,8 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('testing')) {
             $this->commands([SequenceProbe::class, AccountingProbe::class]);
         }
+        // PK-10: the one way to create the platform owner (no route).
+        $this->commands([CreatePlatformOwner::class]);
 
         // The 'tenant' users provider of config/auth.php.
         Auth::provider('tenant', fn (Application $app, array $config) => new TenantUserProvider($app->make(Hasher::class), $config['model']));
@@ -58,6 +61,9 @@ class AppServiceProvider extends ServiceProvider
 
         // A model's policy sits in its module: App\Modules\Core\Models\Role → App\Modules\Core\Policies\RolePolicy.
         Gate::guessPolicyNamesUsing(fn (string $model): string => str_replace('\\Models\\', '\\Policies\\', $model).'Policy');
+        // The platform owner's routes (SB-01): EnsurePlatformOwner refuses everyone else first; their
+        // controllers authorize 'platform' too, as every controller method authorizes (SB-02).
+        Gate::define('platform', fn (User $user): bool => $user->is_platform_owner);
 
         // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear} or {period} of a path is read inside the company. The platform owner has
         // none and holds no company ability: 403, before the read would run without a company

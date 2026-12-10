@@ -13,7 +13,7 @@ import * as Alert from '@/components/ui/alert';
 import * as Badge from '@/components/ui/badge';
 import * as Button from '@/components/ui/button';
 import * as LinkButton from '@/components/ui/link-button';
-import { formatMoment } from '@/lib/date';
+import { formatDate, formatMoment } from '@/lib/date';
 import { useMe } from '@/lib/permissions';
 import { formatMoney } from '@/lib/money';
 import { useSubscription, type BillingCycle, type SubscriptionPage as Answer } from './api';
@@ -35,8 +35,8 @@ const column = 'flex flex-1 flex-col gap-4';
 /** A UTC moment from the API as its date, the way S1-14 says when the subscription ended. */
 const day = (moment: string | null) => (moment ? formatMoment(moment).slice(0, 10) : null);
 
-/** An end still ahead as the last day it covers: the end is the midnight after it (decision 110). */
-const lastDay = (moment: string | null) => (moment ? day(new Date(Date.parse(moment) - 1000).toISOString()) : null);
+/** A `Y-m-d` date of the API (the last covered day, the suspension day), as it is shown. */
+const date = (value: string | null) => (value ? formatDate(value) : null);
 
 function Current({ current, cycle }: { current: NonNullable<Answer['current']>; cycle: (c: BillingCycle | null) => string }) {
   const { t } = useTranslation();
@@ -44,10 +44,9 @@ function Current({ current, cycle }: { current: NonNullable<Answer['current']>; 
   const readOnly = useMe().data?.read_only ?? false;
   const suspended = current.status === 'suspended';
   const trial = current.status === 'trial';
-  // A company that never paid ended with its trial.
-  const ended = current.current_period_ends_at ?? current.trial_ends_at;
   // The end that applies: the trial's, else the paid period's (part 1.2).
-  const end = suspended ? day(current.suspended_at) : readOnly ? day(ended) : lastDay(trial ? current.trial_ends_at : current.current_period_ends_at);
+  // The API's dates in the company's time zone (decision 112): the day of the suspension, else the last covered day.
+  const end = date(suspended ? current.suspended_on : current.ends_on);
   const left = trial ? current.trial_days_left : current.days_left;
   const items: InfoItem[] = [
     {
@@ -184,7 +183,7 @@ export function SubscriptionPage() {
                 { key: 'status', header: t('subscription.history.status'), cell: (h) => <StatusBadge kind='subscription' state={h.status} /> },
                 { key: 'cycle', header: t('subscription.current.cycle'), cell: (h) => cycle(h.billing_cycle) },
                 { key: 'start', header: t('subscription.current.start'), cell: (h) => day(h.starts_at), numeric: true },
-                { key: 'end', header: t('subscription.history.end'), cell: (h) => day(h.current_period_ends_at ?? h.trial_ends_at) ?? '—', numeric: true },
+                { key: 'end', header: t('subscription.history.end'), cell: (h) => date(h.ends_on) ?? '—', numeric: true },
               ]}
             />
           </Widget>

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Platform\Models;
 
+use App\Modules\Core\Models\Tenant;
 use App\Modules\Platform\Enums\BillingCycle;
 use App\Modules\Platform\Enums\SubscriptionStatus;
 use App\Support\Audited;
@@ -30,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property bool $is_current
  * @property-read Plan $plan
+ * @property-read Tenant $tenant
  */
 #[UseFactory(SubscriptionFactory::class)]
 class Subscription extends Model
@@ -66,6 +68,12 @@ class Subscription extends Model
     public static function forPlatform(): TenantBuilder
     {
         return static::query()->withoutGlobalScope('tenant');
+    }
+
+    /** @return BelongsTo<Tenant, $this> the company (a global table: the platform owner reads its name) */
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
     }
 
     /** @return BelongsTo<Plan, $this> */

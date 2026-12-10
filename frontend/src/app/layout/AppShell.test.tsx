@@ -118,7 +118,7 @@ describe('the app shell', () => {
     as('owner', (me) => ({
       ...me,
       user: { ...me.user, email_verified_at: null },
-      subscription: { status: 'trial', trial_ends_at: '2026-12-10T00:00:00.000000Z', current_period_ends_at: null, trial_days_left: 11 },
+      subscription: { status: 'trial', trial_ends_at: '2026-12-10T00:00:00.000000Z', current_period_ends_at: null, ends_on: '2026-12-10', suspended_on: null, trial_days_left: 11 },
     }));
     const resend = vi.fn();
     server.use(

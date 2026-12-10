@@ -6,7 +6,7 @@ import { StateBlock } from '@/components/shared/state-block';
 import * as Alert from '@/components/ui/alert';
 import * as Button from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
-import { formatDate, formatMoment } from '@/lib/date';
+import { formatDate } from '@/lib/date';
 import { can, meQueryKey, type Me } from '@/lib/permissions';
 import { homeOf } from '../layout/home';
 import { PlainPage, SignOutFailed, useSignOut } from '../layout/frame';
@@ -38,13 +38,13 @@ const icons: Record<ErrorVariant, RemixiconComponentType> = {
   read_only: RiTimeLine,
 };
 
-// The date the subscription ended: the paid period's end, else the trial's (S1-14 part 2). A value
-// in neither form leaves the variant's own text, so the page never fails on it.
+// The date the subscription ended: the API's last covered day in the company's time zone (S1-14 part 2,
+// PK-10-FX-01). A value not in that form leaves the variant's own text, so the page never fails on it.
 function endedOn(me: Me | undefined): string | null {
-  const ended = me?.subscription?.current_period_ends_at ?? me?.subscription?.trial_ends_at;
+  const ended = me?.subscription?.ends_on;
   if (!ended) return null;
   try {
-    return /^\d{4}-\d{2}-\d{2}$/.test(ended) ? formatDate(ended) : formatMoment(ended).slice(0, 10);
+    return formatDate(ended);
   } catch {
     return null;
   }

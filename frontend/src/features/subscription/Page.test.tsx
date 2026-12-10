@@ -45,6 +45,9 @@ const TRIAL = {
   trial_ends_at: '2026-12-13T22:00:00Z',
   current_period_ends_at: null,
   suspended_at: null,
+  // The API's dates in the company's time zone (PK-10-FX-01): the screen shows them, never works them out.
+  ends_on: '2026-12-13',
+  suspended_on: null,
   trial_days_left: 3,
   days_left: null,
   plan: STARTER,
@@ -57,6 +60,7 @@ const EXPIRED = {
   starts_at: '2026-10-31T22:00:00Z',
   trial_ends_at: null,
   current_period_ends_at: '2026-11-30T22:00:00Z',
+  ends_on: '2026-11-30',
   trial_days_left: null,
   days_left: 0,
 };
@@ -74,6 +78,7 @@ const page = (current: object, usersCount = 2) => ({
         starts_at: '2026-09-30T21:00:00Z',
         trial_ends_at: '2026-10-14T21:00:00Z',
         current_period_ends_at: null,
+        ends_on: '2026-10-14',
         plan: { id: 1, name_ar: 'الأساسية' },
       },
     ],
@@ -83,7 +88,7 @@ const page = (current: object, usersCount = 2) => ({
 
 const meWith = (who: MeAnswer, subscription: Me['subscription'], readOnly: boolean): Me => ({ ...structuredClone(meAnswers[who].data), subscription, read_only: readOnly });
 
-function api({ me = meWith('owner', { status: 'trial', trial_ends_at: TRIAL.trial_ends_at, current_period_ends_at: null, trial_days_left: 3 }, false), current = TRIAL as object, usersCount = 2, limit = 3 } = {}) {
+function api({ me = meWith('owner', { status: 'trial', trial_ends_at: TRIAL.trial_ends_at, current_period_ends_at: null, ends_on: '2026-12-13', suspended_on: null, trial_days_left: 3 }, false), current = TRIAL as object, usersCount = 2, limit = 3 } = {}) {
   const sent: Record<string, unknown>[] = [];
   const reads: string[] = [];
   server.use(
@@ -150,6 +155,8 @@ describe('S5-01 Subscription', () => {
     expect(within(plans).getByText('باقتك الحالية')).toBeInTheDocument();
     const history = screen.getByRole('table', { name: 'الاشتراكات السابقة' });
     expect(within(history).getByText('01/10/2026')).toBeInTheDocument();
+    // The row's last covered day, as the API gives it.
+    expect(within(history).getByText('14/10/2026')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'billing@example.test' })).toHaveAttribute('href', 'mailto:billing@example.test');
     expect(screen.getByText('حوّل الرسوم إلى حساب المنصة في بنك فلسطين')).toBeInTheDocument();
 
@@ -160,12 +167,12 @@ describe('S5-01 Subscription', () => {
 
   it('Given an expired subscription, when the owner sends a renewal request, then it succeeds (V-33 exempts the route) and the toast shows', async () => {
     const { sent } = api({
-      me: meWith('owner', { status: 'expired', trial_ends_at: null, current_period_ends_at: EXPIRED.current_period_ends_at, trial_days_left: null }, true),
+      me: meWith('owner', { status: 'expired', trial_ends_at: null, current_period_ends_at: EXPIRED.current_period_ends_at, ends_on: '2026-11-30', suspended_on: null, trial_days_left: null }, true),
       current: EXPIRED,
     });
     open();
     const panel = await current();
-    expect(await within(panel).findByText('انتهى الاشتراك في 01/12/2026')).toBeInTheDocument();
+    expect(await within(panel).findByText('انتهى الاشتراك في 30/11/2026')).toBeInTheDocument();
     expect(within(panel).getByText('منتهٍ')).toBeInTheDocument();
     // What still works, in words (V-33).
     expect(within(panel).getByText('الشركة للقراءة فقط: يمكن عرض البيانات وتصديرها وطلب التجديد، ولا يُحفظ أي تغيير حتى يُسجَّل الدفع')).toBeInTheDocument();
@@ -210,7 +217,7 @@ describe('S5-01 Subscription', () => {
 
   it('Given a read-only company, a form route shows the subscription page of S1-14 and its renew link opens `/subscription`', async () => {
     api({
-      me: meWith('owner', { status: 'expired', trial_ends_at: null, current_period_ends_at: EXPIRED.current_period_ends_at, trial_days_left: null }, true),
+      me: meWith('owner', { status: 'expired', trial_ends_at: null, current_period_ends_at: EXPIRED.current_period_ends_at, ends_on: '2026-11-30', suspended_on: null, trial_days_left: null }, true),
       current: EXPIRED,
     });
     // From a list to a form, then on to the subscription: each route decides afresh.
@@ -224,9 +231,9 @@ describe('S5-01 Subscription', () => {
   });
 
   it('Given a suspended subscription whose paid period runs on, when the owner opens `/subscription`, then the end is the day it was suspended', async () => {
-    const SUSPENDED = { ...EXPIRED, status: 'suspended', current_period_ends_at: '2027-11-30T22:00:00Z', suspended_at: '2026-12-05T08:00:00Z', days_left: 355 };
+    const SUSPENDED = { ...EXPIRED, status: 'suspended', current_period_ends_at: '2027-11-30T22:00:00Z', suspended_at: '2026-12-05T08:00:00Z', ends_on: '2027-11-30', suspended_on: '2026-12-05', days_left: 355 };
     api({
-      me: meWith('owner', { status: 'suspended', trial_ends_at: null, current_period_ends_at: SUSPENDED.current_period_ends_at, trial_days_left: null }, true),
+      me: meWith('owner', { status: 'suspended', trial_ends_at: null, current_period_ends_at: SUSPENDED.current_period_ends_at, ends_on: '2027-11-30', suspended_on: '2026-12-05', trial_days_left: null }, true),
       current: SUSPENDED,
     });
     open();
@@ -236,10 +243,10 @@ describe('S5-01 Subscription', () => {
 
   it('Given a trial that ended before the hourly job marked it, when the owner opens `/subscription`, then the server\'s read-only word wins and the trial\'s end is shown', async () => {
     const LAPSED = { ...TRIAL, trial_days_left: 0 };
-    api({ me: meWith('owner', { status: 'trial', trial_ends_at: TRIAL.trial_ends_at, current_period_ends_at: null, trial_days_left: 0 }, true), current: LAPSED });
+    api({ me: meWith('owner', { status: 'trial', trial_ends_at: TRIAL.trial_ends_at, current_period_ends_at: null, ends_on: '2026-12-13', suspended_on: null, trial_days_left: 0 }, true), current: LAPSED });
     open();
     const panel = await current();
-    expect(await within(panel).findByText('انتهى الاشتراك في 14/12/2026')).toBeInTheDocument();
+    expect(await within(panel).findByText('انتهى الاشتراك في 13/12/2026')).toBeInTheDocument();
     expect(within(panel).getByText('الشركة للقراءة فقط: يمكن عرض البيانات وتصديرها وطلب التجديد، ولا يُحفظ أي تغيير حتى يُسجَّل الدفع')).toBeInTheDocument();
   });
 

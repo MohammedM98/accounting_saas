@@ -28,6 +28,9 @@ export type SubscriptionPage = {
     trial_ends_at: string | null;
     current_period_ends_at: string | null;
     suspended_at: string | null;
+    /** The last covered day and the suspension day, `Y-m-d` in the company's time zone: the dates shown. */
+    ends_on: string | null;
+    suspended_on: string | null;
     /** A trial's only (as `GET /api/v1/me`). */
     trial_days_left: number | null;
     /** A paid end's only, 0 once past it. */
@@ -43,6 +46,7 @@ export type SubscriptionPage = {
     status: SubscriptionStatus;
     billing_cycle: BillingCycle | null;
     starts_at: string;
+    ends_on: string | null;
     trial_ends_at: string | null;
     current_period_ends_at: string | null;
     plan: { id: number; name_ar: string };

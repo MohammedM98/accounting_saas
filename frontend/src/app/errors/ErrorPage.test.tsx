@@ -295,7 +295,7 @@ describe('the error pages', () => {
     as('data_entry', (me) => ({
       ...me,
       read_only: true,
-      subscription: { status: 'expired', trial_ends_at: '2026-10-15T00:00:00.000000Z', current_period_ends_at: null, trial_days_left: 0 },
+      subscription: { status: 'expired', trial_ends_at: '2026-10-15T00:00:00.000000Z', current_period_ends_at: null, ends_on: '2026-10-15', suspended_on: null, trial_days_left: 0 },
     }));
     open('/sales-invoices/new');
 

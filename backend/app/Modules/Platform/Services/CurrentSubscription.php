@@ -53,21 +53,34 @@ class CurrentSubscription
     }
 
     /**
-     * The calendar days from today to the last covered day (the local date of the stored end less one
-     * second), in the company's time zone, never below 0; null when the row has no end. A caller that
-     * holds the company passes its time zone, saving a read.
+     * The last covered day: the local date of the row's stored end less one second, in the company's
+     * time zone, at its start; null when the row has no end. The API's ends_on, and the day daysLeft
+     * counts to. A caller that holds the company passes its time zone, saving a read.
      */
-    public function daysLeft(Subscription $s, ?string $timezone = null): ?int
+    public function lastDay(Subscription $s, ?string $timezone = null): ?Carbon
     {
         $end = self::end($s);
         if ($end === null) {
             return null;
         }
         $timezone ??= Tenant::query()->whereKey($s->tenant_id)->value('timezone');
-        $lastDay = $end->copy()->subSecond()->setTimezone($timezone)->startOfDay();
-        $today = Carbon::now($timezone)->startOfDay();
 
-        return max(0, (int) $today->diffInDays($lastDay, false));
+        return $end->copy()->subSecond()->setTimezone($timezone)->startOfDay();
+    }
+
+    /** The calendar days from today to the last covered day, in the company's time zone, never below 0. */
+    public function daysLeft(Subscription $s, ?string $timezone = null): ?int
+    {
+        $timezone ??= Tenant::query()->whereKey($s->tenant_id)->value('timezone');
+        $lastDay = $this->lastDay($s, $timezone);
+
+        return $lastDay === null ? null : max(0, (int) Carbon::now($timezone)->startOfDay()->diffInDays($lastDay, false));
+    }
+
+    /** The local date (Y-m-d) of the suspension in the company's time zone; null unless suspended. */
+    public static function suspendedOn(Subscription $s, string $timezone): ?string
+    {
+        return $s->suspended_at?->copy()->setTimezone($timezone)->toDateString();
     }
 
     /** The stored end of the row's own state: the trial's for a trial, the period's otherwise. */
