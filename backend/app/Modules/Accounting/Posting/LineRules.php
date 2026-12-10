@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  * opening entry), cost center (final, active), currency (active, the account's, V-14), sides (V-10,
  * decision 95: no more decimals than the currency) and rate (a foreign line's, above zero, at most
  * eight decimals; a base-currency line's is never read). Every refused field is named; the code is
- * the one they share, else validation_failed, as ApiException::fromValidation answers (decision 105).
+ * the one they share, else validation_failed, as ApiException::fromValidation answers (decision 106).
  * The companies' rows are read through their models, so another company's id is no row at all.
  */
 final class LineRules
