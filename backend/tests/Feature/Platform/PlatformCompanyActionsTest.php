@@ -3,7 +3,6 @@
 namespace Tests\Feature\Platform\PlatformCompanyActions;
 
 use App\Modules\Core\Models\AuditLog;
-use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Platform\Models\Plan;
@@ -94,7 +93,7 @@ function signIn(User $user, string $prefix): void
     }
 }
 
-it("records a paid period and lifts the read-only state", function () {
+it('records a paid period and lifts the read-only state', function () {
     $owner = companyOwner();
     $platform = platformOwner();
     Carbon::setTestNow('2026-06-30 10:00:00'); // the trial ended yesterday

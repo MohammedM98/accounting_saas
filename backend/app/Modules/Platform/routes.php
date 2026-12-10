@@ -1,7 +1,9 @@
 <?php
 
+use App\Modules\Platform\Http\Controllers\PlatformBlockController;
 use App\Modules\Platform\Http\Controllers\PlatformCompanyController;
 use App\Modules\Platform\Http\Controllers\PlatformDashboardController;
+use App\Modules\Platform\Http\Controllers\PlatformSubscriptionController;
 use App\Modules\Platform\Http\Controllers\SubscriptionController;
 use App\Modules\Platform\Http\Middleware\EnsurePlatformOwner;
 use Illuminate\Support\Facades\Route;
@@ -20,4 +22,9 @@ Route::prefix('platform')->middleware(EnsurePlatformOwner::class)->group(functio
     Route::get('companies', [PlatformCompanyController::class, 'index']);
     Route::get('companies/export', [PlatformCompanyController::class, 'export']);
     Route::get('companies/{id}', [PlatformCompanyController::class, 'show'])->whereNumber('id');
+    Route::post('companies/{id}/subscriptions', [PlatformSubscriptionController::class, 'store'])->whereNumber('id');
+    Route::post('companies/{id}/extend-trial', [PlatformSubscriptionController::class, 'extendTrial'])->whereNumber('id');
+    Route::post('companies/{id}/suspend-subscription', [PlatformSubscriptionController::class, 'suspend'])->whereNumber('id');
+    Route::post('companies/{id}/block', [PlatformBlockController::class, 'block'])->whereNumber('id');
+    Route::post('companies/{id}/unblock', [PlatformBlockController::class, 'unblock'])->whereNumber('id');
 });
