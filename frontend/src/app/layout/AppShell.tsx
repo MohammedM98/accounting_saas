@@ -78,7 +78,7 @@ export function RequireAbility({ ability, platform = false, write = false, child
   const { data: me } = useMe();
   // A form route of a read-only company is the subscription page of S1-14. One that was open while the
   // company could write stays when the subscription ends, so a refused save (423) keeps what was typed;
-  // a renewal brings the form back. The router keys each route, so this is per route (router.tsx).
+  // a renewal brings the form back. The router keys each form route, so this is per route (router.tsx).
   const readOnlyNow = Boolean(write && ability && me && !can(me, ability));
   const [wasWritable] = useState(() => Boolean(me) && !readOnlyNow);
   if (!me) return null;

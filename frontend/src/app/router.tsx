@@ -130,12 +130,7 @@ const companyRoutes: RouteObject[] = [
   ...new Map(companyNavigation.map((entry) => [new URL(entry.to, 'http://shell').pathname, entry.ability])),
 ].map(([path, ability]) => ({
   path: TABBED[path] ?? path,
-    // Keyed by path: React Router reuses a guard between routes otherwise, with its state (RequireAbility).
-  element: (
-    <RequireAbility key={path} ability={ability}>
-      {BUILT[path] ?? <Pending />}
-    </RequireAbility>
-  ),
+    element: <RequireAbility ability={ability}>{BUILT[path] ?? <Pending />}</RequireAbility>,
 }));
 
 /** The routes. Each screen adds or fills its route here (ui-prompts 1.4). */
@@ -173,6 +168,7 @@ export function createRoutes(): RouteObject[] {
               ] as const
             ).map(([path, ability, page]) => ({
               path,
+              // Keyed by path: React Router would reuse the guard, and its state, from the route before.
               element: (
                 <RequireAbility key={path} ability={ability} write>
                   {page ?? <Pending />}
