@@ -34,7 +34,7 @@ final class GeneralLedgerRequest extends FormRequest
 
         return [
             'format' => $export ? ['required', Rule::in(['xlsx', 'pdf'])] : ['prohibited'],
-            'page' => $export ? ['prohibited'] : ['integer', 'min:1'],
+            'page' => $export ? ['prohibited'] : ['integer', 'min:1', 'max:100000'], // so the offset never overflows
             'per_page' => $export ? ['prohibited'] : ['integer', 'min:1', 'max:100'],
             'filter' => ['required', 'array:account_id,date_from,date_to,branch_id,cost_center_id'],
             'filter.account_id' => ['required', 'integer', 'bail', TenantRules::exists('accounts')],

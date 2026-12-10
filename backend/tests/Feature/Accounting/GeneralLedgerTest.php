@@ -395,7 +395,7 @@ it('prints a PDF of 5,000 lines and refuses 5,001', function () {
     expect($pdf->headers->get('Content-Type'))->toBe('application/pdf')
         ->and(PdfText::of((string) $pdf->getContent()))->toContain('5000.0000');
 
-    manyLines(1); // one more line: 5,001
+    deposit('2026-03-06', '1.00'); // one more line: 5,001
     ledger($owner, [], ['format' => 'pdf'], '/export')->assertUnprocessable()->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors('filter');
     // Excel still takes them.
     expect(sheet(ledger($owner, [], ['format' => 'xlsx'], '/export')->assertOk()->streamedContent()))->toHaveCount(5004);

@@ -10,9 +10,11 @@ use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Core\Models\Branch;
 use App\Support\Money;
 use App\Support\TenantContext;
+use Closure;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -30,8 +32,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class GeneralLedgerQuery
 {
-    /** The most lines one file holds, counted before a line is read (screens S2, point 9). */
-    public const MAX_EXPORT = 10000;
+    /** The most lines one file holds by its format, counted before a line is read (screens S2, point 9). */
+    public const MAX_LINES = ['xlsx' => 10000, 'pdf' => 5000];
 
     /**
      * The ids of one account and every account under it in the company (bindings: tenant, id, tenant);
@@ -47,6 +49,13 @@ final class GeneralLedgerQuery
 
     /** @param  LedgerFilters&array{page: int, per_page: int}  $filters */
     public function run(array $filters): LedgerPage
+    {
+        // The strip and the page in one read snapshot (InnoDB's repeatable read), so a line posted between them never splits them.
+        return DB::transaction(fn () => $this->page($filters));
+    }
+
+    /** @param  LedgerFilters&array{page: int, per_page: int}  $filters */
+    private function page(array $filters): LedgerPage
     {
         [$meta, $opening, $closing] = $this->meta($filters);
         $rows = $this->lines($filters)->forPage($filters['page'], $filters['per_page'])->get();
@@ -65,20 +74,30 @@ final class GeneralLedgerQuery
     }
 
     /**
-     * Every line of the range, read one by one as the page is iterated; more than MAX_EXPORT lines is
-     * refused with validation_failed on filter, counted before a line is read.
+     * The file of every line of the range: $file is given the page, whose lines are read one by one as
+     * it is iterated, and its answer is returned. The figures, the lines and the file are made inside one
+     * read snapshot, so the closing row always equals the last line. More than MAX_LINES[$format] lines is
+     * refused with validation_failed on filter, counted before a line is read: Excel holds 10,000, the PDF
+     * 5,000, which Chromium prints within config/export.php's time limit (screens S2, point 9).
+     *
+     * @template TFile
      *
      * @param  LedgerFilters  $filters
+     * @param  'xlsx'|'pdf'  $format
+     * @param  Closure(LedgerPage): TFile  $file
+     * @return TFile
      */
-    public function export(array $filters): LedgerPage
+    public function export(array $filters, string $format, Closure $file): mixed
     {
-        [$meta, $opening] = $this->meta($filters);
-        [$balance, $side] = self::sided($opening);
-        if ($meta['total'] > self::MAX_EXPORT) {
-            throw ValidationException::withMessages(['filter' => __('export.general_ledger.too_many', ['max' => self::MAX_EXPORT], 'ar')]);
-        }
+        return DB::transaction(function () use ($filters, $format, $file) {
+            [$meta, $opening] = $this->meta($filters);
+            if ($meta['total'] > self::MAX_LINES[$format]) {
+                throw ValidationException::withMessages(['filter' => __('export.general_ledger.too_many', ['max' => self::MAX_LINES[$format]], 'ar')]);
+            }
+            [$balance, $side] = self::sided($opening);
 
-        return new LedgerPage([...$meta, 'page_opening_balance' => $balance, 'page_opening_side' => $side], $this->cursor($filters, $opening));
+            return $file(new LedgerPage([...$meta, 'page_opening_balance' => $balance, 'page_opening_side' => $side], $this->cursor($filters, $opening)));
+        });
     }
 
     /**
@@ -199,6 +218,8 @@ final class GeneralLedgerQuery
      */
     private function booked(array $filters): Builder
     {
+        // shortcut: the opening balance sums the account's whole history before the range (journal_lines has no date, so
+        // each line meets its entry); the cost grows with the company's age. A period-balance snapshot when it is too slow.
         $tenant = $this->context->id();
 
         return JournalLine::query()

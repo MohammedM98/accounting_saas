@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Http\Requests\GeneralLedgerRequest;
 use App\Modules\Accounting\Http\Resources\LedgerLineResource;
 use App\Modules\Accounting\Queries\GeneralLedgerQuery;
+use App\Modules\Accounting\Queries\LedgerPage;
 use App\Support\Export\Exporter;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -30,14 +31,14 @@ final class GeneralLedgerController extends Controller
     {
         $this->authorize('reports');
         $filters = $request->filters();
-        $page = $ledger->export($filters);
         $title = (string) __('export.general_ledger.title');
-        $name = "{$title} {$page->meta['account']['code']}";
         /** @var list<string> $headers */
         $headers = __('export.general_ledger.headers');
+        $pdf = $request->fileFormat() === 'pdf';
 
-        return $request->fileFormat() === 'pdf'
-            ? $exporter->pdf('print.general-ledger', ['title' => $title, 'page' => $page, 'filters' => $filters, 'names' => $ledger->names($filters)], $name)
-            : $exporter->xlsx($name, $headers, $ledger->rows($page, $filters));
+        return $ledger->export($filters, $pdf ? 'pdf' : 'xlsx', fn (LedgerPage $page) => $pdf
+            ? $exporter->pdf('print.general-ledger', ['title' => $title, 'page' => $page, 'filters' => $filters, 'names' => $ledger->names($filters)],
+                "{$title} {$page->meta['account']['code']}")
+            : $exporter->xlsx("{$title} {$page->meta['account']['code']}", $headers, $ledger->rows($page, $filters)));
     }
 }
