@@ -69,6 +69,10 @@ export type Me = {
     status: 'trial' | 'active' | 'expired' | 'suspended';
     trial_ends_at: string | null;
     current_period_ends_at: string | null;
+    /** The last covered day, `Y-m-d` in the company's time zone (PK-10-FX-01): the date every screen shows. */
+    ends_on: string | null;
+    /** The day of the suspension, `Y-m-d` in the company's time zone. */
+    suspended_on: string | null;
     trial_days_left: number | null;
   } | null;
   read_only: boolean;

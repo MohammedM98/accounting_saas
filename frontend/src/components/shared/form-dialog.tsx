@@ -29,6 +29,8 @@ export type FormDialogProps<Form extends FieldValues, Values> = {
   returnFocus: () => HTMLElement | null;
   /** How a refusal that names no field here shows at the top (the screens' FailureAlert). */
   failure: ComponentType<{ error: unknown }>;
+  /** The main button's words when the form sends rather than saves (S5-01 "إرسال الطلب"), and while it sends. */
+  submit?: { label: string; busy: string };
   children: ReactNode;
 };
 
@@ -42,6 +44,7 @@ export function FormDialog<Form extends FieldValues, Values>({
   onClose,
   returnFocus,
   failure: Failure,
+  submit: words,
   children,
 }: FormDialogProps<Form, Values>) {
   const { t } = useTranslation();
@@ -113,7 +116,7 @@ export function FormDialog<Form extends FieldValues, Values>({
           {/* The main action first, at the start side, then "إلغاء". */}
           <Modal.Footer>
             <Button.Root type='submit' form={id} variant='primary' mode='filled' size='small' className='w-full' disabled={busy} aria-busy={busy}>
-              {busy ? t('formDialog.saving') : t('formDialog.save')}
+              {busy ? (words?.busy ?? t('formDialog.saving')) : (words?.label ?? t('formDialog.save'))}
             </Button.Root>
             <Button.Root type='button' variant='neutral' mode='stroke' size='small' className='w-full' onClick={leave} disabled={busy}>
               {t('formDialog.cancel')}
