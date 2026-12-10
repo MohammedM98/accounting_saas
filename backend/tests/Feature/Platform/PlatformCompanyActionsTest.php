@@ -70,18 +70,27 @@ function send(User $user, string $method, string $uri, array $body = []): TestRe
     return actingAs(User::forSignIn()->findOrFail($user->id), 'web')->json($method, $uri, $body);
 }
 
-/** @return list<array{status: string, is_current: int}> the company's rows, oldest first */
-function rows(int $tenantId): array
+/** @return list<array{status: string, is_current: int}> the rows of $user's company, oldest first */
+function rows(User $user): array
 {
-    return DB::table('subscriptions')->where('tenant_id', $tenantId)->orderBy('id')->get(['status', 'is_current'])
-        ->map(fn ($r) => ['status' => $r->status, 'is_current' => (int) $r->is_current])->all();
+    return array_values(DB::table('subscriptions')->where('tenant_id', $user->tenant_id)->orderBy('id')->get(['status', 'is_current'])
+        ->map(fn ($r) => ['status' => (string) $r->status, 'is_current' => (int) $r->is_current])->all());
 }
 
 /** @return list<array{event: string, type: string|null, new: array<string, mixed>|null}> the platform audit rows, oldest first */
 function platformEvents(): array
 {
-    return AuditLog::withoutGlobalScope('tenant')->whereNull('tenant_id')->whereIn('auditable_type', ['subscriptions', 'tenants'])
-        ->orderBy('id')->get()->map(fn (AuditLog $a) => ['event' => $a->event, 'type' => $a->auditable_type, 'new' => $a->new_values])->all();
+    return array_values(AuditLog::withoutGlobalScope('tenant')->whereNull('tenant_id')->whereIn('auditable_type', ['subscriptions', 'tenants'])
+        ->orderBy('id')->get()->map(fn (AuditLog $a) => ['event' => $a->event, 'type' => $a->auditable_type, 'new' => $a->new_values])->all());
+}
+
+/** @return array{event: string, type: string|null, new: array<string, mixed>|null} the latest platform audit row */
+function lastEvent(): array
+{
+    $events = platformEvents();
+    expect($events)->not->toBeEmpty();
+
+    return $events[count($events) - 1];
 }
 
 /** Two live sessions of $user, as the database session driver writes them. */
@@ -115,9 +124,9 @@ it('records a paid period and lifts the read-only state', function () {
         ->assertJsonPath('data.notes', 'حوالة بنكية')
         ->assertJsonPath('data.plan.code', 'pro');
 
-    expect(rows($owner->tenant_id))->toBe([['status' => 'expired', 'is_current' => 0], ['status' => 'active', 'is_current' => 1]])
-        ->and(collect(platformEvents())->last())->toMatchArray(['event' => 'created', 'type' => 'subscriptions'])
-        ->and(collect(platformEvents())->last()['new'])->toMatchArray(['status' => 'active', 'notes' => 'حوالة بنكية']);
+    expect(rows($owner))->toBe([['status' => 'expired', 'is_current' => 0], ['status' => 'active', 'is_current' => 1]])
+        ->and(lastEvent())->toMatchArray(['event' => 'created', 'type' => 'subscriptions'])
+        ->and(lastEvent()['new'])->toMatchArray(['status' => 'active', 'notes' => 'حوالة بنكية']);
     send($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'فرع رام الله'])->assertCreated();
 
     send($platform, 'POST', '/api/v1/platform/companies/999999/subscriptions', ['plan_id' => $pro->id,
@@ -126,16 +135,16 @@ it('records a paid period and lifts the read-only state', function () {
 
 it("refuses a plan over the company's limits", function () {
     $owner = companyOwner();
-    app(TenantContext::class)->run($owner->tenant_id, fn () => User::factory()->count(2)->create());
+    app(TenantContext::class)->run((int) $owner->tenant_id, fn () => User::factory()->count(2)->create());
     $basic = Plan::factory()->basic()->create(); // 2 users; the company has 3 active
-    $before = rows($owner->tenant_id);
+    $before = rows($owner);
     $events = count(platformEvents());
 
     send(platformOwner(), 'POST', "/api/v1/platform/companies/{$owner->tenant_id}/subscriptions", ['plan_id' => $basic->id,
         'billing_cycle' => 'yearly', 'current_period_ends_at' => '2027-06-14'])
         ->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached');
 
-    expect(rows($owner->tenant_id))->toBe($before)->and(platformEvents())->toHaveCount($events);
+    expect(rows($owner))->toBe($before)->and(platformEvents())->toHaveCount($events);
 });
 
 it('extends a trial only before any payment, past today and the current end', function () {
@@ -147,19 +156,19 @@ it('extends a trial only before any payment, past today and the current end', fu
         send($platform, 'POST', $uri, ['trial_ends_at' => $end])->assertStatus(422)
             ->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors('trial_ends_at');
     }
-    expect(rows($owner->tenant_id))->toBe([['status' => 'trial', 'is_current' => 1]]);
+    expect(rows($owner))->toBe([['status' => 'trial', 'is_current' => 1]]);
 
     send($platform, 'POST', $uri, ['trial_ends_at' => '2026-07-06'])->assertCreated()
         ->assertJsonPath('data.status', 'trial')->assertJsonPath('data.trial_ends_at', '2026-07-06T21:00:00Z')
         ->assertJsonPath('data.plan.code', 'starter');
-    expect(rows($owner->tenant_id))->toBe([['status' => 'trial', 'is_current' => 0], ['status' => 'trial', 'is_current' => 1]])
-        ->and(collect(platformEvents())->last())->toMatchArray(['event' => 'created', 'type' => 'subscriptions']);
+    expect(rows($owner))->toBe([['status' => 'trial', 'is_current' => 0], ['status' => 'trial', 'is_current' => 1]])
+        ->and(lastEvent())->toMatchArray(['event' => 'created', 'type' => 'subscriptions']);
 
     // Once paid, never again.
     send($platform, 'POST', "/api/v1/platform/companies/{$owner->tenant_id}/subscriptions", ['plan_id' => Plan::query()->where('code', 'starter')->value('id'),
         'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-14'])->assertCreated();
     send($platform, 'POST', $uri, ['trial_ends_at' => '2026-08-30'])->assertStatus(422)->assertJsonValidationErrors('trial_ends_at');
-    expect(rows($owner->tenant_id))->toHaveCount(3);
+    expect(rows($owner))->toHaveCount(3);
 });
 
 it('a paid period ends after today', function () {
@@ -184,7 +193,7 @@ it('a paid period ends after today', function () {
     $inactive = Plan::factory()->pro()->create(['is_active' => false]);
     send($platform, 'POST', $uri, ['plan_id' => $inactive->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15'])
         ->assertStatus(422)->assertJsonValidationErrors('plan_id');
-    expect(rows($owner->tenant_id))->toBe([['status' => 'trial', 'is_current' => 1]]);
+    expect(rows($owner))->toBe([['status' => 'trial', 'is_current' => 1]]);
 
     send($platform, 'POST', $uri, ['plan_id' => $starter, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-06-16'])
         ->assertCreated()->assertJsonPath('data.current_period_ends_at', '2026-06-16T21:00:00Z');
@@ -199,8 +208,8 @@ it('suspends with a note', function () {
     send($platform, 'POST', $uri, ['notes' => 'لم يُدفع رسم حزيران'])->assertOk()
         ->assertJsonPath('data.status', 'suspended')->assertJsonPath('data.suspended_at', '2026-06-15T10:00:00Z');
 
-    expect(collect(platformEvents())->last())->toMatchArray(['event' => 'updated', 'type' => 'subscriptions'])
-        ->and(collect(platformEvents())->last()['new'])->toMatchArray(['status' => 'suspended', 'notes' => 'لم يُدفع رسم حزيران']);
+    expect(lastEvent())->toMatchArray(['event' => 'updated', 'type' => 'subscriptions'])
+        ->and(lastEvent()['new'])->toMatchArray(['status' => 'suspended', 'notes' => 'لم يُدفع رسم حزيران']);
     send($owner, 'GET', '/api/v1/me')->assertOk()->assertJsonPath('data.read_only', true);
     send($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'فرع رام الله'])->assertStatus(423);
 
@@ -212,7 +221,9 @@ it('blocks with the name and signs the users out', function () {
     $owner = companyOwner();
     $other = companyOwner('شركة الأمل', 'owner@amal.test');
     $platform = platformOwner();
+    $switchedOff = app(TenantContext::class)->run((int) $owner->tenant_id, fn () => User::factory()->create(['is_active' => false]));
     signIn($owner, 'a');
+    signIn($switchedOff, 'c');
     signIn($other, 'b');
 
     send($owner, 'POST', "/api/v1/platform/companies/{$owner->tenant_id}/block", ['confirm_name' => 'شركة النور للتجارة'])->assertStatus(403);
@@ -221,8 +232,9 @@ it('blocks with the name and signs the users out', function () {
 
     expect(DB::table('tenants')->where('id', $owner->tenant_id)->value('status'))->toBe('suspended')
         ->and(DB::table('sessions')->where('user_id', $owner->id)->count())->toBe(0)
+        ->and(DB::table('sessions')->where('user_id', $switchedOff->id)->count())->toBe(0) // active or not
         ->and(DB::table('sessions')->where('user_id', $other->id)->count())->toBe(2)
-        ->and(collect(platformEvents())->last())->toBe(['event' => 'updated', 'type' => 'tenants', 'new' => ['status' => 'suspended']]);
+        ->and(lastEvent())->toBe(['event' => 'updated', 'type' => 'tenants', 'new' => ['status' => 'suspended']]);
     send($owner, 'GET', '/api/v1/me')->assertStatus(403)->assertJsonPath('code', 'company_blocked');
 
     // Already blocked.
@@ -241,7 +253,7 @@ it('unblocks', function () {
         ->assertOk()->assertJsonPath('data', ['id' => $owner->tenant_id, 'status' => 'active']);
 
     expect(DB::table('tenants')->where('id', $owner->tenant_id)->value('status'))->toBe('active')
-        ->and(collect(platformEvents())->last())->toBe(['event' => 'updated', 'type' => 'tenants', 'new' => ['status' => 'active']]);
+        ->and(lastEvent())->toBe(['event' => 'updated', 'type' => 'tenants', 'new' => ['status' => 'active']]);
     send($owner, 'GET', '/api/v1/me')->assertOk();
 });
 
