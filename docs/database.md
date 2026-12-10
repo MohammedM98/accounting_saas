@@ -258,7 +258,7 @@ A row is one recorded action: who did what, when, and the values before and afte
 | `id` | id | no | auto | |
 | `tenant_id` | id | yes | NULL | → `tenants`. NULL only for platform events (plans, suspending a company) |
 | `user_id` | id | yes | NULL | → `users`. NULL for system jobs and for a failed sign-in with an unknown email |
-| `event` | varchar(30) | no | | `created`, `updated`, `deleted`, `posted`, `reversed`, `approved`, `locked`, `unlocked`, `closed`, `login`, `login_failed`, `logout`, `exported`, `imported` |
+| `event` | varchar(30) | no | | `created`, `updated`, `deleted`, `posted`, `reversed`, `approved`, `locked`, `unlocked`, `closed`, `login`, `login_failed`, `logout`, `exported`, `imported`, and the cheque events `deposited`, `collected`, `bounced`, `cleared`, `returned` (PK-08) |
 | `auditable_type` | varchar(100) | yes | NULL | Polymorphic: the table of the record, any of the 30 |
 | `auditable_id` | id | yes | NULL | The record's id |
 | `old_values` | json | yes | NULL | |
@@ -913,18 +913,20 @@ A row is one cheque: incoming (received from a customer) or outgoing (issued to 
 | `currency_id` | id | no | | → `currencies`. The voucher's currency |
 | `status` | state | no | | Incoming: `in_hand`, `deposited`, `collected`, `bounced`. Outgoing: `issued`, `cleared`, `returned` |
 | `cash_account_id` | id | yes | NULL | → `cash_accounts`. The bank it is deposited in (incoming), or drawn on (outgoing, required). NULL while an incoming cheque is in hand |
+| `issued_bank_id` | id | yes | | → `cash_accounts` (no key of its own; the same id as `cash_account_id`). Stored generated column: `cash_account_id` for an outgoing cheque, NULL for an incoming one. Added for the unique key below (decision 103) |
 | `created_at` | ts | yes | NULL | |
 | `updated_at` | ts | yes | NULL | |
 
 Keys and indexes:
 - Primary `id`.
 - Unique `(tenant_id, id)`.
+- Unique `(tenant_id, issued_bank_id, cheque_number)`: an outgoing cheque's number once per bank; incoming cheques, NULL there, never collide.
 - Foreign keys, all restrict: `tenant_id` → `tenants`; `(tenant_id, voucher_id)` → `vouchers`; `(tenant_id, partner_id)` → `partners`; `(tenant_id, currency_id)` → `currencies`; `(tenant_id, cash_account_id)` → `cash_accounts`.
 - Indexes `(tenant_id, status, due_date)`, `(tenant_id, partner_id)`, `(tenant_id, voucher_id)`.
 
 Checks: `amount > 0`, `direction = 'incoming' OR cash_account_id IS NOT NULL`.
 
-Rules: number, bank and due date are required; a cheque moves only along its allowed path; cheques in hand equal the notes-receivable account (invariant); companies are isolated.
+Rules: number, bank and due date are required, the due date not before the voucher's; an outgoing number is used once per bank; a cheque moves only along its allowed path; cheques in hand equal the notes-receivable account (invariant); companies are isolated.
 
 ### `cheque_events`
 
