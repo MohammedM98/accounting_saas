@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
 use RuntimeException;
+use Tests\Support\StarterPlan;
 
 /*
 | R-07: within a company, a document type and a series (a fiscal year), numbers run 1, 2, 3 … with no
@@ -27,6 +28,8 @@ use RuntimeException;
 
 uses(DatabaseTruncation::class);
 
+beforeEach(fn () => StarterPlan::restore()); // DatabaseTruncation emptied plans too (decision 96)
+
 afterEach(function () {
     app(TenantContext::class)->clear();
     // DatabaseTruncation empties the tables only before a test; the files after this one expect them empty.
@@ -37,6 +40,7 @@ afterEach(function () {
             }
         }
     });
+    StarterPlan::restore(); // every database has the registration plan (decision 96)
 });
 
 /** Runs $fn as $tenant. */

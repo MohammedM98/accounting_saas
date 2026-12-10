@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\StarterPlan;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\travelTo;
@@ -45,7 +46,10 @@ use function Pest\Laravel\travelTo;
 
 uses(DatabaseTruncation::class);
 
-beforeEach(fn () => Notification::fake());
+beforeEach(function () {
+    Notification::fake();
+    StarterPlan::restore(); // DatabaseTruncation emptied plans too (decision 96)
+});
 
 afterEach(function () {
     app(TenantContext::class)->clear();
@@ -56,6 +60,7 @@ afterEach(function () {
             }
         }
     });
+    StarterPlan::restore(); // every database has the registration plan (decision 96)
 });
 
 /** A company registered as S1-02 does it; its owner. */
