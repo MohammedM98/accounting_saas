@@ -353,10 +353,10 @@ Package: PK-08
 
 ### V-28 What an allocation may settle
 
-Statement: An allocation is not above the invoice's open balance, and the invoice is approved or partly paid, of the voucher's partner and currency, and of the matching kind: a receipt settles sales invoices, a payment settles purchase invoices.
+Statement: An allocation is not above the invoice's open balance, and the invoice is approved or partly paid, of the voucher's partner and currency, of the matching kind (a receipt settles sales invoices, a payment settles purchase invoices), and dated on or before the voucher; the invoice may be of any branch (decision 105).
 Enforced in: Form Request; the voucher service (reads the invoice with `SELECT … FOR UPDATE` at posting and checks the open balance again, so two vouchers cannot settle the same money).
 Error: 422 `allocation_exceeds_balance`, field allocations.n.amount; 422 `allocation_invoice_invalid`, field allocations.n.invoice_id.
-Test: `VouchersTest.php` › `V-28 settles only the open balance of a matching invoice`: allocates 1,200 to an invoice of 1,160; a receipt against a purchase invoice; another partner's invoice; a JOD invoice from a USD voucher; two vouchers of 1,000 against an invoice of 1,160 posted in parallel (one refused).
+Test: `VouchersTest.php` › `V-28 settles only the open balance of a matching invoice`: allocates 1,200 to an invoice of 1,160; a receipt against a purchase invoice; another partner's invoice; a JOD invoice from a USD voucher; an invoice dated after the voucher; two vouchers of 1,000 against an invoice of 1,160 posted in parallel (one refused).
 Package: PK-08
 
 ### V-29 Cash account currency and cash boxes
@@ -369,16 +369,16 @@ Package: PK-08 (the cash-box check in PostingService is added in PK-06 with `cas
 
 ### V-30 Cheques
 
-Statement: Every cheque has a number, a bank name, a due date and an amount above zero; a voucher paid by cheque names a partner, and its cheques add up to its amount; an outgoing cheque names the bank account it is drawn on.
-Enforced in: Form Request; database constraint (`amount > 0`, `direction = 'incoming' OR cash_account_id IS NOT NULL`, `cheque_number`, `bank_name`, `due_date` not null); the voucher service (sums the cheques at posting).
-Error: 422 `cheques_total_mismatch`, field cheques; missing fields give 422 `validation_failed`.
-Test: `backend/tests/Feature/Trade/ChequesTest.php` › `V-30 needs complete cheques that add up`: a cheque without a number; two cheques of 400 on a voucher of 1,000; a cheque voucher with a counter account and no partner.
+Statement: Every cheque has a number, a bank name, a due date not before its voucher's date and an amount above zero; a voucher paid by cheque names a partner, and its cheques add up to its amount; an outgoing cheque names the bank account it is drawn on, and its number is used once on that bank while the cheque is not returned (decision 105).
+Enforced in: Form Request; database constraint (`amount > 0`, `direction = 'incoming' OR cash_account_id IS NOT NULL`, `cheque_number`, `bank_name`, `due_date` not null, unique `(tenant_id, issued_bank_id, cheque_number)`); the voucher service (sums the cheques and checks the due dates and the outgoing numbers at posting).
+Error: 422 `cheques_total_mismatch`, field cheques; missing fields, a due date before the voucher's and an outgoing number already used on its bank by a cheque not returned give 422 `validation_failed`, field cheques.n.field.
+Test: `backend/tests/Feature/Trade/ChequesTest.php` › `V-30 needs complete cheques that add up`: a cheque without a number; two cheques of 400 on a voucher of 1,000; a cheque voucher with a counter account and no partner; a cheque due before its voucher; an outgoing number twice on one bank.
 Package: PK-08
 
 ### V-31 Cheques move along their path
 
-Statement: An incoming cheque moves only `in_hand → deposited → collected` or `deposited → bounced`; an outgoing cheque only `issued → cleared` or `issued → returned`; `collected`, `bounced`, `cleared` and `returned` are final; each event is dated on or after the one before it; a voucher paid by cheque is never reversed, because its cheques undo it.
-Enforced in: the cheque service (a transition table in the cheque-status enum; reads the cheque with `SELECT … FOR UPDATE`); Form Request (the date, and a bank account for `deposited` and `cleared`); the voucher service (refuses reversing a cheque voucher).
+Statement: An incoming cheque moves only `in_hand → deposited → collected` or `deposited → bounced`; an outgoing cheque only `issued → cleared` or `issued → returned`; `collected`, `bounced`, `cleared` and `returned` are final; each event is dated on or after the one before it (a deposit may come before the due date); a collection uses the bank of the deposit and a clearing the bank the cheque is drawn on; a voucher paid by cheque is never reversed, because its cheques undo it.
+Enforced in: the cheque service (a transition table in the cheque-status enum; reads the cheque with `SELECT … FOR UPDATE`); Form Request (the date, and a bank account for `deposited` only); the voucher service (refuses reversing a cheque voucher).
 Error: 409 `cheque_transition_invalid`; 422 `cheque_event_date_invalid`, field event_date; 409 `voucher_has_cheques`.
 Test: `ChequesTest.php` › `V-31 follows the allowed path in date order`: collects a cheque in hand; bounces a collected cheque; deposits a cheque twice in parallel (one refused); dates a collection before its deposit; reverses a cheque voucher.
 Package: PK-08
@@ -451,7 +451,7 @@ Check: The route takes a Form Request whose `rules()` lists every field, and the
 
 ### SB-05 Rate limits
 
-Statement: Sign-in allows 5 tries a minute per email and IP; registration 5 an hour per IP (screens S1, point 6); the email verification link 3 resends per 15 minutes per user (screens S1-06); password reset 3 requests per 15 minutes per email; the two-factor code 5 tries a minute per user (on the sign-in challenge, the user waiting in the session, or the IP when there is none; decision 49); the API 120 requests a minute per user; a PDF export of a list (`GET /api/v1/accounts/export?format=pdf`, the named limiter `pdf-export`) 5 a minute per user, Excel not counted (AUDIT-FX-02); the data export of PK-11 5 a day per company; the renewal request of S5-01 (`POST /api/v1/subscription/renewal-request`, the named limiter `renewal`) 3 in 24 hours per company from the first request, counting only users who hold `subscription.manage` (decision 105).
+Statement: Sign-in allows 5 tries a minute per email and IP; registration 5 an hour per IP (screens S1, point 6); the email verification link 3 resends per 15 minutes per user (screens S1-06); password reset 3 requests per 15 minutes per email; the two-factor code 5 tries a minute per user (on the sign-in challenge, the user waiting in the session, or the IP when there is none; decision 49); the API 120 requests a minute per user; a PDF export of a list (`GET /api/v1/accounts/export?format=pdf`, the named limiter `pdf-export`) 5 a minute per user, Excel not counted (AUDIT-FX-02); the data export of PK-11 5 a day per company; the renewal request of S5-01 (`POST /api/v1/subscription/renewal-request`, the named limiter `renewal`) 3 in 24 hours per company from the first request, counting only users who hold `subscription.manage` (decision 106).
 Enforced in: middleware (Laravel `throttle` with named limiters defined in one place).
 Error: 429 `too_many_attempts`, with a Retry-After header; a wrong two-factor code is 422 `two_factor_invalid`, field code.
 Test: `backend/tests/Feature/Security/RateLimitTest.php` › `SB-05 limits sign-in, registration, verification, reset, two-factor and API calls`: sends 6 sign-ins in a minute (the 6th gets 429), and the same for each limiter; the two-factor code counts its tries across sessions of one user (5 wrong codes from 5 sessions, the 6th gets 429, decision 49), and the reset tries count apart from the link requests; `backend/tests/Feature/Accounting/AccountsExportTest.php` › `a PDF export is limited to 5 a minute per user, with the Arabic 429; Excel and another user are not counted`.
