@@ -39,7 +39,8 @@ final class JournalEntryController extends Controller
 
     public function destroy(JournalEntry $journalEntry, PostingService $posting): JournalEntryDeletedResource
     {
-        $this->authorize('delete', $journalEntry);
+        // The ability only: PostingService::deleteDraft answers any entry but a draft 409 entry_not_draft under its row lock (R-02).
+        $this->authorize('create', JournalEntry::class);
         $posting->deleteDraft($journalEntry);
 
         return new JournalEntryDeletedResource(null);

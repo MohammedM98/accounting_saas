@@ -169,6 +169,15 @@ it('the preview of USD 100.00 at 3.70 gives base 370.00 and writes nothing', fun
     expect($rounded->json('data.difference'))->toBe('0.0100')->and($rounded->json('data.balanced'))->toBeTrue()->and($rounded->json('data.period'))->toBeNull()
         ->and($rounded->json('data.rounding_line'))->toBe(['account_id' => Books::acc('5302')->id, 'base_debit' => '0.0000', 'base_credit' => '0.0100']);
 
+    // A line that is not an object is left out too, never refused.
+    actingAs($owner)->postJson('/api/v1/journal-entries/preview', body([null, Books::line('1101', '5.00')]))->assertOk()
+        ->assertJsonPath('data.lines', [['line_no' => 2, 'base_debit' => '5.0000', 'base_credit' => '0.0000']]);
+    // A base amount past decimal(18,4) is refused with invalid_amount on lines, never a 500.
+    actingAs($owner)->postJson('/api/v1/journal-entries/preview', body([Books::usd('1111', '99999999999999', '0', '3.70')]))
+        ->assertStatus(422)->assertJsonPath('code', 'invalid_amount')->assertJsonValidationErrors(['lines']);
+    actingAs($owner)->postJson('/api/v1/journal-entries/preview', body([Books::line('1101', '99999999999999.9999'), Books::line('1102', '99999999999999.9999')]))
+        ->assertStatus(422)->assertJsonPath('code', 'invalid_amount');
+
     // No line it can read: every figure is still a four-decimal string.
     $none = actingAs($owner)->postJson('/api/v1/journal-entries/preview', body([Books::line('1101', 'abc')]))->assertOk();
     expect($none->json('data'))->toMatchArray(['lines' => [], 'total_debit' => '0.0000', 'total_credit' => '0.0000', 'difference' => '0.0000', 'balanced' => true]);
@@ -193,12 +202,23 @@ it('R-02 PUT and DELETE of a posted entry answer entry_not_draft', function () {
     save($owner, body([Books::line('1101', '5.00'), Books::line('3101', '0', '5.00')]), $entry->id)->assertStatus(409)->assertJsonPath('code', 'entry_not_draft');
     actingAs($owner)->deleteJson("/api/v1/journal-entries/{$entry->id}")->assertStatus(409)->assertJsonPath('code', 'entry_not_draft');
 
+    // The policy answers no for a posted entry; it never throws (a list asks it of every row).
+    expect($owner->can('update', $entry))->toBeFalse()->and($owner->can('delete', $entry))->toBeFalse();
+
     $shown = actingAs($owner)->getJson("/api/v1/journal-entries/{$entry->id}")->assertOk();
     expect($shown->json('data'))->toMatchArray(['number' => 'JV-2026-00001', 'status' => 'posted', 'total_debit' => '1000.0000',
         'can' => ['update' => false, 'post' => false, 'reverse' => true, 'delete' => false]])
         ->and($shown->json('data.period.name'))->toBe(Period::query()->where('number', 3)->sole()->name)
         ->and($shown->json('data.fiscal_year.name'))->toBe('2026')
         ->and($shown->json('data.lines.0.base_debit'))->toBe('1000.0000');
+});
+
+it('a post whose base amount does not fit decimal(18,4) is refused with invalid_amount', function () {
+    Books::company();
+    $draft = Books::draft([Books::usd('1111', '99999999999999', '0', '3.70'), Books::line('3101', '0', '1.00')]);
+
+    Books::refused(fn () => Books::posting()->post($draft), 'invalid_amount', 'lines');
+    expect(JournalEntry::query()->sole()->status->value)->toBe('draft');
 });
 
 it('drafts_count counts a draft dated in March', function () {

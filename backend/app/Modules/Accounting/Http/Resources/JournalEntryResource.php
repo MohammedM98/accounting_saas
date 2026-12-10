@@ -52,8 +52,7 @@ final class JournalEntryResource extends JsonResource
             'created_by' => ['id' => $this->created_by, 'name' => $this->creator?->name],
             'posted_by' => $this->posted_by === null ? null : ['id' => $this->posted_by, 'name' => $this->poster?->name],
             'posted_at' => $this->posted_at?->toJSON(),
-            // update and delete are asked of drafts only: the policy answers entry_not_draft for any other.
-            'can' => ['update' => $draft && $can('update'), 'post' => $can('post'), 'reverse' => $can('reverse'), 'delete' => $draft && $can('delete')],
+            'can' => ['update' => $can('update'), 'post' => $can('post'), 'reverse' => $can('reverse'), 'delete' => $can('delete')],
             'lines' => $this->lines->map(fn (JournalLine $line) => (new JournalLineResource($line))->toArray($request))->all(),
         ];
     }

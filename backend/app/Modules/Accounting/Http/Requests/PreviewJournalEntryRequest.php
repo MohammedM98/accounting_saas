@@ -5,13 +5,14 @@ namespace App\Modules\Accounting\Http\Requests;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Posting\LineRules;
 use App\Support\Money;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * The body of S2-06 sent to POST /api/v1/journal-entries/preview while the user types. Nothing is
- * refused but the shape (lines a list of at most 500): a line the server cannot read yet (no currency of
- * the company, a side that is not a non-negative amount, a foreign line without a usable rate) is left
+ * refused but the shape (lines a list of at most 500) and a base amount past decimal(18,4) (PostingService):
+ * a line the server cannot read yet (not an object, no currency of the company, a side that is not a non-negative amount, a foreign line without a usable rate) is left
  * out of the totals (S2-06), and a date outside every year has no period.
  */
 final class PreviewJournalEntryRequest extends FormRequest
@@ -28,7 +29,6 @@ final class PreviewJournalEntryRequest extends FormRequest
         return [
             'entry_date' => ['nullable'],
             'lines' => ['present', 'array', 'list', 'max:500'],
-            'lines.*' => ['array'],
         ];
     }
 
@@ -39,9 +39,10 @@ final class PreviewJournalEntryRequest extends FormRequest
      */
     public function readableLines(): array
     {
-        /** @var list<array<string, mixed>> $lines */
-        $lines = $this->validated('lines');
-        $ids = array_filter(array_map(fn (array $line) => self::id($line['currency_id'] ?? null), $lines));
+        /** @var list<mixed> $sent */
+        $sent = $this->validated('lines');
+        $lines = array_map(fn (mixed $line) => is_array($line) ? $line : null, $sent);
+        $ids = array_filter(array_map(fn (?array $line) => self::id($line['currency_id'] ?? null), $lines));
         $currencies = $ids === [] ? collect() : Currency::query()->whereKey(array_values(array_unique($ids)))->pluck('is_base', 'id');
 
         $readable = [];
@@ -51,7 +52,7 @@ final class PreviewJournalEntryRequest extends FormRequest
             $credit = $line['credit'] ?? null;
             $rate = $line['exchange_rate'] ?? null;
             if (! $currencies->has($currency) || ! self::side($debit) || ! self::side($credit)
-                || (! $currencies->get($currency) && ! (is_string($rate) && preg_match('/^\d{1,10}(\.\d{1,8})?\z/', $rate) === 1 && preg_match('/[1-9]/', $rate) === 1))) {
+                || (! $currencies->get($currency) && LineRules::rate($rate) !== null)) {
                 continue;
             }
             /** @var string|null $debit */

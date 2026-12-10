@@ -2,7 +2,9 @@
 
 namespace App\Modules\Accounting\Http\Requests;
 
+use App\Modules\Accounting\Enums\JournalEntryStatus;
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Support\Exceptions\ApiException;
 use App\Support\Rules\Amount;
 use App\Support\Rules\TenantRules;
 use Illuminate\Foundation\Http\FormRequest;
@@ -23,10 +25,16 @@ final class SaveJournalEntryRequest extends FormRequest
      */
     public function authorize(): bool
     {
+        $user = $this->user();
         $entry = $this->route('journalEntry');
+        if (! ($user?->can('create', JournalEntry::class) ?? false)) {
+            return false;
+        }
+        if ($entry instanceof JournalEntry && $entry->status !== JournalEntryStatus::Draft) {
+            throw new ApiException('entry_not_draft', 409);
+        }
 
-        return ($this->user()?->can('create', JournalEntry::class) ?? false)
-            && (! $entry instanceof JournalEntry || $this->user()->can('update', $entry));
+        return ! $entry instanceof JournalEntry || $user->can('update', $entry);
     }
 
     /** @return array<string, mixed> */
