@@ -2,6 +2,7 @@
 
 use App\Modules\Accounting\Http\Controllers\AccountController;
 use App\Modules\Accounting\Http\Controllers\AccountExportController;
+use App\Modules\Accounting\Http\Controllers\CostCenterController;
 use App\Modules\Accounting\Http\Controllers\CurrencyController;
 use App\Modules\Accounting\Http\Controllers\ExchangeRateController;
 use App\Modules\Accounting\Http\Controllers\FiscalYearController;
@@ -66,3 +67,13 @@ Route::put('journal-entries/{journalEntry}', [JournalEntryController::class, 'up
 Route::delete('journal-entries/{journalEntry}', [JournalEntryController::class, 'destroy'])->whereNumber('journalEntry');
 Route::post('journal-entries/{journalEntry}/post', [JournalPostController::class, 'post'])->whereNumber('journalEntry');
 Route::post('journal-entries/{journalEntry}/reverse', [JournalPostController::class, 'reverse'])->whereNumber('journalEntry');
+
+// The cost centers of S2-08 (PK-05-P3-08): the list and one center on cost-centers.manage and the pickers' abilities,
+// the writes on cost-centers.manage. A {costCenter} is read inside the company.
+Route::get('cost-centers', [CostCenterController::class, 'index']);
+Route::get('cost-centers/{costCenter}', [CostCenterController::class, 'show'])->whereNumber('costCenter');
+Route::post('cost-centers', [CostCenterController::class, 'store']);
+Route::put('cost-centers/{costCenter}', [CostCenterController::class, 'update'])->whereNumber('costCenter');
+Route::post('cost-centers/{costCenter}/deactivate', [CostCenterController::class, 'deactivate'])->whereNumber('costCenter');
+Route::post('cost-centers/{costCenter}/activate', [CostCenterController::class, 'activate'])->whereNumber('costCenter');
+Route::delete('cost-centers/{costCenter}', [CostCenterController::class, 'destroy'])->whereNumber('costCenter');

@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Modules\Accounting\Console\AccountingProbe;
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
@@ -68,11 +69,11 @@ class AppServiceProvider extends ServiceProvider
         // controllers authorize 'platform' too, as every controller method authorizes (SB-02).
         Gate::define('platform', fn (User $user): bool => $user->is_platform_owner);
 
-        // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear}, {period} or {journalEntry} of a path is read inside the company. The platform owner has
+        // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear}, {period}, {journalEntry} or {costCenter} of a path is read inside the company. The platform owner has
         // none and holds no company ability: 403, before the read would run without a company
         // (MissingTenant, a 500). Here, not in a routes file: a cached route list (route:cache, as on
         // staging) runs no routes file, and Laravel would fall back to the unguarded implicit binding.
-        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class, 'currency' => Currency::class, 'exchangeRate' => ExchangeRate::class, 'fiscalYear' => FiscalYear::class, 'period' => Period::class, 'journalEntry' => JournalEntry::class] as $name => $model) {
+        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class, 'currency' => Currency::class, 'exchangeRate' => ExchangeRate::class, 'fiscalYear' => FiscalYear::class, 'period' => Period::class, 'journalEntry' => JournalEntry::class, 'costCenter' => CostCenter::class] as $name => $model) {
             Route::bind($name, fn (string $id) => app(TenantContext::class)->has()
                 ? $model::query()->findOrFail($id)
                 : throw new AuthorizationException);

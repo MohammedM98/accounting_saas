@@ -4,8 +4,8 @@ namespace Tests\Feature\Accounting\CostCenters;
 
 use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Core\Models\AuditLog;
-use App\Modules\Core\Queries\AuditLogQuery;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Queries\AuditLogQuery;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
