@@ -260,6 +260,7 @@ describe('S2-08 Cost centers', () => {
     api({ centers: [] });
     open();
     expect(await screen.findByText('مراكز التكلفة اختيارية، وتفيد في التقارير حسب القسم أو المشروع', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText(/المستوى الأعلى/)).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'مركز تكلفة جديد' }).at(-1)!);
     expect(await screen.findByRole('dialog', { name: 'مركز تكلفة جديد' })).toBeInTheDocument();
   });

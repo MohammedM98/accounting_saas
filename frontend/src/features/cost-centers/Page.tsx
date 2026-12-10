@@ -178,7 +178,8 @@ export function CostCentersPage() {
           </>
         )
       }
-      count={total !== null && !searching ? t('costCenters.list.count', { count: total }) : undefined}
+      // No count under the empty state, which already says there is none.
+      count={total && !searching ? t('costCenters.list.count', { count: total }) : undefined}
     />
   );
 }

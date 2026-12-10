@@ -39,7 +39,7 @@ test('review: S2-08 cost centers', async ({ page }, info) => {
   await expect(page.getByText('فرع نابلس القديم').filter({ visible: true }).first()).toBeVisible();
   await shoot(page, info, 'tree');
 
-  await page.getByRole('button', { name: /^إجراءات/ }).filter({ visible: true }).first().click();
+  await page.getByRole('button', { name: /^إجراءات/ }).filter({ visible: true }).nth(1).click(); // BR, after ADM by code
   await page.getByRole('menuitem', { name: 'إضافة مركز فرعي' }).click();
   await expect(page.getByRole('dialog', { name: 'مركز تكلفة جديد' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: /^المركز الأب/ })).toHaveValue('الفروع');
