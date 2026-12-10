@@ -28,7 +28,8 @@ import { MoneyInput, type Currency } from './money-input';
 export type LineControl<Line> =
   /** Text; `ltr` for codes, numbers, rates and percentages, kept as typed strings. */
   | { type: 'text'; ltr?: boolean }
-  | { type: 'money'; currency: (line: Line) => Currency }
+  /** `strictPlaces`: at most the currency's decimal places (decision 95). */
+  | { type: 'money'; currency: (line: Line) => Currency; strictPlaces?: boolean }
   /** `label`: a translation key. */
   | { type: 'select'; options: { value: string; label: string }[] }
   /**
@@ -74,6 +75,8 @@ export type LinesEditorProps<Line> = {
   errors?: Record<string, string[]>;
   /** A booked document, a locked period, a read-only company: values only, no menu, no new line. */
   readOnly?: boolean;
+  /** A key in a cell, before the editor's own keys; `preventDefault()` keeps it from them (S2-06's `=`). */
+  onCellKeyDown?: (event: KeyboardEvent, index: number, key: string) => void;
 };
 
 const WIDTH: Record<NonNullable<LineColumn<unknown>['width']>, string> = {
@@ -86,7 +89,7 @@ const WIDTH: Record<NonNullable<LineColumn<unknown>['width']>, string> = {
 
 type Line = Record<string, unknown>;
 
-export function LinesEditor<L>({ name, caption, columns, newLine, minLines = 1, rowMenu = ['duplicate', 'delete'], errors, readOnly = false }: LinesEditorProps<L>) {
+export function LinesEditor<L>({ name, caption, columns, newLine, minLines = 1, rowMenu = ['duplicate', 'delete'], errors, readOnly = false, onCellKeyDown }: LinesEditorProps<L>) {
   const { t } = useTranslation();
   const phone = usePhone();
   const id = useId();
@@ -150,6 +153,8 @@ export function LinesEditor<L>({ name, caption, columns, newLine, minLines = 1, 
     const where = at(target);
     if (!where || target.getAttribute('aria-expanded') === 'true') return;
     const [index, key] = where;
+    onCellKeyDown?.(event, index, key);
+    if (event.defaultPrevented) return;
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
     if (event.key === 'Delete' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
@@ -373,7 +378,7 @@ function Control({ column, line, size, value, onChange, onBlur, onPick, attribut
   const { t } = useTranslation();
   const { control } = column;
   if (control.type === 'money') {
-    return <MoneyInput {...attributes} size={size} value={(value as Money | null) ?? ''} onChange={onChange} onBlur={onBlur} currency={control.currency(line)} />;
+    return <MoneyInput {...attributes} size={size} value={(value as Money | null) ?? ''} onChange={onChange} onBlur={onBlur} currency={control.currency(line)} strictPlaces={control.strictPlaces} />;
   }
   if (control.type === 'picker') {
     const selected = control.entity ? ((line[control.entity] as Entity | null | undefined) ?? null) : null;
