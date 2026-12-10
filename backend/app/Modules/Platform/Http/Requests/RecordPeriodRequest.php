@@ -12,6 +12,9 @@ use Illuminate\Validation\Rule;
  */
 final class RecordPeriodRequest extends FormRequest
 {
+    /** A day the subscriptions' timestamp columns hold (1970 to January 2038): beyond them, 422, not a 500 from MySQL. */
+    public const STORABLE = ['date_format:Y-m-d', 'after:1970-01-01', 'before:2038-01-01'];
+
     public function authorize(): bool
     {
         return $this->user()?->can('platform') ?? false;
@@ -23,8 +26,8 @@ final class RecordPeriodRequest extends FormRequest
         return [
             'plan_id' => ['required', 'integer'],
             'billing_cycle' => ['required', Rule::enum(BillingCycle::class)],
-            'starts_at' => ['nullable', 'date_format:Y-m-d'],
-            'current_period_ends_at' => ['required', 'date_format:Y-m-d'],
+            'starts_at' => ['nullable', ...self::STORABLE],
+            'current_period_ends_at' => ['required', ...self::STORABLE],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
     }

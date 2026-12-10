@@ -131,6 +131,9 @@ it('records a paid period and lifts the read-only state', function () {
 
     send($platform, 'POST', '/api/v1/platform/companies/999999/subscriptions', ['plan_id' => $pro->id,
         'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-30'])->assertNotFound()->assertJsonPath('code', 'not_found');
+    // A company user learns nothing of which companies exist: 403 whatever the id.
+    send($owner, 'POST', '/api/v1/platform/companies/999999/subscriptions', ['plan_id' => $pro->id,
+        'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-30'])->assertStatus(403)->assertJsonPath('code', 'forbidden');
 });
 
 it("refuses a plan over the company's limits", function () {
@@ -152,7 +155,7 @@ it('extends a trial only before any payment, past today and the current end', fu
     $platform = platformOwner();
     $uri = "/api/v1/platform/companies/{$owner->tenant_id}/extend-trial";
 
-    foreach (['2026-06-29', '2026-06-15', '2026-06-01', 'next week', ''] as $end) { // the current end, today, the past, not a date, none
+    foreach (['2026-06-29', '2026-06-15', '2026-06-01', 'next week', '', '2040-01-01'] as $end) { // the current end, today, the past, not a date, none, past 2038
         send($platform, 'POST', $uri, ['trial_ends_at' => $end])->assertStatus(422)
             ->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors('trial_ends_at');
     }
@@ -183,6 +186,8 @@ it('a paid period ends after today', function () {
         [['starts_at' => '2026-06-10', 'current_period_ends_at' => '2026-06-09'], 'current_period_ends_at'], // before its start
         [['starts_at' => '2026-06-20', 'current_period_ends_at' => '2026-07-20'], 'starts_at'], // a start after today
         [['current_period_ends_at' => '15/07/2026'], 'current_period_ends_at'], // not Y-m-d
+        [['current_period_ends_at' => '2040-01-01'], 'current_period_ends_at'], // past what a timestamp column holds: 422, not 500
+        [['starts_at' => '1900-01-01', 'current_period_ends_at' => '2026-07-15'], 'starts_at'],
         [['current_period_ends_at' => '2026-07-15', 'billing_cycle' => 'weekly'], 'billing_cycle'],
         [['current_period_ends_at' => '2026-07-15', 'plan_id' => null], 'plan_id'],
         [['current_period_ends_at' => '2026-07-15', 'notes' => str_repeat('ن', 501)], 'notes'],

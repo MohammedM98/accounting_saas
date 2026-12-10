@@ -5,26 +5,29 @@ namespace App\Modules\Platform\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Platform\Http\Requests\BlockRequest;
+use App\Modules\Platform\Http\Resources\PlatformCompanyStatusResource;
 use App\Modules\Platform\Services\CompanyBlockService;
-use Illuminate\Http\JsonResponse;
 
-/** The platform owner blocks or unblocks a company (S5-06), its name typed again; answers its id and status. */
+/** The platform owner blocks or unblocks a company (S5-06), its name typed again. */
 final class PlatformBlockController extends Controller
 {
     public function __construct(private readonly CompanyBlockService $blocks) {}
 
-    public function block(BlockRequest $request, int $id): JsonResponse
+    public function block(BlockRequest $request, Tenant $company): PlatformCompanyStatusResource
     {
-        return self::answer($this->blocks->block(Tenant::query()->findOrFail($id), $request->string('confirm_name')->value()));
+        $this->authorize('platform');
+        /** @var string $name */
+        $name = $request->validated('confirm_name');
+
+        return new PlatformCompanyStatusResource($this->blocks->block($company, $name));
     }
 
-    public function unblock(BlockRequest $request, int $id): JsonResponse
+    public function unblock(BlockRequest $request, Tenant $company): PlatformCompanyStatusResource
     {
-        return self::answer($this->blocks->unblock(Tenant::query()->findOrFail($id), $request->string('confirm_name')->value()));
-    }
+        $this->authorize('platform');
+        /** @var string $name */
+        $name = $request->validated('confirm_name');
 
-    private static function answer(Tenant $tenant): JsonResponse
-    {
-        return response()->json(['data' => ['id' => $tenant->id, 'status' => $tenant->status->value]]);
+        return new PlatformCompanyStatusResource($this->blocks->unblock($company, $name));
     }
 }

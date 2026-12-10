@@ -22,9 +22,9 @@ Route::prefix('platform')->middleware(EnsurePlatformOwner::class)->group(functio
     Route::get('companies', [PlatformCompanyController::class, 'index']);
     Route::get('companies/export', [PlatformCompanyController::class, 'export']);
     Route::get('companies/{id}', [PlatformCompanyController::class, 'show'])->whereNumber('id');
-    Route::post('companies/{id}/subscriptions', [PlatformSubscriptionController::class, 'store'])->whereNumber('id');
-    Route::post('companies/{id}/extend-trial', [PlatformSubscriptionController::class, 'extendTrial'])->whereNumber('id');
-    Route::post('companies/{id}/suspend-subscription', [PlatformSubscriptionController::class, 'suspend'])->whereNumber('id');
-    Route::post('companies/{id}/block', [PlatformBlockController::class, 'block'])->whereNumber('id');
-    Route::post('companies/{id}/unblock', [PlatformBlockController::class, 'unblock'])->whereNumber('id');
+    Route::post('companies/{company}/subscriptions', [PlatformSubscriptionController::class, 'store'])->whereNumber('company');
+    Route::post('companies/{company}/extend-trial', [PlatformSubscriptionController::class, 'extendTrial'])->whereNumber('company');
+    Route::post('companies/{company}/suspend-subscription', [PlatformSubscriptionController::class, 'suspend'])->whereNumber('company');
+    Route::post('companies/{company}/block', [PlatformBlockController::class, 'block'])->whereNumber('company');
+    Route::post('companies/{company}/unblock', [PlatformBlockController::class, 'unblock'])->whereNumber('company');
 });
