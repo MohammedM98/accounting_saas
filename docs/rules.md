@@ -242,8 +242,8 @@ Package: PK-05
 ### V-14 Line currency and rate
 
 Statement: When an account is limited to one currency, every line on it is in that currency; a line not in the base currency has an exchange rate above zero.
-Enforced in: Form Request (compares `currency_id` with the account's `currency_id`; `exchange_rate` required and above zero when the currency is not the base); PostingService (checks again); database constraint (`exchange_rate > 0`).
-Error: 422 `line_currency_mismatch`, field lines.n.currency_id; 422 `rate_required`, field lines.n.exchange_rate.
+Enforced in: Form Request (compares `currency_id` with the account's `currency_id`; `exchange_rate` required and above zero when the currency is not the base); the invoice service (every account an invoice's entry will use, at saving and at approval: each line's account, the account of each line's tax and the partner's control account, each open to any currency or limited to the invoice's; decision 101); PostingService (checks again); database constraint (`exchange_rate > 0`).
+Error: 422 `line_currency_mismatch`, field lines.n.currency_id (on an invoice items.n.account_id, items.n.tax_id or partner_id); 422 `rate_required`, field lines.n.exchange_rate (on an invoice exchange_rate).
 Test: `JournalEntriesTest.php` › `V-14 matches the account currency and asks for a rate`: posts an ILS line on a USD-only bank account, and a USD line with no rate.
 Package: PK-05
 
@@ -297,7 +297,7 @@ Package: PK-07
 
 ### V-21 The partner fits the invoice
 
-Statement: A sales invoice or sales return names an active customer, and a purchase invoice or purchase return an active supplier.
+Statement: A sales invoice or sales return names an active customer, and a purchase invoice or purchase return an active supplier. A return keeps its original invoice's partner, which is not checked for being active again, so goods can be returned by a party switched off since (PK-07 section 7 point 12, for the accountant).
 Enforced in: Form Request; the invoice service (checks again at approval, in case the partner changed).
 Error: 422 `partner_kind_mismatch`, field partner_id.
 Test: `InvoicesTest.php` › `V-21 needs an active customer for sales and an active supplier for purchases`: a supplier-only partner on a sales invoice; a switched-off customer; switches the customer off between saving and approving.
@@ -330,7 +330,7 @@ Package: PK-07 (PK-08 adds vouchers)
 ### V-25 Returns
 
 Statement: A return names an approved invoice (`approved`, `partially_paid` or `paid`) of the same partner and currency and the matching kind (a sales return for a sales invoice, a purchase return for a purchase invoice), dated on or after it; each return line names a line of that invoice, and the quantity returned of a line over all approved returns is not above the quantity sold.
-Enforced in: Form Request; the return service (copies the original line's account, cost center, unit price, tax and tax rate, the original's `exchange_rate` and `prices_include_tax`, and a share of the line discount `round(discount_amount × returned quantity / quantity)`; sums returned quantities under a lock on the original invoice).
+Enforced in: Form Request; the return service (copies the original line's account, cost center, unit price, tax and tax rate, the original's `exchange_rate` and `prices_include_tax`; takes a share of the line: each of the discount, `line_subtotal` and `tax_amount` is the original line's amount × (the quantity on its approved returns + this quantity) / its quantity, rounded, less what its approved returns already took, and `line_total` is their sum, so the first return takes `round(amount × returned quantity / quantity)` and the return that completes the line takes exactly what is left (PK-07 section 7 point 11, for the accountant); sums returned quantities and recalculates the shares at approval under a lock on the original invoice).
 Error: 422 `return_source_invalid`, field original_invoice_id; 422 `return_quantity_exceeded`, field items.n.quantity.
 Test: `backend/tests/Feature/Trade/ReturnsTest.php` › `V-25 returns no more than was sold`: returns from a draft invoice, from another partner's invoice, from a USD invoice in ILS; returns 3 of 5, then 3 more (refused), then 2 (accepted); approves two returns of the same line in parallel.
 Package: PK-07

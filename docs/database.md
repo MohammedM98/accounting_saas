@@ -334,8 +334,8 @@ A row is one file attached to a document. The file is on private storage under a
 | `attachable_type` | varchar(50) | no | | Polymorphic: `invoices`, `vouchers`, `journal_entries` |
 | `attachable_id` | id | no | | The document's id |
 | `disk` | varchar(20) | no | `'private'` | |
-| `path` | varchar(255) | no | | Random file name, never the original |
-| `original_name` | varchar(255) | no | | |
+| `path` | varchar(255) | no | | Random file name with the detected type's extension, never the original |
+| `original_name` | varchar(255) | no | | Cleaned before it is stored: the last part of the path, no control or direction characters (decision 101); sent back only as the download's file name |
 | `mime_type` | varchar(100) | no | | PDF, JPEG or PNG, detected from the content |
 | `size` | int unsigned | no | | Bytes. The limit is in `docs/rules.md` |
 | `uploaded_by` | id | no | | → `users` |
@@ -800,17 +800,17 @@ A row is one invoice line: a description, an account, a quantity, a price and a 
 | `invoice_id` | id | no | | → `invoices`. Cascade on delete (a draft only) |
 | `line_no` | smallint unsigned | no | | |
 | `description` | varchar(255) | no | | |
-| `account_id` | id | no | | → `accounts`. A final revenue account on sales; an expense or asset account on purchases |
+| `account_id` | id | no | | → `accounts`. A final revenue account on sales; an expense or asset account on purchases; never an account with a `system_key` (PK-07 section 7 point 13) |
 | `cost_center_id` | id | yes | NULL | → `cost_centers` |
 | `original_item_id` | id | yes | NULL | → `invoice_items`. Added because the returned quantity is checked per line. On a return line: the line of the original invoice |
 | `quantity` | qty | no | 1 | |
 | `unit_price` | money | no | | |
 | `discount_amount` | money | no | 0 | Not above `quantity × unit_price` |
 | `tax_id` | id | yes | NULL | → `taxes` |
-| `tax_rate` | percent | no | 0 | Copied from the tax when the line is saved and again at approval. Frozen after approval |
-| `line_subtotal` | money | no | | `round(quantity × unit_price − discount_amount)`, net of tax, in the invoice currency's places |
-| `tax_amount` | money | no | 0 | `round(line_subtotal × tax_rate / 100)` |
-| `line_total` | money | no | | `line_subtotal + tax_amount` |
+| `tax_rate` | percent | no | 0 | Copied from the tax when the line is saved and again at approval. Frozen after approval. A return line copies its original line's rate and keeps it |
+| `line_subtotal` | money | no | | Net of tax, in the invoice currency's places, by V-23: `round(quantity × unit_price − discount_amount)`; with `prices_include_tax`, `line_total − tax_amount`. A return line takes its share of the original line (V-25) |
+| `tax_amount` | money | no | 0 | By V-23: `round(line_subtotal × tax_rate / 100)`; with `prices_include_tax`, `round(line_total × tax_rate / (100 + tax_rate))` |
+| `line_total` | money | no | | `line_subtotal + tax_amount`; with `prices_include_tax`, `round(quantity × unit_price − discount_amount)` |
 | `created_at` | ts | yes | NULL | |
 | `updated_at` | ts | yes | NULL | |
 
