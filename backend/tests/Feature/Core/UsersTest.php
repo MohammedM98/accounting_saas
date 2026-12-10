@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Browser;
+use Tests\Support\Locks;
 use Tests\Support\Subscriptions;
 use Tests\Support\TwoCompanies;
 
@@ -145,14 +146,8 @@ it('V-32 keeps emails unique, the owner in place and the plan limit', function (
     // A third user on a plan with max_users = 2: refused, nothing written.
     Subscriptions::onPlan($owner, Plan::factory()->create(['max_users' => 2]));
     member($owner, 'accountant');
-    $locks = []; // decision 94's order: the company's tenants row is locked before its users
-    DB::listen(function ($query) use (&$locks) {
-        if (str_ends_with(strtolower($query->sql), 'for update')) {
-            $locks[] = $query->sql;
-        }
-    });
-    refusedWith(signedAs($owner)->postJson('/api/v1/users', layla($owner)), 409, 'plan_limit_reached');
-    expect($locks[0] ?? '')->toContain('from `tenants`');
+    // Decision 100's order: the company's tenants row FOR SHARE, then the users FOR UPDATE.
+    Locks::assertCompanyFirst(Locks::during(fn () => refusedWith(signedAs($owner)->postJson('/api/v1/users', layla($owner)), 409, 'plan_limit_reached')), 'users');
     expect($count())->toBe(2);
 });
 

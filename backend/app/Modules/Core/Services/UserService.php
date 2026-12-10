@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * The users of the current company (S1-08, S1-09). Every write is one transaction that first locks
  * the company's users (SELECT … FOR UPDATE; a write that may add an active user takes the company's
- * tenants row before them, through PlanLimits, decision 94), then checks V-32: the registering owner (is_owner)
+ * tenants row FOR SHARE before them, through PlanLimits, decision 100), then checks V-32: the registering owner (is_owner)
  * keeps the role owner and stays active, an active owner always remains, and the plan allows one more
  * user (PlanLimits). A new password or a switch-off ends that user's sessions (SB-07).
  */
@@ -52,8 +52,9 @@ final class UserService
     public function create(array $data): User
     {
         return $this->write(function () use ($data): User {
-            $this->limits->assertCanAddUser(); // the company's row first, then its users (decision 94)
+            $this->limits->lockCompany(); // the company's row first, then its users, then the count (decision 100)
             $this->lockUsers();
+            $this->limits->assertCanAddUser();
             $user = new User($data);
             $user->is_active = true; // the column's default, set so the answer carries it
             $this->lockBranch($user);
@@ -117,7 +118,7 @@ final class UserService
     public function activate(User $user): User
     {
         return $this->write(function () use ($user): User {
-            $this->limits->lockCompany(); // the company's row first, then its users (decision 94)
+            $this->limits->lockCompany(); // the company's row first, then its users, then the count (decision 100)
             $this->lockUsers();
             if ($user->refresh()->is_active) {
                 return $user;

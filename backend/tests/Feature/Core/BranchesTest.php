@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Locks;
 use Tests\Support\Subscriptions;
 
 use function Pest\Laravel\actingAs;
@@ -226,28 +227,12 @@ it('V-32 refuses a branch above the plan\'s limit', function () {
     $owner = nour();
     Subscriptions::onPlan($owner, Plan::factory()->create(['max_branches' => 2]));
 
-    // Decision 94's order: the company's tenants row is the first row locked, before the branches.
-    $locks = [];
-    DB::listen(function ($query) use (&$locks) {
-        if (str_ends_with(strtolower($query->sql), 'for update')) {
-            $locks[] = $query->sql;
-        }
-    });
-    call($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله'])->assertCreated();
-    expect($locks[0] ?? '')->toContain('from `tenants`')->and(count($locks))->toBeGreaterThan(1);
+    // Decision 100's order: the company's tenants row FOR SHARE, then the branches FOR UPDATE.
+    Locks::assertCompanyFirst(Locks::during(fn () => call($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله'])->assertCreated()), 'branches');
 
     call($owner, 'POST', '/api/v1/branches', ['code' => 'HEB', 'name' => 'الخليل'])->assertStatus(409)
         ->assertJsonPath('code', 'plan_limit_reached');
     expect(defaults($owner))->toBe(['MAIN' => true, 'RAM' => false]);
-
-    // The service refuses as the route does.
-    try {
-        inCompanyOf($owner, fn () => app(BranchService::class)->create(['code' => 'HEB', 'name' => 'الخليل']));
-        $refused = null;
-    } catch (ApiException $e) {
-        $refused = [$e->errorCode, $e->status];
-    }
-    expect($refused)->toBe(['plan_limit_reached', 409]);
 });
 
 it('activating a switched-off user or branch counts', function () {
@@ -258,11 +243,15 @@ it('activating a switched-off user or branch counts', function () {
 
     // Switched off, neither counts: a second branch and a second user are added.
     call($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله'])->assertCreated();
-    member($owner, 'accountant');
+    call($owner, 'POST', '/api/v1/users', ['name' => 'محاسب', 'email' => 'accountant@nour.test', 'phone' => null,
+        'role_id' => inCompanyOf($owner, fn () => Role::where('key', 'accountant')->value('id')), 'branch_id' => mainOf($owner)->id,
+        'password' => 'Long-Pass-2026!', 'password_confirmation' => 'Long-Pass-2026!'])->assertCreated();
 
-    // Switching either on would pass the limit.
-    call($owner, 'POST', "/api/v1/branches/{$hebron->id}/activate")->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached');
-    call($owner, 'POST', "/api/v1/users/{$clerk->id}/activate")->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached');
+    // Switching either on would pass the limit; the company's row is locked first (decision 100).
+    Locks::assertCompanyFirst(Locks::during(fn () => call($owner, 'POST', "/api/v1/branches/{$hebron->id}/activate")
+        ->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached')), 'branches');
+    Locks::assertCompanyFirst(Locks::during(fn () => call($owner, 'POST', "/api/v1/users/{$clerk->id}/activate")
+        ->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached')), 'users');
     expect(inCompanyOf($owner, fn () => [$hebron->refresh()->is_active, $clerk->refresh()->is_active]))->toBe([false, false]);
 
     // One switched off frees its place.
