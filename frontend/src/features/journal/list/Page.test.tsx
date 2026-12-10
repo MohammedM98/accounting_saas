@@ -267,4 +267,43 @@ describe('S2-05 Journal entries list', () => {
     fireEvent.keyDown(document.body, { key: 'n' });
     await waitFor(() => expect(router.state.location.pathname).toBe('/journal-entries/new'));
   });
+
+  it('n opens قيد جديد on the Arabic layout too (the key gives ى)', async () => {
+    api([posted(1)]);
+    const router = open(MARCH);
+    await rowOf('JV-2026-00001');
+    fireEvent.keyDown(document.body, { key: 'ى', code: 'KeyN' });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/journal-entries/new'));
+  });
+
+  it("follows the top bar's branch switch while the list is open", async () => {
+    const { calls } = api([posted(1)]);
+    server.use(
+      http.get('*/api/v1/branches', () =>
+        HttpResponse.json({
+          data: [
+            { id: 1, code: 'MAIN', name: 'الفرع الرئيسي', address: null, phone: null, is_default: true, is_active: true },
+            { id: 2, code: 'RAM', name: 'فرع رام الله', address: null, phone: null, is_default: false, is_active: true },
+          ],
+          meta: { page: 1, per_page: 100, total: 2 },
+        }),
+      ),
+    );
+    const router = open();
+    await rowOf('JV-2026-00001');
+    // The top bar's switch, not the list's own branch filter (which reads "الفرع: الكل").
+    fireEvent.click(screen.getAllByRole('combobox', { name: 'الفرع' }).find((box) => box.textContent === 'كل الفروع')!);
+    fireEvent.click(await screen.findByRole('option', { name: 'فرع رام الله' }));
+    await waitFor(() => expect(decodeURIComponent(router.state.location.search)).toBe('?filter[branch_id]=2&filter[date_from]=2026-01-01&filter[date_to]=2026-12-31'));
+    await waitFor(() => expect(calls.at(-1)).toContain('filter[branch_id]=2'));
+  });
+
+  it('a failed export that is not the API\'s answer still says something', async () => {
+    api([posted(1)]);
+    server.use(http.get('*/api/v1/journal-entries/export', () => new HttpResponse('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } })));
+    open(MARCH);
+    await rowOf('JV-2026-00001');
+    fireEvent.click(screen.getByRole('button', { name: 'تصدير' }));
+    expect(await screen.findByText('تعذّر تصدير القيود')).toBeInTheDocument();
+  });
 });
