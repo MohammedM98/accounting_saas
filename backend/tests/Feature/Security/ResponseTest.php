@@ -236,7 +236,11 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     unset($lines['system_account'], $lines['account_has_children']); // field messages of validation_failed on a system account and a group with children, not codes (screens S2, point 4)
     unset($lines['base_currency_has_rates']); // the field message of validation_failed on a new base currency with stored rates, not a code (V-08, PK-04-P3-06)
     unset($lines['plan_inactive'], $lines['period_start'], $lines['period_end'], $lines['trial_extension'], $lines['subscription_not_running']); // field messages of validation_failed on the platform owner's subscription changes, not codes (PK-10-P3-01)
+<<<<<<< HEAD
     unset($lines['reverse_not_booked'], $lines['reverse_before_entry'], $lines['reverse_date_invalid']); // messages of validation_failed on a reversal, not codes (V-16, PK-05-P3-04)
+=======
+    unset($lines['confirm_name'], $lines['company_already_blocked'], $lines['company_not_blocked']); // field messages of validation_failed on the platform owner's block and unblock, not codes (PK-10-P3-07)
+>>>>>>> 626e6cadb5bcffba2088bb6edf12d4922ba7527c
 
     expect(rulesErrorCodes())->toHaveCount(74)
         ->and($lines)->toBe(rulesErrorCodes())
