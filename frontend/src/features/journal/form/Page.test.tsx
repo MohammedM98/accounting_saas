@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse, type JsonBodyType } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -134,7 +134,7 @@ function api({ me = meAnswers.owner as JsonBodyType, entries = [] as ReturnType<
   return { sent, bodies };
 }
 
-function open(path: string, before: string[] = []) {
+function open(path: string | { pathname: string; state: unknown }, before: string[] = []) {
   const router = createMemoryRouter(createRoutes(), { initialEntries: [...before, path], initialIndex: before.length });
   render(
     <Providers>
@@ -193,6 +193,25 @@ describe('S2-06 Journal entry form, part 1', () => {
     expect(await screen.findByText('القيد غير متوازن: مجموع المدين لا يساوي مجموع الدائن')).toBeInTheDocument();
     expect(sent).toEqual(['create', 'post 11']);
     expect(router.state.location.pathname).toBe('/journal-entries/11/edit');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('"ترحيل" on a new entry saves it, opens its edit route with the confirmation, and a reload does not ask again', async () => {
+    const { sent } = api();
+    const router = open('/journal-entries/new');
+    await fillUnbalanced();
+    fireEvent.click(button('ترحيل'));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(sent).toEqual(['create']);
+    expect(router.state.location.pathname).toBe('/journal-entries/11/edit');
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    // A reload: the same history entry, with the state it keeps, opens without the confirmation.
+    const { pathname, state } = router.state.location;
+    cleanup();
+    open({ pathname, state });
+    await screen.findByRole('button', { name: 'ترحيل' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 

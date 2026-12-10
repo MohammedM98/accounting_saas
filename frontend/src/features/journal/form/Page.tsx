@@ -70,13 +70,12 @@ export function JournalFormPage() {
       </div>
     );
   }
-  return <EntryFormBody key={id ?? 'new'} entry={id === undefined ? undefined : entry.data} currencies={currencies.data} branches={branches.data} />;
+  return <EntryFormBody key={id ?? 'new'} entry={id === undefined ? undefined : entry.data} currencies={currencies.data} branches={branches.data} arrival={arrival} />;
 }
 
-function EntryFormBody({ entry, currencies, branches }: { entry: JournalEntry | undefined; currencies: Currency[]; branches: Branch[] }) {
+function EntryFormBody({ entry, currencies, branches, arrival }: { entry: JournalEntry | undefined; currencies: Currency[]; branches: Branch[]; arrival: Arrival }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation();
   const can = useCan();
   const me = useMe().data;
   const shell = useShellDefaults();
@@ -101,7 +100,7 @@ function EntryFormBody({ entry, currencies, branches }: { entry: JournalEntry | 
   // The last refusal, and the lines' errors as LinesEditor takes them (one object per answer).
   const [refusal, setRefusal] = useState<unknown>(null);
   const [lineErrors, setLineErrors] = useState<Record<string, string[]> | undefined>(undefined);
-  const [posting, setPosting] = useState(Boolean((location.state as Arrival)?.post));
+  const [posting, setPosting] = useState(Boolean(arrival?.post));
   const [deleting, setDeleting] = useState(false);
   // A move this form makes (after a save, a post, a delete) waits for a render with the guard off.
   const [going, setGoing] = useState<{ to: string; state?: Arrival; replace?: boolean } | null>(null);
@@ -111,8 +110,8 @@ function EntryFormBody({ entry, currencies, branches }: { entry: JournalEntry | 
 
   // The posting asked from the new entry opens here, once: a reload does not ask again.
   useEffect(() => {
-    if ((location.state as Arrival)?.post) void navigate('.', { replace: true, state: { saved: true } });
-  }, [location.state, navigate]);
+    if (arrival?.post) void navigate('.', { replace: true, state: { saved: true } });
+  }, [arrival, navigate]);
 
   // A new entry starts on the date (part 7).
   useEffect(() => {
