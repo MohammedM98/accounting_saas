@@ -242,8 +242,8 @@ Package: PK-05
 ### V-14 Line currency and rate
 
 Statement: When an account is limited to one currency, every line on it is in that currency; a line not in the base currency has an exchange rate above zero.
-Enforced in: Form Request (compares `currency_id` with the account's `currency_id`; `exchange_rate` required and above zero when the currency is not the base); PostingService (checks again); database constraint (`exchange_rate > 0`).
-Error: 422 `line_currency_mismatch`, field lines.n.currency_id; 422 `rate_required`, field lines.n.exchange_rate.
+Enforced in: Form Request (compares `currency_id` with the account's `currency_id`; `exchange_rate` required and above zero when the currency is not the base); the invoice service (every account an invoice's entry will use, at saving and at approval: each line's account, the account of each line's tax and the partner's control account, each open to any currency or limited to the invoice's; decision 104); PostingService (checks again); database constraint (`exchange_rate > 0`).
+Error: 422 `line_currency_mismatch`, field lines.n.currency_id (on an invoice items.n.account_id, items.n.tax_id or partner_id); 422 `rate_required`, field lines.n.exchange_rate (on an invoice exchange_rate).
 Test: `JournalEntriesTest.php` › `V-14 matches the account currency and asks for a rate`: posts an ILS line on a USD-only bank account, and a USD line with no rate.
 Package: PK-05
 
@@ -297,7 +297,7 @@ Package: PK-07
 
 ### V-21 The partner fits the invoice
 
-Statement: A sales invoice or sales return names an active customer, and a purchase invoice or purchase return an active supplier.
+Statement: A sales invoice or sales return names an active customer, and a purchase invoice or purchase return an active supplier. A return keeps its original invoice's partner, which is not checked for being active again, so goods can be returned by a party switched off since (PK-07 section 7 point 12, for the accountant).
 Enforced in: Form Request; the invoice service (checks again at approval, in case the partner changed).
 Error: 422 `partner_kind_mismatch`, field partner_id.
 Test: `InvoicesTest.php` › `V-21 needs an active customer for sales and an active supplier for purchases`: a supplier-only partner on a sales invoice; a switched-off customer; switches the customer off between saving and approving.
@@ -314,7 +314,7 @@ Package: PK-07
 ### V-23 The server calculates every total
 
 Statement: Line amounts, tax and invoice totals are calculated by the server from quantity, price, discount and tax rate; any total sent by the client is ignored.
-Enforced in: Form Request (accepts only the line inputs; `line_subtotal`, `tax_amount`, `line_total`, `subtotal`, `discount_total`, `tax_total`, `total`, `base_total`, `paid_amount` and `returned_total` are not in the allowed fields); the invoice service (calculates with the `Money` helper, rounding each line to the currency's places, conventions C2). With `prices_include_tax = 1`: gross = `round(quantity × unit_price − discount_amount)`, `tax_amount = round(gross × rate / (100 + rate))`, `line_subtotal = gross − tax_amount`, `line_total = gross`. Without it: `line_subtotal = round(quantity × unit_price − discount_amount)`, `tax_amount = round(line_subtotal × rate / 100)`, `line_total = line_subtotal + tax_amount`. Totals are sums of the rounded lines.
+Enforced in: Form Request (accepts only the line inputs; `line_subtotal`, `tax_amount`, `line_total`, `subtotal`, `discount_total`, `tax_total`, `total`, `base_total`, `paid_amount` and `returned_total` are not in the allowed fields); the invoice service (calculates with the `Money` helper, rounding each line to the currency's places, conventions C2). With `prices_include_tax = 1`: gross = `round(quantity × unit_price − discount_amount)`, `tax_amount = round(gross × rate / (100 + rate))`, `line_subtotal = gross − tax_amount`, `line_total = gross`. Without it: `line_subtotal = round(quantity × unit_price − discount_amount)`, `tax_amount = round(line_subtotal × rate / 100)`, `line_total = line_subtotal + tax_amount`. A return line's amounts are V-25's shares instead. Totals are sums of the rounded lines.
 Error: None (wrong totals are ignored, not refused).
 Test: `InvoicesTest.php` › `V-23 ignores client totals and calculates its own`: sends `total: "1.0000"` with a line of 3 × 333.33 at 16% and checks `subtotal = "999.9900"`, `tax_total = "160.0000"`, `total = "1159.9900"`; repeats with tax-inclusive price 116.00 and checks 100.00 + 16.00.
 Package: PK-07
@@ -330,7 +330,7 @@ Package: PK-07 (PK-08 adds vouchers)
 ### V-25 Returns
 
 Statement: A return names an approved invoice (`approved`, `partially_paid` or `paid`) of the same partner and currency and the matching kind (a sales return for a sales invoice, a purchase return for a purchase invoice), dated on or after it; each return line names a line of that invoice, and the quantity returned of a line over all approved returns is not above the quantity sold.
-Enforced in: Form Request; the return service (copies the original line's account, cost center, unit price, tax and tax rate, the original's `exchange_rate` and `prices_include_tax`, and a share of the line discount `round(discount_amount × returned quantity / quantity)`; sums returned quantities under a lock on the original invoice).
+Enforced in: Form Request; the return service (copies the original line's account, cost center, unit price, tax and tax rate, the original's `exchange_rate` and `prices_include_tax`; takes a share of the line: the discount and `tax_amount` are each the original line's amount × (the quantity on its approved returns + this quantity) / its quantity, rounded, less what its approved returns already took; without `prices_include_tax` `line_subtotal = round(quantity × unit_price) − discount` and `line_total = line_subtotal + tax_amount`, with it `line_total = round(quantity × unit_price) − discount` and `line_subtotal = line_total − tax_amount`; so the first return takes `round(amount × returned quantity / quantity)` and the return that completes the line takes exactly what is left (PK-07 section 7 point 11, for the accountant); sums returned quantities and recalculates the shares at approval under a lock on the original invoice).
 Error: 422 `return_source_invalid`, field original_invoice_id; 422 `return_quantity_exceeded`, field items.n.quantity.
 Test: `backend/tests/Feature/Trade/ReturnsTest.php` › `V-25 returns no more than was sold`: returns from a draft invoice, from another partner's invoice, from a USD invoice in ILS; returns 3 of 5, then 3 more (refused), then 2 (accepted); approves two returns of the same line in parallel.
 Package: PK-07
@@ -353,7 +353,7 @@ Package: PK-08
 
 ### V-28 What an allocation may settle
 
-Statement: An allocation is not above the invoice's open balance, and the invoice is approved or partly paid, of the voucher's partner and currency, of the matching kind (a receipt settles sales invoices, a payment settles purchase invoices), and dated on or before the voucher; the invoice may be of any branch (decision 104).
+Statement: An allocation is not above the invoice's open balance, and the invoice is approved or partly paid, of the voucher's partner and currency, of the matching kind (a receipt settles sales invoices, a payment settles purchase invoices), and dated on or before the voucher; the invoice may be of any branch (decision 105).
 Enforced in: Form Request; the voucher service (reads the invoice with `SELECT … FOR UPDATE` at posting and checks the open balance again, so two vouchers cannot settle the same money).
 Error: 422 `allocation_exceeds_balance`, field allocations.n.amount; 422 `allocation_invoice_invalid`, field allocations.n.invoice_id.
 Test: `VouchersTest.php` › `V-28 settles only the open balance of a matching invoice`: allocates 1,200 to an invoice of 1,160; a receipt against a purchase invoice; another partner's invoice; a JOD invoice from a USD voucher; an invoice dated after the voucher; two vouchers of 1,000 against an invoice of 1,160 posted in parallel (one refused).
@@ -369,7 +369,7 @@ Package: PK-08 (the cash-box check in PostingService is added in PK-06 with `cas
 
 ### V-30 Cheques
 
-Statement: Every cheque has a number, a bank name, a due date not before its voucher's date and an amount above zero; a voucher paid by cheque names a partner, and its cheques add up to its amount; an outgoing cheque names the bank account it is drawn on, and its number is used once on that bank while the cheque is not returned (decision 104).
+Statement: Every cheque has a number, a bank name, a due date not before its voucher's date and an amount above zero; a voucher paid by cheque names a partner, and its cheques add up to its amount; an outgoing cheque names the bank account it is drawn on, and its number is used once on that bank while the cheque is not returned (decision 105).
 Enforced in: Form Request; database constraint (`amount > 0`, `direction = 'incoming' OR cash_account_id IS NOT NULL`, `cheque_number`, `bank_name`, `due_date` not null, unique `(tenant_id, issued_bank_id, cheque_number)`); the voucher service (sums the cheques and checks the due dates and the outgoing numbers at posting).
 Error: 422 `cheques_total_mismatch`, field cheques; missing fields, a due date before the voucher's and an outgoing number already used on its bank by a cheque not returned give 422 `validation_failed`, field cheques.n.field.
 Test: `backend/tests/Feature/Trade/ChequesTest.php` › `V-30 needs complete cheques that add up`: a cheque without a number; two cheques of 400 on a voucher of 1,000; a cheque voucher with a counter account and no partner; a cheque due before its voucher; an outgoing number twice on one bank.
