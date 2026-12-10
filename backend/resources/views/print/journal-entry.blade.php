@@ -12,9 +12,11 @@
     .info { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5mm 6mm; margin-bottom: 4mm; }
     .info div, .description { display: flex; flex-direction: column; align-items: flex-start; }
     .info span:first-child, .description span:first-child { color: #5c6670; font-size: 8pt; }
-    .description { margin-bottom: 5mm; }
+    .description { margin-bottom: 3mm; }
+    .info + table { margin-top: 2mm; }
     .num { text-align: end; white-space: nowrap; }
     .lines td, .lines th { font-size: 8pt; }
+    tfoot { display: table-row-group; } /* the grand total once, after the last line, not repeated under every page */
     tfoot td { font-weight: 600; border-top: 0.75pt solid #9aa5ad; border-bottom: none; }
     .signatures { display: flex; gap: 10mm; margin-top: 16mm; break-inside: avoid; }
     .signatures div { flex: 1; padding-top: 2mm; border-top: 0.5pt solid #1b1f23; text-align: center; }
@@ -42,12 +44,18 @@
         @endunless
         <span>{{ __('export.journal_entry.status') }}: {{ $status }}</span>
     </div>
-    <div class="info">
-        @foreach ($info as $key => $value)
-            <div><span>{{ __("export.journal_entry.info.{$key}") }}</span><span @class(['ltr' => in_array($key, ['date', 'reference', 'created_at', 'posted_at'], true)])>{{ $value === '' ? '—' : $value }}</span></div>
-        @endforeach
-    </div>
-    <div class="description"><span>{{ __('export.journal_entry.description') }}</span><span>{{ $description }}</span></div>
+    {{-- S2-07 part 3: date to reference, the description across the width, then who created and posted it. --}}
+    @foreach ([$info, null, $authors] as $block)
+        @if ($block === null)
+            <div class="description"><span>{{ __('export.journal_entry.description') }}</span><span>{{ $description }}</span></div>
+        @else
+            <div class="info">
+                @foreach ($block as $key => $value)
+                    <div><span>{{ __("export.journal_entry.info.{$key}") }}</span><span @class(['ltr' => in_array($key, ['date', 'reference', 'created_at', 'posted_at'], true)])>{{ $value === '' ? '—' : $value }}</span></div>
+                @endforeach
+            </div>
+        @endif
+    @endforeach
     <table class="lines">
         <thead>
             <tr>

@@ -50,13 +50,19 @@ final class JournalEntryList
      */
     public function export(array $filters): array
     {
+        $tooMany = fn () => ValidationException::withMessages(['filter' => __('export.journal_entries.too_many', ['max' => self::MAX_EXPORT], 'ar')]);
         if ($this->query($filters)->count() > self::MAX_EXPORT) {
-            throw ValidationException::withMessages(['filter' => __('export.journal_entries.too_many', ['max' => self::MAX_EXPORT], 'ar')]);
+            throw $tooMany();
+        }
+        // One row past the limit is read, so drafts saved between the count and the read never make the file longer.
+        $entries = $this->query($filters)->limit(self::MAX_EXPORT + 1)->get();
+        if ($entries->count() > self::MAX_EXPORT) {
+            throw $tooMany();
         }
         $timezone = (string) Tenant::query()->whereKey($this->context->id())->value('timezone');
         $text = fn (string $key) => (string) __("export.journal_entries.{$key}");
 
-        return array_values($this->query($filters)->get()->map(function (JournalEntry $entry) use ($timezone, $text): array {
+        return array_values($entries->map(function (JournalEntry $entry) use ($timezone, $text): array {
             $draft = $entry->status === JournalEntryStatus::Draft;
 
             return [

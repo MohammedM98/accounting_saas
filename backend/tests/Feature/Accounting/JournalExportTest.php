@@ -175,11 +175,13 @@ it('the entry PDF holds the number, the lines, the totals and three signature li
 
 it('a draft prints with the watermark and no number', function () {
     $owner = Books::company();
-    $draft = Books::draft([Books::line('1101', '45.00'), Books::line('3101', '0', '45.00')], ['description' => 'مسودة للطباعة']);
+    $draft = Books::draft([Books::line('1101', '45.00'), Books::line('3101', '0', '45.00')], ['description' => 'قيد للطباعة']);
 
     $text = PdfText::of((string) entryExport($owner, $draft->id)->assertOk()->getContent());
 
-    expect($text)->toContain('مسودة')->toContain('مسودة للطباعة')->toContain('45.0000')->toContain('أعدّه')
+    // «مسودة» twice: the status in the head and the watermark across the page.
+    expect(substr_count($text, 'مسودة'))->toBe(2)
+        ->and($text)->toContain('قيد للطباعة')->toContain('45.0000')->toContain('أعدّه')
         ->and($text)->not->toContain('JV-')
         ->and($text)->not->toContain('مرحَّل');
     // Printing takes no number and posts nothing.

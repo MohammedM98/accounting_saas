@@ -40,12 +40,14 @@ final class JournalEntryPrint
                 'type' => (string) __("export.journal_entries.types.{$entry->type->value}"),
                 'branch' => $entry->branch->name ?? '',
                 'reference' => (string) $entry->reference,
+            ],
+            'description' => $entry->description,
+            'authors' => [
                 'created' => $entry->creator->name ?? '',
                 'created_at' => $moment($entry->created_at),
                 'posted' => $entry->poster->name ?? '',
                 'posted_at' => $moment($entry->posted_at),
             ],
-            'description' => $entry->description,
             'lines' => $entry->lines->map(fn (JournalLine $line) => [
                 'no' => $line->line_no,
                 'code' => $line->account->code,
