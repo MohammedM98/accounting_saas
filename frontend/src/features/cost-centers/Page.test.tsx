@@ -146,7 +146,8 @@ describe('S2-08 Cost centers', () => {
     // Made final on the server meanwhile.
     state.centers[0]!.is_group = false;
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
-    await waitFor(() => expect(within(dialog).getByRole('combobox', { name: /^المركز الأب/ })).toHaveAccessibleDescription('المركز الأب يجب أن يكون مركزاً رئيسياً، وليس المركز نفسه أو أحد فروعه'));
+    // The refusal follows the field's hint.
+    await waitFor(() => expect(within(dialog).getByRole('combobox', { name: /^المركز الأب/ })).toHaveAccessibleDescription(/المركز الأب يجب أن يكون مركزاً رئيسياً، وليس المركز نفسه أو أحد فروعه$/));
     expect(sent).toEqual(['create']);
     expect(bodies).toEqual([{ parent_id: 1, code: 'BR-03', name: 'نقطة البيع', is_group: false }]);
     // The dialog stays open with what was typed.
@@ -175,8 +176,9 @@ describe('S2-08 Cost centers', () => {
 
     // A draft saved before the switch-off still names it: the server refuses it beside the line.
     await router.navigate('/journal-entries/5/edit');
+    expect(await screen.findByRole('heading', { level: 1, name: 'قيد يومية' })).toBeInTheDocument();
     fireEvent.change(await screen.findByLabelText(/^المرجع/, { selector: 'input' }), { target: { value: 'INV-77' } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'حفظ كمسودة' })[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'حفظ كمسودة' }))[0]!);
     await waitFor(() => expect(journalSent).toEqual([{ cost_center_id: 2 }]));
     expect(await screen.findByRole('combobox', { name: 'مركز التكلفة، السطر 1' })).toHaveAccessibleDescription(NOT_POSTABLE);
   });
@@ -198,7 +200,7 @@ describe('S2-08 Cost centers', () => {
     // The kind badge and the count of sub-centers.
     expect(within(top).getByText('مركز رئيسي')).toBeInTheDocument();
     expect(within(await rowOf('المشاريع')).getByText('مركز فرعي')).toBeInTheDocument();
-    expect(screen.getByText('2 مراكز رئيسية')).toBeInTheDocument();
+    expect(screen.getByText('مركزان رئيسيان')).toBeInTheDocument();
     await expand('الفروع');
     expect(await within(t).findByText('المستودع')).toBeInTheDocument();
     expect(reads.at(-1)).toBe('page=1&per_page=100&sort=code&filter[is_active]=1&filter[parent_id]=1');

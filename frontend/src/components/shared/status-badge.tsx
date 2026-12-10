@@ -20,6 +20,8 @@ export const STATUS_STATES = {
   record: ['active', 'inactive'],
   /** An account's place in the tree (S2-01): a group holds others, a final account takes lines. */
   account_kind: ['group', 'final'],
+  /** A cost center's place in its tree (S2-08), with the same two words of its own. */
+  center_kind: ['group', 'final'],
   session: ['current'],
   two_factor: ['enabled', 'disabled'],
   /** The 14 values of `audit_logs.event` (S1-13). */
