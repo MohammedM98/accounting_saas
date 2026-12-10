@@ -6,8 +6,10 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Policies\ExchangeRatePolicy;
+use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
@@ -188,6 +190,12 @@ final class AbilityMap
                 body: ['filter' => ['fiscal_year_id' => self::januaryOf($caller, 6000, false)->fiscal_year_id]]),
             'POST /api/v1/periods/{period}/lock' => fn (User $caller) => self::needs(['periods.lock'], ['period' => self::januaryOf($caller, 7000, false)->id]),
             'POST /api/v1/periods/{period}/unlock' => fn (User $caller) => self::needs(['periods.lock'], ['period' => self::januaryOf($caller, 8000, true)->id]),
+            // PK-05: one journal entry of S2-06 and S2-07 on journal.view; the drafts and the preview on journal.create, each write on a new draft of the caller's.
+            'GET /api/v1/journal-entries/{journalEntry}' => fn (User $caller) => self::needs(['journal.view'], ['journalEntry' => self::draftOf($caller)]),
+            'POST /api/v1/journal-entries' => fn (User $caller) => self::needs(['journal.create'], body: self::entryForm($caller)),
+            'PUT /api/v1/journal-entries/{journalEntry}' => fn (User $caller) => self::needs(['journal.create'], ['journalEntry' => self::draftOf($caller)], self::entryForm($caller)),
+            'DELETE /api/v1/journal-entries/{journalEntry}' => fn (User $caller) => self::needs(['journal.create'], ['journalEntry' => self::draftOf($caller)]),
+            'POST /api/v1/journal-entries/preview' => fn (User $caller) => self::needs(['journal.create'], body: self::entryForm($caller)),
             // PK-10: the company's subscription page and its renewal request (S5-01) are the owner's.
             'GET /api/v1/subscription' => fn () => self::needs(['subscription.manage']),
             'POST /api/v1/subscription/renewal-request' => fn () => self::needs(['subscription.manage'],
@@ -297,6 +305,33 @@ final class AbilityMap
     public static function accountForm(string $code): array
     {
         return ['parent_id' => null, 'code' => $code, 'name_ar' => 'حساب '.$code, 'type' => 'expense', 'normal_balance' => 'debit', 'is_group' => false];
+    }
+
+    /**
+     * The body of the journal entry form of S2-06 in $user's company, dated 10/03/2026 in its year 2026 (made once):
+     * 1101 debit and 3101 credit 100.00 in the base currency.
+     *
+     * @return array<string, mixed>
+     */
+    public static function entryForm(User $user): array
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, function (): array {
+            if (! FiscalYear::query()->where('name', '2026')->exists()) {
+                app(FiscalYearService::class)->create(['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+            }
+            $line = fn (string $code, string $debit, string $credit) => ['account_id' => (int) Account::query()->where('code', $code)->value('id'),
+                'cost_center_id' => null, 'description' => null, 'currency_id' => (int) Currency::query()->where('is_base', true)->value('id'),
+                'exchange_rate' => null, 'debit' => $debit, 'credit' => $credit];
+
+            return ['entry_date' => '2026-03-10', 'branch_id' => null, 'description' => 'قيد يدوي', 'reference' => null,
+                'lines' => [$line('1101', '100.00', '0'), $line('3101', '0', '100.00')]];
+        });
+    }
+
+    /** A new draft of $user's company with no line, written by $user; its id. */
+    private static function draftOf(User $user): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, fn () => JournalEntry::factory()->create(['created_by' => $user->id])->id);
     }
 
     /** A new branch of $user's company that nothing points at, switched on or off; its id. */

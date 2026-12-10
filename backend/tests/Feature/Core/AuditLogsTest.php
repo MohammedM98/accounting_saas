@@ -3,6 +3,9 @@
 namespace Tests\Feature\Core\AuditLogs;
 
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Models\Period;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
@@ -175,6 +178,22 @@ it('labels a numbering row with an empty series by its prefix alone', function (
 
     expect(logs($owner, ['filter' => period('2026-03-10', '2026-03-10') + ['auditable_type' => 'document_sequences']])
         ->assertOk()->json('data.*.label'))->toBe(['JV']);
+});
+
+it('a journal entry is labelled by its number, a draft by its id', function () {
+    $owner = nour();
+    travelTo('2026-03-10 09:00:00');
+    [$draft, $posted] = inCompanyOf($owner, function () use ($owner) {
+        $year = FiscalYear::factory()->create(['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+        $period = Period::factory()->for($year)->create(['start_date' => '2026-03-01', 'end_date' => '2026-03-31']);
+
+        return [JournalEntry::factory()->create(['created_by' => $owner->id]),
+            JournalEntry::factory()->posted($year, $period)->create(['created_by' => $owner->id, 'number' => 'JV-2026-00001'])];
+    });
+
+    $rows = logs($owner, ['filter' => period('2026-03-10', '2026-03-10') + ['auditable_type' => 'journal_entries']])->assertOk()->json('data');
+
+    expect(array_column($rows, 'label', 'auditable_id'))->toBe([$posted->id => 'JV-2026-00001', $draft->id => (string) $draft->id]);
 });
 
 it('reads a day as a whole day in the company time zone', function () {
