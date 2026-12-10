@@ -17,6 +17,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\LogoService;
 use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
+use App\Modules\Platform\Models\Plan;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Http\UploadedFile;
@@ -246,6 +247,15 @@ final class IsolationMap
                 ->for(FiscalYear::factory()->state(['name' => '2092', 'start_date' => '2092-01-01', 'end_date' => '2092-01-31']))
                 ->create(['name' => 'كانون الثاني 2092', 'start_date' => '2092-01-01', 'end_date' => '2092-01-31',
                     'status' => 'locked', 'locked_at' => now(), 'locked_by' => $c->a->id])->id)]),
+            // PK-10: the subscription page takes no id. A pays, so A has an earlier row and an active one; B sees its own trial and no history.
+            'GET /api/v1/subscription' => function (TwoCompanies $c) {
+                Subscriptions::onPlan($c->a, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
+
+                return self::own(fn (TestResponse $r) => $r->json('data.current.status') === 'trial' && $r->json('data.history') === []);
+            },
+            // PK-10: the renewal request names B's company in the email, never A (R08Test also checks no user of A is mailed).
+            'POST /api/v1/subscription/renewal-request' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json() === ['data' => ['sent' => true]],
+                ['plan_id' => Plan::query()->where('code', 'starter')->value('id'), 'billing_cycle' => 'monthly']),
         ];
     }
 

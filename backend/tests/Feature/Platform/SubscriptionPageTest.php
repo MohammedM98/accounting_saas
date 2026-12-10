@@ -12,9 +12,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Subscriptions;
 
@@ -174,4 +176,25 @@ it('an expired company may send it', function () {
         ->assertJsonPath('data.current.trial_days_left', null)->assertJsonPath('data.current.days_left', null);
     call($owner, 'POST', '/api/v1/subscription/renewal-request', request($pro))->assertOk()->assertExactJson(['data' => ['sent' => true]]);
     Mail::assertQueued(RenewalRequested::class, 1);
+});
+
+it('with no contact address it goes to the platform owner, with neither to the log (decision 101)', function () {
+    $owner = company();
+    $pro = Plan::factory()->pro()->create();
+    config(['platform.contact.email' => null]);
+    $log = Log::spy();
+
+    call($owner, 'POST', '/api/v1/subscription/renewal-request', request($pro))->assertOk();
+    Mail::assertNothingQueued();
+    $log->shouldHaveReceived('error')->once()->withArgs(fn (string $m, array $c) => str_contains($m, 'no platform address')
+        && $c['company'] === 'شركة النور للتجارة' && $c['plan'] === 'الاحترافية' && $c['message'] === request($pro)['message']);
+
+    DB::table('users')->insert(['name' => 'مالك المنصة', 'email' => 'boss@platform.test', 'password' => 'x',
+        'is_platform_owner' => true, 'created_at' => now(), 'updated_at' => now()]);
+    call($owner, 'POST', '/api/v1/subscription/renewal-request', request($pro))->assertOk();
+    Mail::assertQueued(RenewalRequested::class, fn (RenewalRequested $m) => $m->hasTo('boss@platform.test'));
+
+    // A mail that fails is logged with the whole request.
+    (new RenewalRequested(1, 'ش', 'س', 's@x.test', null, 'الاحترافية', 'monthly', null))->failed(new RuntimeException('smtp down'));
+    $log->shouldHaveReceived('error')->withArgs(fn (string $m, array $c) => str_contains($m, 'smtp down') && $c['tenant_id'] === 1);
 });
