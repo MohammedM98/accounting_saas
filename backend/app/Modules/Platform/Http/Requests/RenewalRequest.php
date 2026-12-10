@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * The renewal dialog of S5-01: an active plan, or the company's current plan even when switched off (the
- * dialog's default, decision 103), a cycle and an optional message, sent in the email and never stored.
+ * dialog's default, decision 104), a cycle and an optional message, sent in the email and never stored.
  */
 final class RenewalRequest extends FormRequest
 {
