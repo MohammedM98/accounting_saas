@@ -123,7 +123,7 @@ it('R-11 a setting saved again with its keys in another order writes no row', fu
     });
 });
 
-it('R-11 registration writes one created row per row created, 139, with no user, even from a browser signed in to another company', function () {
+it('R-11 registration writes one created row per row created, 140, with no user, even from a browser signed in to another company', function () {
     $other = Tenant::factory()->create();
     $signedIn = asCompany($other, fn () => User::factory()->create());
     $before = lastLogId();
@@ -135,11 +135,17 @@ it('R-11 registration writes one created row per row created, 139, with no user,
                 'password' => 'amal2026pass', 'password_confirmation' => 'amal2026pass']])
         ->assertCreated();
 
-    $logs = logsAfter($before);
+    $all = logsAfter($before);
     $tenantId = (int) DB::table('tenants')->where('name', 'شركة الأمل للتجارة')->value('id');
+    // The trial's platform row (tenant_id NULL, PK-10) besides the company's own rows.
+    $platform = array_values(array_filter($all, fn ($log) => $log['tenant_id'] === null));
+    $logs = array_values(array_filter($all, fn ($log) => $log['tenant_id'] !== null));
     $count = fn (string $table) => count(array_filter($logs, fn ($log) => $log['auditable_type'] === $table));
 
-    expect($logs)->toHaveCount(139)
+    expect($all)->toHaveCount(141)
+        ->and($platform)->toHaveCount(1)
+        ->and($platform[0])->toMatchArray(['event' => 'created', 'auditable_type' => 'subscriptions', 'user_id' => null])
+        ->and($logs)->toHaveCount(140)
         ->and(array_unique(array_column($logs, 'event')))->toBe(['created'])
         ->and(array_unique(array_column($logs, 'tenant_id')))->toBe([$tenantId])
         ->and(array_unique(array_column($logs, 'user_id')))->toBe([null])
@@ -147,8 +153,8 @@ it('R-11 registration writes one created row per row created, 139, with no user,
         ->and(array_unique(array_column($logs, 'user_agent')))->toBe(['Mozilla/5.0 (Windows NT 10.0) Firefox/128.0'])
         ->and(['tenants' => $count('tenants'), 'currencies' => $count('currencies'), 'branches' => $count('branches'),
             'users' => $count('users'), 'roles' => $count('roles'), 'permissions' => $count('permissions'),
-            'tenant_settings' => $count('tenant_settings'), 'accounts' => $count('accounts')])
-        ->toBe(['tenants' => 1, 'currencies' => 3, 'branches' => 1, 'users' => 1, 'roles' => 4, 'permissions' => 74, 'tenant_settings' => 3, 'accounts' => 52])
+            'tenant_settings' => $count('tenant_settings'), 'accounts' => $count('accounts'), 'subscriptions' => $count('subscriptions')])
+        ->toBe(['tenants' => 1, 'currencies' => 3, 'branches' => 1, 'users' => 1, 'roles' => 4, 'permissions' => 74, 'tenant_settings' => 3, 'accounts' => 52, 'subscriptions' => 1])
         ->and(json_encode(array_column($logs, 'new_values')))->not->toContain('password')
         ->and(json_encode(array_column($logs, 'new_values')))->not->toContain('amal2026pass');
 });
@@ -326,14 +332,18 @@ it('R-11 every row of every audited model of PK-01 to PK-03 has its created row 
     // numbering rows come with the first fiscal year (PK-04), and the demo company stores no exchange
     // rate and no fiscal year; its 52 accounts are the seeded chart (PK-04-P3-01), and it has no cost center yet (PK-05). A later package adds its models here.
     expect(array_map('count', $rows))->toBe(['accounts' => 52, 'branches' => 1, 'cost_centers' => 0, 'currencies' => 3, 'document_sequences' => 0, 'exchange_rates' => 0, 'fiscal_years' => 0, 'periods' => 0, 'permissions' => 74,
-        'plans' => 1, 'roles' => 4, 'subscriptions' => 0, 'tenant_settings' => 3, 'tenants' => 1, 'users' => 1]);
+        'plans' => 1, 'roles' => 4, 'subscriptions' => 2, 'tenant_settings' => 3, 'tenants' => 1, 'users' => 1]);
     // The one row written by a migration, not by a model: starter, with no audit row (decision 96).
     expect(DB::table('plans')->pluck('code')->all())->toBe(['starter']);
     $rows['plans'] = [];
     foreach ($rows as $table => $ids) {
-        $logged = DB::table('audit_logs')->where('event', 'created')->where('auditable_type', $table)->orderBy('auditable_id')->pluck('auditable_id')->all();
+        // The company's own rows; a subscription also has its platform row (tenant_id NULL), checked below.
+        $logged = DB::table('audit_logs')->where('event', 'created')->where('auditable_type', $table)->whereNotNull('tenant_id')->orderBy('auditable_id')->pluck('auditable_id')->all();
         expect($logged)->toBe($ids, "{$table}: a row with no created row, or a row logged twice");
     }
+    // The demo company's trial and paid period (PK-10-P3-01), each with one platform created row.
+    expect(DB::table('audit_logs')->where('event', 'created')->where('auditable_type', 'subscriptions')->whereNull('tenant_id')
+        ->orderBy('auditable_id')->pluck('auditable_id')->all())->toBe($rows['subscriptions']);
 });
 
 it('R-11 the rule tests of PK-03 carry their rule code in their names', function () {

@@ -42,6 +42,18 @@ final class AuditLogger
     }
 
     /**
+     * A platform row (tenant_id NULL) about $record, whatever its company: the platform owner's action
+     * on a company, or the hourly job's. Its user is the route's platform owner, else none (PK-10).
+     *
+     * @param  array<string, mixed>|null  $old
+     * @param  array<string, mixed>|null  $new
+     */
+    public function platformEvent(string $event, Model $record, ?array $old, ?array $new): AuditLog
+    {
+        return $this->write(null, $this->routeUser(), $event, $record, $old, $new);
+    }
+
+    /**
      * A security event (login, login_failed, logout, updated with an action) about $user; null for a
      * failed sign-in of an unknown email. The row's user is who acts: the route's signed-in user (the
      * owner resetting another user's two-factor), else $user (a sign-in, on a public route).
