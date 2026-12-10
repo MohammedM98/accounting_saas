@@ -3,6 +3,7 @@
 namespace Tests\Feature\Platform\PlatformDashboard;
 
 use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
 use App\Modules\Platform\Models\Plan;
 use App\Support\TenantContext;
@@ -140,6 +141,12 @@ it('a company owner gets 403', function () {
     $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create());
 
     actingAs($user)->getJson('/api/v1/platform/dashboard')->assertStatus(403)->assertJsonPath('code', 'forbidden');
+
+    // EnsurePlatformOwner answers before the company's checks (here two-factor required; P3-07 adds the platform writes).
+    app(TenantContext::class)->run($tenant->id, fn () => TenantSetting::query()->create(['key' => 'require_two_factor', 'value' => true]));
+    DB::table('subscriptions')->where('tenant_id', $tenant->id)->update(['status' => 'expired']);
+    getJson('/api/v1/platform/dashboard')->assertStatus(403)->assertJsonPath('code', 'forbidden');
+    getJson('/api/v1/users')->assertStatus(403)->assertJsonPath('code', 'two_factor_required'); // the company check still runs on its routes
 });
 
 it('the platform owner gets 403 on a company route', function () {

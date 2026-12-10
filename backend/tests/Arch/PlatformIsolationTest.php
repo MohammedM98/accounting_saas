@@ -43,7 +43,7 @@ function platformLeaks(string $root, array $tables): array
         $path = ltrim(substr((string) $file, strlen(Scan::backend())), '/');
         foreach (PhpToken::tokenize((string) file_get_contents((string) $file)) as $token) {
             if ($token->is([T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])
-                && preg_match('/^\\\\?App\\\\Modules\\\\(Accounting|Trade|Reports)\\\\/', $token->text, $m) === 1) {
+                && preg_match('/^\\\\?App\\\\Modules\\\\(Accounting|Trade|Reports)(\\\\|$)/', $token->text, $m) === 1) {
                 $found[] = "{$path}:{$token->line}  {$m[1]}";
             }
             if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE])) {
@@ -51,7 +51,10 @@ function platformLeaks(string $root, array $tables): array
                 if (preg_match('/App\\\\{1,2}Modules\\\\{1,2}(Accounting|Trade|Reports)\\\\/', $token->text, $m) === 1) {
                     $found[] = "{$path}:{$token->line}  {$m[1]}";
                 }
-                preg_match_all($words, $token->text, $m);
+                // A table named alone (table('x'), from('x'), a join), or inside SQL; not an ordinary word of a message.
+                $text = trim($token->text, '\'"');
+                $sql = preg_match('/\b(select|from|join|into|update|delete|where)\b/i', $text) === 1;
+                preg_match_all($words, $sql || in_array($text, $tables, true) ? $text : '', $m);
                 foreach ($m[1] as $table) {
                     $found[] = "{$path}:{$token->line}  table {$table}";
                 }
@@ -70,10 +73,23 @@ it('the platform module imports nothing of Accounting or Trade', function () {
     expect($tables)->toContain('accounts', 'journal_entries', 'journal_lines', 'currencies', 'periods')
         ->and(platformLeaks(Scan::fixture('platform'), $tables))->toBe([
             "{$fixture}:5  Accounting",
-            "{$fixture}:7  Trade",
-            "{$fixture}:17  table journal_lines",
-            "{$fixture}:19  Reports",
-            "{$fixture}:21  table accounts",
+            "{$fixture}:6  Accounting",
+            "{$fixture}:8  Trade",
+            "{$fixture}:18  table journal_lines",
+            "{$fixture}:20  Reports",
+            "{$fixture}:25  table accounts",
         ])
         ->and(platformLeaks(Scan::backend().'/app/Modules/Platform', $tables))->toBe([]);
+
+    // A grouped import and a module imported by itself, which Pint would rewrite in the fixture.
+    $folder = sys_get_temp_dir().'/platform-isolation-'.getmypid();
+    @mkdir($folder);
+    file_put_contents("{$folder}/Grouped.php", "<?php\nuse App\\Modules\\Accounting\\{Models\\JournalEntry};\nuse App\\Modules\\Trade;\n");
+    try {
+        expect(array_map(fn (string $line) => substr($line, strrpos($line, '  ') + 2), platformLeaks($folder, $tables)))
+            ->toBe(['Accounting', 'Trade']);
+    } finally {
+        unlink("{$folder}/Grouped.php");
+        rmdir($folder);
+    }
 });

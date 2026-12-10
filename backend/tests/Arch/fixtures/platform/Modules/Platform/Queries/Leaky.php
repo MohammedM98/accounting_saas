@@ -3,6 +3,7 @@
 namespace App\Modules\Platform\Queries;
 
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Models\Period;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Trade\Models\Invoice;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,9 @@ final class Leaky
         $tenants = Tenant::query()->count(); // a platform table: not a finding
         $report = app('App\\Modules\\Reports\\Services\\TrialBalance');
 
-        return [$count, $invoices, $lines, $tenants, $report, 'accounts'];
+        $periods = Period::query()->count() + Period::query()->count();
+        $message = 'paid periods and accounts overlap'; // a word of a message: not a finding
+
+        return [$count, $invoices, $lines, $tenants, $report, $periods, $message, 'accounts'];
     }
 }
