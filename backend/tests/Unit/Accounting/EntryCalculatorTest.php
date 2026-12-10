@@ -29,6 +29,7 @@ function line(int $currency, ?string $rate, string $debit = '0', string $credit 
     return ['currency_id' => $currency, 'exchange_rate' => $rate, 'debit' => $debit, 'credit' => $credit];
 }
 
+/** @param  list<array{currency_id: int, exchange_rate: string|null, debit: string, credit: string}>  $lines */
 function calc(array $lines, ?Currency $base = null): EntryTotals
 {
     return (new EntryCalculator)->calculate($lines, $base ?? currency(ILS, 'ILS', 2), ROUNDING);
@@ -130,7 +131,7 @@ it('the difference is before the rounding line and balanced after it', function 
 
 // One target per expectation: Pest's array form of expect() let a violation through.
 foreach ([EntryCalculator::class, EntryTotals::class] as $class) {
-    arch(class_basename($class).' makes no database call')
-        ->expect($class)
-        ->not->toUse(['Illuminate\\Database', 'Illuminate\\Support\\Facades\\DB', 'Illuminate\\Support\\Facades\\Schema']);
+    it(class_basename($class).' makes no database call', function () use ($class) {
+        expect($class)->not->toUse(['Illuminate\\Database', 'Illuminate\\Support\\Facades\\DB', 'Illuminate\\Support\\Facades\\Schema']);
+    });
 }

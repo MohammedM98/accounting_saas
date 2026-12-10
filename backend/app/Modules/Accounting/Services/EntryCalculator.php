@@ -27,9 +27,9 @@ final class EntryCalculator
         $out = [];
 
         foreach ($lines as $line) {
-            $isBase = (int) $line['currency_id'] === $base->id;
+            $isBase = $line['currency_id'] === $base->id;
             $foreign = $foreign || ! $isBase;
-            $rate = $isBase ? Currency::BASE_RATE : (string) $line['exchange_rate'];
+            $rate = $isBase ? Currency::BASE_RATE : (string) ($line['exchange_rate'] ?? '');
             $debit = Money::mul(self::side($line['debit'] ?? null), $rate, $places);
             $credit = Money::mul(self::side($line['credit'] ?? null), $rate, $places);
             $totalDebit = Money::add($totalDebit, $debit);
