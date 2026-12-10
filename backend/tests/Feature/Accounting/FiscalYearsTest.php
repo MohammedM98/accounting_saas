@@ -3,9 +3,14 @@
 namespace Tests\Feature\Accounting\FiscalYears;
 
 use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Services\FiscalYearService;
+use App\Modules\Accounting\Services\PeriodLockService;
+use App\Modules\Accounting\Services\PostingService;
 use App\Modules\Core\Models\AuditLog;
+use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
@@ -27,6 +32,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Books;
 use Tests\Support\StarterPlan;
 
 use function Pest\Laravel\actingAs;
@@ -467,4 +473,174 @@ it('another company\'s year answers 404 and never shows', function () {
     createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated(); // their year is no overlap here
 
     expect(inCo($other, fn () => FiscalYear::query()->count()))->toBe(1);
+});
+
+// PK-05-P3-11: closing a fiscal year (V-07), GET …/close-preview and POST …/close on periods.lock.
+
+/**
+ * Posts a manual entry of $owner's company dated $date through PostingService, signed in as its owner.
+ *
+ * @param  list<array{0: string, 1: string, 2?: string}>  $lines  account code, debit, credit (ILS)
+ */
+function booked(User $owner, string $date, array $lines): JournalEntry
+{
+    return inCo($owner, function () use ($owner, $date, $lines): JournalEntry {
+        Auth::setUser($owner);
+        $posting = app(PostingService::class);
+
+        return $posting->post($posting->saveDraft(['entry_date' => $date, 'branch_id' => Branch::query()->value('id'),
+            'description' => 'قيد يدوي', 'reference' => null], array_map(fn (array $l) => Books::line(...$l), $lines)));
+    });
+}
+
+/** Locks periods 1 to $through of the year $name, in order, as $owner. */
+function lockYear(User $owner, string $name, int $through = 12): void
+{
+    inCo($owner, function () use ($owner, $name, $through): void {
+        foreach (Period::query()->where('fiscal_year_id', year($owner, $name)->id)->where('number', '<=', $through)->orderBy('number')->get() as $period) {
+            app(PeriodLockService::class)->lock($period, $owner);
+        }
+    });
+}
+
+/** @return list<array{string, string, string, int|null}> account code, base debit, base credit, cost center of the entry's lines */
+function closingLines(User $owner, int $entryId): array
+{
+    return inCo($owner, fn () => JournalLine::query()->where('journal_entry_id', $entryId)->orderBy('line_no')->with('account:id,code')->get()
+        ->map(fn (JournalLine $l) => [$l->account->code, $l->base_debit, $l->base_credit, $l->cost_center_id])->all());
+}
+
+/** @return array{int, int, int} journal entries, audit rows, the JV series' next number of 2026 */
+function written(User $owner): array
+{
+    return inCo($owner, fn () => [JournalEntry::query()->count(), AuditLog::query()->count(),
+        (int) DocumentSequence::query()->where('document_type', 'journal_entry')->where('series', '2026')->value('next_number')]);
+}
+
+it('V-07 closes only a fully locked, balanced year', function () {
+    // Given all twelve periods of 2026 are locked and the year's booked lines leave 4101 with 10,000.00 credit, 5201 with
+    // 2,500.00 debit and 5202 with 3,000.00 debit, when the year is closed, then the closing entry dated 31/12/2026 debits
+    // 4101 10,000.00 and credits 5201 2,500.00, 5202 3,000.00 and 3103 4,500.00, the year is closed with closing_entry_id,
+    // and a second close is refused with year_close_blocked; given one open period, then the close is refused with year_close_blocked.
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    booked($owner, '2026-03-10', [['1101', '10000.00'], ['4101', '0', '10000.00']]);
+    booked($owner, '2026-04-10', [['5201', '2500.00'], ['1101', '0', '2500.00']]);
+    booked($owner, '2026-05-10', [['5202', '3000.00'], ['1101', '0', '3000.00']]);
+
+    lockYear($owner, '2026', 11);
+    $before = written($owner);
+    send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertStatus(409)->assertJsonPath('code', 'year_close_blocked');
+    expect(written($owner))->toBe($before)->and(year($owner, '2026')->status->value)->toBe('open');
+
+    lockYear($owner, '2026');
+    $response = send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk()
+        ->assertJsonPath('data.status', 'closed')->assertJsonPath('data.closed_by.id', $owner->id)
+        ->assertJsonPath('data.closing_entry.number', 'JV-2026-00004');
+    $entryId = $response->json('data.closing_entry.id');
+
+    $entry = inCo($owner, fn () => JournalEntry::query()->findOrFail($entryId));
+    expect([$entry->entry_date->toDateString(), $entry->type->value, $entry->status->value, $entry->branch_id, $entry->source_type, $entry->source_id,
+        $entry->period_id, $entry->total_debit, $entry->total_credit])
+        ->toBe(['2026-12-31', 'closing', 'posted', null, 'fiscal_years', $id,
+            inCo($owner, fn () => Period::query()->where('fiscal_year_id', $id)->where('number', 12)->value('id')), '10000.0000', '10000.0000'])
+        ->and(closingLines($owner, $entryId))->toBe([['4101', '10000.0000', '0.0000', null], ['5201', '0.0000', '2500.0000', null],
+            ['5202', '0.0000', '3000.0000', null], ['3103', '0.0000', '4500.0000', null]]);
+
+    $closed = year($owner, '2026');
+    expect([$closed->status->value, $closed->closed_by, $closed->closing_entry_id])->toBe(['closed', $owner->id, $entryId])
+        ->and($closed->closed_at)->not->toBeNull();
+    // Revenue and expense are zero for the year; retained earnings took the profit.
+    $balances = inCo($owner, fn () => JournalLine::query()->join('accounts', 'accounts.id', '=', 'journal_lines.account_id')
+        ->join('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
+        ->where('journal_entries.fiscal_year_id', $id)->whereIn('accounts.type', ['revenue', 'expense'])
+        ->selectRaw('SUM(journal_lines.base_debit) - SUM(journal_lines.base_credit) AS net')->value('net'));
+    expect($balances)->toBe('0.0000')
+        ->and(inCo($owner, fn () => AuditLog::query()->where('event', 'closed')->where('auditable_type', 'fiscal_years')->where('auditable_id', $id)->count()))->toBe(1)
+        ->and(inCo($owner, fn () => AuditLog::query()->where('event', 'posted')->where('auditable_id', $entryId)->count()))->toBe(1);
+    send($owner, 'GET', '/api/v1/fiscal-years')->assertJsonPath('data.0.closing_entry', ['id' => $entryId, 'number' => 'JV-2026-00004']);
+
+    $before = written($owner);
+    send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertStatus(409)->assertJsonPath('code', 'year_close_blocked');
+    expect(written($owner))->toBe($before);
+});
+
+it('the preview names the open periods and writes nothing', function () {
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    booked($owner, '2026-03-10', [['1101', '10000.00'], ['4101', '0', '10000.00']]);
+    booked($owner, '2026-04-10', [['5201', '2500.00'], ['1101', '0', '2500.00']]);
+    lockYear($owner, '2026', 10);
+
+    $before = written($owner);
+    send($owner, 'GET', "/api/v1/fiscal-years/{$id}/close-preview")->assertOk()->assertExactJson(['data' => [
+        'all_periods_locked' => false, 'open_periods' => ['تشرين الثاني 2026', 'كانون الأول 2026'], 'earlier_open_year' => null,
+        'trial_balance_difference' => '0.0000', 'net_result' => '7500.0000', 'lines_count' => 3, 'can_close' => false]]);
+    expect(written($owner))->toBe($before);
+
+    lockYear($owner, '2026');
+    send($owner, 'GET', "/api/v1/fiscal-years/{$id}/close-preview")->assertOk()
+        ->assertJsonPath('data.all_periods_locked', true)->assertJsonPath('data.open_periods', [])->assertJsonPath('data.can_close', true);
+    expect(written($owner))->toBe($before)->and(year($owner, '2026')->status->value)->toBe('open');
+});
+
+it('a year whose revenue and expense net to zero closes with no entry', function () {
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    booked($owner, '2026-02-10', [['1101', '800.00'], ['3101', '0', '800.00']]);
+    $sale = booked($owner, '2026-03-10', [['1101', '500.00'], ['4101', '0', '500.00']]);
+    inCo($owner, function () use ($owner, $sale) {
+        Auth::setUser($owner);
+        app(PostingService::class)->reverse($sale, '2026-03-20', 'عكس');
+    });
+    lockYear($owner, '2026');
+
+    send($owner, 'GET', "/api/v1/fiscal-years/{$id}/close-preview")->assertOk()
+        ->assertJsonPath('data.net_result', '0.0000')->assertJsonPath('data.lines_count', 0)->assertJsonPath('data.can_close', true);
+    $before = written($owner);
+    send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk()
+        ->assertJsonPath('data.status', 'closed')->assertJsonPath('data.closing_entry', null);
+
+    expect(year($owner, '2026')->closing_entry_id)->toBeNull()
+        ->and([written($owner)[0], written($owner)[2]])->toBe([$before[0], $before[2]]); // no entry, no number
+});
+
+it('the closing entry has no branch', function () {
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    $sale = booked($owner, '2026-03-10', [['1101', '1000.00'], ['4101', '0', '1000.00']]);
+    expect($sale->branch_id)->not->toBeNull();
+    lockYear($owner, '2026');
+
+    $entryId = send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk()->json('data.closing_entry.id');
+
+    expect(inCo($owner, fn () => JournalEntry::query()->findOrFail($entryId)->branch_id))->toBeNull()
+        ->and(closingLines($owner, $entryId))->toBe([['4101', '1000.0000', '0.0000', null], ['3103', '0.0000', '1000.0000', null]]);
+});
+
+it('a closed year\'s periods cannot be unlocked', function () {
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    lockYear($owner, '2026');
+    send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk();
+
+    $december = inCo($owner, fn () => Period::query()->where('fiscal_year_id', $id)->where('number', 12)->value('id'));
+    send($owner, 'POST', "/api/v1/periods/{$december}/unlock")->assertStatus(409)->assertJsonPath('code', 'period_lock_order');
+    expect(periodsOf($owner, '2026')[11][4])->toBe('locked');
+});
+
+it('an earlier open year blocks the close', function () {
+    $owner = company();
+    $earlier = createYear($owner, '2025', '2025-01-01', '2025-12-31')->assertCreated()->json('data.id');
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    lockYear($owner, '2026');
+
+    send($owner, 'GET', "/api/v1/fiscal-years/{$id}/close-preview")->assertOk()->assertJsonPath('data.all_periods_locked', true)
+        ->assertJsonPath('data.earlier_open_year', ['id' => $earlier, 'name' => '2025'])->assertJsonPath('data.can_close', false);
+    send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertStatus(409)->assertJsonPath('code', 'year_close_blocked');
+    expect(year($owner, '2026')->status->value)->toBe('open');
+
+    lockYear($owner, '2025');
+    send($owner, 'POST', "/api/v1/fiscal-years/{$earlier}/close")->assertOk();
+    send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk()->assertJsonPath('data.status', 'closed');
 });
