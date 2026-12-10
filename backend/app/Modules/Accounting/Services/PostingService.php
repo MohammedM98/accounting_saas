@@ -97,23 +97,25 @@ final class PostingService
             $entry = self::lockDraft($draft);
             [$year, $period] = self::yearAndPeriod($entry->entry_date, lockPeriod: true);
             $lines = $entry->lines()->get();
-            $rows = $lines->map(fn (JournalLine $l) => ['account_id' => $l->account_id, 'cost_center_id' => $l->cost_center_id,
-                'currency_id' => $l->currency_id, 'exchange_rate' => $l->exchange_rate, 'debit' => $l->debit, 'credit' => $l->credit])->all();
-            $totals = $this->balance(['branch_id' => $entry->branch_id], $rows, $entry->type);
+            $rows = $lines->map->only(['account_id', 'cost_center_id', 'currency_id', 'exchange_rate', 'debit', 'credit'])->all();
+            $base = self::baseCurrency();
+            $head = ['entry_date' => $entry->entry_date->format('Y-m-d'), 'branch_id' => $entry->branch_id,
+                'description' => $entry->description, 'reference' => $entry->reference];
+            $totals = $this->balance($head, $rows, $entry->type, $base);
 
             // R-06: the base amounts are written here, once.
             foreach ($lines->values() as $n => $line) {
                 $line->forceFill($totals->lines[$n])->save();
             }
 
-            return $this->book($entry, $year, $period, $totals);
+            return $this->book($entry, $year, $period, $totals, $base);
         });
     }
 
-    /** Posts a document's or the import's entry at once, never a manual or closing one; the same checks as post. */
+    /** Posts a document's or the import's entry at once, never a manual, closing or reversing one; the same checks as post. */
     public function postNew(EntryData $data): JournalEntry
     {
-        if (in_array($data->type, [JournalEntryType::Manual, JournalEntryType::Closing], true)) {
+        if (in_array($data->type, [JournalEntryType::Manual, JournalEntryType::Closing, JournalEntryType::Reversal], true)) {
             throw new LogicException("postNew posts a document's or the import's entry, never a {$data->type->value} one.");
         }
 
@@ -210,13 +212,13 @@ final class PostingService
      * @param  array<string, mixed>  $head
      * @param  array<int, array<string, mixed>>  $lines
      */
-    private function balance(array $head, array $lines, JournalEntryType $type): EntryTotals
+    private function balance(array $head, array $lines, JournalEntryType $type, Currency $base): EntryTotals
     {
         $this->lineRules->check($head, $lines, $type, atPosting: true);
         if (count($lines) < 2) {
             throw new ApiException('entry_too_few_lines', 422, ['lines' => [__('errors.entry_too_few_lines', [], 'ar')]]);
         }
-        $totals = $this->preview($lines);
+        $totals = $this->calculator->calculate(array_values($lines), $base, self::roundingAccountId());
         if (! $totals->balanced) {
             throw new ApiException('entry_unbalanced', 422, ['lines' => [__('errors.entry_unbalanced', [], 'ar')]]);
         }
@@ -235,30 +237,31 @@ final class PostingService
     {
         [$year, $period] = self::yearAndPeriod($head['entry_date'], lockPeriod: true, lockedPasses: $closing);
         $lines = array_values($lines);
-        $totals = $this->balance($head, $lines, $type);
+        $base = self::baseCurrency();
+        $totals = $this->balance($head, $lines, $type, $base);
 
         $entry = new JournalEntry;
+        // shortcut: source_type is the source's table, the name database.md gives; getMorphClass() once a morph map exists.
         $entry->forceFill([...$head, 'type' => $type, 'source_type' => $source?->getTable(), 'source_id' => $source?->getKey(),
             'created_by' => self::userId()])->save();
-        $base = self::baseCurrency();
         foreach ($lines as $n => $line) {
             self::writeLine($entry, $n + 1, $line, $base, $totals->lines[$n]);
         }
 
-        return $this->book($entry, $year, $period, $totals);
+        return $this->book($entry, $year, $period, $totals, $base);
     }
 
     /**
      * The end of every post: the rounding line in the base currency at rate 1 (R-01), the number (R-07),
      * the totals, who and when, and status posted, saved once so the audit row is 'posted'.
      */
-    private function book(JournalEntry $entry, FiscalYear $year, Period $period, EntryTotals $totals): JournalEntry
+    private function book(JournalEntry $entry, FiscalYear $year, Period $period, EntryTotals $totals, Currency $base): JournalEntry
     {
         [$debit, $credit] = [$totals->totalDebit, $totals->totalCredit];
         if (($rounding = $totals->roundingLine) !== null) {
-            $base = self::baseCurrency();
             $amounts = ['base_debit' => $rounding['base_debit'], 'base_credit' => $rounding['base_credit']];
-            self::writeLine($entry, count($totals->lines) + 1, ['account_id' => $rounding['account_id'], 'currency_id' => $base->id,
+            $lineCount = count($totals->lines);
+            self::writeLine($entry, $lineCount + 1, ['account_id' => $rounding['account_id'], 'currency_id' => $base->id,
                 'debit' => $rounding['base_debit'], 'credit' => $rounding['base_credit']], $base, $amounts);
             [$debit, $credit] = [Money::add($debit, $rounding['base_debit']), Money::add($credit, $rounding['base_credit'])];
         }

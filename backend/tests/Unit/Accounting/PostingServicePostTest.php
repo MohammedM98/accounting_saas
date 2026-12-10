@@ -203,6 +203,13 @@ it('sets fiscal_year_id, period_id, number, totals, posted_by and posted_at', fu
         ->and(array_search('fiscal_years', $tables, true))->toBeGreaterThan(1) // after the draft, the second lock
         ->and(collect($locks)->first(fn (string $sql) => str_contains($sql, 'from `periods`')))->toEndWith('for update')
         ->and(collect($locks)->first(fn (string $sql) => str_contains($sql, 'from `fiscal_years`')))->toEndWith('lock in share mode');
+
+    // postNew has no draft: the company, then the year, the period and the sequence.
+    $locks = Locks::during(fn () => Books::posting()->postNew(opening([Books::line('1101', '5.00'), Books::line('3101', '0', '5.00')])));
+    $tables = array_map(fn (string $sql) => preg_match('/from `(\w+)`/', $sql, $m) === 1 ? $m[1] : '', $locks);
+    expect($locks[0] ?? '')->toStartWith('select `id` from `tenants`')->toEndWith('lock in share mode')
+        ->and(array_values(array_unique(array_filter($tables, fn (string $t) => $t !== 'journal_entries'))))
+        ->toBe(['tenants', 'fiscal_years', 'periods', 'document_sequences']);
 });
 
 it('R-01 refuses one line and any difference of base-currency lines', function () {
@@ -261,7 +268,11 @@ it('R-03 postClosing passes the locked last period and postNew refuses type clos
         ->and([$entry->source_type, $entry->source_id])->toBe(['fiscal_years', $year->id])
         ->and($entry->number)->toBe('JV-2026-00001');
 
-    foreach ([JournalEntryType::Closing, JournalEntryType::Manual] as $type) {
+    // The locked period passes, a closed year does not.
+    $year->forceFill(['status' => FiscalYearStatus::Closed, 'closed_at' => now(), 'closed_by' => owner()->id])->save();
+    Books::refused(fn () => Books::posting()->postClosing($year, $lines), 'year_closed', 'entry_date', 409);
+
+    foreach ([JournalEntryType::Closing, JournalEntryType::Manual, JournalEntryType::Reversal] as $type) {
         expect(fn () => Books::posting()->postNew(opening($lines, '2026-12-31', $type)))->toThrow(LogicException::class);
     }
     expect(JournalEntry::count())->toBe(1)->and(JournalWriteGuard::isOpen())->toBeFalse();
@@ -344,4 +355,19 @@ it('R-07 a refused post gives no number and does not move next_number', function
         ->and(AuditLog::query()->where('event', 'posted')->count())->toBe(0)
         ->and(JournalWriteGuard::isOpen())->toBeFalse()
         ->and($unbalanced->refresh()->number)->toBeNull();
+});
+
+it('post runs config/posting_checks.php with the draft\'s head and refuses on its answer', function () {
+    $seen = [];
+    app()->instance('test.posting_check', function (array $head, array $lines, JournalEntryType $type) use (&$seen): array {
+        $seen = $head;
+
+        return [$type->value, count($lines)] === ['manual', 2] ? ['lines.0.account_id' => 'validation_failed'] : [];
+    });
+    config(['posting_checks' => ['test.posting_check']]);
+    $draft = Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')], ['reference' => 'R-9']);
+
+    Books::refused(fn () => Books::posting()->post($draft), 'validation_failed', 'lines.0.account_id');
+    expect($seen)->toMatchArray(['entry_date' => '2026-03-10', 'description' => 'قيد يدوي', 'reference' => 'R-9'])
+        ->and($seen['branch_id'] ?? null)->not->toBeNull();
 });
