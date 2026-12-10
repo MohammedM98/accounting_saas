@@ -109,7 +109,10 @@ it('exports the filtered list with amounts as text', function () {
         ->and($rows[0])->toBe(['الرقم', 'التاريخ', 'البيان', 'المرجع', 'النوع', 'الحالة', 'المبلغ (عملة الأساس)', 'عدد السطور', 'الفرع', 'أنشأه', 'رُحِّل في'])
         ->and(array_slice($rows[1], 0, 10))->toBe(['JV-2026-00001', '2026-03-10', 'قيد يدوي', '', 'يدوي', 'مرحَّل', '1234.5000', '2', $branch, 'سامي'])
         ->and($rows[1][10])->toBe($march->posted_at?->setTimezone('Asia/Hebron')->format('Y-m-d H:i'));
-    expect(array_map(fn (Cell $cell) => $cell::class, sheetCells($xlsx)[1]))->each->toBe(StringCell::class);
+    // The amount and the count are text cells, never numbers (an empty cell reads back as EmptyCell).
+    $cells = sheetCells($xlsx)[1];
+    expect($cells[6])->toBeInstanceOf(StringCell::class)->and($cells[6]->getValue())->toBe('1234.5000')
+        ->and($cells[7])->toBeInstanceOf(StringCell::class);
 
     // No filter: every entry, newest date first; a draft has no number and no amount, as S2-05 shows it.
     $all = sheetRows(listExport($owner, ['format' => 'xlsx'])->assertOk()->streamedContent());

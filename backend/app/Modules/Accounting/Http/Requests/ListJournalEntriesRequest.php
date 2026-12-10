@@ -15,9 +15,9 @@ use Illuminate\Validation\Rule;
  * The list parameters of S2-05 (GET /api/v1/journal-entries): newest date first by default, 25 a
  * page. The account and branch filters are the company's rows by id, so another company's id is
  * validation_failed on its field (gate G3); an empty filter is no filter. filter[partner_id] comes with
- * the partners (PK-06).
+ * the partners (PK-06). ExportJournalEntriesRequest extends it with the format.
  */
-final class ListJournalEntriesRequest extends FormRequest
+class ListJournalEntriesRequest extends FormRequest
 {
     /** Before the rules, which need the company: the platform owner gets 403, not the 500 of MissingTenant. */
     public function authorize(): bool

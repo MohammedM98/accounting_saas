@@ -6,8 +6,10 @@ use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalLine;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The journal entries of S2-05 (GET /api/v1/journal-entries) in the current company: one page with
@@ -20,11 +22,39 @@ final class JournalEntryList
     /** The sortable columns of the contract, each also descending with '-'. */
     public const SORTS = ['entry_date', 'number', 'total_debit', 'posted_at'];
 
+    /** The most rows one Excel file holds (screens S2, point 9). */
+    public const MAX_EXPORT = 10000;
+
     /**
      * @param  array{sort: string, page: int, per_page: int, search?: ?string, status?: ?string, type?: ?string, branch_id?: ?int, account_id?: ?int, date_from?: ?string, date_to?: ?string}  $filters
      * @return LengthAwarePaginator<int, JournalEntry> each row with branch_name, creator_name and lines_count
      */
     public function page(array $filters): LengthAwarePaginator
+    {
+        return $this->query($filters)->paginate($filters['per_page'], ['*'], 'page', $filters['page']);
+    }
+
+    /**
+     * Every row of the filters in the list's order, for the Excel file of S2-05; more than MAX_EXPORT
+     * rows is refused with validation_failed on filter, counted before a row is read (screens S2, point 9).
+     *
+     * @param  array{sort: string, search?: ?string, status?: ?string, type?: ?string, branch_id?: ?int, account_id?: ?int, date_from?: ?string, date_to?: ?string}  $filters
+     * @return Collection<int, JournalEntry> each row with branch_name, creator_name and lines_count
+     */
+    public function export(array $filters): Collection
+    {
+        if ($this->query($filters)->count() > self::MAX_EXPORT) {
+            throw ValidationException::withMessages(['filter' => __('export.journal_entries.too_many', ['max' => number_format(self::MAX_EXPORT)], 'ar')]);
+        }
+
+        return $this->query($filters)->get();
+    }
+
+    /**
+     * @param  array{sort: string, search?: ?string, status?: ?string, type?: ?string, branch_id?: ?int, account_id?: ?int, date_from?: ?string, date_to?: ?string}  $filters
+     * @return Builder<JournalEntry>
+     */
+    private function query(array $filters): Builder
     {
         $direction = str_starts_with($filters['sort'], '-') ? 'desc' : 'asc';
         $search = isset($filters['search']) ? '%'.addcslashes($filters['search'], '\\%_').'%' : null;
@@ -47,8 +77,7 @@ final class JournalEntryList
                 ->orWhere('journal_entries.description', 'like', $like)->orWhere('journal_entries.reference', 'like', $like)))
             ->orderBy('journal_entries.'.ltrim($filters['sort'], '-'), $direction)
             ->orderBy('journal_entries.number', $direction)
-            ->orderBy('journal_entries.id', $direction)
-            ->paginate($filters['per_page'], ['*'], 'page', $filters['page']);
+            ->orderBy('journal_entries.id', $direction);
     }
 
     /** The base currency's code, the list's meta.currency_code. */
