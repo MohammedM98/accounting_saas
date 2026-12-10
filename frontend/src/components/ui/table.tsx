@@ -9,8 +9,9 @@ const Table = React.forwardRef<
   HTMLTableElement,
   React.TableHTMLAttributes<HTMLTableElement>
 >(({ className, ...rest }, forwardedRef) => {
+  // relative: the scroll box holds its hidden labels (sr-only), so a wide table never scrolls the page.
   return (
-    <div className={cn('w-full overflow-x-auto', className)}>
+    <div className={cn('relative w-full overflow-x-auto', className)}>
       <table ref={forwardedRef} className='w-full' {...rest} />
     </div>
   );
