@@ -22,6 +22,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
@@ -217,6 +218,14 @@ it('V-12 refuses a date outside every year', function () {
     refused(fn () => service()->saveDraft(head(['entry_date' => '2027-01-01']), [line('1101', '100.00')]), 'date_outside_fiscal_year', 'entry_date');
 });
 
+it('V-12 refuses a draft in a closed year with year_closed', function () {
+    // Closed through the row alone: the check reads the year, not only its period.
+    $year = FiscalYear::query()->firstOrFail();
+    $year->forceFill(['status' => 'closed'])->save();
+
+    refused(fn () => service()->saveDraft(head(['entry_date' => '2026-12-20']), [line('1101', '100.00')]), 'year_closed', 'entry_date', 409);
+});
+
 it('V-04 refuses a switched-off account', function () {
     $account = acc('5206');
     $account->is_active = false;
@@ -291,7 +300,9 @@ it('refuses USD 10.125 with invalid_amount and saves JOD 10.125 (decision 95)', 
     refused(fn () => service()->saveDraft(head(), [line('1101', '1e3')]), 'invalid_amount', 'lines.0.debit');
 
     expect(service()->saveDraft(head(), [line('1101', '10.125', '0', $jod)])->lines()->value('debit'))->toBe('10.1250')
-        ->and(service()->saveDraft(head(), [line('1101', '10.12', '0', $usd)])->lines()->value('debit'))->toBe('10.1200');
+        ->and(service()->saveDraft(head(), [line('1101', '10.12', '0', $usd)])->lines()->value('debit'))->toBe('10.1200')
+        // Trailing zeros are no decimal places: 10.120 is 10.12 (decision 102).
+        ->and(service()->saveDraft(head(), [line('1101', '10.120', '0', $usd)])->lines()->value('debit'))->toBe('10.1200');
 });
 
 it('refuses a switched-off currency or branch and a 501st line', function () {
@@ -335,4 +346,14 @@ it('a draft saved while it is posted answers entry_not_draft', function () {
     refused(fn () => service()->deleteDraft($stale), 'entry_not_draft', null, 409);
     expect(JournalEntry::query()->findOrFail($stale->id)->description)->toBe('قيد يدوي')
         ->and(JournalLine::query()->where('journal_entry_id', $stale->id)->pluck('debit')->all())->toBe(['100.0000', '0.0000']);
+});
+
+it('saving or deleting a draft that is gone answers not found', function () {
+    $draft = service()->saveDraft(head(), [line('1101', '100.00')]);
+    service()->deleteDraft($draft);
+
+    expect(fn () => service()->saveDraft(head(), [line('1101', '50.00')], $draft))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => service()->deleteDraft($draft))->toThrow(ModelNotFoundException::class)
+        ->and(JournalEntry::count())->toBe(0)
+        ->and(JournalWriteGuard::isOpen())->toBeFalse();
 });

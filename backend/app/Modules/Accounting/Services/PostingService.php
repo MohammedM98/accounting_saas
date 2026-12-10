@@ -2,10 +2,12 @@
 
 namespace App\Modules\Accounting\Services;
 
+use App\Modules\Accounting\Enums\FiscalYearStatus;
 use App\Modules\Accounting\Enums\JournalEntryStatus;
 use App\Modules\Accounting\Enums\JournalEntryType;
 use App\Modules\Accounting\Enums\PeriodStatus;
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Models\Period;
@@ -13,6 +15,7 @@ use App\Modules\Accounting\Posting\LineRules;
 use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\User;
 use App\Support\Exceptions\ApiException;
+use DateTimeInterface;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -63,7 +66,7 @@ final class PostingService
                 ])->save();
             }
 
-            return $entry->unsetRelation('lines');
+            return $entry;
         });
     }
 
@@ -88,23 +91,36 @@ final class PostingService
         return DB::transaction(fn () => JournalWriteGuard::run($write));
     }
 
-    /** The draft's row read again under its lock (decision 94): another request may have posted it since. */
+    /**
+     * The draft's row read again under its lock (decision 94): another request may have posted it since
+     * (entry_not_draft) or deleted it (not found, as a draft of another company is).
+     */
     private static function lockDraft(JournalEntry $draft): JournalEntry
     {
-        $entry = JournalEntry::query()->whereKey($draft->getKey())->lockForUpdate()->first();
-        if ($entry === null || $entry->status !== JournalEntryStatus::Draft) {
+        $entry = JournalEntry::query()->whereKey($draft->getKey())->lockForUpdate()->firstOrFail();
+        if ($entry->status !== JournalEntryStatus::Draft) {
             throw new ApiException('entry_not_draft', 409);
         }
 
         return $entry;
     }
 
-    /** V-12 and R-03 for a draft (rules section 7, point 14): a period of the company holds the date, and it is open. */
+    /**
+     * V-12 and R-03 for a draft (rules section 7, point 14): a year of the company holds the date and is
+     * open, and so is the date's period. Both are read FOR SHARE after the draft (decision 94), so a
+     * lock or a close of them waits for this save, and this save sees one committed before it.
+     */
     private static function assertDraftDate(mixed $date): void
     {
-        $period = is_string($date) ? Period::query()->where('start_date', '<=', $date)->where('end_date', '>=', $date)->first() : null;
-        if ($period === null) {
+        $date = $date instanceof DateTimeInterface ? $date->format('Y-m-d') : $date;
+        $year = is_string($date) ? FiscalYear::query()->where('start_date', '<=', $date)->where('end_date', '>=', $date)->sharedLock()->first() : null;
+        $period = $year === null ? null : Period::query()->where('fiscal_year_id', $year->id)
+            ->where('start_date', '<=', $date)->where('end_date', '>=', $date)->sharedLock()->first();
+        if ($year === null || $period === null) {
             throw new ApiException('date_outside_fiscal_year', 422, ['entry_date' => [__('errors.date_outside_fiscal_year', [], 'ar')]]);
+        }
+        if ($year->status !== FiscalYearStatus::Open) {
+            throw new ApiException('year_closed', 409, ['entry_date' => [__('errors.year_closed', [], 'ar')]]);
         }
         if ($period->status !== PeriodStatus::Open) {
             throw new ApiException('period_locked', 409, ['entry_date' => [__('errors.period_locked', [], 'ar')]]);

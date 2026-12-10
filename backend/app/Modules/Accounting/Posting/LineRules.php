@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\JournalEntryType;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Queries\AccountTree;
 use App\Modules\Core\Models\Branch;
 use App\Support\Exceptions\ApiException;
 use App\Support\Money;
@@ -25,9 +26,6 @@ final class LineRules
 {
     public const MAX_LINES = 500;
 
-    /** Conventions C7: only vouchers and cheque events move these. */
-    public const CHEQUE_ACCOUNTS = ['notes_receivable', 'cheques_under_collection', 'notes_payable'];
-
     /**
      * Throws ApiException (422) naming every refused field; at posting, also runs config/posting_checks.php.
      *
@@ -37,6 +35,7 @@ final class LineRules
     public function check(array $head, array $lines, JournalEntryType $type, bool $atPosting = false): void
     {
         $errors = [];
+        $lines = array_values($lines); // errors name lines by position, here and in posting_checks
         if (($head['branch_id'] ?? null) !== null && ! Branch::query()->whereKey(self::id($head['branch_id']))->where('is_active', true)->exists()) {
             $errors['branch_id'] = 'validation_failed';
         }
@@ -50,7 +49,7 @@ final class LineRules
         $currencies = self::byId(Currency::query(), $lines, 'currency_id');
         $reserved = in_array($type, [JournalEntryType::Manual, JournalEntryType::Opening], true);
 
-        foreach (array_values($lines) as $n => $line) {
+        foreach ($lines as $n => $line) {
             $field = fn (string $name) => "lines.{$n}.{$name}";
             $account = $accounts->get(self::id($line['account_id'] ?? null));
             $currency = $currencies->get(self::id($line['currency_id'] ?? null));
@@ -59,7 +58,7 @@ final class LineRules
                 $errors[$field('account_id')] = 'account_not_postable';
             } elseif (! $account->is_active) {
                 $errors[$field('account_id')] = 'account_inactive';
-            } elseif ($reserved && in_array($account->system_key, self::CHEQUE_ACCOUNTS, true)) {
+            } elseif ($reserved && in_array($account->system_key, AccountTree::RESERVED, true)) {
                 $errors[$field('account_id')] = 'account_reserved';
             }
 
