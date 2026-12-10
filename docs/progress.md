@@ -644,6 +644,14 @@ Entry format:
 - Open: decision 96 under the delegation. Owner points 8 to 10 of `docs/ar/packages-PK-10.md`: real plans, prices and billing currencies; trial length for companies existing before PK-10; grace or reminder (none meanwhile); two-factor for the platform owner (not asked meanwhile, as PK-03); contact and payment details (empty meanwhile). Not checked: whether the trial banner every registered e2e company will show from PK-10-P3-01 shifts a Playwright locator (`shell.spec.ts`, `settings.spec.ts`): PK-10-P3-01/P3-02 must run the e2e suite. PK-05's files untouched.
 - Next: PK-10-P2-01
 
+### SEC-FX-04 — Carbon 3.15.2 for two new advisories
+- Date: 10/12/2026 · Branch: SEC-FX-carbon · PR: see the pull request of this branch
+- Built: `backend/composer.lock` moves `nesbot/carbon` from 3.15.1 to 3.15.2 (`composer update nesbot/carbon`, nothing else changed). Two advisories published 10/12/2026 00:02 UTC (GHSA-2v85-79j8-g549, quadratic time in `isoFormat()`/`translatedFormat()`; GHSA-5m4p-gmwq-gpww, quadratic time in `CarbonInterval::fromString()`; both medium, both up to 3.15.1) made `composer audit` in `check.sh` fail on every branch, the base included. Reported by the PK-10-P2-01 session.
+- Test: `composer audit` before: two advisories; after: none. `./scripts/check.sh` ALL CHECKS PASSED.
+- Review: a one-line lock change; `--with-dependencies` was tried first and also bumped two unrelated packages, so it was redone with Carbon alone.
+- Open: none.
+- Next: unchanged (PK-05-P2-01 and PK-10-P2-01 running; both merge this base).
+
 ### PK-05-P2-01 — Table cost_centers
 - Date: 10/12/2026 · Branch: PK-05-P2-01-cost-centers · PR: see the pull request of this branch
 - Built: migration `2026_01_01_000501_create_cost_centers_table.php` as database section 4 gives it (unique `(tenant_id, code)` and `(tenant_id, id)`, `tenant_id` → `tenants` and `(tenant_id, parent_id)` → `cost_centers`, both restrict); `CostCenter` model on `BelongsToTenant` and `Audited` with `parent()` and `children()` (by code), `is_active` not fillable, the database's defaults on a new model; `CostCenterFactory` with a `group()` state. `HealthTest` lists the new table; `R11Test`'s audited-model count gains `cost_centers => 0` (the demo company has no center yet), as its comment asks of each later package.
