@@ -191,6 +191,15 @@ describe('S2-07 Journal entry view and print', () => {
     expect(within(headerRegion()).getByRole('link', { name: 'السجل' })).toHaveAttribute('href', '/audit-log?auditable_type=journal_entries&auditable_id=7&label=JV-2026-00007');
   });
 
+  it('a draft shows "مسودة" and "تعديل", no "عكس القيد", and no totals until it is posted', async () => {
+    api({ entries: [entry(5, { number: null, status: 'draft', period: null, fiscal_year: null, total_debit: null, total_credit: null, posted_by: null, posted_at: null, can: { update: true, post: true, reverse: false, delete: true } })] });
+    open('/journal-entries/5');
+    expect(await screen.findByRole('heading', { level: 1, name: 'مسودة قيد يومية' })).toBeInTheDocument();
+    expect(within(headerRegion()).getByRole('link', { name: 'تعديل' })).toHaveAttribute('href', '/journal-entries/5/edit');
+    expect(screen.queryByRole('button', { name: 'عكس القيد' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'مجاميع القيد' })).getAllByText('—')).toHaveLength(2);
+  });
+
   it('PDF downloads the entry from the export route', async () => {
     const { sent } = api({ entries: [entry(7)] });
     open('/journal-entries/7');

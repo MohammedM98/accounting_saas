@@ -23,7 +23,8 @@ import type { EntryView } from './api';
 /** The base currency's code and places: `GET /me` names it by its code. */
 export function useBase() {
   const code = useMe().data?.company?.base_currency_code ?? '';
-  return { code, decimal_places: BASE_PLACES[code] ?? 2 };
+  // An unknown one shows the API's four places, as DataTable does.
+  return { code, decimal_places: BASE_PLACES[code] ?? 4 };
 }
 
 /** One side of a line: empty when the API gives none or zero (a posted line has one side). */
