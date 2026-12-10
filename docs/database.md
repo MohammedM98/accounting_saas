@@ -258,7 +258,7 @@ A row is one recorded action: who did what, when, and the values before and afte
 | `id` | id | no | auto | |
 | `tenant_id` | id | yes | NULL | → `tenants`. NULL only for platform events (plans, suspending a company) |
 | `user_id` | id | yes | NULL | → `users`. NULL for system jobs and for a failed sign-in with an unknown email |
-| `event` | varchar(30) | no | | `created`, `updated`, `deleted`, `posted`, `reversed`, `approved`, `locked`, `unlocked`, `closed`, `login`, `login_failed`, `logout`, `exported`, `imported` |
+| `event` | varchar(30) | no | | `created`, `updated`, `deleted`, `posted`, `reversed`, `approved`, `locked`, `unlocked`, `closed`, `login`, `login_failed`, `logout`, `exported`, `imported`, and the cheque events `deposited`, `collected`, `bounced`, `cleared`, `returned` (PK-08) |
 | `auditable_type` | varchar(100) | yes | NULL | Polymorphic: the table of the record, any of the 30 |
 | `auditable_id` | id | yes | NULL | The record's id |
 | `old_values` | json | yes | NULL | |
@@ -334,8 +334,8 @@ A row is one file attached to a document. The file is on private storage under a
 | `attachable_type` | varchar(50) | no | | Polymorphic: `invoices`, `vouchers`, `journal_entries` |
 | `attachable_id` | id | no | | The document's id |
 | `disk` | varchar(20) | no | `'private'` | |
-| `path` | varchar(255) | no | | Random file name, never the original |
-| `original_name` | varchar(255) | no | | |
+| `path` | varchar(255) | no | | Random file name with the detected type's extension, never the original |
+| `original_name` | varchar(255) | no | | Cleaned before it is stored: the last part of the path, no character of Unicode categories Cc, Cf, Zl or Zp (decision 104); sent back only as the download's file name |
 | `mime_type` | varchar(100) | no | | PDF, JPEG or PNG, detected from the content |
 | `size` | int unsigned | no | | Bytes. The limit is in `docs/rules.md` |
 | `uploaded_by` | id | no | | → `users` |
@@ -785,7 +785,7 @@ Checks:
 - `exchange_rate > 0`.
 - `paid_amount >= 0 AND returned_total >= 0`.
 
-Rules: at least one line; the partner is an active customer for sales and an active supplier for purchases; the due date is not before the invoice date; totals are calculated by the server; only a draft is edited or deleted; a return names an approved invoice of the same partner and currency and returns no more than was sold; a supplier's number is not entered twice; every document posts its entry in the same transaction; a locked period accepts nothing; numbers have no gaps; companies are isolated.
+Rules: at least one line; the partner is an active customer for sales and an active supplier for purchases (a return keeps its original's partner); the due date is not before the invoice date; totals are calculated by the server; only a draft is edited or deleted; a return names an approved invoice of the same partner and currency and returns no more than was sold; a supplier's number is not entered twice; every document posts its entry in the same transaction; a locked period accepts nothing; numbers have no gaps; companies are isolated.
 
 ### `invoice_items`
 
@@ -800,17 +800,17 @@ A row is one invoice line: a description, an account, a quantity, a price and a 
 | `invoice_id` | id | no | | → `invoices`. Cascade on delete (a draft only) |
 | `line_no` | smallint unsigned | no | | |
 | `description` | varchar(255) | no | | |
-| `account_id` | id | no | | → `accounts`. A final revenue account on sales; an expense or asset account on purchases |
+| `account_id` | id | no | | → `accounts`. A final revenue account on sales; an expense or asset account on purchases; never an account with a `system_key` (PK-07 section 7 point 13) |
 | `cost_center_id` | id | yes | NULL | → `cost_centers` |
 | `original_item_id` | id | yes | NULL | → `invoice_items`. Added because the returned quantity is checked per line. On a return line: the line of the original invoice |
 | `quantity` | qty | no | 1 | |
 | `unit_price` | money | no | | |
 | `discount_amount` | money | no | 0 | Not above `quantity × unit_price` |
 | `tax_id` | id | yes | NULL | → `taxes` |
-| `tax_rate` | percent | no | 0 | Copied from the tax when the line is saved and again at approval. Frozen after approval |
-| `line_subtotal` | money | no | | `round(quantity × unit_price − discount_amount)`, net of tax, in the invoice currency's places |
-| `tax_amount` | money | no | 0 | `round(line_subtotal × tax_rate / 100)` |
-| `line_total` | money | no | | `line_subtotal + tax_amount` |
+| `tax_rate` | percent | no | 0 | Copied from the tax when the line is saved and again at approval. Frozen after approval. A return line copies its original line's rate and keeps it |
+| `line_subtotal` | money | no | | Net of tax, in the invoice currency's places, by V-23: `round(quantity × unit_price − discount_amount)`; with `prices_include_tax`, `line_total − tax_amount`. A return line: `round(quantity × unit_price)` less its discount share, or `line_total − tax_amount` with `prices_include_tax` (V-25) |
+| `tax_amount` | money | no | 0 | By V-23: `round(line_subtotal × tax_rate / 100)`; with `prices_include_tax`, `round(line_total × tax_rate / (100 + tax_rate))`. A return line takes its share of the original line's tax (V-25) |
+| `line_total` | money | no | | `line_subtotal + tax_amount`; with `prices_include_tax`, `round(quantity × unit_price − discount_amount)`; on a return line, less its discount share instead (V-25) |
 | `created_at` | ts | yes | NULL | |
 | `updated_at` | ts | yes | NULL | |
 
@@ -913,18 +913,20 @@ A row is one cheque: incoming (received from a customer) or outgoing (issued to 
 | `currency_id` | id | no | | → `currencies`. The voucher's currency |
 | `status` | state | no | | Incoming: `in_hand`, `deposited`, `collected`, `bounced`. Outgoing: `issued`, `cleared`, `returned` |
 | `cash_account_id` | id | yes | NULL | → `cash_accounts`. The bank it is deposited in (incoming), or drawn on (outgoing, required). NULL while an incoming cheque is in hand |
+| `issued_bank_id` | id | yes | | → `cash_accounts` (no foreign key of its own; the same id as `cash_account_id`). Stored generated column, so no default: `cash_account_id` for an outgoing cheque that is not `returned`, NULL for an incoming or a returned one. Added for the unique key below (decision 105) |
 | `created_at` | ts | yes | NULL | |
 | `updated_at` | ts | yes | NULL | |
 
 Keys and indexes:
 - Primary `id`.
 - Unique `(tenant_id, id)`.
+- Unique `(tenant_id, issued_bank_id, cheque_number)`: an outgoing cheque's number once per bank while it is not returned, so a returned cheque presented again can be paid by a new voucher; incoming cheques, NULL there, never collide.
 - Foreign keys, all restrict: `tenant_id` → `tenants`; `(tenant_id, voucher_id)` → `vouchers`; `(tenant_id, partner_id)` → `partners`; `(tenant_id, currency_id)` → `currencies`; `(tenant_id, cash_account_id)` → `cash_accounts`.
 - Indexes `(tenant_id, status, due_date)`, `(tenant_id, partner_id)`, `(tenant_id, voucher_id)`.
 
 Checks: `amount > 0`, `direction = 'incoming' OR cash_account_id IS NOT NULL`.
 
-Rules: number, bank and due date are required; a cheque moves only along its allowed path; cheques in hand equal the notes-receivable account (invariant); companies are isolated.
+Rules: number, bank and due date are required, the due date not before the voucher's; an outgoing number is used once per bank, unless returned; a cheque moves only along its allowed path; cheques in hand equal the notes-receivable account (invariant); companies are isolated.
 
 ### `cheque_events`
 
