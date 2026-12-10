@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Database\Eloquent\Model;
 use Tests\Arch\Scan;
 
 /*
@@ -16,9 +17,8 @@ function booksTables(): array
     foreach (['Accounting', 'Trade', 'Reports'] as $module) {
         foreach (glob(Scan::backend()."/app/Modules/{$module}/Models/*.php") ?: [] as $file) {
             $class = "App\\Modules\\{$module}\\Models\\".basename($file, '.php');
-            $reflection = new ReflectionClass($class);
-            if ($reflection->isInstantiable() && $reflection->isSubclassOf(Illuminate\Database\Eloquent\Model::class)) {
-                $tables[] = $reflection->newInstanceWithoutConstructor()->getTable();
+            if (is_subclass_of($class, Model::class) && ! (new ReflectionClass($class))->isAbstract()) {
+                $tables[] = (new $class)->getTable();
             }
         }
     }
@@ -65,9 +65,9 @@ it('the platform module imports nothing of Accounting or Trade', function () {
     expect($tables)->toContain('accounts', 'journal_entries', 'journal_lines', 'currencies', 'periods')
         ->and(platformLeaks(Scan::fixture('platform'), $tables))->toBe([
             "{$fixture}:5  Accounting",
-            "{$fixture}:15  Trade",
-            "{$fixture}:16  table journal_lines",
-            "{$fixture}:19  table accounts",
+            "{$fixture}:7  Trade",
+            "{$fixture}:17  table journal_lines",
+            "{$fixture}:20  table accounts",
         ])
         ->and(platformLeaks(Scan::backend().'/app/Modules/Platform', $tables))->toBe([]);
 });

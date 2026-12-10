@@ -11,8 +11,11 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Testing\PendingCommand;
+use LogicException;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\artisan;
 use function Pest\Laravel\getJson;
 
 /*
@@ -58,13 +61,19 @@ function company(string $name, Plan $plan, string $status, ?string $cycle = null
     return $tenant;
 }
 
+/** @param  array<string, mixed>  $arguments */
+function ownerCommand(array $arguments): PendingCommand
+{
+    $pending = artisan('platform:owner', $arguments);
+
+    return $pending instanceof PendingCommand ? $pending : throw new LogicException('The console output is not mocked.');
+}
+
 /** The plan, by code: basic and pro of section 2, starter from its migration. */
 function plan(string $code): Plan
 {
-    return Plan::query()->where('code', $code)->first() ?? match ($code) {
-        'basic' => Plan::factory()->basic()->create(),
-        'pro' => Plan::factory()->pro()->create(),
-    };
+    return Plan::query()->where('code', $code)->first()
+        ?? ($code === 'basic' ? Plan::factory()->basic()->create() : Plan::factory()->pro()->create());
 }
 
 it('the platform owner reads the figures and mrr', function () {
@@ -141,12 +150,12 @@ it('the platform owner gets 403 on a company route', function () {
 });
 
 it('platform:owner never takes the password on the command line', function () {
-    $definition = Artisan::all()['platform:owner']->getDefinition();
+    // Its own definition: only the email and --replace; the application's options (--help, --env, ...) are added apart.
+    $definition = Artisan::all()['platform:owner']->getNativeDefinition();
     expect(array_keys($definition->getArguments()))->toBe(['email'])
-        ->and(array_keys(array_diff_key($definition->getOptions(), Artisan::all()['list']->getApplication()->getDefinition()->getOptions())))
-        ->toBe(['replace']);
+        ->and(array_keys($definition->getOptions()))->toBe(['replace']);
 
-    $this->artisan('platform:owner', ['email' => 'Admin@Platform.test'])
+    ownerCommand(['email' => 'Admin@Platform.test'])
         ->expectsQuestion('Password', 'Platform-Owner-2026!')
         ->expectsQuestion('Password again', 'Platform-Owner-2026!')
         ->assertSuccessful();
@@ -159,14 +168,14 @@ it('platform:owner never takes the password on the command line', function () {
     expect($row->event)->toBe('created')->and((string) $row->new_values)->not->toContain('Platform-Owner-2026!');
 
     // A short password, or two that differ, is refused and nothing changes.
-    $this->artisan('platform:owner', ['email' => 'admin@platform.test'])
+    ownerCommand(['email' => 'admin@platform.test'])
         ->expectsQuestion('Password', 'short')->expectsQuestion('Password again', 'short')->assertFailed();
-    $this->artisan('platform:owner', ['email' => 'admin@platform.test'])
+    ownerCommand(['email' => 'admin@platform.test'])
         ->expectsQuestion('Password', 'Platform-Owner-2027!')->expectsQuestion('Password again', 'Platform-Owner-2028!')->assertFailed();
     expect(Hash::check('Platform-Owner-2026!', User::forSignIn()->whereKey($owner->id)->value('password')))->toBeTrue();
 
     // The same email resets the password.
-    $this->artisan('platform:owner', ['email' => 'admin@platform.test'])
+    ownerCommand(['email' => 'admin@platform.test'])
         ->expectsQuestion('Password', 'Platform-Owner-2027!')->expectsQuestion('Password again', 'Platform-Owner-2027!')->assertSuccessful();
     expect(Hash::check('Platform-Owner-2027!', User::forSignIn()->whereKey($owner->id)->value('password')))->toBeTrue()
         ->and(DB::table('audit_logs')->whereNull('tenant_id')->where('auditable_type', 'users')->pluck('event')->all())->toBe(['created', 'updated']);
@@ -175,17 +184,17 @@ it('platform:owner never takes the password on the command line', function () {
 it('platform:owner refuses a second email without --replace', function () {
     $owner = owner();
 
-    $this->artisan('platform:owner', ['email' => 'other@platform.test'])->assertFailed();
+    ownerCommand(['email' => 'other@platform.test'])->assertFailed();
     expect(User::forSignIn()->where('is_platform_owner', true)->pluck('email')->all())->toBe(['owner@platform.test']);
 
     // An email a company user holds is refused too.
     $tenant = Tenant::factory()->create();
     $user = app(TenantContext::class)->run($tenant->id, fn () => User::factory()->create(['email' => 'taken@nour.test']));
     app(TenantContext::class)->clear();
-    $this->artisan('platform:owner', ['email' => 'taken@nour.test', '--replace' => true])
-        ->expectsQuestion('Password', 'Platform-Owner-2026!')->expectsQuestion('Password again', 'Platform-Owner-2026!')->assertFailed();
+    ownerCommand(['email' => 'taken@nour.test', '--replace' => true])->assertFailed();
+    expect(User::forSignIn()->where('is_platform_owner', true)->pluck('email')->all())->toBe(['owner@platform.test']);
 
-    $this->artisan('platform:owner', ['email' => 'other@platform.test', '--replace' => true])
+    ownerCommand(['email' => 'other@platform.test', '--replace' => true])
         ->expectsQuestion('Password', 'Platform-Owner-2026!')->expectsQuestion('Password again', 'Platform-Owner-2026!')->assertSuccessful();
     $moved = User::forSignIn()->where('is_platform_owner', true)->sole();
     expect($moved->id)->toBe($owner->id)
