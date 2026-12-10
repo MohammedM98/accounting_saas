@@ -168,6 +168,10 @@ it('the preview of USD 100.00 at 3.70 gives base 370.00 and writes nothing', fun
         ['entry_date' => '2025-12-15']))->assertOk();
     expect($rounded->json('data.difference'))->toBe('0.0100')->and($rounded->json('data.balanced'))->toBeTrue()->and($rounded->json('data.period'))->toBeNull()
         ->and($rounded->json('data.rounding_line'))->toBe(['account_id' => Books::acc('5302')->id, 'base_debit' => '0.0000', 'base_credit' => '0.0100']);
+
+    // No line it can read: every figure is still a four-decimal string.
+    $none = actingAs($owner)->postJson('/api/v1/journal-entries/preview', body([Books::line('1101', 'abc')]))->assertOk();
+    expect($none->json('data'))->toMatchArray(['lines' => [], 'total_debit' => '0.0000', 'total_credit' => '0.0000', 'difference' => '0.0000', 'balanced' => true]);
 });
 
 it('another company\'s entry id answers 404', function () {

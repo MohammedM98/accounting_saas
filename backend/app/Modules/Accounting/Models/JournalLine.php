@@ -31,6 +31,9 @@ use Illuminate\Database\Query\Builder;
  * @property string $credit
  * @property string $base_debit
  * @property string $base_credit
+ * @property-read Account $account
+ * @property-read CostCenter|null $costCenter
+ * @property-read Currency $currency
  */
 #[UseFactory(JournalLineFactory::class)]
 class JournalLine extends Model

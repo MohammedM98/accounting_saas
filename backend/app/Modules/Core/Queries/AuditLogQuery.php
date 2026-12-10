@@ -6,6 +6,7 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
@@ -51,6 +52,8 @@ final class AuditLogQuery
         'fiscal_years' => [FiscalYear::class, ['name']],
         'periods' => [Period::class, ['name']],
         'accounts' => [Account::class, ['code']],
+        // A posted entry by its number; a draft has none, so its label is empty and falls back to its id below.
+        'journal_entries' => [JournalEntry::class, ['number']],
         // A subscription row by its plan's code and its status, with no link (PK-10, lookahead Q-X-03).
         'subscriptions' => [Subscription::class, ['plan.code', 'status']],
     ];
@@ -113,7 +116,10 @@ final class AuditLogQuery
             // A label's relation is a belongsTo named after its key (plan => plan_id), as every model here names them.
             $keys = array_map(fn (string $relation) => $relation.'_id', $relations);
             foreach ($query->get(['id', ...$own, ...$keys]) as $record) {
-                $labels[$table][$record->getKey()] = implode('-', array_filter(array_map(fn (string $column) => self::part(data_get($record, $column)), $columns), fn (string $part) => $part !== ''));
+                $label = implode('-', array_filter(array_map(fn (string $column) => self::part(data_get($record, $column)), $columns), fn (string $part) => $part !== ''));
+                if ($label !== '') {
+                    $labels[$table][$record->getKey()] = $label; // an empty label (a draft's number) is missing, as a deleted record is
+                }
             }
         }
 
