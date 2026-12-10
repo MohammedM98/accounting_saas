@@ -165,7 +165,7 @@ it('the entry PDF holds the number, the lines, the totals and three signature li
         ->toContain('1111')->toContain('بنك فلسطين')->toContain('3101')->toContain('رأس المال')->toContain('USD')->toContain('3.70000000')
         ->toContain('100.0000')->toContain('370.0000')
         ->toContain('أعدّه')->toContain('رحّله')->toContain('اعتمده')->toContain('صفحة')
-        ->not->toContain('مسودة');
+        ->and($text)->not->toContain('مسودة');
 
     // Another format is refused; a viewer may print; a data-entry user may not.
     entryExport($owner, $entry->id, 'xlsx')->assertUnprocessable()->assertJsonValidationErrors('format');
@@ -180,8 +180,8 @@ it('a draft prints with the watermark and no number', function () {
     $text = PdfText::of((string) entryExport($owner, $draft->id)->assertOk()->getContent());
 
     expect($text)->toContain('مسودة')->toContain('مسودة للطباعة')->toContain('45.0000')->toContain('أعدّه')
-        ->not->toContain('JV-')
-        ->not->toContain('مرحَّل');
+        ->and($text)->not->toContain('JV-')
+        ->and($text)->not->toContain('مرحَّل');
     // Printing takes no number and posts nothing.
     expect($draft->refresh()->number)->toBeNull()
         ->and($draft->status->value)->toBe('draft')
@@ -197,5 +197,6 @@ it('another company\'s entry answers 404', function () {
     entryExport($owner, $theirs->id)->assertNotFound()->assertJsonPath('code', 'not_found');
     entryExport($other, $ours->id)->assertNotFound()->assertJsonPath('code', 'not_found');
     $descriptions = array_column(sheetRows(listExport($owner, ['format' => 'xlsx'])->assertOk()->streamedContent()), 2);
-    expect($descriptions)->toContain('قيدنا')->not->toContain('قيد الشركة الأخرى');
+    expect($descriptions)->toContain('قيدنا')
+        ->and($descriptions)->not->toContain('قيد الشركة الأخرى');
 });
