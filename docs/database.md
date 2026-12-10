@@ -335,7 +335,7 @@ A row is one file attached to a document. The file is on private storage under a
 | `attachable_id` | id | no | | The document's id |
 | `disk` | varchar(20) | no | `'private'` | |
 | `path` | varchar(255) | no | | Random file name with the detected type's extension, never the original |
-| `original_name` | varchar(255) | no | | Cleaned before it is stored: the last part of the path, no character of Unicode categories Cc, Cf, Zl or Zp (decision 101); sent back only as the download's file name |
+| `original_name` | varchar(255) | no | | Cleaned before it is stored: the last part of the path, no character of Unicode categories Cc, Cf, Zl or Zp (decision 102); sent back only as the download's file name |
 | `mime_type` | varchar(100) | no | | PDF, JPEG or PNG, detected from the content |
 | `size` | int unsigned | no | | Bytes. The limit is in `docs/rules.md` |
 | `uploaded_by` | id | no | | → `users` |
