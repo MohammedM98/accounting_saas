@@ -335,7 +335,7 @@ A row is one file attached to a document. The file is on private storage under a
 | `attachable_id` | id | no | | The document's id |
 | `disk` | varchar(20) | no | `'private'` | |
 | `path` | varchar(255) | no | | Random file name with the detected type's extension, never the original |
-| `original_name` | varchar(255) | no | | Cleaned before it is stored: the last part of the path, no control or direction characters (decision 101); sent back only as the download's file name |
+| `original_name` | varchar(255) | no | | Cleaned before it is stored: the last part of the path, no character of Unicode categories Cc, Cf, Zl or Zp (decision 101); sent back only as the download's file name |
 | `mime_type` | varchar(100) | no | | PDF, JPEG or PNG, detected from the content |
 | `size` | int unsigned | no | | Bytes. The limit is in `docs/rules.md` |
 | `uploaded_by` | id | no | | → `users` |
@@ -785,7 +785,7 @@ Checks:
 - `exchange_rate > 0`.
 - `paid_amount >= 0 AND returned_total >= 0`.
 
-Rules: at least one line; the partner is an active customer for sales and an active supplier for purchases; the due date is not before the invoice date; totals are calculated by the server; only a draft is edited or deleted; a return names an approved invoice of the same partner and currency and returns no more than was sold; a supplier's number is not entered twice; every document posts its entry in the same transaction; a locked period accepts nothing; numbers have no gaps; companies are isolated.
+Rules: at least one line; the partner is an active customer for sales and an active supplier for purchases (a return keeps its original's partner); the due date is not before the invoice date; totals are calculated by the server; only a draft is edited or deleted; a return names an approved invoice of the same partner and currency and returns no more than was sold; a supplier's number is not entered twice; every document posts its entry in the same transaction; a locked period accepts nothing; numbers have no gaps; companies are isolated.
 
 ### `invoice_items`
 
@@ -808,9 +808,9 @@ A row is one invoice line: a description, an account, a quantity, a price and a 
 | `discount_amount` | money | no | 0 | Not above `quantity × unit_price` |
 | `tax_id` | id | yes | NULL | → `taxes` |
 | `tax_rate` | percent | no | 0 | Copied from the tax when the line is saved and again at approval. Frozen after approval. A return line copies its original line's rate and keeps it |
-| `line_subtotal` | money | no | | Net of tax, in the invoice currency's places, by V-23: `round(quantity × unit_price − discount_amount)`; with `prices_include_tax`, `line_total − tax_amount`. A return line takes its share of the original line (V-25) |
-| `tax_amount` | money | no | 0 | By V-23: `round(line_subtotal × tax_rate / 100)`; with `prices_include_tax`, `round(line_total × tax_rate / (100 + tax_rate))` |
-| `line_total` | money | no | | `line_subtotal + tax_amount`; with `prices_include_tax`, `round(quantity × unit_price − discount_amount)` |
+| `line_subtotal` | money | no | | Net of tax, in the invoice currency's places, by V-23: `round(quantity × unit_price − discount_amount)`; with `prices_include_tax`, `line_total − tax_amount`. A return line: `round(quantity × unit_price)` less its discount share, or `line_total − tax_amount` with `prices_include_tax` (V-25) |
+| `tax_amount` | money | no | 0 | By V-23: `round(line_subtotal × tax_rate / 100)`; with `prices_include_tax`, `round(line_total × tax_rate / (100 + tax_rate))`. A return line takes its share of the original line's tax (V-25) |
+| `line_total` | money | no | | `line_subtotal + tax_amount`; with `prices_include_tax`, `round(quantity × unit_price − discount_amount)`; on a return line, less its discount share instead (V-25) |
 | `created_at` | ts | yes | NULL | |
 | `updated_at` | ts | yes | NULL | |
 
