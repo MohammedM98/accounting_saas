@@ -14,7 +14,7 @@ export function entryColumns(menu: { edit: (entry: JournalEntryRow) => void; rem
     { key: 'number', header: 'journal.list.number', type: 'code', sortable: true, fallback: 'status.entry.draft' },
     { key: 'entry_date', header: 'journal.list.date', type: 'date', sortable: true },
     { key: 'description', header: 'journal.list.description', type: 'text' },
-    { key: 'reference', header: 'journal.list.reference', type: 'code' },
+    { key: 'reference', header: 'journal.list.reference', type: 'text' },
     { key: 'type', header: 'journal.list.type', type: 'text', named: 'journal.types' },
     { key: 'status', header: 'journal.list.status', type: 'status', status: 'entry' },
     { key: 'total_debit', header: 'journal.list.amount', type: 'money', currency: 'base', sortable: true },

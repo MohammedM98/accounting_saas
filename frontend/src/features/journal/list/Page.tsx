@@ -1,5 +1,5 @@
 import { RiAddLine, RiFileExcel2Line } from '@remixicon/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useShellDefaults } from '@/app/layout/AppShell';
@@ -34,7 +34,8 @@ const TO = 'filter[date_to]';
 /** The field's own message of a 422 (the export's row limit), else the server's message. */
 function refusal(error: unknown): string | undefined {
   if (!(error instanceof ApiError) || error.status === 0) return undefined;
-  return Object.values(error.errors)[0]?.[0] ?? error.message;
+  // A failure that is not the API's JSON (a 502 page) has no message: the screen's own words then.
+  return Object.values(error.errors)[0]?.[0] || error.message || undefined;
 }
 
 export function JournalListPage() {
@@ -52,31 +53,45 @@ export function JournalListPage() {
 
   const manage = can('journal.create');
 
-  // The shell's year and branch, written once into the address (the branch kept even as "الكل"), so the
-  // filters show them and the address can be shared. Dates already in the address stay.
+  // The shell's year and branch, written into the address (the branch kept even as "الكل"), so the filters
+  // show them and the address can be shared: when the list opens without them, and again whenever the top
+  // bar's switch changes while the list is open (S1-06 part 2). Dates already in the address when it opens stay.
   const applied = address.has(BRANCH);
   const ready = !branches.isLoading && !years.isLoading;
+  const shellKey = JSON.stringify([shell.filters[BRANCH] ?? '', shell.filters[FROM] ?? '', shell.filters[TO] ?? '']);
+  const written = useRef<string | null>(null);
   useEffect(() => {
-    if (applied || !ready) return;
+    if (!ready) return;
+    const switched = written.current !== null && written.current !== shellKey;
+    if (applied && !switched) {
+      written.current = shellKey;
+      return;
+    }
+    written.current = shellKey;
     setAddress(
       (current) => {
         const next = new URLSearchParams(current);
         next.set(BRANCH, shell.filters[BRANCH] ?? '');
-        if (!next.has(FROM) && !next.has(TO) && shell.filters[FROM] && shell.filters[TO]) {
-          next.set(FROM, shell.filters[FROM]);
-          next.set(TO, shell.filters[TO]);
+        if (switched || (!next.has(FROM) && !next.has(TO))) {
+          next.delete(FROM);
+          next.delete(TO);
+          if (shell.filters[FROM] && shell.filters[TO]) {
+            next.set(FROM, shell.filters[FROM]);
+            next.set(TO, shell.filters[TO]);
+          }
         }
         return next;
       },
       { replace: true },
     );
-  }, [applied, ready, shell.filters, setAddress]);
+  }, [applied, ready, shellKey, shell.filters, setAddress]);
 
   // `n` opens "قيد جديد" when the focus is not in a field, a dialog or a menu (part 7).
   useEffect(() => {
     if (!manage) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'n' || event.ctrlKey || event.metaKey || event.altKey) return;
+      // The key itself, so the Arabic layout (ى) and Caps Lock open it too.
+      if ((event.code !== 'KeyN' && event.key.toLowerCase() !== 'n') || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
       event.preventDefault();
       void navigate('/journal-entries/new');
@@ -102,6 +117,9 @@ export function JournalListPage() {
     { kind: 'select', name: 'branch_id', label: 'journal.list.branch', keepAll: true, options: (branches.data ?? []).map((branch) => ({ value: String(branch.id), text: branch.name })) },
     { kind: 'picker', name: 'account_id', label: 'journal.list.account', endpoint: '/api/v1/accounts', params: { 'filter[is_group]': '0' }, display: { code: 'code', name: 'name_ar' } },
   ];
+
+  // A filter beyond the shell's defaults: only then can "مسح التصفية" show more.
+  const narrowed = [...address].some(([name, value]) => isFilterParam(name) && value !== '' && (shell.filters[name] ?? '') !== value);
 
   // Back to the shell's defaults: the effect above writes them again.
   const clear = () =>
@@ -166,9 +184,11 @@ export function JournalListPage() {
                         </Link>
                       </Button.Root>
                     )}
-                    <Button.Root variant='neutral' mode='stroke' size='small' onClick={clear}>
-                      {t('filters.clear')}
-                    </Button.Root>
+                    {narrowed && (
+                      <Button.Root variant='neutral' mode='stroke' size='small' onClick={clear}>
+                        {t('filters.clear')}
+                      </Button.Root>
+                    )}
                   </div>
                 ),
               }}
@@ -189,7 +209,7 @@ export function JournalListPage() {
               await remove.mutateAsync(asking!);
               toast.show({ message: t('journal.list.deleted') });
             }}
-            error={remove.error instanceof ApiError && remove.error.status !== 0 ? remove.error.message : undefined}
+            error={refusal(remove.error)}
           />
         </>
       }
