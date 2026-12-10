@@ -62,15 +62,22 @@ const usdDraft = {
   lines: [savedLine(1, ACCOUNTS[2]!, USD, '3.70000000', '100.0000', null), savedLine(2, ACCOUNTS[1]!, ILS, '1.00000000', null, '370.0000')],
 };
 
+let rateDelay = 0;
+
 function api(answer: Preview) {
+  rateDelay = 0;
   const previews: { lines: { currency_id: number | null; exchange_rate: string | null; debit: string | null; credit: string | null }[] }[] = [];
   server.use(
     http.get('*/api/v1/me', () => HttpResponse.json(meAnswers.owner)),
     http.get('*/api/v1/branches', () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 100, total: 0 } })),
     http.get('*/api/v1/currencies', () => HttpResponse.json({ data: [ILS, USD, JOD], meta: { page: 1, per_page: 100, total: 3 } })),
-    http.get('*/api/v1/exchange-rates/latest', ({ request }) => {
-      const id = Number(new URL(request.url).searchParams.get('currency_id'));
-      return HttpResponse.json({ data: { currency_id: id, rate: id === 2 ? '3.70000000' : '5.20000000', rate_date: '2026-03-01' } });
+    // USD is 3.65 in March and 3.70 from June; a late answer for the review cases of the race.
+    http.get('*/api/v1/exchange-rates/latest', async ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      const id = Number(query.get('currency_id'));
+      if (rateDelay) await new Promise((resolve) => setTimeout(resolve, rateDelay));
+      const rate = id === 2 ? (query.get('date')! < '2026-06-01' ? '3.65000000' : '3.70000000') : '5.20000000';
+      return HttpResponse.json({ data: { currency_id: id, rate, rate_date: '2026-03-01' } });
     }),
     http.get('*/api/v1/cost-centers', () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 100, total: 0 } })),
     http.get('*/api/v1/accounts', ({ request }) => {
@@ -101,6 +108,7 @@ const row = async (n: number) => {
   await cell('الحساب', n);
   return screen.getAllByRole('row')[n]!;
 };
+const date = () => screen.findByLabelText(/^التاريخ/, { selector: 'input' });
 const totals = () => screen.findByRole('group', { name: 'مجاميع القيد' });
 
 async function pick(n: number, name: string) {
@@ -148,12 +156,13 @@ describe('S2-06 Journal entry form, part 2', () => {
   });
 
   it('= fills the difference of the last preview', async () => {
-    api(preview({ total_debit: '100.0000', difference: '100.0000', balanced: false }));
+    api(preview({ lines: [{ line_no: 1, base_debit: '100.0000', base_credit: '0.0000' }], total_debit: '100.0000', difference: '100.0000', balanced: false }));
     open('/journal-entries/new');
     await pick(1, 'الصندوق الرئيسي');
     await type('مدين', 1, '100');
     await pick(2, 'المبيعات');
-    await waitFor(async () => expect(within(await totals()).getAllByText('100.00')).toHaveLength(2));
+    // The preview of the lines as typed: the base cells show only that one.
+    await waitFor(async () => expect(within(await row(1)).getByText('100.00')).toBeInTheDocument());
     const credit = await cell('دائن', 2);
     fireEvent.keyDown(credit, { key: '=' });
     expect(credit).toHaveValue('100.00');
@@ -242,5 +251,63 @@ describe('S2-06 Journal entry form, part 2', () => {
     expect(within(panel).getByText('غير متوازن')).toBeInTheDocument();
     expect(within(await row(1)).getByText('555.00')).toBeInTheDocument();
     expect(within(await row(2)).getByText('1.00')).toBeInTheDocument();
+  });
+
+  it('a new date takes the new latest rate on a filled line and keeps a typed one', async () => {
+    api(preview());
+    open('/journal-entries/new');
+    await pick(1, 'صندوق الدولار');
+    await pick(2, 'صندوق الدولار');
+    await waitFor(async () => expect(await cell('سعر الصرف', 2)).toHaveValue('3.70000000'));
+    fireEvent.change(await cell('سعر الصرف', 2), { target: { value: '4.00' } });
+    fireEvent.change(await date(), { target: { value: '15/03/2026' } });
+    await waitFor(async () => expect(await cell('سعر الصرف', 1)).toHaveValue('3.65000000'));
+    expect(await cell('سعر الصرف', 2)).toHaveValue('4.00');
+  });
+
+  it('a rate typed before the latest one answers is kept', async () => {
+    api(preview());
+    rateDelay = 150;
+    open('/journal-entries/new');
+    await pick(1, 'صندوق الدولار');
+    const rate = await cell('سعر الصرف', 1);
+    fireEvent.change(rate, { target: { value: '3.80' } });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(rate).toHaveValue('3.80');
+  });
+
+  it('amounts typed fast send one preview, and = waits for it', async () => {
+    const { previews } = api(preview({ lines: [{ line_no: 1, base_debit: '100.0000', base_credit: '0.0000' }], total_debit: '100.0000', difference: '100.0000', balanced: false }));
+    open('/journal-entries/new');
+    await pick(1, 'الصندوق الرئيسي');
+    await type('مدين', 1, '100');
+    await pick(2, 'المبيعات');
+    fireEvent.click(screen.getByRole('button', { name: 'إضافة سطر' }));
+    await waitFor(async () => expect(within(await row(1)).getByText('100.00')).toBeInTheDocument());
+    const before = previews.length;
+    for (const value of ['6', '60']) await type('دائن', 2, value);
+    // The last answer is for credit 0: `=` fills nothing until the answer for the lines as they are.
+    const third = await cell('دائن', 3);
+    fireEvent.keyDown(third, { key: '=' });
+    expect(third).toHaveValue('');
+    await waitFor(() => expect(previews.length).toBe(before + 1));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(previews.length).toBe(before + 1);
+    expect(previews.at(-1)!.lines[1]).toMatchObject({ credit: '60' });
+  });
+
+  it('= is refused on a line whose other side holds an amount', async () => {
+    api(preview({ lines: [{ line_no: 1, base_debit: '100.0000', base_credit: '0.0000' }], total_debit: '150.0000', difference: '150.0000', balanced: false }));
+    open('/journal-entries/new');
+    await pick(1, 'الصندوق الرئيسي');
+    await type('مدين', 1, '100');
+    await pick(2, 'المبيعات');
+    await type('مدين', 2, '50');
+    await waitFor(async () => expect(within(await row(1)).getByText('100.00')).toBeInTheDocument());
+    const credit = await cell('دائن', 2);
+    fireEvent.keyDown(credit, { key: '=' });
+    // 150 counts this line's own 50: filling it would leave the entry 50 short.
+    expect(credit).toHaveValue('');
+    expect(await cell('مدين', 2)).toHaveValue('50.00');
   });
 });

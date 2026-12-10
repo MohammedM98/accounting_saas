@@ -13,7 +13,7 @@ import { emptyLine, lineCurrency, type EntryForm, type FormLine } from './schema
 // Picking an account sets the line's currency to the account's, else the base; a new currency takes the
 // latest rate on or before the entry's date (`GET /api/v1/exchange-rates/latest`), or none, which the user
 // types. An amount typed on one side empties the other (V-10), and takes at most the currency's places
-// (decision 95). `=` in an empty side of a base-currency line fills the preview's difference, when that
+// (decision 95). `=` on a base-currency line with both sides empty fills the preview's difference, when that
 // side is the one that balances the entry and the preview has no rounding line. Nothing is calculated here.
 
 type Side = 'debit' | 'credit';
@@ -22,11 +22,13 @@ const WATCHED = /^lines\.(\d+)\.(account_id|currency_id|debit|credit)$/;
 export type EntryLinesProps = {
   currencies: Currency[];
   preview: JournalPreview | undefined;
+  /** The preview answers the lines as they are now: `=` and the base cells wait for it. */
+  current: boolean;
   /** The server's errors of the last refusal (`lines.n.field`). */
   errors: Record<string, string[]> | undefined;
 };
 
-export function EntryLines({ currencies, preview, errors }: EntryLinesProps) {
+export function EntryLines({ currencies, preview, current, errors }: EntryLinesProps) {
   const queryClient = useQueryClient();
   const { watch, getValues, setValue } = useFormContext<EntryForm>();
   const lines = useWatch<EntryForm, 'lines'>({ name: 'lines' });
@@ -39,26 +41,39 @@ export function EntryLines({ currencies, preview, errors }: EntryLinesProps) {
       const opposite = side === 'debit' ? 'credit' : 'debit';
       if (getValues(`lines.${index}.${opposite}`)) setValue(`lines.${index}.${opposite}`, '', dirty);
     };
-    const currencyChanged = (index: number) => {
-      setValue(`lines.${index}.exchange_rate`, null, dirty);
+    const latest = (id: string, date: string) =>
+      queryClient.fetchQuery({
+        queryKey: [...ratesQueryKey, 'latest', id, date],
+        queryFn: () => api.get<{ data: { rate: Money } | null }>(`/api/v1/exchange-rates/latest?${new URLSearchParams({ currency_id: id, date }).toString()}`),
+      });
+    /**
+     * The latest rate of the entry's date onto the line, while it still has that currency and its rate is
+     * `kept` (empty, or the one filled before); a rate typed meanwhile stays. No rate: the field stays for
+     * the user to type (S2-03 part 5).
+     */
+    const fillRate = (index: number, kept: Money | null) => {
       const id = getValues(`lines.${index}.currency_id`);
       const date = getValues('entry_date');
       const currency = currencies.find((c) => String(c.id) === id);
       if (!currency || currency.is_base || !date) return;
-      const query = new URLSearchParams({ currency_id: id, date });
-      queryClient
-        .fetchQuery({
-          queryKey: [...ratesQueryKey, 'latest', id, date],
-          queryFn: () => api.get<{ data: { rate: Money } | null }>(`/api/v1/exchange-rates/latest?${query.toString()}`),
-        })
+      latest(id, date)
         .then((answer) => {
-          // Only while the line still has that currency and no rate was typed meanwhile.
-          if (answer.data && getValues(`lines.${index}.currency_id`) === id && !getValues(`lines.${index}.exchange_rate`)) {
-            setValue(`lines.${index}.exchange_rate`, answer.data.rate, dirty);
-          }
+          const now = getValues(`lines.${index}.exchange_rate`);
+          if (answer.data && getValues(`lines.${index}.currency_id`) === id && (now || null) === kept) setValue(`lines.${index}.exchange_rate`, answer.data.rate, dirty);
         })
-        // No rate: the field stays empty for the user to type (S2-03 part 5).
         .catch(() => undefined);
+    };
+    const currencyChanged = (index: number) => {
+      setValue(`lines.${index}.exchange_rate`, null, dirty);
+      fillRate(index, null);
+    };
+    /** A new date: each rate that is still the latest of the old date (or empty) becomes the new date's. */
+    const dateChanged = (previous: string) => {
+      getValues('lines').forEach((line, index) => {
+        const filled = queryClient.getQueryData<{ data: { rate: Money } | null }>([...ratesQueryKey, 'latest', line.currency_id, previous])?.data?.rate ?? null;
+        const rate = line.exchange_rate || null;
+        if (rate === null || rate === filled) fillRate(index, rate);
+      });
     };
     const accountPicked = (index: number) => {
       const account = getValues(`lines.${index}.account`);
@@ -72,8 +87,15 @@ export function EntryLines({ currencies, preview, errors }: EntryLinesProps) {
       setValue(`lines.${index}.currency_id`, id, dirty);
       currencyChanged(index);
     };
+    let date = getValues('entry_date');
     // Only what the user typed or picked: the values this effect sets come back without a `type`.
-    const subscription = watch((_, { name, type }) => {
+    const subscription = watch((values, { name, type }) => {
+      if (name === 'entry_date' && values.entry_date !== date) {
+        const previous = date;
+        date = values.entry_date ?? '';
+        if (previous && date) dateChanged(previous);
+        return;
+      }
       const match = type === 'change' && name ? WATCHED.exec(name) : null;
       if (!match) return;
       const index = Number(match[1]);
@@ -90,7 +112,8 @@ export function EntryLines({ currencies, preview, errors }: EntryLinesProps) {
     if (event.key !== '=' || (key !== 'debit' && key !== 'credit')) return;
     event.preventDefault();
     const line = getValues(`lines.${index}`);
-    if (!preview || preview.rounding_line || !base || line[key] || lineCurrency(line, currencies).id !== base.id) return;
+    // Both sides empty: the difference counts an amount the line already holds, and filling over it would not balance.
+    if (!preview || !current || preview.rounding_line || !base || line.debit || line.credit || lineCurrency(line, currencies).id !== base.id) return;
     // The preview's difference is debit − credit: a positive one is owed on the credit side.
     const owed: Side = preview.difference.startsWith('-') ? 'debit' : 'credit';
     const [whole = '0', fraction = ''] = preview.difference.replace(/^-/, '').split('.');
@@ -98,8 +121,6 @@ export function EntryLines({ currencies, preview, errors }: EntryLinesProps) {
     // The base amounts have the base's places; only the API's trailing zeros are dropped.
     const places = base.decimal_places;
     setValue(`lines.${index}.${key}`, places ? `${whole}.${fraction.slice(0, places).padEnd(places, '0')}` : whole, { shouldDirty: true });
-    const opposite = key === 'debit' ? 'credit' : 'debit';
-    if (line[opposite]) setValue(`lines.${index}.${opposite}`, '', { shouldDirty: true });
   };
 
   // A currency a line keeps that is switched off is offered too, so its select is never blank.
@@ -109,6 +130,7 @@ export function EntryLines({ currencies, preview, errors }: EntryLinesProps) {
   const baseCurrency = () => base ?? { code: '', decimal_places: 2 };
   // A zero side is left empty, so each line shows its one base amount.
   const fromPreview = (index: number, side: 'base_debit' | 'base_credit') => {
+    if (!current) return null;
     const amount = preview?.lines.find((line) => line.line_no === index + 1)?.[side];
     return amount && /[1-9]/.test(amount) ? amount : null;
   };

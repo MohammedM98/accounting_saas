@@ -231,10 +231,10 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
         }
         lines={
           <fieldset disabled={busy} className='contents'>
-            <EntryLines currencies={currencies} preview={preview} errors={lineErrors} />
+            <EntryLines currencies={currencies} preview={preview.data} current={preview.current} errors={lineErrors} />
           </fieldset>
         }
-        totals={base && <EntryTotals preview={preview} base={base} />}
+        totals={base && <EntryTotals preview={preview.data} base={base} />}
       />
       {entry && (
         <>
