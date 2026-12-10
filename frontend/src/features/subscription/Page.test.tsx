@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -37,7 +37,7 @@ type Plan = {
 const STARTER: Plan = { id: 1, code: 'starter', name_ar: 'الأساسية', price_monthly: '20.0000', price_yearly: '200.0000', currency_code: 'USD', max_users: 5, max_branches: null, trial_days: 14 };
 const GROWTH: Plan = { id: 2, code: 'growth', name_ar: 'النمو', price_monthly: '45.0000', price_yearly: '450.0000', currency_code: 'USD', max_users: 15, max_branches: 5, trial_days: 14 };
 
-// A trial that ends at the company's midnight starting 14/12/2026 (Asia/Hebron, UTC+2): 3 days left on 10/12.
+// A trial that ends at the company's midnight starting 14/12/2026 (Asia/Hebron, UTC+2): 13/12 is its last day, 3 days left on 10/12.
 const TRIAL = {
   status: 'trial',
   billing_cycle: null,
@@ -136,7 +136,7 @@ describe('S5-01 Subscription', () => {
     api();
     open();
     const panel = await current();
-    expect(await within(panel).findByText('تنتهي التجربة في 14/12/2026')).toBeInTheDocument();
+    expect(await within(panel).findByText('تنتهي التجربة في 13/12/2026')).toBeInTheDocument();
     expect(within(panel).getByText('بقيت 3 أيام')).toBeInTheDocument();
     expect(within(panel).getByText('الأساسية')).toBeInTheDocument();
     expect(within(panel).getByText('تجربة')).toBeInTheDocument();
@@ -206,6 +206,41 @@ describe('S5-01 Subscription', () => {
     open();
     expect(await screen.findByRole('heading', { name: 'لا تملك صلاحية لفتح هذه الصفحة' })).toBeInTheDocument();
     expect(reads).toEqual([]);
+  });
+
+  it('Given a read-only company, a form route shows the subscription page of S1-14 and its renew link opens `/subscription`', async () => {
+    api({
+      me: meWith('owner', { status: 'expired', trial_ends_at: null, current_period_ends_at: EXPIRED.current_period_ends_at, trial_days_left: null }, true),
+      current: EXPIRED,
+    });
+    // From a list to a form, then on to the subscription: each route decides afresh.
+    const router = open('/users');
+    await screen.findByRole('heading', { level: 1, name: 'المستخدمون' });
+    await act(() => router.navigate('/users/new'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'انتهى الاشتراك: الشركة للقراءة فقط' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'تجديد الاشتراك' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'الاشتراك' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/subscription');
+  });
+
+  it('Given a suspended subscription whose paid period runs on, when the owner opens `/subscription`, then the end is the day it was suspended', async () => {
+    const SUSPENDED = { ...EXPIRED, status: 'suspended', current_period_ends_at: '2027-11-30T22:00:00Z', suspended_at: '2026-12-05T08:00:00Z', days_left: 355 };
+    api({
+      me: meWith('owner', { status: 'suspended', trial_ends_at: null, current_period_ends_at: SUSPENDED.current_period_ends_at, trial_days_left: null }, true),
+      current: SUSPENDED,
+    });
+    open();
+    const panel = await current();
+    expect(await within(panel).findByText('أُوقف الاشتراك في 05/12/2026')).toBeInTheDocument();
+  });
+
+  it('Given a trial that ended before the hourly job marked it, when the owner opens `/subscription`, then the server\'s read-only word wins and the trial\'s end is shown', async () => {
+    const LAPSED = { ...TRIAL, trial_days_left: 0 };
+    api({ me: meWith('owner', { status: 'trial', trial_ends_at: TRIAL.trial_ends_at, current_period_ends_at: null, trial_days_left: 0 }, true), current: LAPSED });
+    open();
+    const panel = await current();
+    expect(await within(panel).findByText('انتهى الاشتراك في 14/12/2026')).toBeInTheDocument();
+    expect(within(panel).getByText('الشركة للقراءة فقط: يمكن عرض البيانات وتصديرها وطلب التجديد، ولا يُحفظ أي تغيير حتى يُسجَّل الدفع')).toBeInTheDocument();
   });
 
   it('a 423 on a save shows the read-only message and keeps the form', async () => {

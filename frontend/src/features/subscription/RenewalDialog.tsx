@@ -24,7 +24,7 @@ const CYCLES: BillingCycle[] = ['monthly', 'yearly'];
 
 const schema = (t: TFunction) =>
   z.object({
-    plan_id: z.string().min(1).transform(Number),
+    plan_id: z.string().min(1, t('subscription.request.planRequired')).transform(Number),
     billing_cycle: z.enum(CYCLES),
     message: z.string().max(1000, t('subscription.request.messageLong')),
   });
@@ -35,8 +35,9 @@ type RenewalOutput = z.output<ReturnType<typeof schema>>;
 /** The 429 says when the next request can go, in whole hours from `Retry-After`; any other refusal as every form says it. */
 function Failure({ error }: { error: unknown }) {
   const { t } = useTranslation();
-  if (error instanceof ApiError && error.code === 'too_many_attempts') {
-    return <FailureAlert error={error}>{t('subscription.request.tooMany', { count: Math.max(1, Math.ceil((error.retryAfter ?? 0) / 3600)) })}</FailureAlert>;
+  // Without `Retry-After` (a proxy's 429) no wait is made up: the refusal as every form says it.
+  if (error instanceof ApiError && error.code === 'too_many_attempts' && error.retryAfter) {
+    return <FailureAlert error={error}>{t('subscription.request.tooMany', { count: Math.max(1, Math.ceil(error.retryAfter / 3600)) })}</FailureAlert>;
   }
   return <FailureAlert error={error} />;
 }

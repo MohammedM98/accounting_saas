@@ -14,6 +14,7 @@ import * as Badge from '@/components/ui/badge';
 import * as Button from '@/components/ui/button';
 import * as LinkButton from '@/components/ui/link-button';
 import { formatMoment } from '@/lib/date';
+import { useMe } from '@/lib/permissions';
 import { formatMoney } from '@/lib/money';
 import { useSubscription, type BillingCycle, type SubscriptionPage as Answer } from './api';
 import { RenewalDialog } from './RenewalDialog';
@@ -34,12 +35,19 @@ const column = 'flex flex-1 flex-col gap-4';
 /** A UTC moment from the API as its date, the way S1-14 says when the subscription ended. */
 const day = (moment: string | null) => (moment ? formatMoment(moment).slice(0, 10) : null);
 
+/** An end still ahead as the last day it covers: the end is the midnight after it (decision 109). */
+const lastDay = (moment: string | null) => (moment ? day(new Date(Date.parse(moment) - 1000).toISOString()) : null);
+
 function Current({ current, cycle }: { current: NonNullable<Answer['current']>; cycle: (c: BillingCycle | null) => string }) {
   const { t } = useTranslation();
-  const readOnly = current.status === 'expired' || current.status === 'suspended';
+  // The server's word, which also counts an end passed before the hourly job marks it (V-33).
+  const readOnly = useMe().data?.read_only ?? false;
+  const suspended = current.status === 'suspended';
   const trial = current.status === 'trial';
+  // A company that never paid ended with its trial.
+  const ended = current.current_period_ends_at ?? current.trial_ends_at;
   // The end that applies: the trial's, else the paid period's (part 1.2).
-  const end = day(trial ? current.trial_ends_at : current.current_period_ends_at);
+  const end = suspended ? day(current.suspended_at) : readOnly ? day(ended) : lastDay(trial ? current.trial_ends_at : current.current_period_ends_at);
   const left = trial ? current.trial_days_left : current.days_left;
   const items: InfoItem[] = [
     {
@@ -62,7 +70,7 @@ function Current({ current, cycle }: { current: NonNullable<Answer['current']>; 
             label: t('subscription.current.end'),
             value: (
               <span className='flex flex-wrap gap-x-3'>
-                <span>{t(`subscription.current.${readOnly ? 'ended' : trial ? 'trialEnds' : 'periodEnds'}`, { date: end })}</span>
+                <span>{t(`subscription.current.${suspended ? 'suspended' : readOnly ? 'ended' : trial ? 'trialEnds' : 'periodEnds'}`, { date: end })}</span>
                 {!readOnly && left !== null && <span>{t('subscription.current.left', { count: left })}</span>}
               </span>
             ),

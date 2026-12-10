@@ -33,7 +33,7 @@ export function UsageMeter({ label, used, limit }: UsageMeterProps) {
           aria-label={label}
           aria-valuemin={0}
           aria-valuemax={limit}
-          aria-valuenow={used}
+          aria-valuenow={Math.min(used, limit)}
           aria-valuetext={figure}
           className='h-2 w-full overflow-hidden rounded-full bg-bg-soft-200'
         >

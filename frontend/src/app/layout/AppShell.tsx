@@ -76,13 +76,15 @@ type Guard = { ability?: Ability; platform?: boolean; write?: boolean };
  */
 export function RequireAbility({ ability, platform = false, write = false, children }: Guard & { children: ReactNode }) {
   const { data: me } = useMe();
-  // A form route opened while the company is read-only is the subscription page of S1-14; one that was
-  // open when the subscription ended stays, so a refused save (423) keeps what was typed.
-  const [openedReadOnly] = useState(() => Boolean(write && ability && me && !can(me, ability)));
+  // A form route of a read-only company is the subscription page of S1-14. One that was open while the
+  // company could write stays when the subscription ends, so a refused save (423) keeps what was typed;
+  // a renewal brings the form back. The router keys each route, so this is per route (router.tsx).
+  const readOnlyNow = Boolean(write && ability && me && !can(me, ability));
+  const [wasWritable] = useState(() => Boolean(me) && !readOnlyNow);
   if (!me) return null;
   const allowed = platform ? me.user.is_platform_owner : !me.user.is_platform_owner && (!ability || holds(me, ability));
   if (!allowed) return <ErrorPage variant='forbidden' />;
-  if (openedReadOnly) return <ErrorPage variant='read_only' />;
+  if (readOnlyNow && !wasWritable) return <ErrorPage variant='read_only' />;
   return children;
 }
 
