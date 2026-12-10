@@ -12,6 +12,7 @@
 | PK-02-P3-02 adds SessionTerminator's sessions table, for the owner's review in its pull request.
 | PK-02-P3-03 adds PasswordResetService's read of password_reset_tokens, for the same review.
 | PK-03-P2-02 adds AuditLog::writeWithoutCompany(), the one write without a company, for the same review.
+| PK-10-P2-01 adds Subscription::forPlatform(), the platform owner's read of every company, for the same review.
 */
 
 return [
@@ -33,5 +34,10 @@ return [
         'AuditLog::writeWithoutCompany() inserts one audit_logs row with tenant_id NULL (a platform event, the '
         .'platform owner\'s own event, a failed sign-in of an unknown email), which the company scope cannot '
         .'write; it refuses a tenant_id, writes only the fillable columns and reads nothing, PK-03-P2-02',
+    ]],
+    'app/Modules/Platform/Models/Subscription.php' => ['withoutGlobalScope' => [
+        "Subscription::forPlatform() drops only the 'tenant' scope: the platform owner's services, job and queries "
+        .'(PK-10 section 1) read every company\'s subscription rows on routes that never set a company context '
+        .'(conventions C3); no company route calls it, PK-10-P2-01',
     ]],
 ];

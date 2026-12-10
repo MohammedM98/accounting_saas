@@ -134,8 +134,8 @@ it('plans are global and their code unique', function () {
         ->and($basic->only('code', 'max_users', 'max_branches', 'trial_days', 'currency_code', 'is_active'))
         ->toBe(['code' => 'basic', 'max_users' => 2, 'max_branches' => 1, 'trial_days' => 14, 'currency_code' => 'USD', 'is_active' => true])
         ->and($pro->only('code', 'max_users', 'max_branches'))->toBe(['code' => 'pro', 'max_users' => 10, 'max_branches' => 5])
-        // A plan writes no company audit row (its audit rows are the platform's, PK-10-P3-01).
-        ->and(AuditLog::query()->withoutGlobalScopes()->where('auditable_type', 'plans')->count())->toBe(0);
+        // A plan's audit rows are the platform's (tenant_id NULL), never a company's.
+        ->and(AuditLog::query()->withoutGlobalScopes()->where('auditable_type', 'plans')->pluck('tenant_id')->all())->toBe([null, null]);
 
     $unlimited = Plan::factory()->create(['code' => 'big', 'max_users' => null, 'max_branches' => null, 'features' => ['import' => true]]);
     expect($unlimited->refresh()->only('max_users', 'max_branches', 'features'))
