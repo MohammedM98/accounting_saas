@@ -361,15 +361,25 @@ it('the export holds every line of the range', function () {
     ledger($owner, [], ['format' => 'csv'], '/export')->assertUnprocessable()->assertJsonValidationErrors('format');
 });
 
-/** $count lines of 1.00 on 1101 on 05/03: one posted entry, its first line copied in a few raw inserts (the count only, not balanced). */
+/**
+ * $count lines of 1.00 on 1101 on 05/03: one posted entry, its two lines copied in a few raw inserts
+ * (the count only), each 1101 line with its 3101 line and the totals raised to match, so the books
+ * stay balanced for books:check.
+ */
 function manyLines(int $count): void
 {
     $entry = deposit('2026-03-05', '1.00');
-    $line = (array) DB::table('journal_lines')->where('journal_entry_id', $entry->id)->where('line_no', 1)->first();
-    $more = array_map(fn (int $no) => ['line_no' => $no] + array_diff_key($line, ['id' => 0, 'line_no' => 0]), range(3, $count + 1));
-    foreach (array_chunk($more, 2000) as $chunk) {
-        DB::table('journal_lines')->insert($chunk);
-    }
+    // Line $from copied $count - 1 times, numbered from $first.
+    $copy = function (int $from, int $first) use ($entry, $count): void {
+        $line = (array) DB::table('journal_lines')->where('journal_entry_id', $entry->id)->where('line_no', $from)->first();
+        $more = array_map(fn (int $no) => ['line_no' => $no] + array_diff_key($line, ['id' => 0, 'line_no' => 0]), range($first, $first + $count - 2));
+        foreach (array_chunk($more, 2000) as $chunk) {
+            DB::table('journal_lines')->insert($chunk);
+        }
+    };
+    $copy(1, 3);
+    $copy(2, $count + 2);
+    DB::table('journal_entries')->where('id', $entry->id)->update(['total_debit' => "{$count}.0000", 'total_credit' => "{$count}.0000"]);
 }
 
 it('refuses an export past 10,000 lines before reading a line', function () {
