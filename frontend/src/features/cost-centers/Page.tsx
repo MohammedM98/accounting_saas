@@ -30,7 +30,8 @@ const STATUS = 'filter[is_active]';
 /** The field's own message of a 422 (the row has no field to show it beside), else the server's message. */
 function refusal(error: unknown): string | undefined {
   if (!(error instanceof ApiError) || error.status === 0) return undefined;
-  return Object.values(error.errors)[0]?.[0] ?? error.message;
+  // A failure that is not the API's JSON (a 502 page) has no message: the screen's own words then.
+  return Object.values(error.errors)[0]?.[0] || error.message || undefined;
 }
 
 export function CostCentersPage() {

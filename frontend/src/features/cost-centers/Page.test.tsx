@@ -140,7 +140,7 @@ describe('S2-08 Cost centers', () => {
     const parent = within(dialog).getByRole('combobox', { name: /^المركز الأب/ });
     fireEvent.change(parent, { target: { value: 'الفروع' } });
     fireEvent.click(await screen.findByRole('option', { name: /الفروع/ }, { timeout: 3000 }));
-    expect(reads.some((read) => read.includes('filter[is_group]=1') && read.includes('search=الفروع'))).toBe(true);
+    expect(reads.some((read) => read.includes('filter[is_group]=1') && read.includes('filter[is_active]=1') && read.includes('search=الفروع'))).toBe(true);
     fireEvent.change(within(dialog).getByRole('textbox', { name: /^الرمز/ }), { target: { value: 'BR-03' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: /^الاسم/ }), { target: { value: 'نقطة البيع' } });
     // Made final on the server meanwhile.
@@ -181,6 +181,14 @@ describe('S2-08 Cost centers', () => {
     fireEvent.click((await screen.findAllByRole('button', { name: 'حفظ كمسودة' }))[0]!);
     await waitFor(() => expect(journalSent).toEqual([{ cost_center_id: 2 }]));
     expect(await screen.findByRole('combobox', { name: 'مركز التكلفة، السطر 1' })).toHaveAccessibleDescription(NOT_POSTABLE);
+  });
+
+  it('a failed "تفعيل" with no API message says the screen\'s own words', async () => {
+    api({ centers: CENTERS.map((c) => (c.id === 4 ? { ...c, is_active: false } : c)) });
+    server.use(http.post('*/api/v1/cost-centers/:id/activate', () => new HttpResponse('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } })));
+    open('/cost-centers?filter[is_active]=');
+    fireEvent.click(within(await openMenu('المشاريع')).getByRole('menuitem', { name: 'تفعيل' }));
+    expect(await screen.findByText('تعذّر تنفيذ الإجراء. أعد المحاولة')).toBeInTheDocument();
   });
 
   it('Given a data-entry user, when they open /cost-centers, then the 403 page shows (refused)', async () => {
