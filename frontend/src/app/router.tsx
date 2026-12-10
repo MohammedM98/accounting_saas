@@ -18,6 +18,7 @@ import { AuditLogPage } from '@/features/audit-log/Page';
 import { BranchesPage } from '@/features/branches/Page';
 import { CurrenciesPage } from '@/features/currencies/Page';
 import { FiscalYearsPage } from '@/features/fiscal-years/Page';
+import { JournalFormPage } from '@/features/journal/form/Page';
 import { JournalListPage } from '@/features/journal/list/Page';
 import { RolesPage } from '@/features/roles/Page';
 import { SettingsScreen } from '@/features/settings/Page';
@@ -158,9 +159,9 @@ export function createRoutes(): RouteObject[] {
             // The form routes open so far; each is the subscription page of S1-14 for a read-only company.
             ...(
               [
-                ['/journal-entries/new', 'journal.create', null],
-                // S2-06 of a draft, opened from S2-05's rows and menu (PK-05-P4-02 builds it).
-                ['/journal-entries/:id/edit', 'journal.create', null],
+                // S2-06; S2-05's "قيد جديد", its draft rows and menu open it.
+                ['/journal-entries/new', 'journal.create', <JournalFormPage />],
+                ['/journal-entries/:id/edit', 'journal.create', <JournalFormPage />],
                 ['/sales-invoices/new', 'invoices.create', null],
                 // S1-09; S1-08's rows and "مستخدم جديد" open it.
                 ['/users/new', 'users.manage', <UserFormPage />],

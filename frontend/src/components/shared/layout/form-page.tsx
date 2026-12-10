@@ -156,9 +156,10 @@ export function FormFacts({ facts }: { facts: FormFact[] }) {
 /**
  * The unsaved-changes guard (decision 93), mounted only while there is something to lose: a move inside
  * the app (a link, the back button, the form's own "إلغاء") waits on a `ConfirmDialog`, and closing or
- * reloading the tab gets the browser's own question, whose words no page may set.
+ * reloading the tab gets the browser's own question, whose words no page may set. A document form
+ * gives its screen file's title (S2-06: «لديك تغييرات غير محفوظة»).
  */
-function LeaveGuard() {
+export function LeaveGuard({ title }: { title?: string }) {
   const { t } = useTranslation();
   const blocker = useBlocker(true);
   // The dialog also reports itself closed after "ترك التغييرات": only "إلغاء", Escape and the close button stay.
@@ -180,7 +181,7 @@ function LeaveGuard() {
     <ConfirmDialog
       open={blocker.state === 'blocked'}
       onOpenChange={(open) => !open && !leaving.current && blocker.reset?.()}
-      title={t('leaveGuard.title')}
+      title={title ?? t('leaveGuard.title')}
       body={t('leaveGuard.body')}
       confirmLabel={t('leaveGuard.leave')}
       tone='error'
