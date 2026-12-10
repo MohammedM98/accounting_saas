@@ -7,7 +7,9 @@ use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Platform\Models\Plan;
+use App\Modules\Platform\Services\PlanService;
 use App\Modules\Platform\Services\SubscriptionService;
+use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -137,6 +139,15 @@ it('creates a plan with decimal prices', function () {
     send($platform, 'POST', '/api/v1/platform/plans', body(['code' => 'x1', 'trial_days' => 91, 'max_users' => 0]))
         ->assertStatus(422)->assertJsonValidationErrors(['trial_days', 'max_users']);
     expect(Plan::query()->count())->toBe(2);
+    // Two saves of one code at once: the second meets the unique key, answered as the form would (422, not a 500).
+    try {
+        app(PlanService::class)->create(['code' => 'basic', 'name_ar' => 'ب', 'price_monthly' => '1', 'price_yearly' => '1',
+            'currency_code' => 'USD', 'max_users' => null, 'max_branches' => null, 'trial_days' => 0]);
+        $refused = null;
+    } catch (ApiException $e) {
+        $refused = [$e->status, $e->getMessage(), array_keys($e->errors)];
+    }
+    expect($refused)->toBe([422, 'validation_failed', ['code']]);
 
     // The list by monthly price: starter, the registration plan with its one company, then basic.
     company('a@nour.test');
@@ -213,6 +224,9 @@ it('the registration plan cannot be switched off, deleted or given 0 trial days'
     // Its code is the configuration's: never changed, even unused.
     send($platform, 'PUT', "/api/v1/platform/plans/{$starter->id}", $same(['code' => 'start']))
         ->assertStatus(422)->assertJsonValidationErrors('code');
+    // Both refusals at once, the code's as the registration plan's (it is used by no company here).
+    send($platform, 'PUT', "/api/v1/platform/plans/{$starter->id}", $same(['code' => 'start', 'trial_days' => 0]))
+        ->assertStatus(422)->assertJsonValidationErrors(['code' => 'باقة التسجيل', 'trial_days' => 'باقة التسجيل']);
     expect(starter()->only(['is_active', 'trial_days', 'code']))->toBe(['is_active' => true, 'trial_days' => 14, 'code' => 'starter'])
         ->and(planEvents())->toBe([]);
 
@@ -236,6 +250,12 @@ it('the currency is one of the billing currencies and fixed once used', function
     send($platform, 'PUT', "/api/v1/platform/plans/{$plan->id}", $pro('USD'))
         ->assertStatus(422)->assertJsonValidationErrors('currency_code');
     expect($plan->fresh()?->currency_code)->toBe('EUR');
+    // EUR leaves the billing currencies: the used plan keeps it and can still be renamed.
+    config(['platform.billing_currencies' => ['USD']]);
+    send($platform, 'PUT', "/api/v1/platform/plans/{$plan->id}", [...$pro('EUR'), 'name_ar' => 'المحترفة'])
+        ->assertOk()->assertJsonPath('data.name_ar', 'المحترفة')->assertJsonPath('data.currency_code', 'EUR');
+    send($platform, 'POST', '/api/v1/platform/plans', body(['code' => 'euro', 'currency_code' => 'EUR']))
+        ->assertStatus(422)->assertJsonValidationErrors('currency_code');
 });
 
 it('a used plan cannot be deleted (has_history)', function () {

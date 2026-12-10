@@ -7,6 +7,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Platform\Models\Plan;
 use App\Modules\Platform\Models\Subscription;
 use App\Support\Exceptions\ApiException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,7 +24,7 @@ final class PlanService
     /** @param array{code: string, name_ar: string, price_monthly: string, price_yearly: string, currency_code: string, max_users: int|null, max_branches: int|null, trial_days: int} $data */
     public function create(array $data): Plan
     {
-        return Plan::query()->create($data);
+        return self::uniqueCode(fn () => Plan::query()->create($data));
     }
 
     /**
@@ -38,21 +39,22 @@ final class PlanService
         return DB::transaction(function () use ($plan, $data): array {
             $locked = Plan::query()->lockForUpdate()->findOrFail($plan->id);
             $errors = [];
-            if (self::isDefault($locked) && $data['code'] !== $locked->code) {
-                $errors['code'] = 'registration_plan';
-            } elseif (self::isDefault($locked) && $data['trial_days'] < 1) {
-                $errors['trial_days'] = 'registration_plan_trial';
-            }
             $fixed = array_filter(['code', 'currency_code'], fn (string $field) => $data[$field] !== $locked->{$field});
             if ($fixed !== [] && self::isUsed($locked)) {
                 foreach ($fixed as $field) {
                     $errors[$field] = 'plan_used';
                 }
             }
+            if (self::isDefault($locked) && $data['code'] !== $locked->code) {
+                $errors['code'] = 'registration_plan'; // the stronger reason: never, used or not
+            }
+            if (self::isDefault($locked) && $data['trial_days'] < 1) {
+                $errors['trial_days'] = 'registration_plan_trial';
+            }
             if ($errors !== []) {
                 throw new ApiException('validation_failed', 422, array_map(fn (string $key) => [__("errors.{$key}", [], 'ar')], $errors));
             }
-            $locked->fill($data)->save();
+            self::uniqueCode(fn () => $locked->fill($data)->save());
 
             return ['plan' => $locked, 'over_limit_count' => self::overLimitCount($locked)];
         });
@@ -93,6 +95,26 @@ final class PlanService
 
             return $locked;
         });
+    }
+
+    /**
+     * Two saves of one code at once both pass the form's unique check; the key refuses the second as the form would.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $write
+     * @return T
+     */
+    private static function uniqueCode(callable $write): mixed
+    {
+        try {
+            return $write();
+        } catch (UniqueConstraintViolationException $e) {
+            if (! str_contains($e->getMessage(), 'plans_code_unique')) {
+                throw $e;
+            }
+            throw new ApiException('validation_failed', 422, ['code' => [__('validation.unique', ['attribute' => 'code'])]]);
+        }
     }
 
     /** The plan new companies register on (database section 7): a configuration value, no column. */

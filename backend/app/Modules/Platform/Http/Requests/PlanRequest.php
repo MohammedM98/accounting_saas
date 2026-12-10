@@ -35,11 +35,14 @@ final class PlanRequest extends FormRequest
         $plan = $this->route('plan');
         /** @var list<string> $currencies */
         $currencies = config('platform.billing_currencies');
+        if ($plan instanceof Plan) {
+            $currencies[] = $plan->currency_code; // a used plan keeps its currency after the list changes
+        }
         // R-09: zero or more, at most 4 decimals, sent as a string.
         $price = ['required', new Amount, 'not_regex:/^-/'];
 
         return [
-            'code' => ['required', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+$/',
+            'code' => ['required', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+\z/',
                 Rule::unique('plans', 'code')->ignore($plan instanceof Plan ? $plan->id : null)],
             'name_ar' => ['required', 'string', 'max:100'],
             'price_monthly' => $price,
