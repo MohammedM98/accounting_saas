@@ -10,6 +10,7 @@ use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Core\Auth\TenantUserProvider;
 use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Platform\Console\CreatePlatformOwner;
 use App\Modules\Platform\Services\CurrentSubscription;
@@ -74,6 +75,12 @@ class AppServiceProvider extends ServiceProvider
                 ? $model::query()->findOrFail($id)
                 : throw new AuthorizationException);
         }
+
+        // A {company} of a platform path (S5-06) is read for the platform owner only: anyone else gets 403
+        // before the read, so a company user learns nothing of which companies exist (SB-01).
+        Route::bind('company', fn (string $id) => Gate::allows('platform')
+            ? Tenant::query()->findOrFail($id)
+            : throw new AuthorizationException);
 
         // GET /up answers 200 only when MySQL and Redis both answer; a throw here makes it 500.
         Event::listen(DiagnosingHealth::class, function (): void {

@@ -71,8 +71,8 @@ final class PlatformCompanyDetailResource extends JsonResource
         return ['meta' => ['events' => ['page' => $events->currentPage(), 'per_page' => $events->perPage(), 'total' => $events->total()]]];
     }
 
-    /** @return array<string, mixed> */
-    private static function subscription(Subscription $s): array
+    /** @return array<string, mixed> one subscription row as S5-06 shows it; also the answer of its actions (PK-10-P3-07) */
+    public static function subscription(Subscription $s): array
     {
         return [
             'id' => $s->id,

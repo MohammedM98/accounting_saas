@@ -113,4 +113,9 @@ return [
     'period_end' => 'نهاية الفترة بعد بدايتها وبعد اليوم',
     'trial_extension' => 'تُمدَّد التجربة لشركة لم تدفع من قبل فقط، إلى تاريخ بعد اليوم وبعد نهايتها الحالية',
     'subscription_not_running' => 'الاشتراك موقوف أو منتهٍ',
+
+    // Not codes: the field messages of validation_failed on a block or unblock of the platform owner (PK-10-P3-07, S5-06).
+    'confirm_name' => 'اكتب اسم الشركة كما هو للتأكيد',
+    'company_already_blocked' => 'الشركة محظورة من قبل',
+    'company_not_blocked' => 'الشركة غير محظورة',
 ];
