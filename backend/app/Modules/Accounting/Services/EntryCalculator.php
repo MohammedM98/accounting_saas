@@ -17,7 +17,7 @@ final class EntryCalculator
     public const ROUNDING_LIMIT = '0.05';
 
     /**
-     * @param  list<array{currency_id: int, exchange_rate?: string|null, debit?: string|null, credit?: string|null}>  $lines
+     * @param  list<array{currency_id: int|string, exchange_rate?: string|null, debit?: string|null, credit?: string|null}>  $lines
      */
     public function calculate(array $lines, Currency $base, ?int $roundingAccountId = null): EntryTotals
     {
@@ -27,7 +27,7 @@ final class EntryCalculator
         $out = [];
 
         foreach ($lines as $line) {
-            $isBase = $line['currency_id'] === $base->id;
+            $isBase = (int) $line['currency_id'] === $base->id;
             $foreign = $foreign || ! $isBase;
             $rate = $isBase ? Currency::BASE_RATE : (string) ($line['exchange_rate'] ?? '');
             $debit = Money::mul(self::side($line['debit'] ?? null), $rate, $places);
@@ -38,10 +38,10 @@ final class EntryCalculator
         }
 
         $difference = Money::sub($totalDebit, $totalCredit);
-        $size = str_starts_with($difference, '-') ? Money::negate($difference) : $difference;
+        $debitSide = str_starts_with($difference, '-');
+        $size = $debitSide ? Money::negate($difference) : $difference;
         $rounding = null;
         if ($foreign && ! Money::isZero($difference) && Money::compare($size, self::ROUNDING_LIMIT) <= 0) {
-            $debitSide = str_starts_with($difference, '-');
             $rounding = [
                 'account_id' => $roundingAccountId,
                 'base_debit' => $debitSide ? $size : '0.0000',

@@ -29,7 +29,7 @@ function line(int $currency, ?string $rate, string $debit = '0', string $credit 
     return ['currency_id' => $currency, 'exchange_rate' => $rate, 'debit' => $debit, 'credit' => $credit];
 }
 
-/** @param  list<array{currency_id: int, exchange_rate: string|null, debit: string, credit: string}>  $lines */
+/** @param  list<array{currency_id: int|string, exchange_rate: string|null, debit: string, credit: string}>  $lines */
 function calc(array $lines, ?Currency $base = null): EntryTotals
 {
     return (new EntryCalculator)->calculate($lines, $base ?? currency(ILS, 'ILS', 2), ROUNDING);
@@ -95,6 +95,17 @@ it('an ILS line at rate 2 counts at rate 1', function () {
         ['base_debit' => '100.0000', 'base_credit' => '0.0000'],
         ['base_debit' => '0.0000', 'base_credit' => '100.0000'],
     ])->and($totals->balanced)->toBeTrue();
+});
+
+it('a base currency id sent as a string is still the base currency', function () {
+    $totals = calc([
+        ['currency_id' => (string) ILS, 'exchange_rate' => '2', 'debit' => '100.00', 'credit' => '0'],
+        line(ILS, null, credit: '99.99'),
+    ]);
+
+    expect($totals->lines[0]['base_debit'])->toBe('100.0000')
+        ->and($totals->roundingLine)->toBeNull()
+        ->and($totals->balanced)->toBeFalse();
 });
 
 it('JOD base rounds to three places', function () {
