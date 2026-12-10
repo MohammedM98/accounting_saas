@@ -366,7 +366,7 @@ it('V-16 reverses once and never a document\'s entry', function () {
         'can' => ['update' => false, 'post' => false, 'reverse' => false, 'delete' => false]])
         ->and(array_column($reversed->json('data.lines'), 'credit'))->toBe(['250.0000', '0.0000']);
     expect($entry->refresh()->status->value)->toBe('reversed')->and($entry->reversed_by_id)->toBe($reversed->json('data.id'))
-        ->and(AuditLog::query()->where('auditable_type', 'journal_entries')->where('auditable_id', $entry->id)->pluck('event')->last())->toBe('reversed');
+        ->and(AuditLog::query()->where('auditable_type', 'journal_entries')->where('auditable_id', $entry->id)->orderByDesc('id')->value('event'))->toBe('reversed');
 
     // Once only.
     reverse($owner, $entry->id)->assertStatus(409)->assertJsonPath('code', 'already_reversed');
