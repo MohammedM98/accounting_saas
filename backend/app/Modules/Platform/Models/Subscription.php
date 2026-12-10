@@ -40,7 +40,11 @@ class Subscription extends Model
     /** @use HasFactory<SubscriptionFactory> */
     use HasFactory;
 
-    /** The platform owner's note never reaches the company's own audit log (S5 SB-08). */
+    /**
+     * The platform owner's note never reaches the company's own audit log (S5 SB-08).
+     *
+     * @var list<string>
+     */
     protected array $auditExcept = ['notes'];
 
     protected $fillable = ['plan_id', 'status', 'billing_cycle', 'starts_at', 'trial_ends_at', 'current_period_ends_at',

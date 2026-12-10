@@ -19,7 +19,7 @@ return new class extends Migration
         DB::table('plans')->insertOrIgnore(['code' => 'starter', 'name_ar' => 'باقة البداية', 'price_monthly' => '20.0000',
             'price_yearly' => '200.0000', 'currency_code' => 'USD', 'max_users' => 5, 'max_branches' => 3, 'trial_days' => 14,
             'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
-        $plan = DB::table('plans')->where('code', 'starter')->first(['id', 'trial_days']);
+        $plan = DB::table('plans')->where('code', 'starter')->sole(['id', 'trial_days']);
 
         DB::table('tenants')->whereNotExists(fn ($q) => $q->from('subscriptions')->whereColumn('subscriptions.tenant_id', 'tenants.id'))
             ->orderBy('id')->select('id', 'timezone')->chunk(500, function ($tenants) use ($plan, $now) {

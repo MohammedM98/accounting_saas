@@ -41,7 +41,7 @@ function asCompany(Tenant $tenant, callable $fn): mixed
 /** The migration of decision 96, run again as on a database that already has companies. */
 function runStarterMigration(): void
 {
-    $files = glob(database_path('migrations/*_insert_starter_plan.php'));
+    $files = glob(database_path('migrations/*_insert_starter_plan.php')) ?: [];
     expect($files)->toHaveCount(1);
     (require $files[0])->up();
 }
