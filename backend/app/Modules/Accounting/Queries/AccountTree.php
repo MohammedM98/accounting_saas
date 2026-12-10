@@ -3,7 +3,9 @@
 namespace App\Modules\Accounting\Queries;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\CostCenter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 
@@ -45,7 +47,7 @@ final class AccountTree
             ->paginate(perPage: (int) ($query['per_page'] ?? 100), page: (int) ($query['page'] ?? 1));
 
         if ($search !== null) {
-            $this->addPaths($page->getCollection()->all());
+            self::addPaths(Account::class, $page->getCollection()->all());
         }
 
         return $page;
@@ -150,27 +152,30 @@ final class AccountTree
     }
 
     /**
-     * Sets path on each hit: its ancestors' Arabic names from the top, empty at the top level. One
-     * recursive query reads every ancestor of the page, inside the company scope.
+     * Sets path on each hit: its ancestors' names ($name: name_ar of an account, name of a cost
+     * center) from the top, empty at the top level. One recursive query reads every ancestor of the
+     * page, inside the company scope. Shared with CostCenterTree, a tree of the same shape.
      *
-     * @param  array<int, Account>  $hits
+     * @param  class-string<Account|CostCenter>  $model
+     * @param  array<int, Account|CostCenter>  $hits
      */
-    private function addPaths(array $hits): void
+    public static function addPaths(string $model, array $hits, string $name = 'name_ar'): void
     {
-        $parents = array_values(array_unique(array_filter(array_map(fn (Account $hit) => $hit->parent_id, $hits))));
-        $ancestors = $parents === [] ? collect() : Account::query()
-            ->whereRaw('accounts.id in (with recursive up (id, parent_id, tenant_id) as ('
-                .'select id, parent_id, tenant_id from accounts where id in ('.implode(',', array_fill(0, count($parents), '?')).') '
-                .'union select a.id, a.parent_id, a.tenant_id from accounts a join up on a.id = up.parent_id and a.tenant_id = up.tenant_id'
+        $table = $model === CostCenter::class ? 'cost_centers' : 'accounts'; // a literal, as raw SQL takes only
+        $parents = array_values(array_unique(array_filter(array_map(fn (Model $hit) => $hit->getAttribute('parent_id'), $hits))));
+        $ancestors = $parents === [] ? collect() : $model::query()
+            ->whereRaw("{$table}.id in (with recursive up (id, parent_id, tenant_id) as ("
+                ."select id, parent_id, tenant_id from {$table} where id in (".implode(',', array_fill(0, count($parents), '?')).') '
+                ."union select a.id, a.parent_id, a.tenant_id from {$table} a join up on a.id = up.parent_id and a.tenant_id = up.tenant_id"
                 .') select id from up)', $parents)
-            ->get(['id', 'parent_id', 'name_ar'])->keyBy('id');
+            ->get(['id', 'parent_id', $name])->keyBy('id');
 
         foreach ($hits as $hit) {
             $names = [];
             // A loop in the tree (V-02 refuses one) still ends: the query's union drops a row met twice,
             // and this walk takes at most one step per ancestor read.
-            for ($id = $hit->parent_id; $id !== null && isset($ancestors[$id]) && count($names) < count($ancestors); $id = $ancestors[$id]->parent_id) {
-                array_unshift($names, $ancestors[$id]->name_ar);
+            for ($id = $hit->getAttribute('parent_id'); $id !== null && isset($ancestors[$id]) && count($names) < count($ancestors); $id = $ancestors[$id]->getAttribute('parent_id')) {
+                array_unshift($names, $ancestors[$id]->getAttribute($name));
             }
             $hit->setAttribute('path', implode(self::PATH_SEPARATOR, $names));
         }

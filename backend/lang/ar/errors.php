@@ -124,6 +124,11 @@ return [
     'reverse_before_entry' => 'تاريخ العكس لا يسبق تاريخ القيد',
     'reverse_date_invalid' => 'اكتب تاريخ العكس كاملاً',
 
+    // Not codes: the field messages of validation_failed on a cost center (screens S2, point 4, PK-05-P3-08).
+    'cost_center_parent' => 'المركز الأب يجب أن يكون مركزاً رئيسياً، وليس المركز نفسه أو أحد فروعه',
+    'cost_center_used' => 'مركز التكلفة مستخدم في قيود، فلا يتغير كونه رئيسياً أو فرعياً',
+    'cost_center_has_children' => 'للمركز مراكز فرعية، فلا يصير مركزاً فرعياً',
+
     // Not codes: the field messages of validation_failed on a plan change of the platform owner (PK-10-P3-08, S5-07).
     'registration_plan' => 'باقة التسجيل لا تُعطَّل ولا تُحذف ولا يتغيّر رمزها',
     'registration_plan_trial' => 'باقة التسجيل تبقى بيوم تجربة واحد على الأقل',

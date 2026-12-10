@@ -3,6 +3,7 @@
 namespace Tests\Rules\R12;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Services\FiscalYearService;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
+use Tests\Support\Books;
 
 use function Pest\Laravel\actingAs;
 
@@ -48,7 +50,8 @@ afterEach(function () {
     Schema::dropIfExists('r12_company_probes');
     Schema::dropIfExists('r12_global_probes');
     DB::table('accounts')->update(['parent_id' => null]); // InnoDB checks the tree's key row by row
-    foreach (['audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
+    DB::table('cost_centers')->update(['parent_id' => null]);
+    foreach (['journal_lines', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
 });
@@ -142,6 +145,25 @@ it('R-12 refuses to delete a group with children', function () {
     Auth::forgetGuards();
     actingAs($owner, 'web')->deleteJson("/api/v1/accounts/{$group->id}")->assertOk();
     expect(DB::table('accounts')->whereIn('id', [$group->id, $child->id])->exists())->toBeFalse();
+});
+
+it('R-12 refuses to delete a cost center a posted line names', function () {
+    $owner = Books::company();
+    $group = CostCenter::query()->where('code', '10')->sole();
+    $used = CostCenter::query()->where('code', '11')->sole();
+    $unused = CostCenter::create(['code' => '12', 'name' => 'فرع نابلس']);
+    Books::posting()->post(Books::draft([Books::line('1101', '100.00', '0', ['cost_center_id' => $used->id]), Books::line('3101', '0', '100.00')]));
+
+    expect(guard($used))->toBe(HAS_HISTORY)->and(guard($group))->toBe(HAS_HISTORY)->and(guard($unused))->toBeNull();
+    // The line, and the group's child, point at them through the endpoint too; the restrict keys stand behind it.
+    foreach ([$used, $group] as $center) {
+        Auth::forgetGuards();
+        actingAs($owner, 'web')->deleteJson("/api/v1/cost-centers/{$center->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+        expect(fn () => DB::table('cost_centers')->where('id', $center->id)->delete())->toThrow(QueryException::class, 'foreign key constraint');
+    }
+    Auth::forgetGuards();
+    actingAs($owner, 'web')->deleteJson("/api/v1/cost-centers/{$unused->id}")->assertOk();
+    expect(DB::table('cost_centers')->orderBy('code')->pluck('code')->all())->toBe(['10', '11']);
 });
 
 it('R-12 refuses to delete a year whose series gave a number', function () {
