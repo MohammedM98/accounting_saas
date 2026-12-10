@@ -86,11 +86,14 @@ export function toForm(entry: JournalEntry): EntryForm {
       currency_id: String(line.currency.id),
       currency: line.currency,
       exchange_rate: line.exchange_rate,
-      debit: line.debit ?? '',
-      credit: line.credit ?? '',
+      debit: side(line.debit),
+      credit: side(line.credit),
     })),
   };
 }
+
+/** A saved side: the API answers the empty one as 0.0000 (the column's default); the form holds it empty. */
+const side = (amount: Money | null) => (amount && /[1-9]/.test(amount) ? amount : '');
 
 export function toPayload(values: EntryForm, currencies: Currency[]): EntryPayload {
   return {

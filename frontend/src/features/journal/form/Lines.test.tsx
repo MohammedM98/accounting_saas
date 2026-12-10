@@ -203,6 +203,23 @@ describe('S2-06 Journal entry form, part 2', () => {
     expect(jod).toHaveValue('10.125');
   });
 
+  it('a saved side of 0.0000 is empty and takes =', async () => {
+    // The API answers the empty side of a saved line as 0.0000 (the column's default).
+    api(preview({ total_debit: '370.0000', difference: '370.0000', balanced: false }));
+    server.use(
+      http.get('*/api/v1/journal-entries/5', () =>
+        HttpResponse.json({ data: { ...usdDraft, lines: [usdDraft.lines[0], { ...usdDraft.lines[1]!, debit: '0.0000', credit: '0.0000' }] } }),
+      ),
+    );
+    open('/journal-entries/5/edit');
+    expect(await cell('مدين', 2)).toHaveValue('');
+    expect(await cell('دائن', 1)).toHaveValue('');
+    await waitFor(async () => expect(within(await totals()).getAllByText('370.00')).toHaveLength(2));
+    const credit = await cell('دائن', 2);
+    fireEvent.keyDown(credit, { key: '=' });
+    expect(credit).toHaveValue('370.00');
+  });
+
   it('no total is calculated in the browser', async () => {
     // Wrong on purpose: 100 + 0 is not 999, and 370 at 3.70 is not 555.
     api(
