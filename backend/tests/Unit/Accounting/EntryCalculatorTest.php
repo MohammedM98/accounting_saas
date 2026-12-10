@@ -128,6 +128,9 @@ it('the difference is before the rounding line and balanced after it', function 
         ->and(calc([line(USD, '3.70', debit: '100.00'), line(ILS, null, credit: '370.00')])->roundingLine)->toBeNull();
 });
 
-arch('EntryCalculator makes no database call')
-    ->expect([EntryCalculator::class, EntryTotals::class])
-    ->not->toUse(['Illuminate\Database', 'Illuminate\Support\Facades\DB', 'Illuminate\Support\Facades\Schema']);
+// One target per expectation: Pest's array form of expect() let a violation through.
+foreach ([EntryCalculator::class, EntryTotals::class] as $class) {
+    arch(class_basename($class).' makes no database call')
+        ->expect($class)
+        ->not->toUse(['Illuminate\\Database', 'Illuminate\\Support\\Facades\\DB', 'Illuminate\\Support\\Facades\\Schema']);
+}
