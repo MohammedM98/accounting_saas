@@ -4,6 +4,7 @@ namespace App\Modules\Core\Models;
 
 use App\Support\Audited;
 use App\Support\BelongsToTenant;
+use App\Support\TenantBuilder;
 use Database\Factories\BranchFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -33,6 +34,17 @@ class Branch extends Model
     use HasFactory;
 
     protected $fillable = ['code', 'name', 'address', 'phone', 'is_default', 'is_active'];
+
+    /**
+     * Every company's branches, for the platform owner's count of a company's active branches only
+     * (R-08 allow-list; screens S5 section 1.2), on routes that never set a company context.
+     *
+     * @return TenantBuilder<static>
+     */
+    public static function forPlatform(): TenantBuilder
+    {
+        return static::query()->withoutGlobalScope('tenant');
+    }
 
     protected function casts(): array
     {

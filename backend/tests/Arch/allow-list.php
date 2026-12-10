@@ -15,6 +15,7 @@
 | PK-10-P2-01 adds Subscription::forPlatform(), the platform owner's read of every company, for the same review.
 | PK-10-P3-04 adds a caller of User::forSignIn(): the platform owner's email for the renewal request, for the same review.
 | PK-10-P3-05 adds CreatePlatformOwner's insert of the one platform owner and its callers of User::forSignIn(), for the same review.
+| PK-10-P3-06 adds User::forPlatform(), Branch::forPlatform() and AuditLog::forPlatform(), the platform owner's reads of every company, for the same review.
 */
 
 return [
@@ -25,6 +26,13 @@ return [
         .'platform owner\'s email (is_platform_owner = true, the email column only) as the renewal request\'s address '
         .'when config/platform.php has none (RenewalRequests, decision 108). PK-10-P3-05: platform:owner (console only) reads '
         .'the platform owner and checks an email across companies, then writes by that row\'s id (CreatePlatformOwner)',
+        "User::forPlatform() drops only the 'tenant' scope: the platform owner's queries (CompanyList, CompanyDetail) read "
+        .'each company\'s owner (name, email, phone, verified, last sign-in), its active-user count and latest sign-in, and '
+        .'the platform owner\'s own name on a platform event, on routes that never set a company context; they write nothing, PK-10-P3-06',
+    ]],
+    'app/Modules/Core/Models/Branch.php' => ['withoutGlobalScope' => [
+        "Branch::forPlatform() drops only the 'tenant' scope: CompanyDetail counts one company's active branches (S5-06 "
+        .'usage), by its tenant_id, on a platform route; nothing else is read or written through it, PK-10-P3-06',
     ]],
     'app/Modules/Core/Services/SessionTerminator.php' => ['DB::table(' => [
         'sessions has no tenant_id and no model: its rows are deleted by the user_id of a user already read in '
@@ -39,6 +47,9 @@ return [
         'AuditLog::writeWithoutCompany() inserts one audit_logs row with tenant_id NULL (a platform event, the '
         .'platform owner\'s own event, a failed sign-in of an unknown email), which the company scope cannot '
         .'write; it refuses a tenant_id, writes only the fillable columns and reads nothing, PK-03-P2-02',
+    ], 'withoutGlobalScope' => [
+        "AuditLog::forPlatform() drops only the 'tenant' scope and keeps tenant_id IS NULL: CompanyDetail reads the platform "
+        .'events about one company and its subscriptions (S5-06), never a company\'s own rows; append-only like every read, PK-10-P3-06',
     ]],
     'app/Modules/Platform/Console/CreatePlatformOwner.php' => ['DB::table(' => [
         'platform:owner inserts the one platform owner (tenant_id NULL, is_platform_owner = 1), a users row without a '
