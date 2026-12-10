@@ -1275,8 +1275,6 @@
    "monthly": [
     {
      "month": "2027-01",
-     "revenue": "31758.0000",
-     "expenses": "23000.0000",
      "net_profit": "8758.0000"
     }
    ]
@@ -1358,8 +1356,14 @@
      "base_tax_amount": "3200.0000"
     }
    ],
-   "sales_total": "5072.0000",
-   "purchases_total": "3200.0000",
+   "sales_total": {
+    "base_taxable_amount": "31700.0000",
+    "base_tax_amount": "5072.0000"
+   },
+   "purchases_total": {
+    "base_taxable_amount": "20000.0000",
+    "base_tax_amount": "3200.0000"
+   },
    "output_tax": "5072.0000",
    "input_tax": "3200.0000",
    "net_tax": "1872.0000",
