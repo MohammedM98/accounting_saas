@@ -261,6 +261,10 @@ final class IsolationMap
             'POST /api/v1/journal-entries/{journalEntry}/post' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => AbilityMap::entryOf($c->a, false)]),
             'POST /api/v1/journal-entries/{journalEntry}/reverse' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => AbilityMap::entryOf($c->a, true)],
                 ['entry_date' => '2026-03-20', 'description' => 'عكس القيد']),
+            // PK-05-P3-07: the list's file takes the list's filters, so A's account is no row of B; A's entry is not found to print.
+            'GET /api/v1/journal-entries/export' => fn (TwoCompanies $c) => self::refused('filter.account_id', [],
+                ['format' => 'xlsx', 'filter' => ['account_id' => self::accountOfA($c, '1101')]]),
+            'GET /api/v1/journal-entries/{journalEntry}/export' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => AbilityMap::entryOf($c->a, true)], ['format' => 'pdf']),
             // PK-10: the subscription page takes no id. A pays, so A has an earlier row and an active one; B sees its own trial and no history.
             'GET /api/v1/subscription' => function (TwoCompanies $c) {
                 Subscriptions::onPlan($c->a, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));

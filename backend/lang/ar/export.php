@@ -32,6 +32,31 @@ return [
             'rounding' => 'فروق التقريب',
         ],
     ],
+    'journal_entries' => [
+        'title' => 'القيود اليومية',
+        // S2-05's columns.
+        'headers' => ['الرقم', 'التاريخ', 'البيان', 'المرجع', 'النوع', 'الحالة', 'المبلغ (عملة الأساس)', 'عدد السطور', 'الفرع', 'أنشأه', 'رُحِّل في'],
+        'types' => ['manual' => 'يدوي', 'opening' => 'افتتاحي', 'sales_invoice' => 'فاتورة مبيعات', 'purchase_invoice' => 'فاتورة مشتريات',
+            'sales_return' => 'مرتجع مبيعات', 'purchase_return' => 'مرتجع مشتريات', 'receipt' => 'قبض', 'payment' => 'صرف', 'cheque' => 'شيك',
+            'closing' => 'إقفال', 'reversal' => 'عكس'],
+        'statuses' => ['draft' => 'مسودة', 'posted' => 'مرحَّل', 'reversed' => 'معكوس'],
+        'too_many' => 'لا يمكن تصدير أكثر من :max قيد في ملف واحد: ضيّق التصفية.',
+    ],
+    // S2-07's print layout.
+    'journal_entry' => [
+        'title' => 'قيد يومية',
+        'legal_name' => 'الاسم القانوني',
+        'tax_number' => 'الرقم الضريبي',
+        'number' => 'الرقم',
+        'status' => 'الحالة',
+        'info' => ['date' => 'التاريخ', 'period' => 'الفترة', 'fiscal_year' => 'السنة المالية', 'type' => 'النوع', 'branch' => 'الفرع',
+            'reference' => 'المرجع', 'created' => 'أنشأه', 'created_at' => 'أُنشئ في', 'posted' => 'رحّله', 'posted_at' => 'رُحِّل في'],
+        'description' => 'البيان',
+        'headers' => ['#', 'الحساب', 'مركز التكلفة', 'البيان', 'العملة', 'سعر الصرف', 'مدين', 'دائن', 'مدين بعملة الأساس', 'دائن بعملة الأساس'],
+        'totals' => 'المجموع بعملة الأساس',
+        'no_lines' => 'لا سطور في هذه المسودة',
+        'signatures' => ['أعدّه', 'رحّله', 'اعتمده'],
+    ],
     'platform_companies' => [
         'title' => 'الشركات',
         // S5-05's columns: the company, its owner and its subscription only, nothing of its books (S5 section 1.2).
