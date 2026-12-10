@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\User;
 use App\Modules\Platform\Enums\BillingCycle;
 use App\Modules\Platform\Models\Plan;
 use App\Modules\Platform\Services\CurrentSubscription;
@@ -25,10 +26,10 @@ final class Subscriptions
             ['plan_id' => $planId, 'billing_cycle' => BillingCycle::Yearly->value, 'current_period_ends_at' => $date]);
     }
 
-    /** A yearly paid period on $plan from today to a year ahead: the company's limits become the plan's (V-32). */
-    public static function onPlan(Tenant $tenant, Plan $plan): void
+    /** A yearly paid period on $plan from today to a year ahead for the company of $user: its limits become the plan's (V-32). */
+    public static function onPlan(User $user, Plan $plan): void
     {
-        app(SubscriptionService::class)->recordPaidPeriod($tenant, ['plan_id' => $plan->id,
+        app(SubscriptionService::class)->recordPaidPeriod(Tenant::query()->findOrFail($user->tenant_id), ['plan_id' => $plan->id,
             'billing_cycle' => BillingCycle::Yearly->value, 'current_period_ends_at' => now()->addYear()->format('Y-m-d')]);
     }
 }

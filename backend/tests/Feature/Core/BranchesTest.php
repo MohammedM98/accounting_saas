@@ -10,7 +10,6 @@ use App\Modules\Core\Services\BranchService;
 use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Platform\Models\Plan;
 use App\Support\Exceptions\ApiException;
-use Tests\Support\Subscriptions;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -20,6 +19,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Subscriptions;
 
 use function Pest\Laravel\actingAs;
 
@@ -215,7 +215,7 @@ it('Given a branch named on a posted invoice, when the owner deletes it, then it
 
 it('Given a plan with max_branches = 1, when the owner adds a second branch, then it is refused with plan_limit_reached', function () {
     $owner = nour();
-    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_branches' => 1]));
+    Subscriptions::onPlan($owner, Plan::factory()->create(['max_branches' => 1]));
 
     call($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله'])->assertStatus(409)
         ->assertExactJson(['message' => __('errors.plan_limit_reached', [], 'ar'), 'code' => 'plan_limit_reached']);
@@ -224,7 +224,7 @@ it('Given a plan with max_branches = 1, when the owner adds a second branch, the
 
 it('V-32 refuses a branch above the plan\'s limit', function () {
     $owner = nour();
-    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_branches' => 2]));
+    Subscriptions::onPlan($owner, Plan::factory()->create(['max_branches' => 2]));
 
     // Decision 94's order: the company's tenants row is the first row locked, before the branches.
     $locks = [];
@@ -241,13 +241,18 @@ it('V-32 refuses a branch above the plan\'s limit', function () {
     expect(defaults($owner))->toBe(['MAIN' => true, 'RAM' => false]);
 
     // The service refuses as the route does.
-    expect(fn () => inCompanyOf($owner, fn () => app(BranchService::class)->create(['code' => 'HEB', 'name' => 'الخليل'])))
-        ->toThrow(fn (ApiException $e) => expect([$e->errorCode, $e->status])->toBe(['plan_limit_reached', 409]));
+    try {
+        inCompanyOf($owner, fn () => app(BranchService::class)->create(['code' => 'HEB', 'name' => 'الخليل']));
+        $refused = null;
+    } catch (ApiException $e) {
+        $refused = [$e->errorCode, $e->status];
+    }
+    expect($refused)->toBe(['plan_limit_reached', 409]);
 });
 
 it('activating a switched-off user or branch counts', function () {
     $owner = nour();
-    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_users' => 2, 'max_branches' => 2]));
+    Subscriptions::onPlan($owner, Plan::factory()->create(['max_users' => 2, 'max_branches' => 2]));
     $hebron = branch($owner, 'HEB', 'الخليل', ['is_active' => false]);
     $clerk = inCompanyOf($owner, fn () => User::factory()->role('viewer')->create(['email' => 'clerk@nour.test', 'is_active' => false]));
 
@@ -267,7 +272,7 @@ it('activating a switched-off user or branch counts', function () {
 
 it('a plan with no limit allows any number', function () {
     $owner = nour();
-    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
+    Subscriptions::onPlan($owner, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
 
     foreach (range(1, 6) as $i) {
         call($owner, 'POST', '/api/v1/branches', ['code' => "B{$i}", 'name' => "فرع {$i}"])->assertCreated();

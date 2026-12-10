@@ -9,6 +9,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Notifications\VerifyEmail;
 use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Core\Services\UserService;
+use App\Modules\Platform\Models\Plan;
 use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Database\QueryException;
@@ -20,7 +21,6 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
-use App\Modules\Platform\Models\Plan;
 use Tests\Support\Browser;
 use Tests\Support\Subscriptions;
 use Tests\Support\TwoCompanies;
@@ -143,7 +143,7 @@ it('V-32 keeps emails unique, the owner in place and the plan limit', function (
     expect(stored($owner)->is_active)->toBeTrue()->and(stored($owner)->role_id)->toBe(roleOf($owner, 'owner'));
 
     // A third user on a plan with max_users = 2: refused, nothing written.
-    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_users' => 2]));
+    Subscriptions::onPlan($owner, Plan::factory()->create(['max_users' => 2]));
     member($owner, 'accountant');
     $locks = []; // decision 94's order: the company's tenants row is locked before its users
     DB::listen(function ($query) use (&$locks) {
@@ -305,7 +305,7 @@ it('Given an accountant, when they open /users, then the 403 page of S1-14 shows
 
 it('Given a plan with max_users = 2 and two active users, when the owner switches a third on, then it is refused with plan_limit_reached at the top', function () {
     $owner = TwoCompanies::make()->a;
-    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_users' => 2]));
+    Subscriptions::onPlan($owner, Plan::factory()->create(['max_users' => 2]));
     member($owner, 'accountant');
     $third = member($owner, 'viewer', ['is_active' => false]);
 
@@ -611,6 +611,8 @@ it('takes the lock on the company\'s users before the owner and plan checks: a s
             $tables = array_column($first->select("select TABLE_NAME as name from information_schema.COLUMNS
                 where TABLE_SCHEMA = database() and COLUMN_NAME = 'tenant_id'"), 'name');
             $first->table('sessions')->whereIn('user_id', $first->table('users')->where('tenant_id', $tenantId)->select('id'))->delete();
+            $first->table('audit_logs')->whereNull('tenant_id')->where('auditable_type', 'subscriptions') // the trial's platform row
+                ->whereIn('auditable_id', $first->table('subscriptions')->where('tenant_id', $tenantId)->select('id'))->delete();
             foreach ($tables as $table) {
                 $first->table($table)->where('tenant_id', $tenantId)->delete();
             }
