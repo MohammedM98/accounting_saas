@@ -172,6 +172,15 @@ describe('S2-05 Journal entries list', () => {
     expect(within(row).getAllByRole('cell').some((cell) => cell.textContent === '3')).toBe(true);
   });
 
+  it('on a phone each entry is a card: number (or "مسودة"), date, description, amount and the status badge', async () => {
+    api([posted(1), draft(2)]);
+    open(MARCH);
+    await table();
+    const [first, second] = within(screen.getByRole('list', { name: 'القيود اليومية' })).getAllByRole('listitem');
+    for (const text of ['JV-2026-00001', '10/03/2026', 'قيد رقم 1', '1,500.00', 'مرحَّل']) expect(first).toHaveTextContent(text);
+    for (const text of ['مسودة', '10/03/2026', 'مسودة رقم 2', '—']) expect(second).toHaveTextContent(text);
+  });
+
   it('a draft opens S2-06 for journal.create, and its menu deletes it after asking', async () => {
     const { sent } = api([posted(1), draft(2)]);
     const router = open(MARCH);
