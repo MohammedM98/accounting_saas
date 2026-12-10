@@ -117,4 +117,5 @@ return [
     // Not codes: the messages of validation_failed on a reversal (V-16, PK-05-P3-04).
     'reverse_not_booked' => 'يُعكس القيد المرحّل فقط، ولا يُعكس قيد عكس',
     'reverse_before_entry' => 'تاريخ العكس لا يسبق تاريخ القيد',
+    'reverse_date_invalid' => 'اكتب تاريخ العكس كاملاً',
 ];

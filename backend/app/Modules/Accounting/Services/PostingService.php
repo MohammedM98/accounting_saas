@@ -21,6 +21,7 @@ use App\Support\Exceptions\ApiException;
 use App\Support\Money;
 use App\Support\Sequence;
 use App\Support\TenantContext;
+use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -283,14 +284,21 @@ final class PostingService
         if ($original->status === JournalEntryStatus::Draft || $original->type === JournalEntryType::Reversal) {
             throw new ApiException('validation_failed', 422, ['entry' => [__('errors.reverse_not_booked', [], 'ar')]]);
         }
-        if ($source === null && $original->source_type !== null) {
+        // Only manual and opening entries are the journal's (section 7, point 4); the rest are their documents', the closing entry its year's.
+        $journals = in_array($original->type, [JournalEntryType::Manual, JournalEntryType::Opening], true) && $original->source_type === null;
+        if ($source === null && ! $journals) {
             throw new ApiException('reverse_through_document', 409);
         }
-        if ($source !== null && ($original->source_type === null || $original->type === JournalEntryType::Closing)) {
-            throw new LogicException('reverseForDocument reverses a document\'s entry, never a manual, opening or closing one.');
+        if ($source !== null && ($journals || $original->type === JournalEntryType::Closing || ! $source->exists)) {
+            throw new LogicException('reverseForDocument reverses a document\'s entry, never a manual, opening or closing one, by a saved document.');
         }
         if ($original->status === JournalEntryStatus::Reversed) {
             throw new ApiException('already_reversed', 409);
+        }
+        // Only a real Y-m-d date is compared, so '2026-03-9' is refused, never read as text after '2026-03-10'.
+        $day = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if ($day === false || $day->format('Y-m-d') !== $date) {
+            throw new ApiException('validation_failed', 422, ['entry_date' => [__('errors.reverse_date_invalid', [], 'ar')]]);
         }
         if ($date < $original->entry_date->format('Y-m-d')) {
             throw new ApiException('validation_failed', 422, ['entry_date' => [__('errors.reverse_before_entry', [], 'ar')]]);

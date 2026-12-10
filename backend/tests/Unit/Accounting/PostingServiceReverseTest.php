@@ -111,6 +111,11 @@ it('a reversal dated before its entry is refused with validation_failed on entry
     Books::refused(fn () => Books::posting()->reverse($entry, '2026-03-09', 'عكس'), 'validation_failed', 'entry_date');
     expect($entry->refresh()->status)->toBe(JournalEntryStatus::Posted);
 
+    // A date not written as Y-m-d is refused, never compared as text ('2026-03-9' would pass '2026-03-10').
+    foreach (['2026-03-9', '2026-3-20', '20/03/2026', '2026-02-30', ''] as $bad) {
+        Books::refused(fn () => Books::posting()->reverse($entry, $bad, 'عكس'), 'validation_failed', 'entry_date');
+    }
+
     // Its own date is allowed.
     expect(Books::posting()->reverse($entry, '2026-03-10', 'عكس')->entry_date->toDateString())->toBe('2026-03-10');
 });
@@ -148,7 +153,15 @@ it('V-16 reverses once and never a document\'s entry', function () {
     $closing = Books::posting()->postClosing(FiscalYear::query()->firstOrFail(), [Books::line('4101', '10.00'), Books::line('3103', '0', '10.00')]);
     Books::refused(fn () => Books::posting()->reverse($closing, '2026-12-31', 'عكس'), 'reverse_through_document', status: 409);
 
-    expect(JournalEntry::query()->where('type', JournalEntryType::Reversal)->count())->toBe(1);
+    // A document's type is reversed through its document even when it was posted with no source.
+    $receipt = Books::posting()->postNew(new EntryData(JournalEntryType::Receipt, '2026-03-10', 'سند قبض', [Books::line('1101', '20.00'), Books::line('4101', '0', '20.00')]));
+    Books::refused(fn () => Books::posting()->reverse($receipt, '2026-03-20', 'عكس'), 'reverse_through_document', status: 409);
+
+    // An opening entry is reversed from the journal.
+    $opening = Books::posting()->postNew(new EntryData(JournalEntryType::Opening, '2026-03-10', 'أرصدة افتتاحية', [Books::line('1101', '30.00'), Books::line('3101', '0', '30.00')]));
+    Books::posting()->reverse($opening, '2026-03-10', 'عكس');
+
+    expect(JournalEntry::query()->where('type', JournalEntryType::Reversal)->count())->toBe(2);
 });
 
 it('V-16 refuses a draft and a reversing entry', function () {
@@ -236,6 +249,15 @@ it('reverseForDocument sets the new source and refuses a manual entry', function
         ->and($manual->refresh()->status)->toBe(JournalEntryStatus::Posted)
         ->and($closing->refresh()->status)->toBe(JournalEntryStatus::Posted)
         ->and(JournalWriteGuard::isOpen())->toBeFalse();
+
+    // An opening entry is the journal's, and the source must be a saved document.
+    $opening = Books::posting()->postNew(new EntryData(JournalEntryType::Opening, '2026-03-10', 'أرصدة افتتاحية', [Books::line('1101', '30.00'), Books::line('3101', '0', '30.00')]));
+    expect(fn () => Books::posting()->reverseForDocument($opening, '2026-03-20', 'عكس', source('vouchers', 15)))->toThrow(LogicException::class);
+    $unsaved = invoiceEntry([Books::line('1101', '5.00'), Books::line('4101', '0', '5.00')]);
+    $new = source('vouchers', 16);
+    $new->exists = false;
+    expect(fn () => Books::posting()->reverseForDocument($unsaved, '2026-03-20', 'عكس', $new))->toThrow(LogicException::class)
+        ->and($unsaved->refresh()->status)->toBe(JournalEntryStatus::Posted);
 
     // The refusals of reverse hold here too: a draft, a date before the entry, a second reversal.
     $draft = Books::draft([Books::line('1101', '5.00'), Books::line('3101', '0', '5.00')]);

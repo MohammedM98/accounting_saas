@@ -13,8 +13,8 @@ use Tests\Support\Books;
 
 /*
 | R-02: a posted entry is never edited or deleted; it is reversed by a new entry (docs/rules.md).
-| PK-05-P3-04 starts the file with the service's case (PostingService::reverse); PK-05-P6-01 adds
-| the API, the model, the builder and the cascade.
+| PK-05-P3-04 starts the file with the service's case of 'a reversal leaves the original byte for
+| byte' (PostingService::reverse); PK-05-P6-01 completes it and adds the API, the model, the builder and the cascade.
 */
 
 uses(RefreshDatabase::class);
@@ -26,7 +26,7 @@ beforeEach(function () {
 
 afterEach(fn () => app(TenantContext::class)->clear());
 
-it('R-02 a posted entry is undone by a new reversing entry and its own lines stay byte for byte', function () {
+it('R-02 a reversal leaves the original byte for byte', function () {
     $entry = Books::posting()->post(Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')]));
     $hash = fn () => md5(json_encode(DB::table('journal_lines')->where('journal_entry_id', $entry->id)->orderBy('line_no')->get(), JSON_THROW_ON_ERROR));
     $before = $hash();
