@@ -118,4 +118,9 @@ return [
     'confirm_name' => 'اكتب اسم الشركة كما هو للتأكيد',
     'company_already_blocked' => 'الشركة محظورة من قبل',
     'company_not_blocked' => 'الشركة غير محظورة',
+
+    // Not codes: the messages of validation_failed on a reversal (V-16, PK-05-P3-04).
+    'reverse_not_booked' => 'يُعكس القيد المرحّل فقط، ولا يُعكس قيد عكس',
+    'reverse_before_entry' => 'تاريخ العكس لا يسبق تاريخ القيد',
+    'reverse_date_invalid' => 'اكتب تاريخ العكس كاملاً',
 ];

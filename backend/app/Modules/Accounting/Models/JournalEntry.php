@@ -98,10 +98,17 @@ class JournalEntry extends Model
         }
     }
 
-    /** The audit event of a saved change: a draft becoming posted is 'posted', any other change 'updated' (PK-05 section 1, Events). */
+    /**
+     * The audit event of a saved change: a draft becoming posted is 'posted', a posted entry becoming reversed 'reversed',
+     * any other change 'updated' (PK-05 section 1, Events).
+     */
     public function auditUpdateEvent(): string
     {
-        return $this->getOriginal('status') === JournalEntryStatus::Draft && $this->status === JournalEntryStatus::Posted ? 'posted' : 'updated';
+        return match ([$this->getOriginal('status'), $this->status]) {
+            [JournalEntryStatus::Draft, JournalEntryStatus::Posted] => 'posted',
+            [JournalEntryStatus::Posted, JournalEntryStatus::Reversed] => 'reversed',
+            default => 'updated',
+        };
     }
 
     /** @return HasMany<JournalLine, $this> */
