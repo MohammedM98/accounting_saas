@@ -28,7 +28,9 @@ trait Audited
             $keys = array_values(array_filter(array_keys($model->auditValues(array_keys($model->getChanges()), null)),
                 fn (string $key): bool => self::normalised($model->getOriginal($key)) !== self::normalised($model->getAttribute($key))));
             if ($keys !== []) {
-                app(AuditLogger::class)->log('updated', $model, $model->auditValues($keys, true), $model->auditValues($keys, false));
+                // A model may name the change, as a journal entry's post is 'posted' (PK-05 section 1, Events).
+                $event = method_exists($model, 'auditUpdateEvent') ? $model->auditUpdateEvent() : 'updated';
+                app(AuditLogger::class)->log($event, $model, $model->auditValues($keys, true), $model->auditValues($keys, false));
             }
         });
 

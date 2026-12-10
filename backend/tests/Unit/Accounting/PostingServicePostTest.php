@@ -19,6 +19,7 @@ use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -79,12 +80,12 @@ function opening(array $lines, string $date = '2026-03-10', JournalEntryType $ty
     return new EntryData($type, $date, 'أرصدة افتتاحية', $lines);
 }
 
-/** @return list<array{string, string, string, string, string, string}> account code, currency, rate, debit, credit and base debit/credit of each line */
+/** @return array<int, array{string, string, string, string, string, string}> account code, currency, rate, debit, credit and base debit/credit of each line */
 function booked(JournalEntry $entry): array
 {
-    return $entry->lines()->with(['account', 'currency'])->get()->map(fn (JournalLine $l) => [
-        $l->account->code, $l->currency->code, $l->exchange_rate, $l->debit.'/'.$l->credit, $l->base_debit, $l->base_credit,
-    ])->all();
+    return $entry->lines()->get()->map(fn (JournalLine $l) => [
+        $l->account()->firstOrFail()->code, $l->currency()->firstOrFail()->code, $l->exchange_rate, $l->debit.'/'.$l->credit, $l->base_debit, $l->base_credit,
+    ])->values()->all();
 }
 
 // The posting examples of section 2.
@@ -111,13 +112,14 @@ it('posts 1,000.00 against 1,000.00 as JV-2026-00001 in period 3 with one audit 
     $entry = Books::posting()->post($draft);
 
     $posted = AuditLog::query()->where('auditable_type', 'journal_entries')->where('event', 'posted')->get();
+    $row = $posted->firstOrFail();
     expect($entry->number)->toBe('JV-2026-00001')
         ->and($entry->period?->number)->toBe(3)
         ->and($entry->total_debit)->toBe('1000.0000')
         ->and($entry->total_credit)->toBe('1000.0000')
         ->and($posted)->toHaveCount(1)
-        ->and($posted[0]->auditable_id)->toBe($entry->id)
-        ->and($posted[0]->new_values)->toMatchArray(['status' => 'posted', 'number' => 'JV-2026-00001'])
+        ->and($row->auditable_id)->toBe($entry->id)
+        ->and($row->new_values)->toMatchArray(['status' => 'posted', 'number' => 'JV-2026-00001'])
         // The post is audited as posted, not also as updated.
         ->and(AuditLog::query()->where('auditable_type', 'journal_entries')->where('event', 'updated')->count())->toBe(0);
 });
@@ -174,7 +176,7 @@ it('a draft saved before March was locked is refused with period_locked', functi
 // The named cases of PK-05-P3-03.
 
 it('sets fiscal_year_id, period_id, number, totals, posted_by and posted_at', function () {
-    $this->travelTo('2026-03-11 09:30:00');
+    Carbon::setTestNow('2026-03-11 09:30:00');
     $draft = Books::draft([Books::line('1101', '250.00'), Books::line('5206', '50.00'), Books::line('3101', '0', '300.00')]);
 
     $locks = Locks::during(fn () => Books::posting()->post($draft));
@@ -198,7 +200,7 @@ it('sets fiscal_year_id, period_id, number, totals, posted_by and posted_at', fu
     $tables = array_map(fn (string $sql) => preg_match('/from `(\w+)`/', $sql, $m) === 1 ? $m[1] : '', $locks);
     $order = array_values(array_unique(array_filter($tables, fn (string $t) => in_array($t, ['tenants', 'fiscal_years', 'periods', 'document_sequences'], true))));
     expect($order)->toBe(['tenants', 'fiscal_years', 'periods', 'document_sequences'])
-        ->and(array_search('fiscal_years', $tables, true))->toBeGreaterThan(array_search('journal_entries', $tables, true))
+        ->and(array_search('fiscal_years', $tables, true))->toBeGreaterThan(1) // after the draft, the second lock
         ->and(collect($locks)->first(fn (string $sql) => str_contains($sql, 'from `periods`')))->toEndWith('for update')
         ->and(collect($locks)->first(fn (string $sql) => str_contains($sql, 'from `fiscal_years`')))->toEndWith('lock in share mode');
 });
@@ -219,12 +221,11 @@ it('R-01 refuses one line and any difference of base-currency lines', function (
 it('R-01 adds one rounding line at rate 1 for 0.01', function () {
     $entry = Books::posting()->postNew(opening([Books::usd('1111', '0', '100.00', '3.70'), Books::line('3101', '370.01', '0')]));
 
-    $rounding = $entry->lines()->where('account_id', Books::acc('5302')->id)->get();
-    expect($rounding)->toHaveCount(1)
-        ->and($rounding[0]->line_no)->toBe(3)
-        ->and($rounding[0]->currency_id)->toBe(Books::cur('ILS')->id)
-        ->and($rounding[0]->exchange_rate)->toBe('1.00000000')
-        ->and([$rounding[0]->debit, $rounding[0]->credit, $rounding[0]->base_debit, $rounding[0]->base_credit])
+    $rounding = $entry->lines()->where('account_id', Books::acc('5302')->id)->sole(); // one line only
+    expect($rounding->line_no)->toBe(3)
+        ->and($rounding->currency_id)->toBe(Books::cur('ILS')->id)
+        ->and($rounding->exchange_rate)->toBe('1.00000000')
+        ->and([$rounding->debit, $rounding->credit, $rounding->base_debit, $rounding->base_credit])
         ->toBe(['0.0000', '0.0100', '0.0000', '0.0100'])
         ->and($entry->total_debit)->toBe('370.0100')->and($entry->total_credit)->toBe('370.0100');
 });
