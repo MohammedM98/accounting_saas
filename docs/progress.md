@@ -802,3 +802,11 @@ Entry format:
 - Review: /code-review (low): no finding. /ponytail-review: Ship, no finding.
 - Open: a history row's `ends_on` is its own state's end (the trial's for a trial), also when it was replaced earlier (safest reading, Arabic point 17). No new decision. S5-01 (#140) should switch to `ends_on`/`suspended_on` and drop its own date arithmetic.
 - Next: unchanged (PK-10-P4-01 in #140 switches to the new fields)
+
+### SEC-FX-05 — Guzzle 8.6.5 and minimatch 11.0.12 for new advisories
+- Date: 10/12/2026 · Branch: SEC-FX-05-guzzle · PR: see the pull request of this branch
+- Built: `backend/composer.lock` moves `guzzlehttp/guzzle` 8.6.0 → 8.6.5 and `guzzlehttp/psr7` 3.6.0 → 3.6.1 (`composer update guzzlehttp/guzzle guzzlehttp/psr7 guzzlehttp/promises`; guzzle alone stopped at 8.6.2 because 8.6.4 needs psr7 ^3.6.1; promises did not move). Two advisories made `composer audit` in `check.sh` fail on every branch: PKSA-3vmw-783p-b41f (guzzle >=8.0.0,<8.6.4) and PKSA-qbjw-g7cw-56zd / GHSA-fhrc-5gm6-wm85 (proxy credentials disclosed to tunneled origins by the stream handler, <8.6.1, low). Reported by the PK-05-P3-03 session. `frontend/package-lock.json`: `npm audit fix` moves the dev-only `minimatch` (through eslint and typescript-eslint) to 11.0.12 for GHSA-3924-r96c-gp9w (low; `npm audit` printed it but did not fail the check).
+- Test: `composer audit` before: two advisories; after: none. `npm audit` after: 0 vulnerabilities. `./scripts/check.sh` ALL CHECKS PASSED.
+- Review: lock-only changes, no source file; each bumped package is a patch release.
+- Open: none. Every running branch merges this base and runs `composer install` before its check.
+- Next: unchanged (PK-05-P3-03, PK-10-P3-06 and PK-10-P4-01 running).
