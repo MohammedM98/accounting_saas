@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\StarterPlan;
 
 /*
 | The plans and subscriptions tables of database section 3 (PK-10-P2-01): plans global with a unique
@@ -36,16 +37,6 @@ afterEach(function () {
 function asCompany(Tenant $tenant, callable $fn): mixed
 {
     return app(TenantContext::class)->run($tenant->id, $fn);
-}
-
-/** The migration of decision 96, run again as on a database that already has companies, $batch at a time. */
-function runStarterMigration(int $batch = 500): void
-{
-    $files = glob(database_path('migrations/*_insert_starter_plan.php')) ?: [];
-    expect($files)->toHaveCount(1);
-    $migration = require $files[0];
-    $migration->batch = $batch;
-    $migration->up();
 }
 
 it('R-08 a company reads only its own subscriptions', function () {
@@ -139,6 +130,10 @@ it('plans are global and their code unique', function () {
         // A plan's audit rows are the platform's (tenant_id NULL), never a company's.
         ->and(AuditLog::query()->withoutGlobalScopes()->where('auditable_type', 'plans')->pluck('tenant_id')->all())->toBe([null, null]);
 
+    // Even a plan written inside a company's context logs as the platform.
+    asCompany($a, fn () => $pro->update(['name_ar' => 'المتقدمة']));
+    expect(AuditLog::query()->withoutGlobalScopes()->where('auditable_type', 'plans')->where('event', 'updated')->sole()->tenant_id)->toBeNull();
+
     $unlimited = Plan::factory()->create(['code' => 'big', 'max_users' => null, 'max_branches' => null, 'features' => ['import' => true]]);
     expect($unlimited->refresh()->only('max_users', 'max_branches', 'features'))
         ->toBe(['max_users' => null, 'max_branches' => null, 'features' => ['import' => true]]);
@@ -185,7 +180,7 @@ it('a fresh database has the registration plan and every company a current row (
     $auditRows = AuditLog::query()->withoutGlobalScopes()->count();
 
     Carbon::setTestNow('2026-06-15 10:00:00'); // 13:00 on 15/06 in Hebron (UTC+3)
-    runStarterMigration(batch: 2); // several batches: no company is skipped
+    StarterPlan::restore(batch: 2); // several batches: no company is skipped
 
     $trial = DB::table('subscriptions')->where('tenant_id', $old->id)->get();
     expect($trial)->toHaveCount(1)

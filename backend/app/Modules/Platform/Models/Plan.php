@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * One subscription plan the platform sells (database section 3). A global table: no company scope.
- * Audited with no company: the platform routes set no company context, so AuditLogger writes its
- * rows as platform rows (tenant_id NULL).
+ * Audited as the platform's: AuditLogger writes its rows with tenant_id NULL, even inside a company
+ * context.
  *
  * @property int $id
  * @property string $code

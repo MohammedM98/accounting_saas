@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Platform\Models\Plan;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
@@ -22,7 +23,7 @@ final class AuditLogger
     public function __construct(private readonly TenantContext $context) {}
 
     /**
-     * One row about $record: its company from the record (or the Tenant itself), else the current one.
+     * One row about $record: its company from the record (or the Tenant itself; none for a Plan), else the current one.
      *
      * @param  array<string, mixed>|null  $old
      * @param  array<string, mixed>|null  $new
@@ -31,6 +32,8 @@ final class AuditLogger
     {
         $tenantId = match (true) {
             $record instanceof Tenant => $record->id,
+            // A plan is the platform's, whatever company context a caller runs in.
+            $record instanceof Plan => null,
             $record?->getAttribute('tenant_id') !== null => (int) $record->getAttribute('tenant_id'),
             default => $this->context->has() ? $this->context->id() : null,
         };
