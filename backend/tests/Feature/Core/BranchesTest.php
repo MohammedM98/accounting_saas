@@ -3,11 +3,14 @@
 namespace Tests\Feature\Core\Branches;
 
 use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\BranchService;
 use App\Modules\Core\Services\RegistrationService;
+use App\Modules\Platform\Models\Plan;
 use App\Support\Exceptions\ApiException;
+use Tests\Support\Subscriptions;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -210,7 +213,70 @@ it('Given a branch named on a posted invoice, when the owner deletes it, then it
     expect(DB::table('branches')->where('id', $hebron->id)->exists())->toBeTrue();
 });
 
-it('Given a plan with max_branches = 1, when the owner adds a second branch, then it is refused with plan_limit_reached')->todo('PK-10');
+it('Given a plan with max_branches = 1, when the owner adds a second branch, then it is refused with plan_limit_reached', function () {
+    $owner = nour();
+    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_branches' => 1]));
+
+    call($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله'])->assertStatus(409)
+        ->assertExactJson(['message' => __('errors.plan_limit_reached', [], 'ar'), 'code' => 'plan_limit_reached']);
+    expect(defaults($owner))->toBe(['MAIN' => true]);
+});
+
+it('V-32 refuses a branch above the plan\'s limit', function () {
+    $owner = nour();
+    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_branches' => 2]));
+
+    // Decision 94's order: the company's tenants row is the first row locked, before the branches.
+    $locks = [];
+    DB::listen(function ($query) use (&$locks) {
+        if (str_ends_with(strtolower($query->sql), 'for update')) {
+            $locks[] = $query->sql;
+        }
+    });
+    call($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله'])->assertCreated();
+    expect($locks[0] ?? '')->toContain('from `tenants`')->and(count($locks))->toBeGreaterThan(1);
+
+    call($owner, 'POST', '/api/v1/branches', ['code' => 'HEB', 'name' => 'الخليل'])->assertStatus(409)
+        ->assertJsonPath('code', 'plan_limit_reached');
+    expect(defaults($owner))->toBe(['MAIN' => true, 'RAM' => false]);
+
+    // The service refuses as the route does.
+    expect(fn () => inCompanyOf($owner, fn () => app(BranchService::class)->create(['code' => 'HEB', 'name' => 'الخليل'])))
+        ->toThrow(fn (ApiException $e) => expect([$e->errorCode, $e->status])->toBe(['plan_limit_reached', 409]));
+});
+
+it('activating a switched-off user or branch counts', function () {
+    $owner = nour();
+    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_users' => 2, 'max_branches' => 2]));
+    $hebron = branch($owner, 'HEB', 'الخليل', ['is_active' => false]);
+    $clerk = inCompanyOf($owner, fn () => User::factory()->role('viewer')->create(['email' => 'clerk@nour.test', 'is_active' => false]));
+
+    // Switched off, neither counts: a second branch and a second user are added.
+    call($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله'])->assertCreated();
+    member($owner, 'accountant');
+
+    // Switching either on would pass the limit.
+    call($owner, 'POST', "/api/v1/branches/{$hebron->id}/activate")->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached');
+    call($owner, 'POST', "/api/v1/users/{$clerk->id}/activate")->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached');
+    expect(inCompanyOf($owner, fn () => [$hebron->refresh()->is_active, $clerk->refresh()->is_active]))->toBe([false, false]);
+
+    // One switched off frees its place.
+    call($owner, 'POST', '/api/v1/branches/'.inCompanyOf($owner, fn () => Branch::where('code', 'RAM')->value('id')).'/deactivate')->assertOk();
+    call($owner, 'POST', "/api/v1/branches/{$hebron->id}/activate")->assertOk()->assertJsonPath('data.is_active', true);
+});
+
+it('a plan with no limit allows any number', function () {
+    $owner = nour();
+    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
+
+    foreach (range(1, 6) as $i) {
+        call($owner, 'POST', '/api/v1/branches', ['code' => "B{$i}", 'name' => "فرع {$i}"])->assertCreated();
+        call($owner, 'POST', '/api/v1/users', ['name' => "موظف {$i}", 'email' => "u{$i}@nour.test", 'phone' => null,
+            'role_id' => inCompanyOf($owner, fn () => Role::where('key', 'viewer')->value('id')), 'branch_id' => mainOf($owner)->id,
+            'password' => 'Long-Pass-2026!', 'password_confirmation' => 'Long-Pass-2026!'])->assertCreated();
+    }
+    expect(inCompanyOf($owner, fn () => [Branch::where('is_active', true)->count(), User::where('is_active', true)->count()]))->toBe([7, 7]);
+});
 
 it('Given the default branch, when its row menu opens, then it has no "تعطيل", and a direct POST /api/v1/branches/{id}/deactivate is refused with validation_failed on is_default', function () {
     $owner = nour();

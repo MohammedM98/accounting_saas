@@ -20,7 +20,9 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use App\Modules\Platform\Models\Plan;
 use Tests\Support\Browser;
+use Tests\Support\Subscriptions;
 use Tests\Support\TwoCompanies;
 
 use function Pest\Laravel\actingAs;
@@ -140,10 +142,19 @@ it('V-32 keeps emails unique, the owner in place and the plan limit', function (
         'role_id' => roleOf($owner, 'viewer'), 'password' => null, 'password_confirmation' => null]), 409, 'last_owner');
     expect(stored($owner)->is_active)->toBeTrue()->and(stored($owner)->role_id)->toBe(roleOf($owner, 'owner'));
 
-    // The plan part (adds a third user on a plan with max_users = 2) waits for PK-10: the test below.
+    // A third user on a plan with max_users = 2: refused, nothing written.
+    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_users' => 2]));
+    member($owner, 'accountant');
+    $locks = []; // decision 94's order: the company's tenants row is locked before its users
+    DB::listen(function ($query) use (&$locks) {
+        if (str_ends_with(strtolower($query->sql), 'for update')) {
+            $locks[] = $query->sql;
+        }
+    });
+    refusedWith(signedAs($owner)->postJson('/api/v1/users', layla($owner)), 409, 'plan_limit_reached');
+    expect($locks[0] ?? '')->toContain('from `tenants`');
+    expect($count())->toBe(2);
 });
-
-it('V-32 adds no third user on a plan with max_users = 2')->todo('PK-10');
 
 it('V-32 a second owner cannot change the registering owner\'s email or password (decision 51), nor the registering owner in the user form (decision 62)', function () {
     $owner = TwoCompanies::make()->a;
@@ -292,7 +303,19 @@ it('Given an accountant, when they open /users, then the 403 page of S1-14 shows
     }
 });
 
-it('Given a plan with max_users = 2 and two active users, when the owner switches a third on, then it is refused with plan_limit_reached at the top')->todo('PK-10');
+it('Given a plan with max_users = 2 and two active users, when the owner switches a third on, then it is refused with plan_limit_reached at the top', function () {
+    $owner = TwoCompanies::make()->a;
+    Subscriptions::onPlan($owner->tenant, Plan::factory()->create(['max_users' => 2]));
+    member($owner, 'accountant');
+    $third = member($owner, 'viewer', ['is_active' => false]);
+
+    signedAs($owner)->postJson("/api/v1/users/{$third->id}/activate")->assertStatus(409)
+        ->assertExactJson(['message' => __('errors.plan_limit_reached', [], 'ar'), 'code' => 'plan_limit_reached']);
+    expect(stored($third)->is_active)->toBeFalse();
+
+    // An inactive user is not counted, and switching on an active one changes nothing.
+    signedAs($owner)->postJson("/api/v1/users/{$owner->id}/activate")->assertOk();
+});
 
 it('the accountant reads only id and name', function () {
     $owner = TwoCompanies::make()->a;

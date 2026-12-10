@@ -24,4 +24,11 @@ final class Subscriptions
         app(SubscriptionService::class)->recordPaidPeriod($tenant,
             ['plan_id' => $planId, 'billing_cycle' => BillingCycle::Yearly->value, 'current_period_ends_at' => $date]);
     }
+
+    /** A yearly paid period on $plan from today to a year ahead: the company's limits become the plan's (V-32). */
+    public static function onPlan(Tenant $tenant, Plan $plan): void
+    {
+        app(SubscriptionService::class)->recordPaidPeriod($tenant, ['plan_id' => $plan->id,
+            'billing_cycle' => BillingCycle::Yearly->value, 'current_period_ends_at' => now()->addYear()->format('Y-m-d')]);
+    }
 }
