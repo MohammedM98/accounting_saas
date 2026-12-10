@@ -12,6 +12,7 @@ use App\Modules\Accounting\Http\Controllers\JournalExportController;
 use App\Modules\Accounting\Http\Controllers\JournalPostController;
 use App\Modules\Accounting\Http\Controllers\JournalPreviewController;
 use App\Modules\Accounting\Http\Controllers\PeriodController;
+use App\Modules\Accounting\Http\Controllers\YearCloseController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -49,6 +50,9 @@ Route::delete('exchange-rates/{exchangeRate}', [ExchangeRateController::class, '
 Route::get('fiscal-years', [FiscalYearController::class, 'index']);
 Route::post('fiscal-years', [FiscalYearController::class, 'store']);
 Route::delete('fiscal-years/{fiscalYear}', [FiscalYearController::class, 'destroy'])->whereNumber('fiscalYear');
+// Closing a year (V-07, PK-05-P3-11) on periods.lock: the preview writes nothing; the close posts the closing entry.
+Route::get('fiscal-years/{fiscalYear}/close-preview', [YearCloseController::class, 'preview'])->whereNumber('fiscalYear');
+Route::post('fiscal-years/{fiscalYear}/close', [YearCloseController::class, 'close'])->whereNumber('fiscalYear');
 
 // The periods of S2-04: one year's periods on periods.manage, locked and unlocked in order on periods.lock (V-06). A {period} is read inside the company.
 Route::get('periods', [PeriodController::class, 'index']);

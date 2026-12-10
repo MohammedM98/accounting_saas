@@ -9,7 +9,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A year of S2-04 (docs/packages/PK-04.md section 1): its dates as Y-m-d, the user who closed it,
- * and closing_entry, null until PK-05 adds the closing entry; with its periods when they are loaded
+ * and closing_entry {id, number} of a closed year's entry (null without one); with its periods when they are loaded
  * (the answer of POST). PK-04-P3-08's PeriodResource gives a period's full fields.
  *
  * @mixin FiscalYear
@@ -32,7 +32,7 @@ final class FiscalYearResource extends JsonResource
             'status' => $this->status->value,
             'closed_at' => $this->closed_at?->toJSON(),
             'closed_by' => $this->closed_by === null ? null : ['id' => $this->closed_by, 'name' => $this->closer?->name],
-            'closing_entry' => null, // shortcut: PK-05 adds closing_entry_id and answers {id, number}
+            'closing_entry' => $this->closing_entry_id === null ? null : ['id' => $this->closing_entry_id, 'number' => $this->closingEntry?->number],
             'periods' => $this->whenLoaded('periods', fn () => $this->periods->map(fn (Period $period) => [
                 'id' => $period->id,
                 'number' => $period->number,

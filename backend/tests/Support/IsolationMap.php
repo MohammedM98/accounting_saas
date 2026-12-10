@@ -241,6 +241,9 @@ final class IsolationMap
                     ['name' => '2090', 'start_date' => '2090-01-01', 'end_date' => '2090-12-31']);
             },
             'DELETE /api/v1/fiscal-years/{fiscalYear}' => fn (TwoCompanies $c) => self::notFound(['fiscalYear' => self::yearOfA($c)]),
+            // PK-05-P3-11: A's year is not found by B, so B neither previews nor closes it.
+            'GET /api/v1/fiscal-years/{fiscalYear}/close-preview' => fn (TwoCompanies $c) => self::notFound(['fiscalYear' => self::yearOfA($c)]),
+            'POST /api/v1/fiscal-years/{fiscalYear}/close' => fn (TwoCompanies $c) => self::notFound(['fiscalYear' => self::yearOfA($c)]),
             // PK-04: the periods of S2-04. A's year lists nothing in B; A's January is not found, so locking or unlocking it never moves A's periods.
             'GET /api/v1/periods' => fn (TwoCompanies $c) => self::emptyList(['filter' => ['fiscal_year_id' => self::yearOfA($c)]]),
             'POST /api/v1/periods/{period}/lock' => fn (TwoCompanies $c) => self::notFound(['period' => self::januaryOfA($c)]),
