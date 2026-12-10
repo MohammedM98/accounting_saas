@@ -266,6 +266,11 @@ final class IsolationMap
             'GET /api/v1/journal-entries/export' => fn (TwoCompanies $c) => self::refused('filter.account_id', [],
                 ['format' => 'xlsx', 'filter' => ['account_id' => self::accountOfA($c, '1101')]]),
             'GET /api/v1/journal-entries/{journalEntry}/export' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => AbilityMap::entryOf($c->a, true)], ['format' => 'pdf']),
+            // PK-05-P3-10: A's account in the general ledger's filter is no row of B (gate G3), on the screen and in the file.
+            'GET /api/v1/reports/general-ledger' => fn (TwoCompanies $c) => self::refused('filter.account_id', [],
+                ['filter' => ['account_id' => self::accountOfA($c, '1101'), 'date_from' => '2026-03-01', 'date_to' => '2026-03-31']]),
+            'GET /api/v1/reports/general-ledger/export' => fn (TwoCompanies $c) => self::refused('filter.account_id', [],
+                ['format' => 'xlsx', 'filter' => ['account_id' => self::accountOfA($c, '1101'), 'date_from' => '2026-03-01', 'date_to' => '2026-03-31']]),
             // PK-05-P3-08: the cost centers of S2-08. A's group lists nothing in B and is no parent there; A's center is not found.
             'GET /api/v1/cost-centers' => fn (TwoCompanies $c) => self::emptyList(['filter' => ['parent_id' => self::centerOfA($c)]]),
             'GET /api/v1/cost-centers/{costCenter}' => fn (TwoCompanies $c) => self::notFound(['costCenter' => self::centerOfA($c)]),
