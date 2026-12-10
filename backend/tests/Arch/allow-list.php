@@ -13,13 +13,16 @@
 | PK-02-P3-03 adds PasswordResetService's read of password_reset_tokens, for the same review.
 | PK-03-P2-02 adds AuditLog::writeWithoutCompany(), the one write without a company, for the same review.
 | PK-10-P2-01 adds Subscription::forPlatform(), the platform owner's read of every company, for the same review.
+| PK-10-P3-04 adds a caller of User::forSignIn(): the platform owner's email for the renewal request, for the same review.
 */
 
 return [
     'app/Modules/Core/Models/User.php' => ['withoutGlobalScope' => [
         "User::forSignIn() drops only the 'tenant' scope: a user is read before the company is known, by "
         .'id and by remember token (TenantUserProvider), by email (TenantUserProvider, SignInService) and by '
-        .'id (the email link); the writes that follow go by that user\'s own id, PK-01',
+        .'id (the email link); the writes that follow go by that user\'s own id, PK-01. PK-10-P3-04 also reads the '
+        .'platform owner\'s email (is_platform_owner = true, the email column only) as the renewal request\'s address '
+        .'when config/platform.php has none (RenewalRequests, decision 108)',
     ]],
     'app/Modules/Core/Services/SessionTerminator.php' => ['DB::table(' => [
         'sessions has no tenant_id and no model: its rows are deleted by the user_id of a user already read in '
