@@ -23,7 +23,7 @@ import type { Currency } from '@/features/currencies/api';
 import { useDeleteEntry, useEntryCurrencies, useJournalEntry, usePostEntry, useSaveEntry, type JournalEntry } from './api';
 import { EntryHeader } from './Header';
 import { PostDialog } from './PostDialog';
-import { emptyLine, entrySchema, lineCurrency, toForm, toPayload, type EntryForm, type FormLine } from './schema';
+import { emptyLine, entrySchema, lineCurrency, NO_BRANCH, toForm, toPayload, type EntryForm, type FormLine } from './schema';
 
 // S2-06 Journal entry form, part 1 (docs/screens/S2.md, PK-05-P4-02) on DocumentFormPage: the header
 // fields, LinesEditor with the account, line description, debit and credit (the cost center, currency,
@@ -38,7 +38,8 @@ const HEADER = ['entry_date', 'branch_id', 'reference', 'description'] as const;
 // The line fields this part shows; a refusal of any other is said in the message area.
 const SHOWN = /^lines\.\d+\.(account_id|description|debit|credit)$/;
 
-type Arrival = { saved?: boolean; post?: boolean } | null;
+// `post`: the posting asked on the new entry, opened once on its edit route.
+type Arrival = { post?: boolean } | null;
 
 export function JournalFormPage() {
   const { t } = useTranslation();
@@ -49,8 +50,8 @@ export function JournalFormPage() {
   const branches = useActiveBranches();
   const me = useMe();
   const failed = entry.error ?? currencies.error ?? branches.error;
-  // An edit waits for a fresh read, unless the form has just saved it; a cached copy is never saved back.
-  const ready = currencies.data && branches.data && me.data && (id === undefined || (entry.data && (entry.isFetchedAfterMount || arrival?.saved)));
+  // An edit waits for a fresh read, even after its own save: a cached copy is never saved back.
+  const ready = currencies.data && branches.data && me.data && (id === undefined || (entry.data && entry.isFetchedAfterMount));
 
   if (entry.data && entry.data.status !== 'draft') return <Navigate replace to={`/journal-entries/${entry.data.id}`} />;
   if (failed && !ready) {
@@ -90,7 +91,7 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
       : {
           // Today in the company's time zone; the shell's branch, else the user's (part 2).
           entry_date: me?.company ? lastDays(1, me.company.timezone).to : '',
-          branch_id: String(shell.branchId ?? me?.user.branch_id ?? ''),
+          branch_id: proposedBranch(branches, shell.branchId ?? me?.user.branch_id ?? null),
           reference: '',
           description: '',
           lines: [emptyLine(), emptyLine()],
@@ -110,7 +111,7 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
 
   // The posting asked from the new entry opens here, once: a reload does not ask again.
   useEffect(() => {
-    if (arrival?.post) void navigate('.', { replace: true, state: { saved: true } });
+    if (arrival?.post) void navigate('.', { replace: true, state: null });
   }, [arrival, navigate]);
 
   // A new entry starts on the date (part 7).
@@ -118,7 +119,8 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
     if (!entry) form.setFocus('entry_date');
   }, [entry, form]);
 
-  const busy = save.isPending || post.isPending || remove.isPending || going !== null;
+  // From the click: the resolver runs before the mutation is pending, and the form is never sent twice (part 4).
+  const busy = form.formState.isSubmitting || save.isPending || post.isPending || remove.isPending || going !== null;
   const mayPost = can('journal.post');
   const base = currencies.find((currency) => currency.is_base);
 
@@ -152,14 +154,14 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
     if (!saved) return;
     toast.show({ message: t('journal.form.saved') });
     if (entry) form.reset(toForm(saved));
-    else setGoing({ to: `/journal-entries/${saved.id}/edit`, state: { saved: true }, replace: true });
+    else setGoing({ to: `/journal-entries/${saved.id}/edit`, replace: true });
   });
 
   const askPost = form.handleSubmit(async (values) => {
     if (entry && !form.formState.isDirty) return setPosting(true);
     const saved = await persist(values);
     if (!saved) return;
-    if (!entry) return setGoing({ to: `/journal-entries/${saved.id}/edit`, state: { saved: true, post: true }, replace: true });
+    if (!entry) return setGoing({ to: `/journal-entries/${saved.id}/edit`, state: { post: true }, replace: true });
     form.reset(toForm(saved));
     setPosting(true);
   });
@@ -211,7 +213,7 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
       <DocumentFormPage
         header={<PageHeader title={t(entry ? 'journal.form.title' : 'journal.form.newTitle')} status={entry && <StatusBadge kind='entry' state='draft' />} autoFocus={Boolean(entry)} />}
         unsaved={form.formState.isDirty}
-        leaveGuard={form.formState.isDirty && !busy}
+        leaveGuard={form.formState.isDirty && going === null}
         main={
           mayPost && (
             <Button.Root type='button' variant='primary' mode='filled' size='small' disabled={busy} aria-busy={post.isPending || undefined} onClick={() => void askPost()}>
@@ -258,6 +260,11 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
       )}
     </FormProvider>
   );
+}
+
+/** The proposed branch, when it is an active one; otherwise none, so the select never hides what is sent. */
+function proposedBranch(branches: Branch[], id: number | null) {
+  return id !== null && branches.some((branch) => branch.id === id) ? String(id) : NO_BRANCH;
 }
 
 /** A refusal: its message, then whatever it says of what the form has no place for (`lines`, a line's currency). */

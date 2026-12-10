@@ -5,11 +5,11 @@ import { FormField } from '@/components/shared/form-field';
 import * as Input from '@/components/ui/input';
 import * as Select from '@/components/ui/select';
 import type { Branch } from '@/features/branches/api';
-import type { EntryForm } from './schema';
+import { NO_BRANCH, type EntryForm } from './schema';
 
 // The header of S2-06 (part 1, item 3), in a grid from start to end: date, branch, reference; then the
 // description across the full width. The branch select lists the active branches, and the entry's own one
-// when it was switched off since.
+// when it was switched off since; «بلا فرع» leaves it empty (the branch is optional).
 
 export function EntryHeader({ branches, own }: { branches: Branch[]; own: { id: number; name: string } | null }) {
   const { t } = useTranslation();
@@ -39,6 +39,7 @@ export function EntryHeader({ branches, own }: { branches: Branch[]; own: { id: 
                   <Select.Value placeholder={label('chooseBranch')} />
                 </Select.Trigger>
                 <Select.Content>
+                  <Select.Item value={NO_BRANCH}>{label('noBranch')}</Select.Item>
                   {options.map((branch) => (
                     <Select.Item key={branch.id} value={String(branch.id)}>
                       {branch.name}

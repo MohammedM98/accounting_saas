@@ -42,7 +42,8 @@ export function DocumentFormPage({ header, unsaved = false, main, actions, messa
   const phone = usePhone();
 
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (!(event.ctrlKey || event.metaKey)) return;
+    // A dialog of the page (the leave guard, a menu) sits in a portal: its keys reach the form through React, never its shortcuts.
+    if (!(event.ctrlKey || event.metaKey) || !event.currentTarget.contains(event.target as Node)) return;
     const key = event.key.toLowerCase() === 's' ? 'save' : event.key === 'Enter' ? 'post' : null;
     if (!key) return;
     // Neither the browser's "save page" nor the form's implicit submit; a held key runs it once.

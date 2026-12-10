@@ -24,6 +24,8 @@ const ILS = { id: 1, code: 'ILS', name_ar: 'شيكل', decimal_places: 2, is_bas
 const ACCOUNTS = [
   { id: 11, code: '1101', name_ar: 'الصندوق الرئيسي', currency: null, is_group: false, is_active: true, is_control: false, type: 'asset' },
   { id: 41, code: '4101', name_ar: 'المبيعات', currency: null, is_group: false, is_active: true, is_control: false, type: 'revenue' },
+  // Its currency, USD, is switched off: not among the active currencies.
+  { id: 12, code: '1102', name_ar: 'صندوق الدولار', currency: { id: 2, code: 'USD' }, is_group: false, is_active: true, is_control: false, type: 'asset' },
 ];
 const YEAR = { id: 7, name: '2026', start_date: '2026-01-01', end_date: '2026-12-31', status: 'open', closed_at: null, closed_by: null, closing_entry: null };
 
@@ -147,6 +149,12 @@ function open(path: string | { pathname: string; state: unknown }, before: strin
 const cell = (header: string, n: number) => screen.findByRole(header === 'الحساب' ? 'combobox' : 'textbox', { name: `${header}، السطر ${n}` });
 const field = (name: string) => screen.findByLabelText(new RegExp(`^${name}`), { selector: 'input' });
 const button = (name: string) => screen.getAllByRole('button', { name })[0]!;
+/** The edit route's form, once it has read the entry afresh: its title and its "ترحيل" together. */
+const editForm = () =>
+  waitFor(() => {
+    expect(screen.getByRole('heading', { level: 1, name: 'قيد يومية' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ترحيل' })).toBeInTheDocument();
+  });
 
 async function pick(n: number, name: string) {
   const box = await cell('الحساب', n);
@@ -177,6 +185,8 @@ describe('S2-06 Journal entry form, part 1', () => {
     fireEvent.click(button('حفظ كمسودة'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/journal-entries/11/edit'));
     expect(await screen.findByText('تم حفظ المسودة')).toBeInTheDocument();
+    // The edit route reads the saved entry afresh before it shows the form.
+    await editForm();
     // The lines in their order, each side an amount or nothing, the base currency on each (part 5).
     // The owner has no branch of their own and the shell none chosen: no branch (part 2).
     expect(bodies[0]).toMatchObject({ description: 'مبيعات نقدية', branch_id: null, reference: null });
@@ -298,8 +308,30 @@ describe('S2-06 Journal entry form, part 1', () => {
     expect(sent).toEqual(['delete 5']);
   });
 
+  it('a double click on "حفظ كمسودة" sends one draft', async () => {
+    const { sent } = api();
+    const router = open('/journal-entries/new');
+    await fillUnbalanced();
+    fireEvent.click(button('حفظ كمسودة'));
+    fireEvent.click(button('حفظ كمسودة'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/journal-entries/11/edit'));
+    await editForm();
+    expect(sent).toEqual(['create']);
+  });
+
+  it("a line on an account whose currency is switched off is sent in the account's currency", async () => {
+    const { bodies } = api();
+    open('/journal-entries/new');
+    fireEvent.change(await field('البيان'), { target: { value: 'إيداع دولار' } });
+    await pick(1, 'صندوق الدولار');
+    await amount('مدين', 1, '10');
+    fireEvent.click(button('حفظ كمسودة'));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]!.lines[0]).toMatchObject({ account_id: 12, currency_id: 2, exchange_rate: null });
+  });
+
   it('a changed form asks before leaving, and a new entry opens on two empty lines with the focus on the date', async () => {
-    api();
+    const { sent } = api();
     const router = open('/journal-entries/new', ['/journal-entries']);
     const date = await field('التاريخ');
     await waitFor(() => expect(date).toHaveFocus());
@@ -309,7 +341,12 @@ describe('S2-06 Journal entry form, part 1', () => {
     void router.navigate(-1);
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('لديك تغييرات غير محفوظة');
+    // The form's shortcuts stay the form's: Ctrl+S in the dialog saves nothing.
+    fireEvent.keyDown(within(dialog).getByRole('button', { name: 'إلغاء' }), { key: 's', ctrlKey: true });
     fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
     expect(router.state.location.pathname).toBe('/journal-entries/new');
+    // A save would answer within the resolver's and the mock's few ticks.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sent).toEqual([]);
   });
 });

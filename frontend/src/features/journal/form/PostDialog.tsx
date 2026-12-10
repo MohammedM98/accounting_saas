@@ -29,17 +29,16 @@ export function PostDialog({ open, onOpenChange, body, places, onConfirm }: Post
       values={{ date: formatDate(body.entry_date), period: data.period?.name ?? '—', total: formatMoney(data.total_debit, places), count: data.lines.length }}
       components={{ num: <bdi dir='ltr' /> }}
     />
-  ) : preview.isError ? (
-    t('journal.form.postBodyPlain')
   ) : (
-    t('journal.form.postLoading')
+    t('journal.form.postBodyPlain')
   );
   return (
     <ConfirmDialog
-      open={open}
+      // It opens on the preview's answer, so no one confirms before the numbers are shown.
+      open={open && !preview.isPending}
       onOpenChange={onOpenChange}
       title={t('journal.form.postTitle')}
-      body={<span aria-busy={preview.isFetching || undefined}>{sentence}</span>}
+      body={sentence}
       confirmLabel={t('journal.form.post')}
       onConfirm={onConfirm}
     />

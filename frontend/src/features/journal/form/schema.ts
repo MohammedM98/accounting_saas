@@ -42,6 +42,9 @@ export type PayloadLine = {
 /** The body of `POST`, `PUT` and `…/preview`: `line_no` follows the order of `lines`. */
 export type EntryPayload = { entry_date: string; branch_id: number | null; reference: string | null; description: string; lines: PayloadLine[] };
 
+/** The branch select's value for «بلا فرع»: a select item cannot hold an empty value. */
+export const NO_BRANCH = 'none';
+
 export const emptyLine = (): FormLine => ({ account_id: null, account: null, cost_center_id: null, description: '', currency: null, exchange_rate: null, debit: '', credit: '' });
 
 /** The line's currency: a newly picked account's own, else the base; otherwise the one it was saved with. */
@@ -49,7 +52,9 @@ export function lineCurrency(line: FormLine, currencies: Currency[]): MoneyCurre
   const base = currencies.find((currency) => currency.is_base) ?? { id: 0, code: '', decimal_places: 2 };
   if (line.account && 'currency' in line.account) {
     const own = line.account.currency;
-    return (own && currencies.find((currency) => currency.id === own.id)) || base;
+    if (!own) return base;
+    // A currency switched off since is still the account's: its id is sent, with the base's places shown.
+    return currencies.find((currency) => currency.id === own.id) ?? { ...own, decimal_places: base.decimal_places };
   }
   return line.currency ?? base;
 }
@@ -57,7 +62,7 @@ export function lineCurrency(line: FormLine, currencies: Currency[]): MoneyCurre
 export function toForm(entry: JournalEntry): EntryForm {
   return {
     entry_date: entry.entry_date,
-    branch_id: entry.branch ? String(entry.branch.id) : '',
+    branch_id: entry.branch ? String(entry.branch.id) : NO_BRANCH,
     reference: entry.reference ?? '',
     description: entry.description,
     lines: entry.lines.map((line) => ({
@@ -76,7 +81,7 @@ export function toForm(entry: JournalEntry): EntryForm {
 export function toPayload(values: EntryForm, currencies: Currency[]): EntryPayload {
   return {
     entry_date: values.entry_date,
-    branch_id: values.branch_id === '' ? null : Number(values.branch_id),
+    branch_id: values.branch_id === NO_BRANCH ? null : Number(values.branch_id),
     reference: values.reference.trim() || null,
     description: values.description.trim(),
     lines: values.lines.map((line) => {
