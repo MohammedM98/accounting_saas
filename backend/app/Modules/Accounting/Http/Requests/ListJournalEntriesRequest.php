@@ -14,7 +14,8 @@ use Illuminate\Validation\Rule;
 /**
  * The list parameters of S2-05 (GET /api/v1/journal-entries): newest date first by default, 25 a
  * page. The account and branch filters are the company's rows by id, so another company's id is
- * validation_failed on its field (gate G3). filter[partner_id] comes with the partners (PK-06).
+ * validation_failed on its field (gate G3); an empty filter is no filter. filter[partner_id] comes with
+ * the partners (PK-06).
  */
 final class ListJournalEntriesRequest extends FormRequest
 {
@@ -35,14 +36,14 @@ final class ListJournalEntriesRequest extends FormRequest
             'sort' => [Rule::in($sorts)],
             'search' => ['nullable', 'string', 'max:100'],
             'filter' => ['array:status,type,branch_id,account_id,date_from,date_to'],
-            'filter.status' => [Rule::enum(JournalEntryStatus::class)],
-            'filter.type' => [Rule::enum(JournalEntryType::class)],
-            'filter.branch_id' => ['integer', 'bail', TenantRules::exists('branches')],
-            'filter.account_id' => ['integer', 'bail', TenantRules::exists('accounts')],
-            'filter.date_from' => ['date_format:Y-m-d'],
+            'filter.status' => ['nullable', Rule::enum(JournalEntryStatus::class)],
+            'filter.type' => ['nullable', Rule::enum(JournalEntryType::class)],
+            'filter.branch_id' => ['nullable', 'integer', 'bail', TenantRules::exists('branches')],
+            'filter.account_id' => ['nullable', 'integer', 'bail', TenantRules::exists('accounts')],
+            'filter.date_from' => ['nullable', 'date_format:Y-m-d'],
             // Compared with date_from only when that is a date itself, so a bad date_from answers on its own field alone.
-            'filter.date_to' => ['date_format:Y-m-d', Rule::when(Validator::make($this->only('filter.date_from'),
-                ['filter.date_from' => ['required', 'date_format:Y-m-d']])->passes(), 'after_or_equal:filter.date_from')],
+            'filter.date_to' => ['nullable', 'date_format:Y-m-d', Rule::when(Validator::make($this->only('filter.date_from'),
+                ['filter.date_from' => ['nullable', 'required', 'date_format:Y-m-d']])->passes(), 'after_or_equal:filter.date_from')],
         ];
     }
 

@@ -146,6 +146,8 @@ it('V-11 saves an unbalanced draft and refuses to post it', function () {
     // GET answers the same entry.
     actingAs($owner)->getJson("/api/v1/journal-entries/{$id}")->assertOk()->assertExactJson($response->json());
     expect(AuditLog::query()->where('auditable_type', 'journal_entries')->where('auditable_id', $id)->pluck('event')->all())->toBe(['created']);
+    // Posting it is R-01's 422 entry_unbalanced (PK-05-P3-06).
+    refusedOn(post($owner, $id), 'entry_unbalanced', 'lines');
 });
 
 it('V-11 refuses to post the unbalanced draft with entry_unbalanced', function () {
@@ -370,6 +372,8 @@ it('V-16 reverses once and never a document\'s entry', function () {
 
     // Once only.
     reverse($owner, $entry->id)->assertStatus(409)->assertJsonPath('code', 'already_reversed');
+    // The entry's state answers before the date: an early date on a reversed entry is still already_reversed.
+    reverse($owner, $entry->id, '2026-03-01')->assertStatus(409)->assertJsonPath('code', 'already_reversed');
     // A document's entry, through its document only.
     $invoice = Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-10', 'فاتورة مبيعات',
         [Books::line('1101', '50.00'), Books::line('4101', '0', '50.00')], source: new class extends Model
@@ -381,6 +385,7 @@ it('V-16 reverses once and never a document\'s entry', function () {
             protected $attributes = ['id' => 7];
         }));
     reverse($owner, $invoice->id)->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
+    reverse($owner, $invoice->id, '2026-03-01')->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
     // A date before the original's is validation_failed on entry_date, from the request; a locked period is period_locked.
     $march = booked('80.00', '2026-03-15');
     refusedOn(reverse($owner, $march->id, '2026-03-14'), 'validation_failed', 'entry_date');
@@ -414,6 +419,9 @@ it('the status filter shows only drafts', function () {
 
     // Both without a filter; an unknown status or sort is validation_failed.
     expect(entries($owner)->assertOk()->json('meta.total'))->toBe(2);
+    // An empty filter (the table's "all") is no filter.
+    expect(entries($owner, ['search' => '', 'filter' => ['status' => '', 'type' => '', 'branch_id' => '', 'account_id' => '', 'date_from' => '', 'date_to' => '']])
+        ->assertOk()->json('meta.total'))->toBe(2);
     refusedOn(entries($owner, ['filter' => ['status' => 'open']]), 'validation_failed', 'filter.status');
     refusedOn(entries($owner, ['sort' => 'description']), 'validation_failed', 'sort');
     // A data-entry user has no journal.view.
