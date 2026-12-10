@@ -1,11 +1,15 @@
 -- Invariant 9 (rules section 5): numbers of each document type and fiscal year run 1 … n with no gap.
--- {numbered} is the UNION ALL of "SELECT tenant_id, number FROM <table> WHERE number IS NOT NULL" over
--- the tables of config/numbered_documents.php (BooksCheck builds it).
+-- A number's head (all before its last '-') is matched to prefix-series exactly. BooksCheck fills the
+-- innermost subquery with the numbered tables of config/numbered_documents.php.
 SELECT ds.tenant_id, ds.document_type, ds.series
 FROM document_sequences ds
 LEFT JOIN (
-  {numbered}
-) n ON n.tenant_id = ds.tenant_id AND n.number LIKE CONCAT(ds.prefix, '-', ds.series, '-%')
-GROUP BY ds.tenant_id, ds.document_type, ds.series, ds.next_number
-HAVING COUNT(n.number) <> ds.next_number - 1
-    OR COALESCE(MAX(CAST(SUBSTRING_INDEX(n.number, '-', -1) AS UNSIGNED)), 0) <> ds.next_number - 1;
+  SELECT tenant_id, LEFT(number, CHAR_LENGTH(number) - CHAR_LENGTH(SUBSTRING_INDEX(number, '-', -1)) - 1) AS head,
+         COUNT(*) AS taken, MAX(CAST(SUBSTRING_INDEX(number, '-', -1) AS UNSIGNED)) AS highest
+  FROM (
+    {numbered}
+  ) numbers
+  GROUP BY tenant_id, head
+) n ON n.tenant_id = ds.tenant_id AND n.head = CONCAT(ds.prefix, '-', ds.series)
+WHERE COALESCE(n.taken, 0) <> ds.next_number - 1
+   OR COALESCE(n.highest, 0) <> ds.next_number - 1;

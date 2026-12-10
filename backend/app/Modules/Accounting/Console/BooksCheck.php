@@ -21,6 +21,12 @@ final class BooksCheck extends Command
     public function handle(): int
     {
         $tenant = $this->option('tenant');
+        // A typo must never check nothing and answer clean.
+        if ($tenant !== null && ! ctype_digit((string) $tenant)) {
+            $this->error('--tenant takes a company id.');
+
+            return self::INVALID;
+        }
         $found = 0;
         foreach (glob(dirname(__DIR__).'/Invariants/*.sql') ?: [] as $file) {
             $invariant = (int) basename($file);
@@ -45,6 +51,7 @@ final class BooksCheck extends Command
         $tables = config('numbered_documents');
         $numbered = implode("\n  UNION ALL ", array_map(
             fn (string $table) => "SELECT tenant_id, number FROM {$table} WHERE number IS NOT NULL", $tables));
+        // Only query 9 holds the placeholder, once, outside its comments.
 
         return rtrim(str_replace('{numbered}', $numbered, (string) file_get_contents($file)), ";\n ");
     }

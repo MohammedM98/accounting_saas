@@ -379,7 +379,7 @@ function manyLines(int $count): void
     };
     $copy(1, 3);
     $copy(2, $count + 2);
-    DB::table('journal_entries')->where('id', $entry->id)->update(['total_debit' => $count, 'total_credit' => $count]);
+    DB::table('journal_entries')->where('id', $entry->id)->update(['total_debit' => "{$count}.0000", 'total_credit' => "{$count}.0000"]);
 }
 
 it('refuses an export past 10,000 lines before reading a line', function () {

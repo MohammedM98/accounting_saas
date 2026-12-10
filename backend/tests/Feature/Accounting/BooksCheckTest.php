@@ -3,6 +3,7 @@
 namespace Tests\Feature\Accounting\BooksCheck;
 
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Services\FiscalYearService;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -91,6 +92,7 @@ it('query 10 finds a line on a group account and a post after the lock', functio
     $owner = Books::company();
     $onGroup = posted();
     $afterLock = posted('70.00', '2026-01-15');
+    $outside = posted('30.00', '2026-04-10');
     Books::lockThrough(1);
     [$code] = check();
     expect($code)->toBe(0);
@@ -98,11 +100,14 @@ it('query 10 finds a line on a group account and a post after the lock', functio
     DB::update('UPDATE journal_lines SET account_id = ? WHERE journal_entry_id = ? AND line_no = 1', [Books::acc('1110')->id, $onGroup->id]);
     DB::update('UPDATE journal_entries je JOIN periods p ON p.id = je.period_id SET je.posted_at = p.locked_at + INTERVAL 1 HOUR WHERE je.id = ?',
         [$afterLock->id]);
+    DB::update("UPDATE journal_entries SET entry_date = '2026-05-02' WHERE id = ?", [$outside->id]); // April's entry dated in May
 
     [$code, $output] = check();
     expect($code)->toBe(1)
         ->and($output)->toContain("tenant {$owner->tenant_id} invariant 10: tenant_id={$owner->tenant_id}, id={$onGroup->id}")
-        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 10: tenant_id={$owner->tenant_id}, id={$afterLock->id}");
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 10: tenant_id={$owner->tenant_id}, id={$afterLock->id}")
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 10: tenant_id={$owner->tenant_id}, id={$outside->id}")
+        ->and(substr_count($output, 'invariant 10:'))->toBe(3);
 })->group('books-unchecked');
 
 it('a clean company gives no row and exit code 0', function () {
@@ -148,6 +153,33 @@ it('query 9 runs with no invoices or vouchers table', function () {
     [$code, $output] = check();
     expect($code)->toBe(1)->and($output)->toContain('document_type=sales_invoice, series=2026');
 })->group('books-unchecked');
+
+it('query 9 keeps a series apart from one that starts with its name', function () {
+    Books::company();
+    posted();
+    // A year named 2026-B: its JV-2026-B-00001 belongs to it, not to 2026.
+    app(FiscalYearService::class)->create(['name' => '2026-B', 'start_date' => '2027-01-01', 'end_date' => '2027-12-31']);
+    expect(posted('20.00', '2027-02-10')->number)->toBe('JV-2026-B-00001');
+
+    [$code, $output] = check();
+    expect($code)->toBe(0)->and(trim($output))->toBe('');
+});
+
+it('query 9 builds its query from more than one numbered table', function () {
+    $owner = Books::company();
+    posted();
+    // The same table twice stands in for invoices and vouchers: the SQL holds, and each number counts twice.
+    config(['numbered_documents' => ['journal_entries', 'journal_entries']]);
+
+    [$code, $output] = check();
+    expect($code)->toBe(1)->and($output)->toBe("tenant {$owner->tenant_id} invariant 9: tenant_id={$owner->tenant_id}, document_type=journal_entry, series=2026\n");
+})->group('books-unchecked');
+
+it('--tenant refuses anything but a company id', function () {
+    foreach (['abc', '', '12a', '-1'] as $tenant) {
+        expect(check(['--tenant' => $tenant])[0])->toBe(2);
+    }
+});
 
 it('the hook after every test fails a test that leaves a broken row', function () {
     Books::company();

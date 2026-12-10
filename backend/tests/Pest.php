@@ -18,8 +18,9 @@ use Tests\TestCase;
 */
 
 pest()->extend(TestCase::class)->afterEach(function () {
-    $test = TestSuite::getInstance()->test;
-    $usesDatabase = $test !== null && array_intersect([RefreshDatabase::class, DatabaseTruncation::class], class_uses_recursive($test)) !== [];
+    // Never skip silently: a hook that cannot see its test would leave the whole suite unchecked.
+    $test = TestSuite::getInstance()->test ?? throw new LogicException('The books:check hook cannot see the current test.');
+    $usesDatabase = array_intersect([RefreshDatabase::class, DatabaseTruncation::class], class_uses_recursive($test)) !== [];
     if ($usesDatabase && ! in_array('books-unchecked', $test->groups(), true)) {
         assertBooksClean();
     }

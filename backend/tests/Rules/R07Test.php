@@ -132,9 +132,10 @@ it('R-07 four processes taking five numbers each get 1 to 20 with no gap', funct
 
     // books:check query 9 (rules section 5, added by PK-05) reads a number with exactly these expressions.
     $row = DB::selectOne(
-        "SELECT ? LIKE CONCAT(prefix, '-', series, '-%') AS matches, CAST(SUBSTRING_INDEX(?, '-', -1) AS UNSIGNED) AS n
+        "SELECT LEFT(?, CHAR_LENGTH(?) - CHAR_LENGTH(SUBSTRING_INDEX(?, '-', -1)) - 1) = CONCAT(prefix, '-', series) AS matches,
+                CAST(SUBSTRING_INDEX(?, '-', -1) AS UNSIGNED) AS n
          FROM document_sequences WHERE tenant_id = ? AND document_type = 'journal_entry' AND series = '2026'",
-        ['JV-2026-00020', 'JV-2026-00020', $tenant->id],
+        ['JV-2026-00020', 'JV-2026-00020', 'JV-2026-00020', 'JV-2026-00020', $tenant->id],
     );
     expect((int) $row->matches)->toBe(1)->and((int) $row->n)->toBe(20);
 })->group('books-unchecked'); // takes numbers with no document (books:check query 9; docs/tests.md section 6)
