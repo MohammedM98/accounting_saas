@@ -4,6 +4,7 @@ namespace App\Modules\Accounting\Services;
 
 use App\Modules\Accounting\Enums\AccountType;
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Core\Models\Tenant;
 use App\Support\Exceptions\ApiException;
 use App\Support\ReferenceGuard;
@@ -21,14 +22,16 @@ use Illuminate\Support\Facades\DB;
  * A system account (conventions C7) keeps its type, normal balance and group flag and is never
  * switched off or deleted (screens S2, point 4). A field left out of an update keeps its value, and a
  * currency kept by a new type other than asset or liability is refused (V-03).
- * The check of booked lines (V-03, has_postings) is PK-05's.
+ * An account with a booked line keeps its type, normal balance, group flag and currency (V-03, 409
+ * account_has_postings); a post holds the same company row, so no line is booked between the check and the save.
  */
 final class AccountService
 {
     /** The deepest level accounts.level (unsigned tinyint) holds; a deeper tree is invalid_parent, not a 500. */
     private const MAX_LEVEL = 255;
 
-    public function __construct(private readonly ReferenceGuard $references, private readonly TenantContext $context) {}
+    public function __construct(private readonly ReferenceGuard $references, private readonly TenantContext $context,
+        private readonly AccountPostings $postings) {}
 
     /** @param  array<string, mixed>  $data  parent_id, code, name_ar, name_en, type, normal_balance, is_group, currency_id */
     public function create(array $data): Account
@@ -48,6 +51,9 @@ final class AccountService
         return $this->write(function () use ($account, $data): Account {
             $account->refresh()->fill($data);
             $this->assertNatureKept($account);
+            if ($account->isDirty(['type', 'normal_balance', 'is_group', 'currency_id']) && $this->postings->has($account)) {
+                throw new ApiException('account_has_postings', 409);
+            }
             // V-03: a currency left in place by a new type is refused as the form refuses a new one.
             if ($account->currency_id !== null && ! in_array($account->type, [AccountType::Asset, AccountType::Liability], true)) {
                 throw new ApiException('account_currency_not_allowed', 422, ['currency_id' => [__('errors.account_currency_not_allowed', [], 'ar')]]);

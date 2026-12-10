@@ -18,6 +18,8 @@ use Illuminate\Support\Arr;
  */
 final class AccountTree
 {
+    public function __construct(private readonly AccountPostings $postings) {}
+
     /** The system accounts the control-account filters leave out (V-15); PK-06 adds the partners' accounts. */
     public const CONTROL = ['receivables', 'payables'];
 
@@ -28,12 +30,13 @@ final class AccountTree
     public const PATH_SEPARATOR = ' › ';
 
     /**
-     * A page of accounts, each with children_count and its currency, and with path on a search.
+     * A page of accounts, each with children_count and its currency, with path on a search, and with
+     * balance and balance_side up to $balanceDate when it is given (PK-05: one more query).
      *
      * @param  array<string, mixed>  $query  ListAccountsRequest's validated parameters: page, per_page, sort, search, filter[...]
      * @return LengthAwarePaginator<int, Account>
      */
-    public function page(array $query): LengthAwarePaginator
+    public function page(array $query, ?string $balanceDate = null): LengthAwarePaginator
     {
         $filter = (array) ($query['filter'] ?? []);
         $search = isset($query['search']) && $query['search'] !== '' ? (string) $query['search'] : null;
@@ -48,6 +51,10 @@ final class AccountTree
 
         if ($search !== null) {
             self::addPaths(Account::class, $page->getCollection()->all());
+        }
+        if ($balanceDate !== null) {
+            $balances = $this->postings->balances($page->getCollection(), $balanceDate);
+            $page->getCollection()->each(fn (Account $account) => $account->forceFill($balances[$account->id]));
         }
 
         return $page;
