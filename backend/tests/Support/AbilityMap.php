@@ -204,6 +204,9 @@ final class AbilityMap
             'POST /api/v1/journal-entries/{journalEntry}/post' => fn (User $caller) => self::needs(['journal.post'], ['journalEntry' => self::entryOf($caller, false)]),
             'POST /api/v1/journal-entries/{journalEntry}/reverse' => fn (User $caller) => self::needs(['journal.reverse'], ['journalEntry' => self::entryOf($caller, true)],
                 ['entry_date' => '2026-03-20', 'description' => 'عكس القيد']),
+            // PK-05-P3-07: the list's Excel file and one entry's PDF on journal.view.
+            'GET /api/v1/journal-entries/export' => fn () => self::needs(['journal.view'], body: ['format' => 'xlsx']),
+            'GET /api/v1/journal-entries/{journalEntry}/export' => fn (User $caller) => self::needs(['journal.view'], ['journalEntry' => self::draftOf($caller)], ['format' => 'pdf']),
             // PK-10: the company's subscription page and its renewal request (S5-01) are the owner's.
             'GET /api/v1/subscription' => fn () => self::needs(['subscription.manage']),
             'POST /api/v1/subscription/renewal-request' => fn () => self::needs(['subscription.manage'],
