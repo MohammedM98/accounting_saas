@@ -14,7 +14,7 @@ const fields = {
   user: ['id', 'name', 'email', 'phone', 'branch_id', 'branch', 'is_owner', 'is_platform_owner', 'email_verified_at', 'two_factor_enabled', 'two_factor_enabled_at', 'role'],
   role: ['key', 'name_ar'],
   company: ['id', 'name', 'base_currency_code', 'timezone', 'status'],
-  subscription: ['status', 'trial_ends_at', 'current_period_ends_at', 'trial_days_left'],
+  subscription: ['status', 'trial_ends_at', 'current_period_ends_at', 'ends_on', 'suspended_on', 'trial_days_left'],
   company_header: ['name', 'legal_name', 'tax_number', 'address', 'phone', 'email', 'has_logo'],
 };
 const keys = (o: object) => Object.keys(o).sort();
