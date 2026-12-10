@@ -256,6 +256,11 @@ final class IsolationMap
             // A line naming A's currency is no line B can read: the preview leaves both out and totals nothing.
             'POST /api/v1/journal-entries/preview' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.lines') === []
                 && $r->json('data.total_debit') === '0.0000' && $r->json('data.total_credit') === '0.0000', AbilityMap::entryForm($c->a)),
+            // PK-05-P3-06: A's account or branch in a filter is no row of B (gate G3); A's entries are not found to post or reverse.
+            'GET /api/v1/journal-entries' => fn (TwoCompanies $c) => self::refused('filter.account_id', [], ['filter' => ['account_id' => self::accountOfA($c, '1101')]]),
+            'POST /api/v1/journal-entries/{journalEntry}/post' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => AbilityMap::entryOf($c->a, false)]),
+            'POST /api/v1/journal-entries/{journalEntry}/reverse' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => AbilityMap::entryOf($c->a, true)],
+                ['entry_date' => '2026-03-20', 'description' => 'عكس القيد']),
             // PK-10: the subscription page takes no id. A pays, so A has an earlier row and an active one; B sees its own trial and no history.
             'GET /api/v1/subscription' => function (TwoCompanies $c) {
                 Subscriptions::onPlan($c->a, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));

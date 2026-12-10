@@ -2,14 +2,24 @@
 
 namespace Tests\Feature\Accounting\JournalEntries;
 
+use App\Modules\Accounting\Enums\FiscalYearStatus;
+use App\Modules\Accounting\Enums\JournalEntryType;
+use App\Modules\Accounting\Http\Resources\JournalEntryListResource;
 use App\Modules\Accounting\Models\CostCenter;
+use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Posting\EntryData;
+use App\Modules\Accounting\Queries\JournalEntryList;
+use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\AuditLog;
+use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -49,6 +59,39 @@ function body(array $lines, array $head = []): array
 function save(User $user, array $body, ?int $id = null): TestResponse
 {
     return $id === null ? actingAs($user)->postJson('/api/v1/journal-entries', $body) : actingAs($user)->putJson("/api/v1/journal-entries/{$id}", $body);
+}
+
+/**
+ * @return TestResponse<Response>
+ */
+function post(User $user, int $id): TestResponse
+{
+    return actingAs($user)->postJson("/api/v1/journal-entries/{$id}/post");
+}
+
+/**
+ * @return TestResponse<Response>
+ */
+function reverse(User $user, int $id, string $date = '2026-03-20', string $description = 'عكس القيد'): TestResponse
+{
+    return actingAs($user)->postJson("/api/v1/journal-entries/{$id}/reverse", ['entry_date' => $date, 'description' => $description]);
+}
+
+/**
+ * GET /api/v1/journal-entries with $query.
+ *
+ * @param  array<string, mixed>  $query
+ * @return TestResponse<Response>
+ */
+function entries(User $user, array $query = []): TestResponse
+{
+    return actingAs($user)->getJson('/api/v1/journal-entries'.($query === [] ? '' : '?'.http_build_query($query)));
+}
+
+/** A posted manual entry: 1101 debit and 3101 credit $amount, dated $date. */
+function booked(string $amount = '100.00', string $date = '2026-03-10'): JournalEntry
+{
+    return Books::posting()->post(Books::draft([Books::line('1101', $amount), Books::line('3101', '0', $amount)], ['entry_date' => $date]));
 }
 
 /**
@@ -103,9 +146,19 @@ it('V-11 saves an unbalanced draft and refuses to post it', function () {
     // GET answers the same entry.
     actingAs($owner)->getJson("/api/v1/journal-entries/{$id}")->assertOk()->assertExactJson($response->json());
     expect(AuditLog::query()->where('auditable_type', 'journal_entries')->where('auditable_id', $id)->pluck('event')->all())->toBe(['created']);
+    // Posting it is R-01's 422 entry_unbalanced (PK-05-P3-06).
+    refusedOn(post($owner, $id), 'entry_unbalanced', 'lines');
 });
 
-it('V-11 refuses to post the unbalanced draft with entry_unbalanced')->todo('PK-05-P3-06');
+it('V-11 refuses to post the unbalanced draft with entry_unbalanced', function () {
+    $owner = Books::company();
+    $id = save($owner, body([Books::line('1101', '100.00'), Books::line('3101', '0', '90.00')]))->assertCreated()->json('data.id');
+
+    refusedOn(post($owner, $id), 'entry_unbalanced', 'lines');
+    $entry = JournalEntry::query()->sole();
+    expect($entry->status->value)->toBe('draft')->and($entry->number)->toBeNull()
+        ->and(JournalLine::query()->pluck('base_debit')->all())->toBe(['0.0000', '0.0000']);
+});
 
 it('refuses a missing description, a date not Y-m-d and no lines with validation_failed', function () {
     $owner = Books::company();
@@ -259,4 +312,186 @@ it('a data-entry user and a viewer may not write a draft', function () {
     // The viewer, the loop's last user, reads it, without any action.
     expect(actingAs($user)->getJson("/api/v1/journal-entries/{$id}")->assertOk()->json('data.can'))
         ->toBe(['update' => false, 'post' => false, 'reverse' => false, 'delete' => false]);
+});
+
+// PK-05-P3-06: the list, posting and reversing.
+
+it('posts JV-2026-00001 and audits it', function () {
+    $owner = Books::company();
+    $id = save($owner, body([Books::usd('1111', '100.00', '0', '3.70'), Books::line('3101', '0', '370.00')]))->assertCreated()->json('data.id');
+
+    $posted = post($owner, $id)->assertOk();
+    expect($posted->json('data'))->toMatchArray(['id' => $id, 'number' => 'JV-2026-00001', 'status' => 'posted', 'total_debit' => '370.0000',
+        'total_credit' => '370.0000', 'posted_by' => ['id' => $owner->id, 'name' => 'سامي'],
+        'can' => ['update' => false, 'post' => false, 'reverse' => true, 'delete' => false]])
+        ->and($posted->json('data.period.id'))->toBe(Period::query()->where('number', 3)->sole()->id)
+        ->and($posted->json('data.posted_at'))->not->toBeNull()
+        ->and(array_column($posted->json('data.lines'), 'base_debit'))->toBe(['370.0000', '0.0000']);
+    expect(AuditLog::query()->where('auditable_type', 'journal_entries')->where('auditable_id', $id)->pluck('user_id', 'event')->all())
+        ->toBe(['created' => $owner->id, 'posted' => $owner->id]);
+
+    // Posted once: again is entry_not_draft (someone posted it meanwhile), and the number is not taken twice.
+    post($owner, $id)->assertStatus(409)->assertJsonPath('code', 'entry_not_draft');
+    // Without journal.post, 403 before anything is read; a data-entry user reads no entry either.
+    $draft = Books::draft([Books::line('1101', '5.00'), Books::line('3101', '0', '5.00')]);
+    foreach (['data_entry', 'viewer'] as $role) {
+        post(User::factory()->role($role)->create(), $draft->id)->assertForbidden()->assertJsonPath('code', 'forbidden');
+    }
+    expect($draft->refresh()->status->value)->toBe('draft');
+    $second = post(User::factory()->role('accountant')->create(), $draft->id)->assertOk();
+    expect($second->json('data.number'))->toBe('JV-2026-00002');
+});
+
+it('V-12 refuses dates outside any year and in a closed year', function () {
+    $owner = Books::company();
+    $lines = [Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')];
+    // A draft whose date left the year after it was saved (the guard lets a test write the row).
+    $before = Books::draft($lines);
+    JournalWriteGuard::run(fn () => $before->forceFill(['entry_date' => '2025-12-15'])->save());
+    refusedOn(post($owner, $before->id), 'date_outside_fiscal_year', 'entry_date');
+
+    $december = Books::draft($lines, ['entry_date' => '2026-12-20']);
+    FiscalYear::query()->sole()->forceFill(['status' => FiscalYearStatus::Closed, 'closed_at' => now(), 'closed_by' => $owner->id])->save();
+    refusedOn(post($owner, $december->id), 'year_closed', 'entry_date', 409);
+
+    expect(JournalEntry::query()->pluck('status')->map->value->all())->toBe(['draft', 'draft'])
+        ->and(JournalEntry::query()->whereNotNull('number')->count())->toBe(0);
+});
+
+it('V-16 reverses once and never a document\'s entry', function () {
+    $owner = Books::company();
+    $entry = booked('250.00');
+
+    $reversed = reverse($owner, $entry->id, '2026-03-20', 'عكس القيد JV-2026-00001')->assertCreated();
+    expect($reversed->json('data'))->toMatchArray(['number' => 'JV-2026-00002', 'type' => 'reversal', 'status' => 'posted', 'entry_date' => '2026-03-20',
+        'description' => 'عكس القيد JV-2026-00001', 'total_debit' => '250.0000', 'reversal_of' => ['id' => $entry->id, 'number' => 'JV-2026-00001'],
+        'can' => ['update' => false, 'post' => false, 'reverse' => false, 'delete' => false]])
+        ->and(array_column($reversed->json('data.lines'), 'credit'))->toBe(['250.0000', '0.0000']);
+    expect($entry->refresh()->status->value)->toBe('reversed')->and($entry->reversed_by_id)->toBe($reversed->json('data.id'))
+        ->and(AuditLog::query()->where('auditable_type', 'journal_entries')->where('auditable_id', $entry->id)->orderByDesc('id')->value('event'))->toBe('reversed');
+
+    // Once only.
+    reverse($owner, $entry->id)->assertStatus(409)->assertJsonPath('code', 'already_reversed');
+    // The entry's state answers before the date: an early date on a reversed entry is still already_reversed.
+    reverse($owner, $entry->id, '2026-03-01')->assertStatus(409)->assertJsonPath('code', 'already_reversed');
+    // A document's entry, through its document only.
+    $invoice = Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-10', 'فاتورة مبيعات',
+        [Books::line('1101', '50.00'), Books::line('4101', '0', '50.00')], source: new class extends Model
+        {
+            protected $table = 'invoices';
+
+            public $exists = true;
+
+            protected $attributes = ['id' => 7];
+        }));
+    reverse($owner, $invoice->id)->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
+    reverse($owner, $invoice->id, '2026-03-01')->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
+    // A date before the original's is validation_failed on entry_date, from the request; a locked period is period_locked.
+    $march = booked('80.00', '2026-03-15');
+    refusedOn(reverse($owner, $march->id, '2026-03-14'), 'validation_failed', 'entry_date');
+    refusedOn(actingAs($owner)->postJson("/api/v1/journal-entries/{$march->id}/reverse", ['entry_date' => '2026-03-20']), 'validation_failed', 'description');
+    Books::lockThrough(3);
+    refusedOn(reverse($owner, $march->id, '2026-03-20'), 'period_locked', 'entry_date', 409);
+    // A data-entry user and a viewer hold no journal.reverse: 403.
+    foreach (['data_entry', 'viewer'] as $role) {
+        reverse(User::factory()->role($role)->create(), $march->id, '2026-04-02')->assertForbidden()->assertJsonPath('code', 'forbidden');
+    }
+    expect($march->refresh()->status->value)->toBe('posted')->and(JournalEntry::query()->where('type', 'reversal')->count())->toBe(1);
+});
+
+it('the status filter shows only drafts', function () {
+    $owner = Books::company();
+    $posted = booked();
+    $draft = Books::draft([Books::line('1101', '40.00')], ['description' => 'مسودة إيجار', 'reference' => 'R-7']);
+    $branch = Branch::query()->sole();
+
+    $drafts = entries($owner, ['filter' => ['status' => 'draft']])->assertOk();
+    expect($drafts->json('data'))->toBe([['id' => $draft->id, 'number' => null, 'entry_date' => '2026-03-10', 'type' => 'manual', 'status' => 'draft',
+        'description' => 'مسودة إيجار', 'reference' => 'R-7', 'total_debit' => null, 'total_credit' => null, 'lines_count' => 1,
+        'branch' => ['id' => $branch->id, 'name' => $branch->name], 'created_by' => ['id' => $owner->id, 'name' => 'سامي'],
+        'posted_at' => null, 'source_type' => null, 'source_id' => null]])
+        ->and($drafts->json('meta'))->toBe(['page' => 1, 'per_page' => 25, 'total' => 1, 'currency_code' => 'ILS']);
+
+    $booked = entries($owner, ['filter' => ['status' => 'posted']])->assertOk();
+    expect(array_column($booked->json('data'), 'id'))->toBe([$posted->id])
+        ->and($booked->json('data.0'))->toMatchArray(['number' => 'JV-2026-00001', 'total_debit' => '100.0000', 'total_credit' => '100.0000', 'lines_count' => 2])
+        ->and($booked->json('data.0.posted_at'))->toBe($posted->posted_at?->toJSON());
+
+    // Both without a filter; an unknown status or sort is validation_failed.
+    expect(entries($owner)->assertOk()->json('meta.total'))->toBe(2);
+    // An empty filter (the table's "all") is no filter.
+    expect(entries($owner, ['search' => '', 'filter' => ['status' => '', 'type' => '', 'branch_id' => '', 'account_id' => '', 'date_from' => '', 'date_to' => '']])
+        ->assertOk()->json('meta.total'))->toBe(2);
+    refusedOn(entries($owner, ['filter' => ['status' => 'open']]), 'validation_failed', 'filter.status');
+    refusedOn(entries($owner, ['sort' => 'description']), 'validation_failed', 'sort');
+    // A data-entry user has no journal.view.
+    entries(User::factory()->role('data_entry')->create())->assertForbidden()->assertJsonPath('code', 'forbidden');
+});
+
+it('26 March entries page as 25 and 1', function () {
+    $owner = Books::company();
+    foreach (range(1, 26) as $day) {
+        Books::draft([Books::line('1101', '1.00')], ['entry_date' => sprintf('2026-03-%02d', $day), 'description' => "قيد {$day}"]);
+    }
+    Books::draft([Books::line('1101', '1.00')], ['entry_date' => '2026-04-01']);
+    $march = ['filter' => ['date_from' => '2026-03-01', 'date_to' => '2026-03-31']];
+
+    $first = entries($owner, $march)->assertOk();
+    expect($first->json('data'))->toHaveCount(25)->and($first->json('meta.total'))->toBe(26)
+        ->and($first->json('data.0.entry_date'))->toBe('2026-03-26')->and($first->json('data.24.entry_date'))->toBe('2026-03-02');
+    $second = entries($owner, [...$march, 'page' => 2])->assertOk();
+    expect(array_column($second->json('data'), 'entry_date'))->toBe(['2026-03-01']);
+    // Oldest first, and a search on the description.
+    expect(entries($owner, [...$march, 'sort' => 'entry_date', 'per_page' => 1])->json('data.0.entry_date'))->toBe('2026-03-01')
+        ->and(array_column(entries($owner, ['search' => 'قيد 1'])->json('data'), 'description'))
+        ->toBe(['قيد 19', 'قيد 18', 'قيد 17', 'قيد 16', 'قيد 15', 'قيد 14', 'قيد 13', 'قيد 12', 'قيد 11', 'قيد 10', 'قيد 1']);
+    refusedOn(entries($owner, ['filter' => ['date_from' => '2026-03-31', 'date_to' => '2026-03-01']]), 'validation_failed', 'filter.date_to');
+});
+
+it('filters by account and type, searches the number and sorts by amount', function () {
+    $owner = Books::company();
+    $small = booked('10.00');
+    $large = booked('900.00');
+    $cash = Books::posting()->post(Books::draft([Books::line('1102', '50.00'), Books::line('3101', '0', '50.00')]));
+    Books::draft([Books::line('1102', '7.00')]);
+
+    expect(array_column(entries($owner, ['filter' => ['account_id' => Books::acc('1102')->id, 'status' => 'posted']])->json('data'), 'id'))->toBe([$cash->id])
+        ->and(array_column(entries($owner, ['filter' => ['status' => 'posted'], 'sort' => '-total_debit'])->json('data'), 'id'))->toBe([$large->id, $cash->id, $small->id])
+        ->and(array_column(entries($owner, ['search' => 'JV-2026-00002'])->json('data'), 'id'))->toBe([$large->id])
+        ->and(entries($owner, ['filter' => ['type' => 'opening']])->json('data'))->toBe([])
+        ->and(entries($owner, ['filter' => ['type' => 'manual']])->json('meta.total'))->toBe(4);
+});
+
+it('a page of 25 entries takes at most 3 queries', function () {
+    $owner = Books::company();
+    foreach (range(1, 30) as $n) {
+        booked('1.00');
+    }
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $list = app(JournalEntryList::class);
+    $page = $list->page(['sort' => '-entry_date', 'page' => 1, 'per_page' => 25]);
+    $rows = JournalEntryListResource::collection($page->items())->resolve();
+    $code = $list->currencyCode();
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($queries)->toBeLessThanOrEqual(3)->and($rows)->toHaveCount(25)->and($code)->toBe('ILS')
+        ->and($rows[0])->toMatchArray(['lines_count' => 2, 'created_by' => ['id' => $owner->id, 'name' => 'سامي']])
+        ->and($rows[0]['branch']['name'])->toBe(Branch::query()->sole()->name);
+});
+
+it('an account or branch of another company in a filter answers 422', function () {
+    Books::company('owner@other.test');
+    booked();
+    $account = Books::acc('1101')->id;
+    $branch = Branch::query()->sole()->id;
+    $owner = Books::company();
+
+    refusedOn(entries($owner, ['filter' => ['account_id' => $account]]), 'validation_failed', 'filter.account_id');
+    refusedOn(entries($owner, ['filter' => ['branch_id' => $branch]]), 'validation_failed', 'filter.branch_id');
+    // Another company's posted entry is in no list of this one.
+    expect(entries($owner)->assertOk()->json('data'))->toBe([])
+        ->and(entries($owner, ['filter' => ['branch_id' => Branch::query()->sole()->id]])->assertOk()->json('meta.total'))->toBe(0);
 });

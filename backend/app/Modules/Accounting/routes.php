@@ -6,6 +6,7 @@ use App\Modules\Accounting\Http\Controllers\CurrencyController;
 use App\Modules\Accounting\Http\Controllers\ExchangeRateController;
 use App\Modules\Accounting\Http\Controllers\FiscalYearController;
 use App\Modules\Accounting\Http\Controllers\JournalEntryController;
+use App\Modules\Accounting\Http\Controllers\JournalPostController;
 use App\Modules\Accounting\Http\Controllers\JournalPreviewController;
 use App\Modules\Accounting\Http\Controllers\PeriodController;
 use Illuminate\Support\Facades\Route;
@@ -51,9 +52,13 @@ Route::get('periods', [PeriodController::class, 'index']);
 Route::post('periods/{period}/lock', [PeriodController::class, 'lock'])->whereNumber('period');
 Route::post('periods/{period}/unlock', [PeriodController::class, 'unlock'])->whereNumber('period');
 
-// The journal entries of S2-06 and S2-07 (PK-05): one entry on journal.view, the drafts and the preview on journal.create. A {journalEntry} is read inside the company.
+// The journal entries of S2-05 to S2-07 (PK-05): the list and one entry on journal.view, the drafts and the preview on journal.create,
+// posting on journal.post and reversing on journal.reverse. A {journalEntry} is read inside the company.
+Route::get('journal-entries', [JournalEntryController::class, 'index']);
 Route::post('journal-entries/preview', [JournalPreviewController::class, 'preview']);
 Route::post('journal-entries', [JournalEntryController::class, 'store']);
 Route::get('journal-entries/{journalEntry}', [JournalEntryController::class, 'show'])->whereNumber('journalEntry');
 Route::put('journal-entries/{journalEntry}', [JournalEntryController::class, 'update'])->whereNumber('journalEntry');
 Route::delete('journal-entries/{journalEntry}', [JournalEntryController::class, 'destroy'])->whereNumber('journalEntry');
+Route::post('journal-entries/{journalEntry}/post', [JournalPostController::class, 'post'])->whereNumber('journalEntry');
+Route::post('journal-entries/{journalEntry}/reverse', [JournalPostController::class, 'reverse'])->whereNumber('journalEntry');

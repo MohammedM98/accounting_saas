@@ -10,6 +10,7 @@ use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Policies\ExchangeRatePolicy;
 use App\Modules\Accounting\Services\FiscalYearService;
+use App\Modules\Accounting\Services\PostingService;
 use App\Modules\Core\Abilities;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
@@ -19,6 +20,8 @@ use App\Modules\Core\Services\TwoFactorService;
 use App\Modules\Platform\Models\Plan;
 use App\Support\TenantContext;
 use Closure;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -196,6 +199,11 @@ final class AbilityMap
             'PUT /api/v1/journal-entries/{journalEntry}' => fn (User $caller) => self::needs(['journal.create'], ['journalEntry' => self::draftOf($caller)], self::entryForm($caller)),
             'DELETE /api/v1/journal-entries/{journalEntry}' => fn (User $caller) => self::needs(['journal.create'], ['journalEntry' => self::draftOf($caller)]),
             'POST /api/v1/journal-entries/preview' => fn (User $caller) => self::needs(['journal.create'], body: self::entryForm($caller)),
+            // PK-05-P3-06: the list on journal.view; posting a balanced draft of the caller's on journal.post, reversing a posted entry of the caller's on journal.reverse.
+            'GET /api/v1/journal-entries' => fn () => self::needs(['journal.view']),
+            'POST /api/v1/journal-entries/{journalEntry}/post' => fn (User $caller) => self::needs(['journal.post'], ['journalEntry' => self::entryOf($caller, false)]),
+            'POST /api/v1/journal-entries/{journalEntry}/reverse' => fn (User $caller) => self::needs(['journal.reverse'], ['journalEntry' => self::entryOf($caller, true)],
+                ['entry_date' => '2026-03-20', 'description' => 'عكس القيد']),
             // PK-10: the company's subscription page and its renewal request (S5-01) are the owner's.
             'GET /api/v1/subscription' => fn () => self::needs(['subscription.manage']),
             'POST /api/v1/subscription/renewal-request' => fn () => self::needs(['subscription.manage'],
@@ -332,6 +340,25 @@ final class AbilityMap
     private static function draftOf(User $user): int
     {
         return app(TenantContext::class)->run((int) $user->tenant_id, fn () => JournalEntry::factory()->create(['created_by' => $user->id])->id);
+    }
+
+    /** A new balanced draft of entryForm() in $user's company, written by $user, or that draft posted; its id. */
+    public static function entryOf(User $user, bool $posted): int
+    {
+        $form = self::entryForm($user);
+
+        return app(TenantContext::class)->run((int) $user->tenant_id, function () use ($user, $form, $posted): int {
+            $signedIn = Auth::user();
+            Auth::setUser($user); // PostingService writes created_by and posted_by from the signed-in user
+            try {
+                $posting = app(PostingService::class);
+                $draft = $posting->saveDraft(Arr::except($form, 'lines'), $form['lines']);
+
+                return ($posted ? $posting->post($draft) : $draft)->id;
+            } finally {
+                $signedIn === null ? Auth::forgetGuards() : Auth::setUser($signedIn);
+            }
+        });
     }
 
     /** A new branch of $user's company that nothing points at, switched on or off; its id. */
