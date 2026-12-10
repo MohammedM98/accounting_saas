@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Platform\Subscription;
 
+use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Platform\Models\Subscription;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Subscriptions;
 
 use function Pest\Laravel\actingAs;
 
@@ -115,11 +117,13 @@ it('V-33 makes an expired company read-only', function () {
 
 it('V-33 a suspended company is read-only', function () {
     $owner = owner();
-    app(SubscriptionService::class)->suspend($owner->tenant, 'لم يُدفع');
+    app(SubscriptionService::class)->suspend(Tenant::findOrFail($owner->tenant_id), 'لم يُدفع');
 
     writesAreRefused($owner);
-    send($owner, 'GET', '/api/v1/me')->assertOk()
-        ->assertJsonPath('data.read_only', true)->assertJsonPath('data.subscription.status', 'suspended');
+    // The trial's days are not shown for a suspended trial.
+    send($owner, 'GET', '/api/v1/me')->assertOk()->assertJsonPath('data.read_only', true)
+        ->assertJsonPath('data.subscription', ['status' => 'suspended', 'trial_ends_at' => '2026-06-29T21:00:00Z',
+            'current_period_ends_at' => null, 'trial_days_left' => null]);
 });
 
 it('a trial past its end is read-only before the job runs', function () {
@@ -190,11 +194,21 @@ it('me answers read_only and trial_days_left', function () {
         ->assertJsonPath('data.subscription.trial_days_left', 0)->assertJsonPath('data.read_only', true);
 
     // A paid period: no trial days, its end, writable again.
-    app(SubscriptionService::class)->recordPaidPeriod($owner->tenant, ['plan_id' => DB::table('plans')->where('code', 'starter')->value('id'),
+    app(SubscriptionService::class)->recordPaidPeriod(Tenant::findOrFail($owner->tenant_id), ['plan_id' => DB::table('plans')->where('code', 'starter')->value('id'),
         'billing_cycle' => 'yearly', 'current_period_ends_at' => '2027-06-29']);
     send($owner, 'GET', '/api/v1/me')->assertOk()
         ->assertJsonPath('data.subscription', ['status' => 'active', 'trial_ends_at' => null,
             'current_period_ends_at' => '2027-06-29T21:00:00Z', 'trial_days_left' => null])
         ->assertJsonPath('data.read_only', false);
     send($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'فرع رام الله'])->assertCreated();
+});
+
+it('paidThrough lets a test write past the trial (decision 96)', function () {
+    $owner = owner();
+    Subscriptions::paidThrough(Tenant::findOrFail($owner->tenant_id), '2027-06-14');
+
+    Carbon::setTestNow('2026-12-01 10:00:00');
+    send($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'فرع رام الله'])->assertCreated();
+    send($owner, 'GET', '/api/v1/me')->assertJsonPath('data.subscription', ['status' => 'active', 'trial_ends_at' => null,
+        'current_period_ends_at' => '2027-06-14T21:00:00Z', 'trial_days_left' => null]);
 });

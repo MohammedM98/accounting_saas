@@ -363,7 +363,7 @@ it("an end typed as a date ends at the company's next local midnight", function 
     expect($row->trial_ends_at?->utc()->toDateTimeString())->toBe('2026-07-01 00:00:00');
 
     // A company with no current row is read-only (fails closed).
-    expect($current->isReadOnly(Tenant::factory()->create()->id))->toBeTrue();
+    expect($current->isReadOnly(Tenant::factory()->withoutSubscription()->create()->id))->toBeTrue();
 });
 
 it('the audit log labels a subscription by its plan code and status', function () {

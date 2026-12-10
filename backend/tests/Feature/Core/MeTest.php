@@ -22,7 +22,8 @@ use function Pest\Laravel\postJson;
 /*
 | GET /api/v1/me (docs/packages/PK-01.md, PK-01-P3-04): the fields of S1-06 part 5 with the PK-01
 | values of the contract, and the role and abilities of PK-02 (PK-02-P3-01). PK-03 fills
-| require_two_factor and the settings part of company_header, PK-10 subscription and read_only.
+| require_two_factor and the settings part of company_header, PK-10 subscription and read_only
+| (PK-10-P3-02; tests/Feature/Platform/SubscriptionTest.php has their cases).
 */
 
 uses(RefreshDatabase::class);
@@ -71,7 +72,8 @@ it('answers the signed-in user and company', function () {
         'abilities' => Abilities::forRole('viewer'),
         'company' => ['id' => $tenant->id, 'name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'USD',
             'timezone' => 'Asia/Hebron', 'status' => 'active'],
-        'subscription' => null,
+        // The factory's trial (decision 96): 14 days from 03/12 12:00 in Hebron (UTC+2), last covered day 17/12.
+        'subscription' => ['status' => 'trial', 'trial_ends_at' => '2026-12-17T22:00:00Z', 'current_period_ends_at' => null, 'trial_days_left' => 14],
         'read_only' => false,
         'require_two_factor' => false,
         'company_header' => headerOf($tenant),

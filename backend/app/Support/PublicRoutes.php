@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Modules\Core\Http\Middleware\EnsureCompanyActive;
 use App\Modules\Core\Http\Middleware\EnsureTwoFactor;
 use App\Modules\Core\Http\Middleware\SetTenantContext;
+use App\Modules\Platform\Http\Middleware\EnsureCompanyWritable;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -16,12 +17,12 @@ final class PublicRoutes
 {
     /**
      * Every /api/v1 route runs, in this order: sign-in, the user's company, the company's status,
-     * the company's two-factor requirement (SB-07), the api limiter. Route model binding comes after them (bootstrap/app.php sets the priority).
+     * the company's two-factor requirement (SB-07), the read-only company (V-33), the api limiter. Route model binding comes after them (bootstrap/app.php sets the priority).
      */
     public const GROUP = [...self::SIGNED_IN, 'throttle:api'];
 
     /** The part of the group about the signed-in user, which a route of the list runs without. */
-    private const SIGNED_IN = ['auth:sanctum', SetTenantContext::class, EnsureCompanyActive::class, EnsureTwoFactor::class];
+    private const SIGNED_IN = ['auth:sanctum', SetTenantContext::class, EnsureCompanyActive::class, EnsureTwoFactor::class, EnsureCompanyWritable::class];
 
     /** "METHOD /path", in the order of docs/rules.md SB-01. */
     public const LIST = [
