@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Platform\SubscriptionPage;
 
+use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Platform\Mail\RenewalRequested;
@@ -90,17 +91,43 @@ it('the owner reads the current row, usage, plans and history', function () {
 
     call($owner, 'GET', '/api/v1/subscription')->assertOk()->assertExactJson(['data' => [
         'current' => ['status' => 'active', 'billing_cycle' => 'yearly', 'starts_at' => '2026-06-15T10:00:00Z',
-            'trial_ends_at' => null, 'current_period_ends_at' => '2027-06-15T21:00:00Z', 'suspended_at' => null,
+            'trial_ends_at' => null, 'current_period_ends_at' => '2027-06-15T21:00:00Z', 'ends_on' => '2027-06-15', 'suspended_at' => null, 'suspended_on' => null,
             'trial_days_left' => null, 'days_left' => 360, 'plan' => $plan($pro)],
         'usage' => ['users_count' => 2, 'branches_count' => 1],
         // Active plans only, by monthly price.
         'plans' => [$plan($starter), $plan($pro)],
         'history' => [['id' => $trialId, 'status' => 'trial', 'billing_cycle' => null, 'starts_at' => '2026-06-15T10:00:00Z',
-            'trial_ends_at' => '2026-06-29T21:00:00Z', 'current_period_ends_at' => null,
+            'trial_ends_at' => '2026-06-29T21:00:00Z', 'current_period_ends_at' => null, 'ends_on' => '2026-06-29',
             'plan' => ['id' => $starter->id, 'name_ar' => 'باقة البداية']]],
         'contact' => ['email' => 'sales@platform.test', 'phone' => '0599000000', 'payment_instructions' => 'حوالة إلى حساب المنصة'],
     ]]);
     expect($currentId)->not->toBe($trialId);
+});
+
+it('ends_on and suspended_on are the company\'s local days, the day days_left counts to', function () {
+    $owner = company();
+    // Europe/London: GMT in January, BST (UTC+1) in July; neither is the Asia/Hebron of registration.
+    DB::table('tenants')->where('id', $owner->tenant_id)->update(['timezone' => 'Europe/London']);
+    $tenant = Tenant::findOrFail($owner->tenant_id);
+    app(SubscriptionService::class)->recordPaidPeriod($tenant, ['plan_id' => Plan::query()->where('code', 'starter')->value('id'),
+        'billing_cycle' => 'yearly', 'current_period_ends_at' => '2027-01-15']);
+    Carbon::setTestNow('2026-07-14 22:30:00'); // 23:30 on 14/07 in London, already 15/07 in Hebron
+    app(SubscriptionService::class)->suspend($tenant, null);
+
+    Carbon::setTestNow('2027-01-10 12:00:00');
+    $current = call($owner, 'GET', '/api/v1/subscription')->assertOk()->json('data.current');
+    // Stored as the next local midnight; the day shown is the one before it, not 16/01.
+    expect($current['current_period_ends_at'])->toBe('2027-01-16T00:00:00Z')
+        ->and($current['ends_on'])->toBe('2027-01-15')
+        ->and($current['suspended_on'])->toBe('2026-07-14')
+        ->and($current['days_left'])->toBe(5)
+        ->and(Carbon::now('Europe/London')->addDays($current['days_left'])->toDateString())->toBe($current['ends_on']);
+    call($owner, 'GET', '/api/v1/me')->assertJsonPath('data.subscription.ends_on', '2027-01-15')
+        ->assertJsonPath('data.subscription.suspended_on', '2026-07-14');
+
+    Carbon::setTestNow('2027-01-15 23:59:59'); // the last second of the last covered day: 0 days, that day shown
+    call($owner, 'GET', '/api/v1/subscription')->assertJsonPath('data.current.ends_on', '2027-01-15')
+        ->assertJsonPath('data.current.days_left', 0);
 });
 
 it('the accountant gets 403', function () {

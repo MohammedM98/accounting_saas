@@ -73,6 +73,9 @@ final class MeResource extends JsonResource
                 'status' => $current->status->value,
                 'trial_ends_at' => $current->trial_ends_at?->toIso8601ZuluString(),
                 'current_period_ends_at' => $current->current_period_ends_at?->toIso8601ZuluString(),
+                // The last covered day and the suspension's day, Y-m-d in the company's time zone (PK-10-FX-01).
+                'ends_on' => $subscriptions->lastDay($current, $tenant->timezone)?->toDateString(),
+                'suspended_on' => CurrentSubscription::suspendedOn($current, $tenant->timezone),
                 // A trial's days only, also past its end before the job runs: null for a paid, expired or suspended row.
                 'trial_days_left' => $current->status === SubscriptionStatus::Trial ? $subscriptions->daysLeft($current, $tenant->timezone) : null,
             ],

@@ -73,7 +73,8 @@ it('answers the signed-in user and company', function () {
         'company' => ['id' => $tenant->id, 'name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'USD',
             'timezone' => 'Asia/Hebron', 'status' => 'active'],
         // The factory's trial (decision 96): 14 days from 03/12 12:00 in Hebron (UTC+2), last covered day 17/12.
-        'subscription' => ['status' => 'trial', 'trial_ends_at' => '2026-12-17T22:00:00Z', 'current_period_ends_at' => null, 'trial_days_left' => 14],
+        'subscription' => ['status' => 'trial', 'trial_ends_at' => '2026-12-17T22:00:00Z', 'current_period_ends_at' => null,
+            'ends_on' => '2026-12-17', 'suspended_on' => null, 'trial_days_left' => 14],
         'read_only' => false,
         'require_two_factor' => false,
         'company_header' => headerOf($tenant),

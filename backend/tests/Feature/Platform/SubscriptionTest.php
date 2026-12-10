@@ -121,7 +121,7 @@ it('V-33 a suspended company is read-only', function () {
     // The trial's days are not shown for a suspended trial.
     send($owner, 'GET', '/api/v1/me')->assertOk()->assertJsonPath('data.read_only', true)
         ->assertJsonPath('data.subscription', ['status' => 'suspended', 'trial_ends_at' => '2026-06-29T21:00:00Z',
-            'current_period_ends_at' => null, 'trial_days_left' => null]);
+            'current_period_ends_at' => null, 'ends_on' => '2026-06-29', 'suspended_on' => '2026-06-15', 'trial_days_left' => null]);
 });
 
 it('a trial past its end is read-only before the job runs', function () {
@@ -179,7 +179,7 @@ it('me answers read_only and trial_days_left', function () {
 
     send($owner, 'GET', '/api/v1/me')->assertOk()
         ->assertJsonPath('data.subscription', ['status' => 'trial', 'trial_ends_at' => '2026-06-29T21:00:00Z',
-            'current_period_ends_at' => null, 'trial_days_left' => 14])
+            'current_period_ends_at' => null, 'ends_on' => '2026-06-29', 'suspended_on' => null, 'trial_days_left' => 14])
         ->assertJsonPath('data.read_only', false);
 
     Carbon::setTestNow('2026-06-29 20:00:00'); // 23:00 on the last covered day
@@ -194,7 +194,7 @@ it('me answers read_only and trial_days_left', function () {
         'billing_cycle' => 'yearly', 'current_period_ends_at' => '2027-06-29']);
     send($owner, 'GET', '/api/v1/me')->assertOk()
         ->assertJsonPath('data.subscription', ['status' => 'active', 'trial_ends_at' => null,
-            'current_period_ends_at' => '2027-06-29T21:00:00Z', 'trial_days_left' => null])
+            'current_period_ends_at' => '2027-06-29T21:00:00Z', 'ends_on' => '2027-06-29', 'suspended_on' => null, 'trial_days_left' => null])
         ->assertJsonPath('data.read_only', false);
     send($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'فرع رام الله'])->assertCreated();
 });
@@ -206,5 +206,5 @@ it('paidThrough lets a test write past the trial (decision 96)', function () {
     Carbon::setTestNow('2026-12-01 10:00:00');
     send($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'فرع رام الله'])->assertCreated();
     send($owner, 'GET', '/api/v1/me')->assertJsonPath('data.subscription', ['status' => 'active', 'trial_ends_at' => null,
-        'current_period_ends_at' => '2027-06-14T21:00:00Z', 'trial_days_left' => null]);
+        'current_period_ends_at' => '2027-06-14T21:00:00Z', 'ends_on' => '2027-06-14', 'suspended_on' => null, 'trial_days_left' => null]);
 });
