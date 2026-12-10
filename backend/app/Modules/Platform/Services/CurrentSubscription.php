@@ -70,6 +70,30 @@ class CurrentSubscription
         return max(0, (int) $today->diffInDays($lastDay, false));
     }
 
+    /**
+     * V-33's state of a row in SQL (readOnly's rule), for the platform queries that count or filter by
+     * it: trial, active, suspended, else expired; $alias names the subscriptions table ('s.' or '').
+     * Two bindings: now, now.
+     *
+     * @param  literal-string  $alias
+     * @return literal-string
+     */
+    public static function stateSql(string $alias = ''): string
+    {
+        $end = "coalesce({$alias}current_period_ends_at, {$alias}trial_ends_at)";
+
+        return "(case when {$alias}status = 'trial' and ({$alias}trial_ends_at is null or {$alias}trial_ends_at > ?) then 'trial' "
+            ."when {$alias}status = 'active' and ({$end} is null or {$end} > ?) then 'active' "
+            ."when {$alias}status = 'suspended' then 'suspended' else 'expired' end)";
+    }
+
+    /** V-33's state of one row as read: its status, or expired once a trial or a paid period is past its end. */
+    public static function state(Subscription $row): string
+    {
+        return in_array($row->status, [SubscriptionStatus::Trial, SubscriptionStatus::Active], true) && self::readOnly($row)
+            ? SubscriptionStatus::Expired->value : $row->status->value;
+    }
+
     /** The stored end of the row's own state: the trial's for a trial, the period's otherwise. */
     private static function end(Subscription $s): ?Carbon
     {

@@ -135,6 +135,10 @@ it('lists companies with their owner, plan and end date', function () {
     // Sorted by name, by the end (no end first), and by the latest sign-in; paged.
     expect(names('?sort=name'))->toBe(['شركة الأمل', 'شركة البناء', 'شركة الجبل'])
         ->and(names('?sort=-ends_at'))->toBe(['شركة البناء', 'شركة الأمل', 'شركة الجبل'])
+        ->and(names('?sort=ends_at'))->toBe(['شركة الأمل', 'شركة البناء', 'شركة الجبل']) // no end last, either way
+        // A cleared search box or filter sends an empty value: no search, no filter (conventions C4).
+        ->and(names('?search=&sort=&filter[status]=&filter[plan_id]=&filter[subscription_status]=&filter[ends_within]='))
+        ->toBe(['شركة البناء', 'شركة الأمل', 'شركة الجبل'])
         ->and(names('?sort=-last_login_at'))->toBe(['شركة الأمل', 'شركة البناء', 'شركة الجبل'])
         ->and(names('?per_page=2&page=2'))->toBe(['شركة الجبل']);
     getJson('/api/v1/platform/companies?sort=tax_number')->assertStatus(422)->assertJsonPath('code', 'validation_failed');
@@ -304,6 +308,11 @@ it('events show only the company\'s platform rows', function () {
     expect($page1->json('data.events'))->toHaveCount(25)
         ->and($page1->json('meta.events'))->toBe(['page' => 1, 'per_page' => 25, 'total' => 26])
         ->and(array_column((array) $page2->json('data.events'), 'id'))->toBe([$first->id]);
+
+    // The current row's state is V-33's, as the list shows it: a trial past its end is expired before the job runs.
+    DB::table('subscriptions')->where('id', $subscription)->update(['trial_ends_at' => '2026-06-15 09:00:00']);
+    expect(getJson("/api/v1/platform/companies/{$tenant->id}")->json('data.subscription.status'))->toBe('expired')
+        ->and(names("?filter[ids][]={$tenant->id}&filter[subscription_status]=expired"))->toBe(['شركة الدار']);
 });
 
 it('the export refuses 10,001 rows and writes an exported audit row', function () {

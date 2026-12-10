@@ -46,7 +46,7 @@ final class PlatformCompanyResource extends JsonResource
     }
 
     /** A joined column's moment as stored (UTC), ISO 8601; null stays null. */
-    public static function moment(mixed $value): ?string
+    private static function moment(mixed $value): ?string
     {
         return $value === null ? null : Carbon::parse((string) $value, 'UTC')->toIso8601ZuluString();
     }

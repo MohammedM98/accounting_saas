@@ -5,6 +5,7 @@ namespace App\Modules\Platform\Queries;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Platform\Models\Plan;
+use App\Modules\Platform\Services\CurrentSubscription;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Carbon;
@@ -24,12 +25,15 @@ final class CompanyList
 {
     public const MAX_EXPORT = 10000;
 
-    /** V-33's state of the current row s (PlatformDashboardQuery's rule); two bindings, now and now. */
-    private const STATE = "(case when s.id is null then 'expired' "
-        ."when s.status = 'trial' and (s.trial_ends_at is null or s.trial_ends_at > ?) then 'trial' "
-        ."when s.status = 'active' and (coalesce(s.current_period_ends_at, s.trial_ends_at) is null "
-        ."or coalesce(s.current_period_ends_at, s.trial_ends_at) > ?) then 'active' "
-        ."when s.status = 'suspended' then 'suspended' else 'expired' end)";
+    /**
+     * V-33's state of the current row s, as the dashboard counts it; no current row is expired. Two bindings: now, now.
+     *
+     * @return literal-string
+     */
+    private static function state(): string
+    {
+        return "(case when s.id is null then 'expired' else ".CurrentSubscription::stateSql('s.').' end)';
+    }
 
     /** S5-05's ends_at: the trial's end during a trial, else the paid period's (CurrentSubscription::end). */
     private const ENDS_AT = "(case when s.status = 'trial' then s.trial_ends_at else coalesce(s.current_period_ends_at, s.trial_ends_at) end)";
@@ -61,7 +65,7 @@ final class CompanyList
     public function export(array $filters): array
     {
         $now = Carbon::now();
-        if ($this->stats($filters, $now)['total'] > self::MAX_EXPORT) {
+        if ($this->filtered($filters, $now)->count() > self::MAX_EXPORT) {
             throw ValidationException::withMessages(['filter' => __('export.platform_companies.too_many', ['max' => self::MAX_EXPORT], 'ar')]);
         }
         $text = fn (string $key) => (string) __("export.platform_companies.{$key}");
@@ -91,9 +95,9 @@ final class CompanyList
     private function stats(array $filters, Carbon $now): array
     {
         $counts = $this->filtered($filters, $now)->selectRaw('count(*) as total, '
-            .'count(case when '.self::STATE." = 'trial' then 1 end) as trial_count, "
-            .'count(case when '.self::STATE." = 'active' then 1 end) as active_count, "
-            .'count(case when '.self::STATE." in ('expired', 'suspended') then 1 end) as inactive_count", [$now, $now, $now, $now, $now, $now])
+            .'count(case when '.self::state()." = 'trial' then 1 end) as trial_count, "
+            .'count(case when '.self::state()." = 'active' then 1 end) as active_count, "
+            .'count(case when '.self::state()." in ('expired', 'suspended') then 1 end) as inactive_count", [$now, $now, $now, $now, $now, $now])
             ->firstOrFail();
 
         return array_map(fn (string $key) => (int) $counts->getAttribute($key),
@@ -118,13 +122,14 @@ final class CompanyList
             ->leftJoin('users as o', fn (JoinClause $join) => $join->on('o.tenant_id', '=', 'tenants.id')->on('o.id', '=', 'u.owner_id'))
             ->select('tenants.*', 's.id as subscription_id', 's.plan_id', 's.billing_cycle', 's.trial_ends_at', 's.current_period_ends_at',
                 'u.users_count', 'u.last_login_at', 'o.id as owner_id', 'o.name as owner_name', 'o.email as owner_email')
-            ->selectRaw(self::STATE.' as subscription_state, '.self::ENDS_AT.' as ends_at', [$now, $now])
+            ->selectRaw(self::state().' as subscription_state, '.self::ENDS_AT.' as ends_at', [$now, $now])
             ->addSelect(['plan_code' => $plan('code'), 'plan_name_ar' => $plan('name_ar')]);
 
         $sort = ltrim($filters['sort'], '-');
-        $column = ['created_at' => 'tenants.created_at', 'name' => 'tenants.name', 'ends_at' => 'ends_at', 'last_login_at' => 'last_login_at'][$sort];
+        $column = ['created_at' => 'tenants.created_at', 'name' => 'tenants.name', 'ends_at' => 'ends_at', 'last_login_at' => 'u.last_login_at'][$sort];
 
-        return $query->orderBy($column, str_starts_with($filters['sort'], '-') ? 'desc' : 'asc')
+        // A company with no end or no sign-in comes last either way (MySQL puts NULL first ascending).
+        return $query->orderByRaw("{$column} is null")->orderBy($column, str_starts_with($filters['sort'], '-') ? 'desc' : 'asc')
             ->orderByDesc('tenants.created_at')->orderByDesc('tenants.id');
     }
 
@@ -146,7 +151,7 @@ final class CompanyList
                 ->orWhereIn('tenants.id', User::forPlatform()->select('tenant_id')->where('is_owner', true)->where('email', 'like', $like)));
         }
         if (isset($filters['subscription_status'])) {
-            $query->whereRaw(self::STATE.' = ?', [$now, $now, $filters['subscription_status']]);
+            $query->whereRaw(self::state().' = ?', [$now, $now, $filters['subscription_status']]);
         }
         if (isset($filters['plan_id'])) {
             $query->where('s.plan_id', $filters['plan_id']);

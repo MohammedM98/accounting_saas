@@ -6,6 +6,7 @@ use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Platform\Models\Subscription;
+use App\Modules\Platform\Services\CurrentSubscription;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -13,7 +14,7 @@ use Illuminate\Support\Collection;
 
 /**
  * The answer of GET /api/v1/platform/companies/{id} (S5-06 part 5), from CompanyDetail, with the
- * events' pager in meta.events. The subscription rows are shown as stored. Moments are UTC, ISO 8601.
+ * events' pager in meta.events. The current row's status is V-33's state; the other rows are as stored. Moments are UTC, ISO 8601.
  * Nothing of the company's books, nor a count of them (S5 section 1.2).
  *
  * @property array{tenant: Tenant, owner: User|null, usage: array{users_count: int, branches_count: int},
@@ -49,7 +50,8 @@ final class PlatformCompanyDetailResource extends JsonResource
                 'last_login_at' => $owner->last_login_at?->toIso8601ZuluString(),
             ],
             'usage' => $this->resource['usage'],
-            'subscription' => $current === null ? null : self::subscription($current),
+            // The current row's state is V-33's, as the list shows it; the history is as stored.
+            'subscription' => $current === null ? null : array_replace(self::subscription($current), ['status' => CurrentSubscription::state($current)]),
             'subscriptions' => $subscriptions->map(self::subscription(...))->all(),
             'events' => collect($this->resource['events']->items())->map(fn (AuditLog $event) => [
                 'id' => $event->id,

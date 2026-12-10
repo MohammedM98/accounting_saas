@@ -29,13 +29,13 @@ final class PlatformCompanyListRequest extends FormRequest
             'format' => [Rule::requiredIf($export), Rule::prohibitedIf(! $export), Rule::in(['xlsx'])],
             'page' => ['integer', 'min:1'],
             'per_page' => ['integer', 'min:1', 'max:100'],
-            'sort' => [Rule::in([...self::SORTS, ...array_map(fn (string $s) => "-{$s}", self::SORTS)])],
-            'search' => ['string', 'max:100'],
-            'filter' => ['array:subscription_status,plan_id,status,ends_within,ids'],
-            'filter.subscription_status' => [Rule::enum(SubscriptionStatus::class)],
-            'filter.plan_id' => ['integer', Rule::exists('plans', 'id')],
-            'filter.status' => [Rule::enum(TenantStatus::class)],
-            'filter.ends_within' => ['integer', 'min:1', 'max:366'],
+            'sort' => ['nullable', Rule::in([...self::SORTS, ...array_map(fn (string $s) => "-{$s}", self::SORTS)])],
+            'search' => ['nullable', 'string', 'max:100'],
+            'filter' => ['nullable', 'array:subscription_status,plan_id,status,ends_within,ids'],
+            'filter.subscription_status' => ['nullable', Rule::enum(SubscriptionStatus::class)],
+            'filter.plan_id' => ['nullable', 'integer', Rule::exists('plans', 'id')],
+            'filter.status' => ['nullable', Rule::enum(TenantStatus::class)],
+            'filter.ends_within' => ['nullable', 'integer', 'min:1', 'max:366'],
             'filter.ids' => ['array', 'max:10000'],
             'filter.ids.*' => ['integer', 'min:1'],
         ];
@@ -48,10 +48,10 @@ final class PlatformCompanyListRequest extends FormRequest
      */
     public function filters(): array
     {
-        $filter = (array) $this->validated('filter', []);
-        $filters = ['sort' => (string) $this->validated('sort', '-created_at'), 'page' => (int) $this->validated('page', 1),
+        $filter = (array) $this->validated('filter');
+        $filters = ['sort' => (string) ($this->validated('sort') ?? '-created_at'), 'page' => (int) $this->validated('page', 1),
             'per_page' => (int) $this->validated('per_page', 25)];
-        if ((string) $this->validated('search', '') !== '') {
+        if ((string) $this->validated('search') !== '') {
             $filters['search'] = (string) $this->validated('search');
         }
         foreach (['subscription_status', 'status'] as $key) {
