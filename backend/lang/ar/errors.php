@@ -109,6 +109,7 @@ return [
 
     // Not codes: the field messages of validation_failed on a subscription change of the platform owner (PK-10-P3-01, S5-06).
     'plan_inactive' => 'الباقة غير مفعّلة',
+    'period_start' => 'تبدأ الفترة اليوم أو قبله، أو في اليوم التالي لنهاية الفترة الجارية',
     'period_end' => 'نهاية الفترة بعد بدايتها وبعد اليوم',
     'trial_extension' => 'تُمدَّد التجربة لشركة لم تدفع من قبل فقط، إلى تاريخ بعد اليوم وبعد نهايتها الحالية',
     'subscription_not_running' => 'الاشتراك موقوف أو منتهٍ',

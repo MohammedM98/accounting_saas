@@ -64,12 +64,19 @@ final class SubscriptionService
             }
             $this->assertWithinLimits($plan);
 
-            $startsAt = match (true) {
-                ($data['starts_at'] ?? null) !== null => Carbon::parse($data['starts_at'], $t->timezone)->startOfDay()->utc(),
-                // While a paid period runs, the next one starts at its stored end: no day falls between them.
-                $old?->status === SubscriptionStatus::Active && $old->current_period_ends_at?->isFuture() => $old->current_period_ends_at->copy(),
-                default => Carbon::now(),
-            };
+            // While a paid period runs, the next one starts at its stored end: no day falls between them,
+            // and a running period is never cut short. Otherwise it starts now, or on a typed day not
+            // after today (a payment recorded late); never later, which would leave days unpaid but writable.
+            $runningEnd = $old?->status === SubscriptionStatus::Active && $old->current_period_ends_at?->isFuture()
+                ? $old->current_period_ends_at->copy() : null;
+            $startsAt = $runningEnd ?? Carbon::now();
+            if (($data['starts_at'] ?? null) !== null) {
+                $typed = Carbon::parse($data['starts_at'], $t->timezone)->startOfDay()->utc();
+                if ($runningEnd !== null ? ! $typed->equalTo($runningEnd) : $typed->greaterThan(Carbon::now())) {
+                    throw self::invalid('starts_at', 'period_start');
+                }
+                $startsAt = $typed;
+            }
             $endsAt = self::endOf($t, $data['current_period_ends_at']);
             if (! $endsAt->greaterThan($startsAt) || ! $endsAt->greaterThan(self::endOf($t, Carbon::now($t->timezone)->format('Y-m-d')))) {
                 throw self::invalid('current_period_ends_at', 'period_end');
@@ -87,8 +94,10 @@ final class SubscriptionService
         return $this->change($t, function (Tenant $t, ?Subscription $old) use ($endsAt): Subscription {
             $end = self::endOf($t, $endsAt);
             $currentEnd = $old->trial_ends_at ?? $old?->current_period_ends_at;
-            // A paid row carries its billing cycle even after it expired or was suspended; a trial never does.
-            if (Subscription::query()->whereNotNull('billing_cycle')->exists()
+            // A paid row keeps its billing cycle after it expired or was suspended; a trial never has one.
+            // A suspended company stays suspended: an extension never lifts it.
+            if ($old?->status === SubscriptionStatus::Suspended
+                || Subscription::query()->where(fn ($q) => $q->where('status', SubscriptionStatus::Active)->orWhereNotNull('billing_cycle'))->exists()
                 || ! $end->greaterThan(self::endOf($t, Carbon::now($t->timezone)->format('Y-m-d')))
                 || ($currentEnd !== null && ! $end->greaterThan($currentEnd))) {
                 throw self::invalid('trial_ends_at', 'trial_extension');

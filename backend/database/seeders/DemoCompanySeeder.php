@@ -12,6 +12,7 @@ use App\Support\Rules\PasswordRule;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Env;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
@@ -37,6 +38,14 @@ final class DemoCompanySeeder extends Seeder
             $this->command?->warn('DEMO_PASSWORD is not set or too weak: the demo owner has a random password.');
         }
 
+        // One transaction: a failed paid period leaves no demo company, so the next run builds it whole.
+        DB::transaction(function () use ($registration, $subscriptions, $password) {
+            $this->build($registration, $subscriptions, $password);
+        });
+    }
+
+    private function build(RegistrationService $registration, SubscriptionService $subscriptions, string $password): void
+    {
         $owner = $registration->register(
             ['name' => 'شركة النور التجريبية', 'legal_name' => 'شركة النور التجريبية م.خ.م', 'tax_number' => '562000000', 'base_currency_code' => 'ILS'],
             ['name' => 'مالك الشركة التجريبية', 'email' => self::EMAIL, 'phone' => '0590000000', 'password' => $password],

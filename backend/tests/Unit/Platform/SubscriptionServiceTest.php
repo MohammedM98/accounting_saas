@@ -122,6 +122,10 @@ it('registration starts a trial on the default plan', function () {
 
 it('a paid period switches the old row off and adds an active row', function () {
     $tenant = registerCompany();
+    // A start after today is refused: the days before it would be unpaid but writable.
+    $e = refusal(fn () => service()->recordPaidPeriod($tenant, ['plan_id' => plan('pro')->id, 'billing_cycle' => 'monthly',
+        'starts_at' => '2026-06-20', 'current_period_ends_at' => '2026-07-15']));
+    expect([$e->errorCode, array_keys($e->errors)])->toBe(['validation_failed', ['starts_at']]);
 
     $paid = service()->recordPaidPeriod($tenant, ['plan_id' => plan('pro')->id, 'billing_cycle' => 'monthly',
         'current_period_ends_at' => '2026-07-15', 'notes' => 'حوالة بنكية']);
@@ -148,16 +152,19 @@ it('a paid period switches the old row off and adds an active row', function () 
         ->and($rows[2]->starts_at->utc()->toDateTimeString())->toBe('2026-07-15 21:00:00')
         ->and($rows[2]->billing_cycle)->toBe(BillingCycle::Yearly);
 
-    // A start typed as a date starts at that day's local midnight.
+    // A typed start never cuts the running period short; the day after its last covered day is its own end.
+    $e = refusal(fn () => service()->recordPaidPeriod($tenant, ['plan_id' => plan('pro')->id, 'billing_cycle' => 'monthly',
+        'starts_at' => '2026-08-01', 'current_period_ends_at' => '2026-08-31']));
+    expect([$e->errorCode, array_keys($e->errors)])->toBe(['validation_failed', ['starts_at']]);
     service()->recordPaidPeriod($tenant, ['plan_id' => plan('pro')->id, 'billing_cycle' => 'monthly',
-        'starts_at' => '2026-08-01', 'current_period_ends_at' => '2026-08-31']);
-    expect(currentOf($tenant)->starts_at->utc()->toDateTimeString())->toBe('2026-07-31 21:00:00');
+        'starts_at' => '2027-07-16', 'current_period_ends_at' => '2027-08-15']);
+    expect(currentOf($tenant)->starts_at->utc()->toDateTimeString())->toBe('2027-07-15 21:00:00');
 
     // Refused, and nothing changes: an end not after today, an end not after the start, an inactive plan.
     $before = count(rowsOf($tenant));
     foreach ([
         [['current_period_ends_at' => '2026-06-15'], 'current_period_ends_at'],
-        [['starts_at' => '2026-09-10', 'current_period_ends_at' => '2026-09-09'], 'current_period_ends_at'],
+        [['starts_at' => '2027-08-16', 'current_period_ends_at' => '2027-08-15'], 'current_period_ends_at'],
         [['plan_id' => Plan::factory()->create(['is_active' => false])->id], 'plan_id'],
     ] as [$data, $field]) {
         $e = refusal(fn () => service()->recordPaidPeriod($tenant, [...['plan_id' => plan('pro')->id, 'billing_cycle' => 'monthly',
@@ -233,6 +240,13 @@ it('suspend sets suspended_at', function () {
 
     $e = refusal(fn () => service()->suspend($tenant, null));
     expect($e->errorCode)->toBe('validation_failed');
+
+    // An extended trial never lifts a suspension.
+    $trial = registerCompany('trial@example.test');
+    service()->suspend($trial, null);
+    $e = refusal(fn () => service()->extendTrial($trial, '2026-07-31'));
+    expect([$e->errorCode, array_keys($e->errors)])->toBe(['validation_failed', ['trial_ends_at']])
+        ->and(currentOf($trial)->status)->toBe(SubscriptionStatus::Suspended);
 });
 
 it('the job expires a trial and a paid period past their end', function () {

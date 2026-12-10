@@ -26,7 +26,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
  * The audit log of S1-13 for the current company (R-08): one page of rows with the acting user's name,
- * then the label of each record with one query per table on the page, never one per row; a count, the
+ * then the label of each record with one query per table on the page (and one per related table a label reads), never one per row; a count, the
  * page and one query per table in all.
  */
 final class AuditLogQuery
@@ -110,7 +110,9 @@ final class AuditLogQuery
             if ($class === Tenant::class) {
                 $query->whereKey($this->context->id()); // tenants has no company scope: only the company's own row
             }
-            foreach ($query->get(['id', ...$own, ...array_map(fn (string $relation) => $relation.'_id', $relations)]) as $record) {
+            // A label's relation is a belongsTo named after its key (plan => plan_id), as every model here names them.
+            $keys = array_map(fn (string $relation) => $relation.'_id', $relations);
+            foreach ($query->get(['id', ...$own, ...$keys]) as $record) {
                 $labels[$table][$record->getKey()] = implode('-', array_filter(array_map(fn (string $column) => self::part(data_get($record, $column)), $columns), fn (string $part) => $part !== ''));
             }
         }
