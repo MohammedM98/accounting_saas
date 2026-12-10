@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Tests\Support\Books;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\postJson;
@@ -145,6 +146,35 @@ it('Given the owner sets the base currency to USD before any entry, when the set
             ['event' => 'updated', 'auditable_type' => 'currencies', 'old_values' => ['is_base' => false], 'new_values' => ['is_base' => true]],
             ['event' => 'updated', 'auditable_type' => 'tenants', 'old_values' => ['base_currency_code' => 'ILS'], 'new_values' => ['base_currency_code' => 'USD']],
         ]);
+});
+
+it('the base currency is locked after the first entry', function () {
+    $owner = Books::company();
+    $get = fn () => actingAs($owner, 'web')->getJson('/api/v1/settings')->assertOk()->json('data.base_currency_locked');
+    $toUsd = fn () => actingAs($owner, 'web')->putJson('/api/v1/settings', ['company' => ['base_currency_code' => 'USD']]);
+    expect($get())->toBeFalse();
+
+    // A saved draft locks it too: its base-currency lines would post at rate 1 under a new base (decision of PK-05-P3-09).
+    $draft = Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')]);
+    expect($get())->toBeTrue();
+    $toUsd()->assertStatus(409)->assertJsonPath('code', 'base_currency_locked');
+    Books::posting()->deleteDraft($draft);
+    expect($get())->toBeFalse();
+
+    // The first posted entry locks it for good, a reversal included.
+    $entry = Books::posting()->post(Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')]));
+    Books::posting()->reverse($entry, '2026-03-11', 'عكس');
+    $before = lastLogId();
+    $toUsd()->assertStatus(409)->assertJsonPath('code', 'base_currency_locked')
+        ->assertJsonPath('message', 'لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد');
+    expect($get())->toBeTrue()
+        ->and(DB::table('tenants')->where('id', $owner->tenant_id)->value('base_currency_code'))->toBe('ILS')
+        ->and(DB::table('currencies')->where('tenant_id', $owner->tenant_id)->where('is_base', true)->pluck('code')->all())->toBe(['ILS'])
+        ->and(logsAfter($before))->toBe([]);
+
+    // The same base and the other fields still save.
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['company' => ['base_currency_code' => 'ILS', 'name' => 'شركة الأمل']])->assertOk()
+        ->assertJsonPath('data.company.name', 'شركة الأمل')->assertJsonPath('data.base_currency_locked', true);
 });
 
 it('refuses a new base currency that has stored rates', function () {
