@@ -116,7 +116,7 @@ it('no seeded account is limited to a currency', function () {
     expect(chartOf(register())->pluck('currency_id')->unique()->all())->toBe([null]);
 });
 
-it('registration writes 139 audit rows', function () {
+it('registration writes 140 audit rows', function () {
     // The chart right after the settings; a later package appends its own parts (PK-06 the tax).
     expect(array_slice(config('registration.parts'), 0, 2))->toBe([DefaultSettings::class, ChartOfAccounts::class]);
 
@@ -124,8 +124,9 @@ it('registration writes 139 audit rows', function () {
     $logs = DB::table('audit_logs')->where('tenant_id', $owner->tenant_id)->get();
     $accounts = $logs->where('auditable_type', 'accounts');
 
-    // PK-03's 87 rows and one created row per account, written by nobody.
-    expect($logs)->toHaveCount(139)
+    // PK-03's 87 rows, one created row per account and the trial of PK-10, written by nobody.
+    expect($logs)->toHaveCount(140)
+        ->and($logs->where('auditable_type', 'subscriptions'))->toHaveCount(1)
         ->and($accounts)->toHaveCount(52)
         ->and($accounts->pluck('event')->unique()->all())->toBe(['created'])
         ->and($accounts->pluck('user_id')->unique()->all())->toBe([null])

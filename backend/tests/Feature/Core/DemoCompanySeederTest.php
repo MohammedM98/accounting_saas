@@ -6,9 +6,13 @@ use App\Modules\Accounting\Models\Currency;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Platform\Enums\BillingCycle;
+use App\Modules\Platform\Enums\SubscriptionStatus;
+use App\Modules\Platform\Models\Subscription;
 use App\Support\TenantContext;
 use Database\Seeders\DemoCompanySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 
 use function Pest\Laravel\seed;
@@ -85,4 +89,21 @@ it('adds no demo company in production', function () {
     app(DemoCompanySeeder::class)->setContainer(app())->__invoke();
 
     expect(Tenant::count())->toBe(0);
+});
+
+it('records a yearly paid period on starter for the demo company (decision 96)', function () {
+    Carbon::setTestNow('2026-06-15 09:00:00');
+    seed();
+
+    $tenant = Tenant::sole();
+    app(TenantContext::class)->run($tenant->id, function () {
+        $current = Subscription::with('plan')->where('is_current', true)->sole();
+        expect($current->status)->toBe(SubscriptionStatus::Active)
+            ->and($current->billing_cycle)->toBe(BillingCycle::Yearly)
+            ->and($current->plan->code)->toBe('starter')
+            // The last covered day is 14/06/2027 in Hebron.
+            ->and($current->current_period_ends_at?->utc()->toDateTimeString())->toBe('2027-06-14 21:00:00');
+    });
+    app(TenantContext::class)->clear();
+    Carbon::setTestNow();
 });

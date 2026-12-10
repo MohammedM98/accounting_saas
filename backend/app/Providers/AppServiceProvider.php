@@ -11,6 +11,7 @@ use App\Modules\Accounting\Models\Period;
 use App\Modules\Core\Auth\TenantUserProvider;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
+use App\Modules\Platform\Services\CurrentSubscription;
 use App\Support\Console\SequenceProbe;
 use App\Support\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -35,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // One company per request or job: a scoped instance is forgotten between queued jobs (R-08).
         $this->app->scoped(TenantContext::class);
+        // A company's current subscription row is read once per request or job (PK-10 section 1).
+        $this->app->scoped(CurrentSubscription::class);
     }
 
     /**
