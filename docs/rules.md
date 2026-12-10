@@ -242,7 +242,7 @@ Package: PK-05
 ### V-14 Line currency and rate
 
 Statement: When an account is limited to one currency, every line on it is in that currency; a line not in the base currency has an exchange rate above zero.
-Enforced in: Form Request (compares `currency_id` with the account's `currency_id`; `exchange_rate` required and above zero when the currency is not the base); the invoice service (every account an invoice's entry will use, at saving and at approval: each line's account, the account of each line's tax and the partner's control account, each open to any currency or limited to the invoice's; decision 102); PostingService (checks again); database constraint (`exchange_rate > 0`).
+Enforced in: Form Request (compares `currency_id` with the account's `currency_id`; `exchange_rate` required and above zero when the currency is not the base); the invoice service (every account an invoice's entry will use, at saving and at approval: each line's account, the account of each line's tax and the partner's control account, each open to any currency or limited to the invoice's; decision 104); PostingService (checks again); database constraint (`exchange_rate > 0`).
 Error: 422 `line_currency_mismatch`, field lines.n.currency_id (on an invoice items.n.account_id, items.n.tax_id or partner_id); 422 `rate_required`, field lines.n.exchange_rate (on an invoice exchange_rate).
 Test: `JournalEntriesTest.php` › `V-14 matches the account currency and asks for a rate`: posts an ILS line on a USD-only bank account, and a USD line with no rate.
 Package: PK-05
@@ -251,7 +251,7 @@ Package: PK-05
 
 Statement: A line on a control account names a partner, and that account is the partner's own receivable or payable account; a voucher's counter account is never a control account.
 Enforced in: Form Request (journal lines, invoices and vouchers: `partner_id` required on a control account, the account equals the partner's control account; counter account not a control account); PostingService (checks again). A control account is any account a partner of the company names in `receivable_account_id` or `payable_account_id`, and always `receivables` and `payables`.
-Error: 422 `partner_required` or `partner_account_mismatch`, field lines.n.partner_id or counter_account_id.
+Error: 422 `partner_required` or `partner_account_mismatch`, field lines.n.partner_id or counter_account_id; a switched-off partner on a manual line is 422 `validation_failed`, field lines.n.partner_id (no code of its own).
 Test: `backend/tests/Feature/Accounting/JournalEntriesTest.php` › `V-15 asks for the partner on control accounts`: a manual line on `receivables` with no partner; a line on `receivables` naming a supplier whose control account is `payables`; a receipt voucher with counter account `receivables`.
 Package: PK-06 (it adds `journal_lines.partner_id`)
 
