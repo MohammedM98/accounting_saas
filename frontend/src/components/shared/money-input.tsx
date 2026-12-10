@@ -4,8 +4,8 @@ import { westernDigits } from '@/lib/digits';
 import { formatMoney, type Money } from '@/lib/money';
 
 // MoneyInput (conventions C2 and C6, ui-prompts UI-4, rule R-09): an amount typed as text and given
-// back as text. It takes digits, one point, at most four decimals and a leading minus only where the
-// field allows one; anything else is refused and the value stays as it was. On leaving the field it
+// back as text. It takes digits, one point, at most four decimals (with `strictPlaces`, at most the
+// currency's places) and a leading minus only where the field allows one; anything else is refused and the value stays as it was. On leaving the field it
 // shows the currency's places by padding the string. The value never becomes a number. One of the
 // 14 shared components.
 
@@ -18,12 +18,13 @@ export type MoneyInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange'
   currency: Currency;
   /** Allows a leading minus (an opening balance, a difference). */
   negative?: boolean;
+  /** Takes at most the currency's decimal places instead of four: a document line's amount (decision 95). */
+  strictPlaces?: boolean;
   size?: 'medium' | 'small' | 'xsmall';
 };
 
-// R-09's form: up to 14 digits, up to four decimals.
-const UNSIGNED = /^\d{0,14}(\.\d{0,4})?$/;
-const SIGNED = /^-?\d{0,14}(\.\d{0,4})?$/;
+// R-09's form: up to 14 digits, up to four decimals (or the currency's places, when strict).
+const amountForm = (negative: boolean, places: number) => new RegExp(`^${negative ? '-?' : ''}\\d{0,14}(\\.\\d{0,${places}})?$`);
 
 /**
  * Arabic-Indic digits to 0–9, the Arabic decimal point to ".", spaces out, and thousands separators
@@ -53,11 +54,11 @@ function fit(value: string, places: number): string {
   return `${sign}${whole}${fraction ? `.${fraction}` : ''}`;
 }
 
-export function MoneyInput({ value, onChange, currency, negative = false, size, readOnly, onFocus, onBlur, ...rest }: MoneyInputProps) {
+export function MoneyInput({ value, onChange, currency, negative = false, strictPlaces = false, size, readOnly, onFocus, onBlur, ...rest }: MoneyInputProps) {
   const [focused, setFocused] = useState(false);
   const change = (event: ChangeEvent<HTMLInputElement>) => {
     const next = normalise(event.target.value);
-    if ((negative ? SIGNED : UNSIGNED).test(next)) onChange(next);
+    if (amountForm(negative, strictPlaces ? currency.decimal_places : 4).test(next)) onChange(next);
   };
   // Written with the currency's places on entering and on leaving, so the API's "1250.5000" never
   // shows its four places while typed in.
