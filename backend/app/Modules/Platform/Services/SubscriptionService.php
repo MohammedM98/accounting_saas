@@ -127,7 +127,9 @@ final class SubscriptionService
         $expired = 0;
         foreach ($tenantIds as $tenantId) {
             $tenant = Tenant::query()->find((int) $tenantId);
-            $expired += $tenant === null ? 0 : $this->change($tenant, function (Tenant $t, ?Subscription $old): int {
+            // One company that fails (a lock wait timeout) is reported and the others still expire;
+            // V-33 already refuses its writes by its end date until the next hour.
+            $expired += $tenant === null ? 0 : (int) rescue(fn () => $this->change($tenant, function (Tenant $t, ?Subscription $old): int {
                 if ($old === null || ! in_array($old->status, [SubscriptionStatus::Trial, SubscriptionStatus::Active], true)
                     || ! CurrentSubscription::readOnly($old)) {
                     return 0;
@@ -135,7 +137,7 @@ final class SubscriptionService
                 $this->update($old, ['status' => SubscriptionStatus::Expired], null);
 
                 return 1;
-            });
+            }), 0);
         }
 
         return $expired;
