@@ -17,6 +17,7 @@
 | PK-10-P3-05 adds CreatePlatformOwner's insert of the one platform owner and its callers of User::forSignIn(), for the same review.
 | PK-10-P3-06 adds User::forPlatform(), Branch::forPlatform() and AuditLog::forPlatform(), the platform owner's reads of every company, for the same review.
 | PK-10-P3-08 adds a caller of User::forPlatform() and Branch::forPlatform(): PlanService's over_limit_count, for the same review.
+| PK-05-P3-12 adds BooksCheck's read of the invariant queries across companies, for the same review.
 */
 
 return [
@@ -53,6 +54,11 @@ return [
     ], 'withoutGlobalScope' => [
         "AuditLog::forPlatform() drops only the 'tenant' scope and keeps tenant_id IS NULL: CompanyDetail reads the platform "
         .'events about one company and its subscriptions (S5-06), never a company\'s own rows; append-only like every read, PK-10-P3-06',
+    ]],
+    'app/Modules/Accounting/Console/BooksCheck.php' => ['DB::select(' => [
+        'books:check (console only, no route) runs the read-only invariant queries of rules section 5 from '
+        .'app/Modules/Accounting/Invariants over every company, or the one of --tenant (bound, never interpolated), '
+        .'and prints the ids it finds; a query joins on tenant_id and never writes; the one call reads each file in turn, PK-05-P3-12',
     ]],
     'app/Modules/Platform/Console/CreatePlatformOwner.php' => ['DB::table(' => [
         'platform:owner inserts the one platform owner (tenant_id NULL, is_platform_owner = 1), a users row without a '
