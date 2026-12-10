@@ -2,6 +2,7 @@
 
 use App\Modules\Accounting\Services\ChartOfAccounts;
 use App\Modules\Core\Settings\DefaultSettings;
+use App\Modules\Platform\Registration\StartTrial;
 
 /*
 | The parts a later package adds to registration (database section 7): PK-03 the settings, PK-04 the
@@ -16,5 +17,6 @@ return [
     'parts' => [
         DefaultSettings::class, // PK-03: fiscal_year_start_month, require_two_factor, default_branch_id
         ChartOfAccounts::class, // PK-04: the 52 accounts of the seeded chart
+        StartTrial::class, // PK-10: the trial on the registration plan (config/platform.php default_plan)
     ],
 ];

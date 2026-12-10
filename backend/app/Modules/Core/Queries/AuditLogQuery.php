@@ -15,7 +15,9 @@ use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
+use App\Modules\Platform\Models\Subscription;
 use App\Support\TenantContext;
+use BackedEnum;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -49,6 +51,8 @@ final class AuditLogQuery
         'fiscal_years' => [FiscalYear::class, ['name']],
         'periods' => [Period::class, ['name']],
         'accounts' => [Account::class, ['code']],
+        // A subscription row by its plan's code and its status, with no link (PK-10, lookahead Q-X-03).
+        'subscriptions' => [Subscription::class, ['plan.code', 'status']],
     ];
 
     public function __construct(private readonly TenantContext $context) {}
@@ -97,12 +101,17 @@ final class AuditLogQuery
             }
             [$class, $columns] = self::LABELS[$table];
             $ids = $ofTable->pluck('auditable_id')->unique()->values()->all();
-            $query = $class::query()->whereKey($ids);
+            // A column of a related row ('plan.code') is read with that relation, one more query per table.
+            $own = $relations = [];
+            foreach ($columns as $column) {
+                str_contains($column, '.') ? $relations[] = explode('.', $column, 2)[0] : $own[] = $column;
+            }
+            $query = $class::query()->whereKey($ids)->with($relations);
             if ($class === Tenant::class) {
                 $query->whereKey($this->context->id()); // tenants has no company scope: only the company's own row
             }
-            foreach ($query->get(['id', ...$columns]) as $record) {
-                $labels[$table][$record->getKey()] = implode('-', array_filter(array_map(fn (string $column) => self::part($record->getAttribute($column)), $columns), fn (string $part) => $part !== ''));
+            foreach ($query->get(['id', ...$own, ...array_map(fn (string $relation) => $relation.'_id', $relations)]) as $record) {
+                $labels[$table][$record->getKey()] = implode('-', array_filter(array_map(fn (string $column) => self::part(data_get($record, $column)), $columns), fn (string $part) => $part !== ''));
             }
         }
 
@@ -113,9 +122,13 @@ final class AuditLogQuery
         }
     }
 
-    /** A label column's value as text: a date as Y-m-d, not as its moment. */
+    /** A label column's value as text: a date as Y-m-d, not as its moment; an enum as its value. */
     private static function part(mixed $value): string
     {
-        return $value instanceof DateTimeInterface ? $value->format('Y-m-d') : (string) $value;
+        return match (true) {
+            $value instanceof DateTimeInterface => $value->format('Y-m-d'),
+            $value instanceof BackedEnum => (string) $value->value,
+            default => (string) $value,
+        };
     }
 }

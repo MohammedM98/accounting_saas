@@ -2,10 +2,15 @@
 
 namespace Database\Seeders;
 
+use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
+use App\Modules\Platform\Enums\BillingCycle;
+use App\Modules\Platform\Models\Plan;
+use App\Modules\Platform\Services\SubscriptionService;
 use App\Support\Rules\PasswordRule;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -20,7 +25,7 @@ final class DemoCompanySeeder extends Seeder
 {
     public const EMAIL = 'owner@demo.test';
 
-    public function run(RegistrationService $registration): void
+    public function run(RegistrationService $registration, SubscriptionService $subscriptions): void
     {
         if (app()->isProduction() || User::forSignIn()->where('email', self::EMAIL)->exists()) {
             return;
@@ -32,9 +37,16 @@ final class DemoCompanySeeder extends Seeder
             $this->command?->warn('DEMO_PASSWORD is not set or too weak: the demo owner has a random password.');
         }
 
-        $registration->register(
+        $owner = $registration->register(
             ['name' => 'شركة النور التجريبية', 'legal_name' => 'شركة النور التجريبية م.خ.م', 'tax_number' => '562000000', 'base_currency_code' => 'ILS'],
             ['name' => 'مالك الشركة التجريبية', 'email' => self::EMAIL, 'phone' => '0590000000', 'password' => $password],
         );
+
+        // A yearly paid period on starter, so the walkthroughs never meet V-33 (decision 96).
+        $tenant = Tenant::findOrFail($owner->tenant_id);
+        $subscriptions->recordPaidPeriod($tenant, ['plan_id' => Plan::query()->where('code', 'starter')->sole()->id,
+            'billing_cycle' => BillingCycle::Yearly->value,
+            'current_period_ends_at' => Carbon::now($tenant->timezone)->addYearNoOverflow()->subDay()->format('Y-m-d'),
+            'notes' => 'الشركة التجريبية']);
     }
 }

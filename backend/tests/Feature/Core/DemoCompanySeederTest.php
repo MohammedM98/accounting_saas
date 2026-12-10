@@ -102,7 +102,7 @@ it('records a yearly paid period on starter for the demo company (decision 96)',
             ->and($current->billing_cycle)->toBe(BillingCycle::Yearly)
             ->and($current->plan->code)->toBe('starter')
             // The last covered day is 14/06/2027 in Hebron.
-            ->and($current->current_period_ends_at->utc()->toDateTimeString())->toBe('2027-06-14 21:00:00');
+            ->and($current->current_period_ends_at?->utc()->toDateTimeString())->toBe('2027-06-14 21:00:00');
     });
     app(TenantContext::class)->clear();
     Carbon::setTestNow();

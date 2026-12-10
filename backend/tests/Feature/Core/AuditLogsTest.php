@@ -129,8 +129,8 @@ it('filters by user, event and record', function () {
     expect(array_column($currencies, 'label'))->toEqualCanonicalizing(['ILS', 'USD', 'JOD'])
         ->and(array_unique(array_column($currencies, 'user'), SORT_REGULAR))->toBe([null]);
 
-    // Every row of the range is the company's own: 139 of registration (PK-03's 87 and the chart's 52), the accountant, the three actions.
-    expect(logs($owner, ['per_page' => 100, 'filter' => period('2026-03-01', '2026-03-11')])->assertOk()->json('meta.total'))->toBe(143);
+    // Every row of the range is the company's own: 140 of registration (PK-03's 87, the chart's 52 and the trial of PK-10), the accountant, the three actions.
+    expect(logs($owner, ['per_page' => 100, 'filter' => period('2026-03-01', '2026-03-11')])->assertOk()->json('meta.total'))->toBe(144);
 });
 
 it('refuses a range of 120 days', function () {

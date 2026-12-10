@@ -36,8 +36,8 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Carbon::setTestNow('2026-06-15 09:00:00'); // 12:00 in Hebron
-    $this->basic = Plan::factory()->basic()->create();
-    $this->pro = Plan::factory()->pro()->create();
+    Plan::factory()->basic()->create();
+    Plan::factory()->pro()->create();
     config(['platform.default_plan' => 'basic']);
 });
 
@@ -58,15 +58,21 @@ function registerCompany(string $email = 'owner@example.test'): Tenant
     return Tenant::findOrFail($owner->tenant_id);
 }
 
-/** @return list<Subscription> the company's rows, oldest first */
+/** @return array<int, Subscription> the company's rows, oldest first */
 function rowsOf(Tenant $tenant): array
 {
-    return app(TenantContext::class)->run($tenant->id, fn () => Subscription::with('plan')->orderBy('id')->get()->all());
+    return app(TenantContext::class)->run($tenant->id, fn () => Subscription::with('plan')->orderBy('id')->get()->values()->all());
 }
 
 function currentOf(Tenant $tenant): Subscription
 {
     return app(TenantContext::class)->run($tenant->id, fn () => Subscription::with('plan')->where('is_current', true)->sole());
+}
+
+/** basic or pro of PK-10 section 2. */
+function plan(string $code): Plan
+{
+    return Plan::where('code', $code)->sole();
 }
 
 function service(): SubscriptionService
@@ -85,11 +91,11 @@ function refusal(callable $fn): ApiException
     throw new \LogicException('Expected an ApiException.');
 }
 
-/** @return list<AuditLog> the platform rows (tenant_id NULL) about subscriptions, oldest first */
+/** @return array<int, AuditLog> the platform rows (tenant_id NULL) about subscriptions, oldest first */
 function platformRows(): array
 {
     return AuditLog::withoutGlobalScope('tenant')->whereNull('tenant_id')->where('auditable_type', 'subscriptions')
-        ->orderBy('id')->get()->all();
+        ->orderBy('id')->get()->values()->all();
 }
 
 it('registration starts a trial on the default plan', function () {
@@ -104,12 +110,12 @@ it('registration starts a trial on the default plan', function () {
         ->and($row->billing_cycle)->toBeNull()
         ->and($row->starts_at->toDateTimeString())->toBe('2026-06-15 09:00:00')
         // The last covered day is 29/06 in Hebron; the trial ends at its local midnight after it.
-        ->and($row->trial_ends_at->utc()->toDateTimeString())->toBe('2026-06-29 21:00:00')
+        ->and($row->trial_ends_at?->utc()->toDateTimeString())->toBe('2026-06-29 21:00:00')
         ->and(app(CurrentSubscription::class)->daysLeft($row))->toBe(14)
         ->and(app(CurrentSubscription::class)->isReadOnly($tenant->id))->toBeFalse();
 
     // A registration plan with no trial days is a server fault, and the registration writes nothing.
-    $this->basic->update(['trial_days' => 0]);
+    plan('basic')->update(['trial_days' => 0]);
     expect(fn () => registerCompany('second@example.test'))->toThrow(\RuntimeException::class)
         ->and(Tenant::count())->toBe(1);
 });
@@ -117,7 +123,7 @@ it('registration starts a trial on the default plan', function () {
 it('a paid period switches the old row off and adds an active row', function () {
     $tenant = registerCompany();
 
-    $paid = service()->recordPaidPeriod($tenant, ['plan_id' => $this->pro->id, 'billing_cycle' => 'monthly',
+    $paid = service()->recordPaidPeriod($tenant, ['plan_id' => plan('pro')->id, 'billing_cycle' => 'monthly',
         'current_period_ends_at' => '2026-07-15', 'notes' => 'حوالة بنكية']);
 
     [$trial, $first] = rowsOf($tenant);
@@ -130,11 +136,11 @@ it('a paid period switches the old row off and adds an active row', function () 
         ->and($first->plan->code)->toBe('pro')
         // A trial is not a paid period: the first one starts now.
         ->and($first->starts_at->toDateTimeString())->toBe('2026-06-15 09:00:00')
-        ->and($first->current_period_ends_at->utc()->toDateTimeString())->toBe('2026-07-15 21:00:00')
+        ->and($first->current_period_ends_at?->utc()->toDateTimeString())->toBe('2026-07-15 21:00:00')
         ->and($first->trial_ends_at)->toBeNull();
 
     // A renewal while the period runs starts at its stored end: no day falls between the two rows.
-    service()->recordPaidPeriod($tenant, ['plan_id' => $this->pro->id, 'billing_cycle' => 'yearly',
+    service()->recordPaidPeriod($tenant, ['plan_id' => plan('pro')->id, 'billing_cycle' => 'yearly',
         'current_period_ends_at' => '2027-07-15']);
     $rows = rowsOf($tenant);
     expect($rows)->toHaveCount(3)
@@ -143,7 +149,7 @@ it('a paid period switches the old row off and adds an active row', function () 
         ->and($rows[2]->billing_cycle)->toBe(BillingCycle::Yearly);
 
     // A start typed as a date starts at that day's local midnight.
-    service()->recordPaidPeriod($tenant, ['plan_id' => $this->pro->id, 'billing_cycle' => 'monthly',
+    service()->recordPaidPeriod($tenant, ['plan_id' => plan('pro')->id, 'billing_cycle' => 'monthly',
         'starts_at' => '2026-08-01', 'current_period_ends_at' => '2026-08-31']);
     expect(currentOf($tenant)->starts_at->utc()->toDateTimeString())->toBe('2026-07-31 21:00:00');
 
@@ -154,7 +160,7 @@ it('a paid period switches the old row off and adds an active row', function () 
         [['starts_at' => '2026-09-10', 'current_period_ends_at' => '2026-09-09'], 'current_period_ends_at'],
         [['plan_id' => Plan::factory()->create(['is_active' => false])->id], 'plan_id'],
     ] as [$data, $field]) {
-        $e = refusal(fn () => service()->recordPaidPeriod($tenant, [...['plan_id' => $this->pro->id, 'billing_cycle' => 'monthly',
+        $e = refusal(fn () => service()->recordPaidPeriod($tenant, [...['plan_id' => plan('pro')->id, 'billing_cycle' => 'monthly',
             'current_period_ends_at' => '2026-09-30'], ...$data]));
         expect([$e->errorCode, $e->status, array_keys($e->errors)])->toBe(['validation_failed', 422, [$field]]);
     }
@@ -168,7 +174,7 @@ it("a plan over the company's users is refused with plan_limit_reached", functio
         User::factory()->create(['is_active' => false]); // a switched-off user does not count
     });
 
-    $e = refusal(fn () => service()->recordPaidPeriod($tenant, ['plan_id' => $this->basic->id, 'billing_cycle' => 'monthly',
+    $e = refusal(fn () => service()->recordPaidPeriod($tenant, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'monthly',
         'current_period_ends_at' => '2026-07-15']));
     expect([$e->errorCode, $e->status])->toBe(['plan_limit_reached', 409])
         ->and(rowsOf($tenant))->toHaveCount(1)
@@ -195,8 +201,8 @@ it('extending a trial only for a company that never paid', function () {
         ->and($rows[0]->is_current)->toBeFalse()
         ->and($row->is_current)->toBeTrue()
         ->and($row->status)->toBe(SubscriptionStatus::Trial)
-        ->and($row->plan_id)->toBe($this->basic->id)
-        ->and($row->trial_ends_at->utc()->toDateTimeString())->toBe('2026-07-10 21:00:00');
+        ->and($row->plan_id)->toBe(plan('basic')->id)
+        ->and($row->trial_ends_at?->utc()->toDateTimeString())->toBe('2026-07-10 21:00:00');
 
     // Not after the current end, not after today.
     foreach (['2026-07-10', '2026-06-15'] as $date) {
@@ -205,7 +211,7 @@ it('extending a trial only for a company that never paid', function () {
     }
 
     // Once paid, never again, even after the paid period expired.
-    service()->recordPaidPeriod($tenant, ['plan_id' => $this->basic->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15']);
+    service()->recordPaidPeriod($tenant, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15']);
     Carbon::setTestNow('2026-08-01 09:00:00');
     service()->expireDue();
     $e = refusal(fn () => service()->extendTrial($tenant, '2026-09-01'));
@@ -215,12 +221,12 @@ it('extending a trial only for a company that never paid', function () {
 
 it('suspend sets suspended_at', function () {
     $tenant = registerCompany();
-    service()->recordPaidPeriod($tenant, ['plan_id' => $this->basic->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15', 'notes' => 'نقداً']);
+    service()->recordPaidPeriod($tenant, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15', 'notes' => 'نقداً']);
     Carbon::setTestNow('2026-06-20 10:00:00');
 
     $row = service()->suspend($tenant, 'لم تُدفع الحوالة');
     expect($row->status)->toBe(SubscriptionStatus::Suspended)
-        ->and($row->suspended_at->toDateTimeString())->toBe('2026-06-20 10:00:00')
+        ->and($row->suspended_at?->toDateTimeString())->toBe('2026-06-20 10:00:00')
         ->and($row->is_current)->toBeTrue()
         ->and(rowsOf($tenant))->toHaveCount(2)
         ->and(app(CurrentSubscription::class)->isReadOnly($tenant->id))->toBeTrue();
@@ -233,8 +239,8 @@ it('the job expires a trial and a paid period past their end', function () {
     $trial = registerCompany('a@example.test');
     $paid = registerCompany('b@example.test');
     $running = registerCompany('c@example.test');
-    service()->recordPaidPeriod($paid, ['plan_id' => $this->basic->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15']);
-    service()->recordPaidPeriod($running, ['plan_id' => $this->basic->id, 'billing_cycle' => 'yearly', 'current_period_ends_at' => '2027-06-14']);
+    service()->recordPaidPeriod($paid, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15']);
+    service()->recordPaidPeriod($running, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'yearly', 'current_period_ends_at' => '2027-06-14']);
 
     // 16/07 00:00:01 in Hebron: both ends have passed, and the job has not run yet.
     Carbon::setTestNow('2026-07-15 21:00:01');
@@ -254,7 +260,7 @@ it('the job expires a trial and a paid period past their end', function () {
     // Scheduled every hour.
     $events = collect(app(Schedule::class)->events())->filter(fn ($e) => str_contains((string) $e->description, 'ExpireSubscriptions'));
     expect($events)->toHaveCount(1)
-        ->and($events->first()->expression)->toBe('0 * * * *');
+        ->and($events->first()?->expression)->toBe('0 * * * *');
 });
 
 it('a renewal recorded during the job is not expired', function () {
@@ -266,7 +272,7 @@ it('a renewal recorded during the job is not expired', function () {
     DB::listen(function (QueryExecuted $query) use (&$renewed, $tenant) {
         if (! $renewed && str_contains($query->sql, 'from `subscriptions`')) {
             $renewed = true;
-            service()->recordPaidPeriod($tenant, ['plan_id' => $this->basic->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-30']);
+            service()->recordPaidPeriod($tenant, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-30']);
         }
     });
 
@@ -283,10 +289,10 @@ it('each change writes a platform audit row', function () {
 
     $tenant = registerCompany();
     expect(platformRows())->toHaveCount(1); // the trial of the registration
+    $extendable = registerCompany('second@example.test');
 
     Auth::guard('sanctum')->setUser($platformOwner);
-    $paid = service()->recordPaidPeriod($tenant, ['plan_id' => $this->basic->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15', 'notes' => 'حوالة بنكية']);
-    $extendable = registerCompany('second@example.test');
+    $paid = service()->recordPaidPeriod($tenant, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15', 'notes' => 'حوالة بنكية']);
     $trial = service()->extendTrial($extendable, '2026-07-31');
     service()->suspend($tenant, 'لم تُدفع');
     Carbon::setTestNow('2026-08-01 09:00:00');
@@ -296,22 +302,22 @@ it('each change writes a platform audit row', function () {
     expect($rows->map(fn (AuditLog $r) => [$r->event, $r->auditable_id])->all())->toBe([
         ['created', $paid->id], ['created', $trial->id], ['updated', $paid->id], ['updated', $trial->id],
     ])
-        ->and($rows[0]->user_id)->toBe($platformOwner->id)
-        ->and($rows[0]->new_values['notes'])->toBe('حوالة بنكية')
-        ->and($rows[2]->new_values)->toMatchArray(['status' => 'suspended', 'notes' => 'لم تُدفع'])
-        ->and($rows[3]->new_values)->toMatchArray(['status' => 'expired']);
+        ->and($rows[0]?->user_id)->toBe($platformOwner->id)
+        ->and($rows[0]?->new_values)->toMatchArray(['notes' => 'حوالة بنكية'])
+        ->and($rows[2]?->new_values)->toMatchArray(['status' => 'suspended', 'notes' => 'لم تُدفع'])
+        ->and($rows[3]?->new_values)->toMatchArray(['status' => 'expired']);
 });
 
 it("the company's own audit row never holds the notes", function () {
     $tenant = registerCompany();
-    service()->recordPaidPeriod($tenant, ['plan_id' => $this->basic->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15', 'notes' => 'حوالة بنكية رقم 77']);
+    service()->recordPaidPeriod($tenant, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15', 'notes' => 'حوالة بنكية رقم 77']);
     service()->suspend($tenant, 'ملاحظة داخلية');
 
     $own = app(TenantContext::class)->run($tenant->id, fn () => AuditLog::where('auditable_type', 'subscriptions')->get());
     expect($own->count())->toBeGreaterThanOrEqual(3); // the trial, the switch-off, the paid row, the suspension
     foreach ($own as $row) {
-        expect(json_encode([$row->old_values, $row->new_values], JSON_UNESCAPED_UNICODE))
-            ->not->toContain('notes')->not->toContain('حوالة')->not->toContain('ملاحظة');
+        $text = (string) json_encode([$row->old_values, $row->new_values], JSON_UNESCAPED_UNICODE);
+        expect(str_contains($text, 'notes') || str_contains($text, 'حوالة') || str_contains($text, 'ملاحظة'))->toBeFalse();
     }
     expect(json_encode(collect(platformRows())->pluck('new_values'), JSON_UNESCAPED_UNICODE))
         ->toContain('حوالة بنكية رقم 77')->toContain('ملاحظة داخلية');
@@ -320,8 +326,8 @@ it("the company's own audit row never holds the notes", function () {
 it("an end typed as a date ends at the company's next local midnight", function () {
     $tenant = registerCompany();
     $current = app(CurrentSubscription::class);
-    $row = service()->recordPaidPeriod($tenant, ['plan_id' => $this->basic->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15']);
-    expect($row->current_period_ends_at->utc()->toDateTimeString())->toBe('2026-07-15 21:00:00')
+    $row = service()->recordPaidPeriod($tenant, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'monthly', 'current_period_ends_at' => '2026-07-15']);
+    expect($row->current_period_ends_at?->utc()->toDateTimeString())->toBe('2026-07-15 21:00:00')
         ->and($current->daysLeft($row))->toBe(30);
 
     // 15/07 at 23:59 in Hebron: the last covered day, 0 days left, still writable.
@@ -335,12 +341,12 @@ it("an end typed as a date ends at the company's next local midnight", function 
 
     // In winter Hebron is UTC+2; another time zone moves the moment with it.
     Carbon::setTestNow('2026-06-15 09:00:00');
-    $row = service()->recordPaidPeriod($tenant, ['plan_id' => $this->basic->id, 'billing_cycle' => 'yearly', 'starts_at' => '2026-07-16', 'current_period_ends_at' => '2026-12-31']);
-    expect($row->current_period_ends_at->utc()->toDateTimeString())->toBe('2026-12-31 22:00:00');
+    $row = service()->recordPaidPeriod($tenant, ['plan_id' => plan('basic')->id, 'billing_cycle' => 'yearly', 'starts_at' => '2026-07-16', 'current_period_ends_at' => '2026-12-31']);
+    expect($row->current_period_ends_at?->utc()->toDateTimeString())->toBe('2026-12-31 22:00:00');
     $utc = registerCompany('x@example.test');
-    $utc->update(['timezone' => 'UTC']);
+    DB::table('tenants')->where('id', $utc->id)->update(['timezone' => 'UTC']);
     $row = service()->extendTrial($utc, '2026-06-30');
-    expect($row->trial_ends_at->utc()->toDateTimeString())->toBe('2026-07-01 00:00:00');
+    expect($row->trial_ends_at?->utc()->toDateTimeString())->toBe('2026-07-01 00:00:00');
 
     // A company with no current row is read-only (fails closed).
     expect($current->isReadOnly(Tenant::factory()->create()->id))->toBeTrue();
@@ -353,5 +359,5 @@ it('the audit log labels a subscription by its plan code and status', function (
         'from' => now()->subDay(), 'to' => now()->addDay(), 'auditable_type' => 'subscriptions']))->items();
 
     expect($rows)->toHaveCount(1)
-        ->and($rows[0]->label)->toBe('basic-trial');
+        ->and($rows[0]->getAttribute('label'))->toBe('basic-trial');
 });
