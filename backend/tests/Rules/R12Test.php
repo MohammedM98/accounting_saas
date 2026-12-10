@@ -48,7 +48,7 @@ afterEach(function () {
     Schema::dropIfExists('r12_company_probes');
     Schema::dropIfExists('r12_global_probes');
     DB::table('accounts')->update(['parent_id' => null]); // InnoDB checks the tree's key row by row
-    foreach (['audit_logs', 'periods', 'fiscal_years', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
+    foreach (['audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
 });
@@ -280,13 +280,13 @@ it('R-12 counts every row of a table without tenant_id', function () {
 it('R-12 a company is in use by its own rows only', function () {
     // $b made without model events, so it has no audit row of its own creation (R-11).
     $a = Tenant::factory()->create();
-    $b = Model::withoutEvents(fn () => Tenant::factory()->create());
+    $b = Model::withoutEvents(fn () => Tenant::factory()->withoutSubscription()->create());
     asCompany($a, fn () => User::factory()->create());
 
     asCompany($a, fn () => expect(guard($a))->toBe(HAS_HISTORY));
     asCompany($b, fn () => expect(guard($b))->toBeNull());
     // Its audit row is history too: a company never comes out of the log.
-    $c = Tenant::factory()->create();
+    $c = Tenant::factory()->withoutSubscription()->create();
     asCompany($c, fn () => expect(guard($c))->toBe(HAS_HISTORY));
 });
 

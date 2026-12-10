@@ -4,14 +4,16 @@ namespace App\Modules\Core\Http\Resources;
 
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
+use App\Modules\Platform\Enums\SubscriptionStatus;
+use App\Modules\Platform\Services\CurrentSubscription;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * The answer of GET /api/v1/me, the fields of S1-06 part 5: the role and its abilities (none for the
  * platform owner, who has no role), the company's two-factor requirement and the settings part of the header
- * (PK-03, decision 45), no subscription and never read-only until PK-10. The platform owner has no company, so company
- * and company_header are null. Moments are UTC, ISO 8601.
+ * (PK-03, decision 45), and the current subscription with V-33's read-only state (PK-10). The platform owner has no
+ * company, so company, subscription and company_header are null and read_only is false. Moments are UTC, ISO 8601.
  *
  * @mixin User
  */
@@ -54,6 +56,8 @@ final class MeResource extends JsonResource
     {
         $tenant = $this->tenant;
         $settings = $tenant === null ? [] : TenantSetting::values();
+        $subscriptions = app(CurrentSubscription::class);
+        $current = $tenant === null ? null : $subscriptions->for($tenant->id);
 
         return [
             'user' => self::userOf($this->resource),
@@ -65,8 +69,15 @@ final class MeResource extends JsonResource
                 'timezone' => $tenant->timezone,
                 'status' => $tenant->status->value,
             ],
-            'subscription' => null, // PK-10
-            'read_only' => false, // PK-10
+            'subscription' => $current === null ? null : [
+                'status' => $current->status->value,
+                'trial_ends_at' => $current->trial_ends_at?->toIso8601ZuluString(),
+                'current_period_ends_at' => $current->current_period_ends_at?->toIso8601ZuluString(),
+                // A trial's days only, also past its end before the job runs: null for a paid, expired or suspended row.
+                'trial_days_left' => $current->status === SubscriptionStatus::Trial ? $subscriptions->daysLeft($current, $tenant->timezone) : null,
+            ],
+            // The middleware's rule (V-33): also true for a company with no current row.
+            'read_only' => $tenant !== null && $subscriptions->isReadOnly($tenant->id),
             'require_two_factor' => ($settings['require_two_factor'] ?? false) === true,
             // Every signed-in user of the company reads it: every printed document carries it (decision 45).
             'company_header' => $tenant === null ? null : [
