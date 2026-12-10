@@ -242,7 +242,7 @@ Package: PK-05
 ### V-14 Line currency and rate
 
 Statement: When an account is limited to one currency, every line on it is in that currency; a line not in the base currency has an exchange rate above zero.
-Enforced in: Form Request (compares `currency_id` with the account's `currency_id`; `exchange_rate` required and above zero when the currency is not the base); the invoice service (every account an invoice's entry will use, at saving and at approval: each line's account, the account of each line's tax and the partner's control account, each open to any currency or limited to the invoice's; decision 105); PostingService (checks again); database constraint (`exchange_rate > 0`).
+Enforced in: Form Request (compares `currency_id` with the account's `currency_id`; `exchange_rate` required and above zero when the currency is not the base); the invoice service (every account an invoice's entry will use, at saving and at approval: each line's account, the account of each line's tax and the partner's control account, each open to any currency or limited to the invoice's; decision 104); PostingService (checks again); database constraint (`exchange_rate > 0`).
 Error: 422 `line_currency_mismatch`, field lines.n.currency_id (on an invoice items.n.account_id, items.n.tax_id or partner_id); 422 `rate_required`, field lines.n.exchange_rate (on an invoice exchange_rate).
 Test: `JournalEntriesTest.php` › `V-14 matches the account currency and asks for a rate`: posts an ILS line on a USD-only bank account, and a USD line with no rate.
 Package: PK-05
