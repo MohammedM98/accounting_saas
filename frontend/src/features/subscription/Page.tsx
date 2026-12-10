@@ -35,7 +35,7 @@ const column = 'flex flex-1 flex-col gap-4';
 /** A UTC moment from the API as its date, the way S1-14 says when the subscription ended. */
 const day = (moment: string | null) => (moment ? formatMoment(moment).slice(0, 10) : null);
 
-/** An end still ahead as the last day it covers: the end is the midnight after it (decision 109). */
+/** An end still ahead as the last day it covers: the end is the midnight after it (decision 110). */
 const lastDay = (moment: string | null) => (moment ? day(new Date(Date.parse(moment) - 1000).toISOString()) : null);
 
 function Current({ current, cycle }: { current: NonNullable<Answer['current']>; cycle: (c: BillingCycle | null) => string }) {
