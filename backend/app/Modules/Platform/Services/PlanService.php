@@ -43,11 +43,10 @@ final class PlanService
             } elseif (self::isDefault($locked) && $data['trial_days'] < 1) {
                 $errors['trial_days'] = 'registration_plan_trial';
             }
-            if (($data['code'] !== $locked->code || $data['currency_code'] !== $locked->currency_code) && self::isUsed($locked)) {
-                foreach (['code', 'currency_code'] as $field) {
-                    if ($data[$field] !== $locked->{$field}) {
-                        $errors[$field] = 'plan_used';
-                    }
+            $fixed = array_filter(['code', 'currency_code'], fn (string $field) => $data[$field] !== $locked->{$field});
+            if ($fixed !== [] && self::isUsed($locked)) {
+                foreach ($fixed as $field) {
+                    $errors[$field] = 'plan_used';
                 }
             }
             if ($errors !== []) {

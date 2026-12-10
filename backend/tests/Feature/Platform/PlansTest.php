@@ -187,6 +187,12 @@ it('over_limit_count counts the companies above a lowered limit', function () {
     expect(DB::table('users')->where('is_active', true)->whereNotNull('tenant_id')->count())->toBe(10);
     send($platform, 'PUT', "/api/v1/platform/plans/{$plan->id}", body(['code' => $plan->code, 'max_users' => 1, 'max_branches' => 3]))
         ->assertOk()->assertJsonPath('data.over_limit_count', 2);
+    // The branch limit counts too: b's second active branch is over a limit of 1.
+    $b = User::forSignIn()->where('email', 'b@nour.test')->firstOrFail();
+    DB::table('branches')->insert(['tenant_id' => $b->tenant_id, 'code' => 'RAM', 'name' => 'فرع رام الله', 'is_active' => true,
+        'created_at' => now(), 'updated_at' => now()]);
+    send($platform, 'PUT', "/api/v1/platform/plans/{$plan->id}", body(['code' => $plan->code, 'max_users' => null, 'max_branches' => 1]))
+        ->assertOk()->assertJsonPath('data.over_limit_count', 1);
     send($platform, 'PUT', "/api/v1/platform/plans/{$plan->id}", body(['code' => $plan->code, 'max_users' => null, 'max_branches' => null]))
         ->assertOk()->assertJsonPath('data.over_limit_count', 0);
     // The list and the other answers carry no over_limit_count.

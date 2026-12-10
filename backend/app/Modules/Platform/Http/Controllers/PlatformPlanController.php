@@ -8,7 +8,6 @@ use App\Modules\Platform\Http\Resources\PlanResource;
 use App\Modules\Platform\Models\Plan;
 use App\Modules\Platform\Queries\PlanList;
 use App\Modules\Platform\Services\PlanService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -29,11 +28,11 @@ final class PlatformPlanController extends Controller
         ]]);
     }
 
-    public function store(PlanRequest $request): JsonResponse
+    public function store(PlanRequest $request): PlanResource
     {
         $this->authorize('platform');
 
-        return $this->answer($this->plans->create($request->plan()))->response()->setStatusCode(201);
+        return $this->answer($this->plans->create($request->plan()));
     }
 
     public function update(PlanRequest $request, Plan $plan): PlanResource
@@ -66,9 +65,12 @@ final class PlatformPlanController extends Controller
         return new JsonResource(['deleted' => true]);
     }
 
-    /** The plan as the list shows it, with its subscriptions_count. */
+    /** The plan as the list shows it, with its subscriptions_count (201 when it was just created). */
     private function answer(Plan $plan): PlanResource
     {
-        return new PlanResource($this->list->one($plan->id));
+        $row = $this->list->one($plan->id);
+        $row->wasRecentlyCreated = $plan->wasRecentlyCreated;
+
+        return new PlanResource($row);
     }
 }
