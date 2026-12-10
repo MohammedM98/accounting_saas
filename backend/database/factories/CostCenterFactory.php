@@ -16,7 +16,7 @@ class CostCenterFactory extends Factory
 
     public function definition(): array
     {
-        // Nine digits: never a code of the demo company's centers.
+        // Nine digits: clear of any short code a test types by hand.
         $code = (string) fake()->unique()->numberBetween(100000000, 999999999);
 
         return ['code' => $code, 'name' => 'مركز '.$code];
