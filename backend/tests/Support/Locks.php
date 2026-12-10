@@ -12,23 +12,22 @@ final class Locks
     public static function during(callable $fn): array
     {
         $locks = [];
-        $listening = true;
-        DB::listen(function (QueryExecuted $query) use (&$locks, &$listening) {
+        DB::listen(function (QueryExecuted $query) use (&$locks) {
             $sql = strtolower($query->sql);
-            if ($listening && (str_ends_with($sql, 'for update') || str_ends_with($sql, 'lock in share mode'))) {
+            if (str_ends_with($sql, 'for update') || str_ends_with($sql, 'lock in share mode')) {
                 $locks[] = $sql;
             }
         });
-        try {
-            $fn();
-        } finally {
-            $listening = false;
-        }
+        $fn();
 
-        return $locks;
+        return $locks; // a copy: what later calls lock is not added to it
     }
 
-    /** The company's tenants row FOR SHARE is the first lock, and a FOR UPDATE on $table follows it. */
+    /**
+     * The company's tenants row FOR SHARE is the first lock, and a FOR UPDATE on $table follows it.
+     *
+     * @param  list<string>  $locks
+     */
     public static function assertCompanyFirst(array $locks, string $table): void
     {
         expect($locks[0] ?? '')->toStartWith('select `id` from `tenants`')->toEndWith('lock in share mode')
