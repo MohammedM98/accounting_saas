@@ -34,7 +34,8 @@ export function ReverseDialog({ entry, today, onReversed, onClose }: { entry: En
   });
   const form = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { entry_date: opening ? entry.entry_date : today, description: t('journal.view.reverseDescription', { number: entry.number }) },
+    // Today, but never before the entry's own date (part 3): two `YYYY-MM-DD` strings compared, no date arithmetic.
+    defaultValues: { entry_date: opening || today < entry.entry_date ? entry.entry_date : today, description: t('journal.view.reverseDescription', { number: entry.number }) },
   });
   const date = useWatch({ control: form.control, name: 'entry_date' });
 

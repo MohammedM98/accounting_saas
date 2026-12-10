@@ -108,7 +108,12 @@ export function EntrySheet({ entry }: { entry: EntryView }) {
     <PrintLayout
       title={t('journal.view.printTitle')}
       number={entry.number}
-      status={<StatusBadge kind='entry' state={entry.status} />}
+      status={
+        // The number, the date and the status (part 1).
+        <span>
+          <bdi dir='ltr'>{formatDate(entry.entry_date)}</bdi> <StatusBadge kind='entry' state={entry.status} />
+        </span>
+      }
       footer={<PrintSignatures names={['prepared', 'posted', 'approved'].map((key) => t(`journal.view.sign.${key}`))} />}
     >
       <InfoGrid items={entryInfo(entry, t)} />

@@ -47,10 +47,10 @@ export function JournalViewPage() {
       </div>
     );
   }
-  return <EntryView key={entry.data.id} entry={entry.data as EntryView} />;
+  return <EntryBody key={entry.data.id} entry={entry.data as EntryView} />;
 }
 
-function EntryView({ entry }: { entry: EntryView }) {
+function EntryBody({ entry }: { entry: EntryView }) {
   const { t } = useTranslation();
   const can = useCan();
   const me = useMe().data;
@@ -78,7 +78,10 @@ function EntryView({ entry }: { entry: EntryView }) {
   if (entry.number) history.set('label', entry.number);
 
   const source = entry.source_type ? SOURCES[entry.source_type] : undefined;
-  const sourceName = [t(`journal.types.${entry.type}`), entry.source_number].filter(Boolean).join(' ');
+  // A document's own entry is named by its type ("فاتورة مبيعات") and reversed from that document; a reversal a
+  // document made (a cancelled voucher) is named by the document's table and says nothing of reversing.
+  const reversal = entry.type === 'reversal';
+  const sourceName = [t(reversal ? `journal.view.sources.${entry.source_type}` : `journal.types.${entry.type}`), entry.source_number].filter(Boolean).join(' ');
   const banners = [
     entry.reversed_by && <Banner key='by' text={t('journal.view.reversedBy')} to={`/journal-entries/${entry.reversed_by.id}`} link={entry.reversed_by.number} />,
     entry.reversal_of && <Banner key='of' text={t('journal.view.reversalOf')} to={`/journal-entries/${entry.reversal_of.id}`} link={entry.reversal_of.number} />,
@@ -88,7 +91,7 @@ function EntryView({ entry }: { entry: EntryView }) {
         text={t('journal.view.sourceBefore')}
         to={source && entry.source_id !== null && can(source.ability) ? `${source.path}/${entry.source_id}` : undefined}
         link={sourceName}
-        after={t('journal.view.sourceAfter')}
+        after={reversal ? undefined : t('journal.view.sourceAfter')}
       />
     ),
   ].filter(Boolean);

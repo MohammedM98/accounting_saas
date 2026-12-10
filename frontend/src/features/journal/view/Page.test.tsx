@@ -137,6 +137,23 @@ describe('S2-07 Journal entry view and print', () => {
     expect(within(banner).getByRole('link', { name: /JV-2026-00009/ })).toHaveAttribute('href', '/journal-entries/9');
   });
 
+  it('a reversal made by a voucher names the voucher and does not say it is reversed from it', async () => {
+    api({ entries: [entry(6, { type: 'reversal', source_type: 'vouchers', source_id: 3, reversal_of: { id: 2, number: 'JV-2026-00002' }, can: { update: false, post: false, reverse: false, delete: false } })] });
+    open('/journal-entries/6');
+    await heading('JV-2026-00006');
+    const banner = document.querySelector<HTMLElement>('[data-region="banners"]')!;
+    expect(banner).toHaveTextContent('أنشأ هذا القيد مستند: سند');
+    expect(banner).not.toHaveTextContent('ويُعكس من المستند نفسه');
+    expect(within(banner).getByRole('link', { name: 'سند' })).toHaveAttribute('href', '/vouchers/3');
+  });
+
+  it('the reversal date is never proposed before the entry date', async () => {
+    api({ entries: [entry(7, { entry_date: '2099-12-20' })] });
+    open('/journal-entries/7');
+    const dialog = await openReversal();
+    expect(within(dialog).getByLabelText(/^تاريخ القيد العاكس/, { selector: 'input' })).toHaveValue('20/12/2099');
+  });
+
   it('Given March is locked, when the accountant reverses a February entry with a reversal dated 10/03/2026, then it is refused with period_locked beside the date', async () => {
     const message = 'الفترة مقفلة، لا تقبل قيوداً';
     const { sent } = api({ me: meAnswers.accountant as JsonBodyType, entries: [entry(7)], reverse: { status: 409, body: { message, code: 'period_locked', errors: { entry_date: [message] } } } });
@@ -220,6 +237,7 @@ describe('S2-07 Journal entry view and print', () => {
     expect(sheet).toHaveTextContent('شركة النور للتجارة');
     expect(sheet).toHaveTextContent('562871234');
     expect(within(sheet).getByRole('heading', { name: /قيد يومية/ })).toHaveTextContent('JV-2026-00007');
+    expect(sheet).toHaveTextContent('10/02/2026');
     expect(sheet).toHaveTextContent('المبيعات');
     expect(within(sheet).getByRole('group', { name: 'مجاميع القيد' })).toHaveTextContent('1,500.00');
     for (const word of ['أعدّه', 'رحّله', 'اعتمده']) expect(sheet).toHaveTextContent(word);
@@ -232,7 +250,7 @@ describe('S2-07 Journal entry view and print', () => {
     open('/journal-entries/7');
     await heading('JV-2026-00007');
     const header = headerRegion();
-    expect(within(header).getAllByRole('button').map((b) => b.textContent)).toEqual(['PDF', 'طباعة']);
+    expect(within(header).getAllByRole('button').map((b) => b.textContent)).toEqual(['طباعة', 'PDF']);
     expect(within(header).queryAllByRole('link')).toHaveLength(0);
   });
 });

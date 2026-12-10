@@ -2604,6 +2604,12 @@
         "prepared": "أعدّه",
         "posted": "رحّله",
         "approved": "اعتمده"
+      },
+      "sources": {
+        "invoices": "فاتورة",
+        "vouchers": "سند",
+        "cheque_events": "حركة شيك",
+        "fiscal_years": "إقفال السنة المالية"
       }
     }
   }

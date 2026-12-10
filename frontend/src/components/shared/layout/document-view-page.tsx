@@ -61,15 +61,16 @@ export function InfoGrid({ items }: { items: InfoItem[] }) {
 
 export function DocumentViewPage({ header, actions, onPrint, history, banners, info, lines, totals, related, sheet }: DocumentViewPageProps) {
   const { t } = useTranslation();
+  // S2-07 part 1.1's order: "طباعة", then what `can` allows ("PDF", "عكس القيد", "تعديل"), then "السجل".
   const tools = (actions || onPrint || history) && (
     <>
-      {actions}
       {onPrint && (
         <Button.Root type='button' variant='neutral' mode='stroke' size='small' onClick={onPrint}>
           <Button.Icon as={RiPrinterLine} />
           {t('foundations.view.print')}
         </Button.Root>
       )}
+      {actions}
       {history}
     </>
   );
