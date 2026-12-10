@@ -326,7 +326,10 @@ it('R-11 every row of every audited model of PK-01 to PK-03 has its created row 
     // numbering rows come with the first fiscal year (PK-04), and the demo company stores no exchange
     // rate and no fiscal year; its 52 accounts are the seeded chart (PK-04-P3-01), and it has no cost center yet (PK-05). A later package adds its models here.
     expect(array_map('count', $rows))->toBe(['accounts' => 52, 'branches' => 1, 'cost_centers' => 0, 'currencies' => 3, 'document_sequences' => 0, 'exchange_rates' => 0, 'fiscal_years' => 0, 'periods' => 0, 'permissions' => 74,
-        'roles' => 4, 'tenant_settings' => 3, 'tenants' => 1, 'users' => 1]);
+        'plans' => 1, 'roles' => 4, 'subscriptions' => 0, 'tenant_settings' => 3, 'tenants' => 1, 'users' => 1]);
+    // The one row written by a migration, not by a model: starter, with no audit row (decision 96).
+    expect(DB::table('plans')->pluck('code')->all())->toBe(['starter']);
+    $rows['plans'] = [];
     foreach ($rows as $table => $ids) {
         $logged = DB::table('audit_logs')->where('event', 'created')->where('auditable_type', $table)->orderBy('auditable_id')->pluck('auditable_id')->all();
         expect($logged)->toBe($ids, "{$table}: a row with no created row, or a row logged twice");
