@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Mail;
 /**
  * POST /api/v1/subscription/renewal-request (S5-01): queues one email to the platform owner and writes
  * no row; the email is the record. Sent to the contact address of config/platform.php, else to the
- * platform owner's own address; with neither, the request goes to the log, so it is never lost (decision 107).
+ * platform owner's own address; with neither, the request goes to the log, so it is never lost (decision 108).
  */
 final class RenewalRequests
 {
