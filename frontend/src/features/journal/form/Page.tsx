@@ -1,0 +1,281 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { RiDeleteBinLine } from '@remixicon/react';
+import { useEffect, useState } from 'react';
+import { FormProvider, useForm } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { useShellDefaults } from '@/app/layout/AppShell';
+import { ErrorPage } from '@/app/errors/ErrorPage';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
+import { DocumentFormPage } from '@/components/shared/layout/document-form-page';
+import { LinesEditor, type LineColumn } from '@/components/shared/lines-editor';
+import { HeaderMenu, PageHeader } from '@/components/shared/page-header';
+import { StateBlock } from '@/components/shared/state-block';
+import { StatusBadge } from '@/components/shared/status-badge';
+import { toast } from '@/components/shared/toast';
+import * as Button from '@/components/ui/button';
+import { ApiError } from '@/lib/api';
+import { lastDays } from '@/lib/date';
+import { useCan, useMe } from '@/lib/permissions';
+import { FailureAlert } from '@/features/auth/failure';
+import { useActiveBranches, type Branch } from '@/features/branches/api';
+import type { Currency } from '@/features/currencies/api';
+import { useDeleteEntry, useEntryCurrencies, useJournalEntry, usePostEntry, useSaveEntry, type JournalEntry } from './api';
+import { EntryHeader } from './Header';
+import { PostDialog } from './PostDialog';
+import { emptyLine, entrySchema, lineCurrency, toForm, toPayload, type EntryForm, type FormLine } from './schema';
+
+// S2-06 Journal entry form, part 1 (docs/screens/S2.md, PK-05-P4-02) on DocumentFormPage: the header
+// fields, LinesEditor with the account, line description, debit and credit (the cost center, currency,
+// rate, base columns and the totals are PK-05-P4-03's), "حفظ كمسودة" (POST, then the edit route; PUT on a
+// draft), "حذف المسودة" after a confirmation, and "ترحيل": a new or changed entry is saved first, a failed
+// save stops there, then the confirmation of part 3 and the post, then S2-07. A refusal shows beside its
+// field or line and in the message area; what has no place on the form is said there. A booked entry's
+// edit route opens S2-07 (R-02). Ctrl+S saves and Ctrl+Enter posts (DocumentFormPage); the unsaved mark
+// and the leave guard follow the form's changes (decision 93). Nothing is calculated here.
+
+const HEADER = ['entry_date', 'branch_id', 'reference', 'description'] as const;
+// The line fields this part shows; a refusal of any other is said in the message area.
+const SHOWN = /^lines\.\d+\.(account_id|description|debit|credit)$/;
+
+type Arrival = { saved?: boolean; post?: boolean } | null;
+
+export function JournalFormPage() {
+  const { t } = useTranslation();
+  const { id } = useParams();
+  const arrival = useLocation().state as Arrival;
+  const entry = useJournalEntry(id);
+  const currencies = useEntryCurrencies();
+  const branches = useActiveBranches();
+  const me = useMe();
+  const failed = entry.error ?? currencies.error ?? branches.error;
+  // An edit waits for a fresh read, unless the form has just saved it; a cached copy is never saved back.
+  const ready = currencies.data && branches.data && me.data && (id === undefined || (entry.data && (entry.isFetchedAfterMount || arrival?.saved)));
+
+  if (entry.data && entry.data.status !== 'draft') return <Navigate replace to={`/journal-entries/${entry.data.id}`} />;
+  if (failed && !ready) {
+    return (
+      <ErrorPage
+        error={failed}
+        onRetry={() => void Promise.all([currencies.refetch(), branches.refetch(), id === undefined ? null : entry.refetch()])}
+        retrying={currencies.isFetching || branches.isFetching || entry.isFetching}
+      />
+    );
+  }
+  if (!ready) {
+    return (
+      <div className='flex flex-col gap-4'>
+        <PageHeader title={t(id === undefined ? 'journal.form.newTitle' : 'journal.form.title')} />
+        <StateBlock state='loading' shape='document' />
+      </div>
+    );
+  }
+  return <EntryFormBody key={id ?? 'new'} entry={id === undefined ? undefined : entry.data} currencies={currencies.data} branches={branches.data} />;
+}
+
+function EntryFormBody({ entry, currencies, branches }: { entry: JournalEntry | undefined; currencies: Currency[]; branches: Branch[] }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const can = useCan();
+  const me = useMe().data;
+  const shell = useShellDefaults();
+  const save = useSaveEntry(entry?.id);
+  const post = usePostEntry();
+  const remove = useDeleteEntry();
+
+  const form = useForm<EntryForm>({
+    resolver: zodResolver(entrySchema(t)),
+    defaultValues: entry
+      ? toForm(entry)
+      : {
+          // Today in the company's time zone; the shell's branch, else the user's (part 2).
+          entry_date: me?.company ? lastDays(1, me.company.timezone).to : '',
+          branch_id: String(shell.branchId ?? me?.user.branch_id ?? ''),
+          reference: '',
+          description: '',
+          lines: [emptyLine(), emptyLine()],
+        },
+  });
+
+  // The last refusal, and the lines' errors as LinesEditor takes them (one object per answer).
+  const [refusal, setRefusal] = useState<unknown>(null);
+  const [lineErrors, setLineErrors] = useState<Record<string, string[]> | undefined>(undefined);
+  const [posting, setPosting] = useState(Boolean((location.state as Arrival)?.post));
+  const [deleting, setDeleting] = useState(false);
+  // A move this form makes (after a save, a post, a delete) waits for a render with the guard off.
+  const [going, setGoing] = useState<{ to: string; state?: Arrival; replace?: boolean } | null>(null);
+  useEffect(() => {
+    if (going) void navigate(going.to, { state: going.state, replace: going.replace });
+  }, [going, navigate]);
+
+  // The posting asked from the new entry opens here, once: a reload does not ask again.
+  useEffect(() => {
+    if ((location.state as Arrival)?.post) void navigate('.', { replace: true, state: { saved: true } });
+  }, [location.state, navigate]);
+
+  // A new entry starts on the date (part 7).
+  useEffect(() => {
+    if (!entry) form.setFocus('entry_date');
+  }, [entry, form]);
+
+  const busy = save.isPending || post.isPending || remove.isPending || going !== null;
+  const mayPost = can('journal.post');
+  const base = currencies.find((currency) => currency.is_base);
+
+  const refuse = (error: unknown) => {
+    setRefusal(error);
+    if (!(error instanceof ApiError)) return;
+    for (const name of HEADER) {
+      const message = error.errors[name]?.[0];
+      if (message) form.setError(name, { type: 'server', message });
+    }
+    setLineErrors(error.errors);
+  };
+
+  /** Saves the form; the saved entry, or null when refused (its errors are placed). */
+  const persist = async (values: EntryForm) => {
+    setRefusal(null);
+    try {
+      const saved = await save.mutateAsync(toPayload(values, currencies));
+      setLineErrors(undefined);
+      return saved;
+    } catch (error) {
+      // Someone posted it meanwhile: the view opens (part 3).
+      if (error instanceof ApiError && error.code === 'entry_not_draft' && entry) setGoing({ to: `/journal-entries/${entry.id}`, replace: true });
+      else refuse(error);
+      return null;
+    }
+  };
+
+  const saveDraft = form.handleSubmit(async (values) => {
+    const saved = await persist(values);
+    if (!saved) return;
+    toast.show({ message: t('journal.form.saved') });
+    if (entry) form.reset(toForm(saved));
+    else setGoing({ to: `/journal-entries/${saved.id}/edit`, state: { saved: true }, replace: true });
+  });
+
+  const askPost = form.handleSubmit(async (values) => {
+    if (entry && !form.formState.isDirty) return setPosting(true);
+    const saved = await persist(values);
+    if (!saved) return;
+    if (!entry) return setGoing({ to: `/journal-entries/${saved.id}/edit`, state: { saved: true, post: true }, replace: true });
+    form.reset(toForm(saved));
+    setPosting(true);
+  });
+
+  const confirmPost = async () => {
+    if (!entry) return;
+    setRefusal(null);
+    try {
+      const booked = await post.mutateAsync(entry.id);
+      toast.show({ message: t('journal.form.posted', { number: booked.number }) });
+      setGoing({ to: `/journal-entries/${entry.id}`, replace: true });
+    } catch (error) {
+      // The dialog closes; the refusal is said on the form, beside its lines where it has a place.
+      if (error instanceof ApiError && error.code === 'entry_not_draft') setGoing({ to: `/journal-entries/${entry.id}`, replace: true });
+      else refuse(error);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!entry) return;
+    try {
+      await remove.mutateAsync(entry.id);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === 'entry_not_draft')) throw error;
+      return setGoing({ to: `/journal-entries/${entry.id}`, replace: true });
+    }
+    toast.show({ message: t('journal.list.deleted') });
+    setGoing({ to: '/journal-entries', replace: true });
+  };
+
+  const columns: LineColumn<FormLine>[] = [
+    {
+      key: 'account_id',
+      header: 'journal.form.account',
+      width: 'lg',
+      control: { type: 'picker', endpoint: '/api/v1/accounts', params: { 'filter[postable]': '1', 'filter[exclude_reserved]': '1' }, display: { code: 'code', name: 'name_ar' }, entity: 'account' },
+    },
+    { key: 'description', header: 'journal.form.lineDescription', width: 'fill', control: { type: 'text' } },
+    { key: 'debit', header: 'journal.form.debit', width: 'sm', control: { type: 'money', currency: (line) => lineCurrency(line, currencies) } },
+    { key: 'credit', header: 'journal.form.credit', width: 'sm', control: { type: 'money', currency: (line) => lineCurrency(line, currencies) } },
+  ];
+
+  const invalid = HEADER.some((name) => form.formState.errors[name]?.type !== 'server' && form.formState.errors[name]);
+  const message = invalid ? <FailureAlert error={null}>{t('journal.form.summary')}</FailureAlert> : refusal ? <Refusal error={refusal} /> : null;
+
+  const saveLabel = save.isPending ? t('journal.form.saving') : t('journal.form.saveDraft');
+  return (
+    <FormProvider {...form}>
+      <DocumentFormPage
+        header={<PageHeader title={t(entry ? 'journal.form.title' : 'journal.form.newTitle')} status={entry && <StatusBadge kind='entry' state='draft' />} autoFocus={Boolean(entry)} />}
+        unsaved={form.formState.isDirty}
+        leaveGuard={form.formState.isDirty && !busy}
+        main={
+          mayPost && (
+            <Button.Root type='button' variant='primary' mode='filled' size='small' disabled={busy} aria-busy={post.isPending || undefined} onClick={() => void askPost()}>
+              {post.isPending ? t('journal.form.posting') : t('journal.form.post')}
+            </Button.Root>
+          )
+        }
+        actions={
+          <>
+            <Button.Root type='submit' variant='neutral' mode='stroke' size='small' disabled={busy} aria-busy={save.isPending || undefined}>
+              {saveLabel}
+            </Button.Root>
+            {entry && <HeaderMenu menu={[{ label: t('journal.form.deleteDraft'), icon: RiDeleteBinLine, tone: 'error', disabled: busy, onClick: () => setDeleting(true) }]} />}
+          </>
+        }
+        message={message}
+        onSubmit={(event) => void saveDraft(event)}
+        shortcuts={busy ? undefined : { save: () => void saveDraft(), post: mayPost ? () => void askPost() : undefined }}
+        fields={
+          <fieldset disabled={busy} className='contents'>
+            <EntryHeader branches={branches} own={entry?.branch ?? null} />
+          </fieldset>
+        }
+        lines={
+          <fieldset disabled={busy} className='contents'>
+            <LinesEditor<FormLine> name='lines' caption='journal.form.lines' columns={columns} newLine={emptyLine} minLines={1} errors={lineErrors} />
+          </fieldset>
+        }
+      />
+      {entry && (
+        <>
+          <PostDialog open={posting} onOpenChange={setPosting} body={toPayload(form.getValues(), currencies)} places={base?.decimal_places ?? 2} onConfirm={confirmPost} />
+          <ConfirmDialog
+            open={deleting}
+            onOpenChange={setDeleting}
+            title={t('journal.form.deleteDraft')}
+            body={t('journal.list.deleteBody', { description: entry.description })}
+            confirmLabel={t('journal.form.deleteDraft')}
+            tone='error'
+            onConfirm={confirmDelete}
+            error={remove.error instanceof ApiError ? remove.error.message : undefined}
+          />
+        </>
+      )}
+    </FormProvider>
+  );
+}
+
+/** A refusal: its message, then whatever it says of what the form has no place for (`lines`, a line's currency). */
+function Refusal({ error }: { error: unknown }) {
+  if (!(error instanceof ApiError)) return <FailureAlert error={error} />;
+  const placed = (key: string) => (HEADER as readonly string[]).includes(key) || SHOWN.test(key);
+  const rest = [...new Set(Object.entries(error.errors).flatMap(([key, messages]) => (placed(key) ? [] : messages)))].filter((text) => text !== error.message);
+  return (
+    <FailureAlert error={error}>
+      {rest.length > 0 ? (
+        <span className='flex flex-col gap-1'>
+          <span>{error.message}</span>
+          {rest.map((text) => (
+            <span key={text}>{text}</span>
+          ))}
+        </span>
+      ) : undefined}
+    </FailureAlert>
+  );
+}

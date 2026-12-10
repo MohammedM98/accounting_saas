@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse, type JsonBodyType } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Providers } from '@/app/providers';
@@ -69,9 +69,9 @@ const entry = (id: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-type Answer = { status: number; body: unknown };
+type Answer = { status: number; body: JsonBodyType };
 
-function api({ me = meAnswers.owner, entries = [] as ReturnType<typeof entry>[], save, post }: { me?: unknown; entries?: ReturnType<typeof entry>[]; save?: Answer; post?: Answer } = {}) {
+function api({ me = meAnswers.owner as JsonBodyType, entries = [] as ReturnType<typeof entry>[], save, post }: { me?: JsonBodyType; entries?: ReturnType<typeof entry>[]; save?: Answer; post?: Answer } = {}) {
   const sent: string[] = [];
   const bodies: Body[] = [];
   const state = { entries: [...entries] };
@@ -178,7 +178,8 @@ describe('S2-06 Journal entry form, part 1', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/journal-entries/11/edit'));
     expect(await screen.findByText('تم حفظ المسودة')).toBeInTheDocument();
     // The lines in their order, each side an amount or nothing, the base currency on each (part 5).
-    expect(bodies[0]).toMatchObject({ description: 'مبيعات نقدية', branch_id: 1, reference: null });
+    // The owner has no branch of their own and the shell none chosen: no branch (part 2).
+    expect(bodies[0]).toMatchObject({ description: 'مبيعات نقدية', branch_id: null, reference: null });
     expect(bodies[0]!.lines).toEqual([
       { account_id: 11, cost_center_id: null, description: null, currency_id: 1, exchange_rate: null, debit: '100.00', credit: null },
       { account_id: 41, cost_center_id: null, description: null, currency_id: 1, exchange_rate: null, debit: null, credit: '90.00' },
@@ -214,8 +215,7 @@ describe('S2-06 Journal entry form, part 1', () => {
   it('posting opens S2-07 with JV-2026-00001', async () => {
     const { sent } = api({ entries: [entry(5)] });
     const router = open('/journal-entries/5/edit');
-    expect(await screen.findByRole('heading', { level: 1, name: 'قيد يومية' })).toBeInTheDocument();
-    fireEvent.click(button('ترحيل'));
+    fireEvent.click(await screen.findByRole('button', { name: 'ترحيل' }));
     const dialog = await screen.findByRole('alertdialog');
     // The sentence of part 3, with the preview's period, total and line count.
     await waitFor(() =>
@@ -271,8 +271,7 @@ describe('S2-06 Journal entry form, part 1', () => {
   it('deletes the draft after a confirmation and opens S2-05', async () => {
     const { sent } = api({ entries: [entry(5)] });
     const router = open('/journal-entries/5/edit');
-    await screen.findByRole('heading', { level: 1, name: 'قيد يومية' });
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'المزيد' }), { button: 0, ctrlKey: false });
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'المزيد' }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'حذف المسودة' }));
     const dialog = await screen.findByRole('alertdialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'حذف المسودة' }));
