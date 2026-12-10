@@ -151,7 +151,7 @@ it('refuses a float rate, a float amount and a foreign line without a rate', fun
 ]);
 
 // One target per expectation (Pest's array form of expect() let a violation through); toOnlyUse also
-// keeps out every model and query class but the Currency it is given (decision 99).
+// keeps out every model and query class but the Currency it is given (decision 100).
 it('EntryCalculator makes no database call', function () {
     expect(EntryCalculator::class)->toOnlyUse([Currency::class, Money::class, InvalidAmount::class, EntryTotals::class]);
 });

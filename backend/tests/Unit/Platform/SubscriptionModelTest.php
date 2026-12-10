@@ -40,8 +40,8 @@ function asCompany(Tenant $tenant, callable $fn): mixed
 }
 
 it('R-08 a company reads only its own subscriptions', function () {
-    $a = Tenant::factory()->create();
-    $b = Tenant::factory()->create();
+    $a = Tenant::factory()->withoutSubscription()->create();
+    $b = Tenant::factory()->withoutSubscription()->create();
     $plan = Plan::factory()->basic()->create();
     $ours = asCompany($a, fn () => Subscription::factory()->create(['plan_id' => $plan->id, 'notes' => 'حوالة بنكية']));
     $theirs = asCompany($b, fn () => Subscription::factory()->create(['plan_id' => $plan->id]));
@@ -63,8 +63,8 @@ it('R-08 a company reads only its own subscriptions', function () {
 });
 
 it('forPlatform reads every company', function () {
-    $a = Tenant::factory()->create();
-    $b = Tenant::factory()->create();
+    $a = Tenant::factory()->withoutSubscription()->create();
+    $b = Tenant::factory()->withoutSubscription()->create();
     $plan = Plan::factory()->basic()->create();
     $ours = asCompany($a, fn () => Subscription::factory()->create(['plan_id' => $plan->id]));
     $theirs = asCompany($b, fn () => Subscription::factory()->create(['plan_id' => $plan->id]));
@@ -78,8 +78,8 @@ it('forPlatform reads every company', function () {
 });
 
 it('the database allows one current row per company', function () {
-    $a = Tenant::factory()->create();
-    $b = Tenant::factory()->create();
+    $a = Tenant::factory()->withoutSubscription()->create();
+    $b = Tenant::factory()->withoutSubscription()->create();
     $plan = Plan::factory()->basic()->create();
 
     asCompany($a, function () use ($plan) {
@@ -113,7 +113,7 @@ it('the database allows one current row per company', function () {
 });
 
 it('plans are global and their code unique', function () {
-    $a = Tenant::factory()->create();
+    $a = Tenant::factory()->withoutSubscription()->create();
     $basic = Plan::factory()->basic()->create();
     $pro = Plan::factory()->pro()->create();
 
@@ -140,7 +140,7 @@ it('plans are global and their code unique', function () {
 });
 
 it('prices are decimal strings', function () {
-    $tenant = Tenant::factory()->create();
+    $tenant = Tenant::factory()->withoutSubscription()->create();
     $basic = Plan::factory()->basic()->create();
     $pro = Plan::factory()->pro()->create();
 
@@ -172,9 +172,9 @@ it('a fresh database has the registration plan and every company a current row (
             'price_yearly' => '200.0000', 'currency_code' => 'USD', 'trial_days' => 14, 'is_active' => true]);
 
     // Companies that existed before PK-10: one with a row already, one without.
-    $paying = Tenant::factory()->create();
-    $old = Tenant::factory()->create(['timezone' => 'Asia/Hebron']);
-    $others = Tenant::factory()->count(3)->create();
+    $paying = Tenant::factory()->withoutSubscription()->create();
+    $old = Tenant::factory()->withoutSubscription()->create(['timezone' => 'Asia/Hebron']);
+    $others = Tenant::factory()->withoutSubscription()->count(3)->create();
     $basic = Plan::factory()->basic()->create();
     $kept = asCompany($paying, fn () => Subscription::factory()->active(BillingCycle::Monthly)->create(['plan_id' => $basic->id]));
     $auditRows = AuditLog::query()->withoutGlobalScopes()->count();

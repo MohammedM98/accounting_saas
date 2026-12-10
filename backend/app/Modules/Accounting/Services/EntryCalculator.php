@@ -10,7 +10,7 @@ use App\Support\Money;
  * Base amounts, totals and the rounding line of a journal entry (conventions C2, R-01, V-08).
  * Pure: no database. The line amounts were already checked against their currency's places
  * (decision 95), so only the base amounts are rounded. The rounding account's id is given by the
- * caller, which reads it (decision 99). Values are passed to Money as sent, so a float, an int or
+ * caller, which reads it (decision 100). Values are passed to Money as sent, so a float, an int or
  * a missing rate on a foreign line is refused with InvalidAmount, never cast.
  */
 final class EntryCalculator

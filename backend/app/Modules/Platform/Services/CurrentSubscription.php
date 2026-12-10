@@ -54,15 +54,16 @@ class CurrentSubscription
 
     /**
      * The calendar days from today to the last covered day (the local date of the stored end less one
-     * second), in the company's time zone, never below 0; null when the row has no end.
+     * second), in the company's time zone, never below 0; null when the row has no end. A caller that
+     * holds the company passes its time zone, saving a read.
      */
-    public function daysLeft(Subscription $s): ?int
+    public function daysLeft(Subscription $s, ?string $timezone = null): ?int
     {
         $end = self::end($s);
         if ($end === null) {
             return null;
         }
-        $timezone = Tenant::query()->whereKey($s->tenant_id)->value('timezone');
+        $timezone ??= Tenant::query()->whereKey($s->tenant_id)->value('timezone');
         $lastDay = $end->copy()->subSecond()->setTimezone($timezone)->startOfDay();
         $today = Carbon::now($timezone)->startOfDay();
 
