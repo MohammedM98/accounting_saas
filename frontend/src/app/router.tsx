@@ -20,6 +20,8 @@ import { CurrenciesPage } from '@/features/currencies/Page';
 import { FiscalYearsPage } from '@/features/fiscal-years/Page';
 import { JournalFormPage } from '@/features/journal/form/Page';
 import { JournalListPage } from '@/features/journal/list/Page';
+import { JournalViewPage } from '@/features/journal/view/Page';
+import { JournalPrintPage } from '@/features/journal/view/Print';
 import { RolesPage } from '@/features/roles/Page';
 import { SettingsScreen } from '@/features/settings/Page';
 import { SubscriptionPage } from '@/features/subscription/Page';
@@ -187,12 +189,20 @@ export function createRoutes(): RouteObject[] {
                 </RequireAbility>
               ),
             })),
-            // S2-07, opened from S2-05's rows (PK-05-P4-04 builds it).
+            // S2-07, opened from S2-05's rows and after a post on S2-06; its print layout on a route of its own.
             {
               path: '/journal-entries/:id',
               element: (
                 <RequireAbility ability='journal.view'>
-                  <Pending />
+                  <JournalViewPage />
+                </RequireAbility>
+              ),
+            },
+            {
+              path: '/journal-entries/:id/print',
+              element: (
+                <RequireAbility ability='journal.view'>
+                  <JournalPrintPage />
                 </RequireAbility>
               ),
             },

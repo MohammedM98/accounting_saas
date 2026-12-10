@@ -171,6 +171,7 @@ describe('S2-07 Journal entry view and print', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/journal-entries/9'));
     expect(await screen.findByText('رُحِّل القيد العاكس JV-2026-00009')).toBeInTheDocument();
     expect(sent.find((call) => call.path === 'reverse 7')?.body).toEqual({ entry_date: '2026-02-20', description: 'عكس القيد JV-2026-00007' });
+    await heading('JV-2026-00009');
     const banner = document.querySelector<HTMLElement>('[data-region="banners"]')!;
     expect(banner).toHaveTextContent('هذا القيد يعكس القيد JV-2026-00007');
   });
