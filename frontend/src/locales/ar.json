@@ -2569,6 +2569,48 @@
       "cheque": "شيك",
       "closing": "إقفال",
       "reversal": "عكس"
+    },
+    "view": {
+      "title": "قيد يومية {{number}}",
+      "draftTitle": "مسودة قيد يومية",
+      "printTitle": "قيد يومية",
+      "reverse": "عكس القيد",
+      "reverseConfirm": "عكس",
+      "reversing": "جارٍ العكس…",
+      "reverseDate": "تاريخ القيد العاكس",
+      "openingDate": "القيد الافتتاحي يُعكس بتاريخه نفسه.",
+      "reverseDescription": "عكس القيد {{number}}",
+      "reverseBody": "سيُرحَّل قيد جديد بتاريخ <num>{{date}}</num> يعكس كل سطر من سطور هذا القيد (المدين دائناً والدائن مديناً) بمجموع <num>{{total}}</num> بعملة الأساس، ويأخذ رقماً من سلسلة JV، ويصبح هذا القيد معكوساً. لا يمكن التراجع عن ذلك إلا بقيد آخر.",
+      "reversed": "رُحِّل القيد العاكس {{number}}",
+      "history": "السجل",
+      "pdfFailed": "تعذّر تنزيل ملف PDF للقيد",
+      "reversedBy": "هذا القيد معكوس بالقيد",
+      "reversalOf": "هذا القيد يعكس القيد",
+      "sourceBefore": "أنشأ هذا القيد مستند:",
+      "sourceAfter": "، ويُعكس من المستند نفسه",
+      "date": "التاريخ",
+      "period": "الفترة",
+      "year": "السنة المالية",
+      "type": "النوع",
+      "branch": "الفرع",
+      "reference": "المرجع",
+      "description": "البيان",
+      "createdBy": "أنشأه",
+      "postedBy": "رحّله",
+      "lines": "سطور القيد",
+      "noLines": "لا سطور في هذه المسودة",
+      "totals": "مجاميع القيد",
+      "sign": {
+        "prepared": "أعدّه",
+        "posted": "رحّله",
+        "approved": "اعتمده"
+      },
+      "sources": {
+        "invoices": "فاتورة",
+        "vouchers": "سند",
+        "cheque_events": "حركة شيك",
+        "fiscal_years": "إقفال السنة المالية"
+      }
     }
   }
 }

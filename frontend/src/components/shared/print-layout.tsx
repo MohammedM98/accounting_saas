@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMe } from '@/lib/permissions';
+import { cn } from '@/utils/cn';
 
 // The A4 frame of every printed document (ui-prompts 1.5, Print; screens S2-07, S3-09, S3-15): the
 // company header, the title with the number and the state, the body, the footer; `src/styles/print.css`
@@ -86,5 +87,62 @@ export function PrintLayout({ title, number, status, children, footer }: PrintLa
 
       {footer && <footer className='border-t border-stroke-soft-200 pt-4'>{footer}</footer>}
     </article>
+  );
+}
+
+export type PrintColumn<Row> = {
+  key: string;
+  /** Already translated. */
+  header: string;
+  cell: (row: Row) => ReactNode;
+  /** A number, rate or amount: tabular figures, left to right, flush to the end. */
+  numeric?: boolean;
+};
+
+/**
+ * The lines of a printed document: a plain table at every width (the sheet is A4, never a phone's cards),
+ * its header repeated on each page and no line cut across two (print.css). The rows come in the server's
+ * order. On a phone's screen the table scrolls inside its own box; on paper it is whole.
+ */
+export function PrintTable<Row>({ label, columns, rows, rowKey }: { label: string; columns: PrintColumn<Row>[]; rows: Row[]; rowKey: (row: Row) => string | number }) {
+  return (
+    <div className='w-full overflow-x-auto print:overflow-visible'>
+      <table aria-label={label} className='w-full border-collapse text-paragraph-xs'>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th key={column.key} scope='col' className={cn('border-b border-stroke-sub-300 px-1.5 py-1.5 font-medium text-text-sub-600', column.numeric ? 'text-end' : 'text-start')}>
+                {column.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={rowKey(row)}>
+              {columns.map((column) => (
+                <td key={column.key} className={cn('border-b border-stroke-soft-200 px-1.5 py-1.5 align-top', column.numeric ? 'num text-end whitespace-nowrap' : 'text-start')}>
+                  {column.numeric ? <bdi dir='ltr'>{column.cell(row)}</bdi> : column.cell(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** The signature lines under a printed document ("أعدّه، رحّله، اعتمده"): a name over a line to sign on. */
+export function PrintSignatures({ names }: { names: string[] }) {
+  return (
+    <div className='grid grid-cols-3 gap-8'>
+      {names.map((name) => (
+        <div key={name} className='flex flex-col gap-8'>
+          <span className='text-paragraph-sm text-text-sub-600'>{name}</span>
+          <span className='border-b border-stroke-sub-300' />
+        </div>
+      ))}
+    </div>
   );
 }
