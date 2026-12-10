@@ -6,6 +6,7 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Core\Models\AuditLog;
@@ -247,6 +248,14 @@ final class IsolationMap
                 ->for(FiscalYear::factory()->state(['name' => '2092', 'start_date' => '2092-01-01', 'end_date' => '2092-01-31']))
                 ->create(['name' => 'كانون الثاني 2092', 'start_date' => '2092-01-01', 'end_date' => '2092-01-31',
                     'status' => 'locked', 'locked_at' => now(), 'locked_by' => $c->a->id])->id)]),
+            // PK-05: A's draft is not found by B, so B neither reads, replaces nor deletes it; A's accounts and currency are no rows of B.
+            'GET /api/v1/journal-entries/{journalEntry}' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => self::draftOfA($c)]),
+            'PUT /api/v1/journal-entries/{journalEntry}' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => self::draftOfA($c)], AbilityMap::entryForm($c->a)),
+            'DELETE /api/v1/journal-entries/{journalEntry}' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => self::draftOfA($c)]),
+            'POST /api/v1/journal-entries' => fn (TwoCompanies $c) => self::refused('lines.0.account_id', AbilityMap::entryForm($c->a)),
+            // A line naming A's currency is no line B can read: the preview leaves both out and totals nothing.
+            'POST /api/v1/journal-entries/preview' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.lines') === []
+                && $r->json('data.total_debit') === '0.0000' && $r->json('data.total_credit') === '0.0000', AbilityMap::entryForm($c->a)),
             // PK-10: the subscription page takes no id. A pays, so A has an earlier row and an active one; B sees its own trial and no history.
             'GET /api/v1/subscription' => function (TwoCompanies $c) {
                 Subscriptions::onPlan($c->a, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
@@ -318,6 +327,15 @@ final class IsolationMap
         $year = self::yearOfA($c);
 
         return (int) $c->inA(fn () => Period::query()->where('fiscal_year_id', $year)->where('number', 1)->value('id'));
+    }
+
+    /** A new draft of company A with one line, written by A's owner, in A's year 2026; its id. */
+    private static function draftOfA(TwoCompanies $c): int
+    {
+        self::yearOfA($c);
+
+        return $c->inA(fn () => JournalEntry::factory()->hasLines(1, ['account_id' => self::accountOfA($c, '1101'), 'currency_id' => self::currencyOfA($c, 'ILS')])
+            ->create(['created_by' => $c->a->id])->id);
     }
 
     /** A new branch of company A that nothing points at, switched on or off; its id. */

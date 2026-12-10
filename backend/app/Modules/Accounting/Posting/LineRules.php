@@ -127,7 +127,7 @@ final class LineRules
     }
 
     /** V-14 and V-08: a foreign line's rate, sent as a string of at most ten digits and eight decimals, above zero. */
-    private static function rate(mixed $rate): ?string
+    public static function rate(mixed $rate): ?string
     {
         if ($rate === null || $rate === '') {
             return 'rate_required';

@@ -24,7 +24,7 @@ final class EntryCalculator
     public function calculate(array $lines, Currency $base, int $roundingAccountId): EntryTotals
     {
         $places = $base->decimal_places;
-        $totalDebit = $totalCredit = '0';
+        $totalDebit = $totalCredit = '0.0000';
         $foreign = false;
         $out = [];
 

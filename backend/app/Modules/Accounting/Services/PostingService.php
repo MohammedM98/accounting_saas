@@ -18,6 +18,7 @@ use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Support\Exceptions\ApiException;
+use App\Support\InvalidAmount;
 use App\Support\Money;
 use App\Support\Sequence;
 use App\Support\TenantContext;
@@ -170,7 +171,22 @@ final class PostingService
      */
     public function preview(array $lines): EntryTotals
     {
-        return $this->calculator->calculate(array_values($lines), self::baseCurrency(), self::roundingAccountId());
+        return $this->calculate($lines, self::baseCurrency());
+    }
+
+    /**
+     * EntryCalculator on lines LineRules (or the preview) has read. An amount within decimal(18,4) can still give a base
+     * amount or a total past it (USD 99,999,999,999,999 at 3.70): refused with invalid_amount on lines, never a 500.
+     *
+     * @param  array<int, array<string, mixed>>  $lines
+     */
+    private function calculate(array $lines, Currency $base): EntryTotals
+    {
+        try {
+            return $this->calculator->calculate(array_values($lines), $base, self::roundingAccountId());
+        } catch (InvalidAmount) {
+            throw new ApiException('invalid_amount', 422, ['lines' => [__('errors.invalid_amount', [], 'ar')]]);
+        }
     }
 
     /**
@@ -239,7 +255,7 @@ final class PostingService
         if (count($lines) < 2) {
             throw new ApiException('entry_too_few_lines', 422, ['lines' => [__('errors.entry_too_few_lines', [], 'ar')]]);
         }
-        $totals = $this->calculator->calculate(array_values($lines), $base, self::roundingAccountId());
+        $totals = $this->calculate($lines, $base);
         if (! $totals->balanced) {
             throw new ApiException('entry_unbalanced', 422, ['lines' => [__('errors.entry_unbalanced', [], 'ar')]]);
         }

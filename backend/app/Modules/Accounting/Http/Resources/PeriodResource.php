@@ -9,7 +9,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A period of S2-04 (docs/packages/PK-04.md section 1): its dates as Y-m-d, the user who locked it,
- * and the count of drafts dated in it, which PeriodDrafts gives (none while config/period_drafts.php is empty).
+ * and the count of drafts dated in it, which PeriodDrafts gives from the sources of config/period_drafts.php.
  *
  * @mixin Period
  */
