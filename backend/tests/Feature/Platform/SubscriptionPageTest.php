@@ -148,7 +148,7 @@ it('a renewal request queues one email and writes no row', function () {
         ->assertJsonValidationErrors(['plan_id', 'billing_cycle', 'message'], 'errors');
     Mail::assertQueuedCount(1);
 
-    // The company's own current plan stays a valid choice after the platform owner switches it off (decision 101).
+    // The company's own current plan stays a valid choice after the platform owner switches it off (decision 102).
     DB::table('plans')->where('code', 'starter')->update(['is_active' => false]);
     call($owner, 'POST', '/api/v1/subscription/renewal-request', ['plan_id' => DB::table('plans')->where('code', 'starter')->value('id'),
         'billing_cycle' => 'yearly'])->assertOk();
@@ -190,7 +190,7 @@ it('an expired company may send it', function () {
     Mail::assertQueued(RenewalRequested::class, 1);
 });
 
-it('with no contact address it goes to the platform owner, with neither to the log (decision 101)', function () {
+it('with no contact address it goes to the platform owner, with neither to the log (decision 102)', function () {
     $owner = company();
     $pro = Plan::factory()->pro()->create();
     config(['platform.contact.email' => null]);
