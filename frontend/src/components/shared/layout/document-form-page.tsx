@@ -1,6 +1,6 @@
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BottomDock, HeaderRow, usePhone } from './form-page';
+import { BottomDock, HeaderRow, LeaveGuard, usePhone } from './form-page';
 import { pageColumn } from './list-page';
 
 // The document-form foundation (ui-prompts 1.3, S2-06 part 1, the pattern every document form
@@ -33,9 +33,11 @@ export type DocumentFormPageProps = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   /** Left out while saving or read-only, as the buttons are. */
   shortcuts?: { save?: () => void; post?: () => void };
+  /** Leaving would lose what was typed (decision 93): pass `isDirty && !saving`, as `FormPage` takes it. */
+  leaveGuard?: boolean;
 };
 
-export function DocumentFormPage({ header, unsaved = false, main, actions, message, fields, lines, totals, attachments, onSubmit, shortcuts }: DocumentFormPageProps) {
+export function DocumentFormPage({ header, unsaved = false, main, actions, message, fields, lines, totals, attachments, onSubmit, shortcuts, leaveGuard = false }: DocumentFormPageProps) {
   const { t } = useTranslation();
   const phone = usePhone();
 
@@ -73,6 +75,7 @@ export function DocumentFormPage({ header, unsaved = false, main, actions, messa
       )}
       {attachments && <div data-region='attachments'>{attachments}</div>}
       {phone && <BottomDock main={main} actions={actions} above={totals} />}
+      {leaveGuard && <LeaveGuard title={t('foundations.form.leaveTitle')} />}
     </form>
   );
 }
