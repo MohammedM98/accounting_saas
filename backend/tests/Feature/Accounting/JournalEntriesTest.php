@@ -31,9 +31,9 @@ beforeEach(fn () => Notification::fake());
 afterEach(fn () => app(TenantContext::class)->clear());
 
 /**
- * A request body of S2-06: the head of Books::head() and $lines.
+ * A request body of S2-06: the head of Books::head() and $lines (a null one for the preview's left-out case).
  *
- * @param  array<int, array<string, mixed>>  $lines
+ * @param  array<int, array<string, mixed>|null>  $lines
  * @param  array<string, mixed>  $head
  * @return array<string, mixed>
  */
