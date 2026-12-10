@@ -21,6 +21,7 @@ use App\Support\Exceptions\ApiException;
 use App\Support\Money;
 use App\Support\Sequence;
 use App\Support\TenantContext;
+use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -32,7 +33,7 @@ use LogicException;
  * write runs in one transaction inside JournalWriteGuard::run and throws an ApiException with the
  * rule's code, never half a result (R-04). Locks follow decision 94: the company's row, the draft,
  * the date's year, its period, the sequence. Every entry is written as a draft head, then its lines,
- * then posted (decision 98). The reversals come with PK-05-P3-04.
+ * then posted (decision 98).
  */
 final class PostingService
 {
@@ -140,6 +141,26 @@ final class PostingService
             'entry_date' => $year->end_date->format('Y-m-d'), 'branch_id' => null,
             'description' => __('journal.closing_description', ['year' => $year->name], 'ar'), 'reference' => null,
         ], $year, $lines, closing: true));
+    }
+
+    /**
+     * Reverses a posted manual or opening entry from the journal (V-16): a new entry of type reversal whose
+     * lines are the original's with every side swapped, and the original reversed. A draft or a reversing
+     * entry is validation_failed, an entry of a document or of a year close reverse_through_document.
+     */
+    public function reverse(JournalEntry $entry, string $date, string $description): JournalEntry
+    {
+        return $this->write(fn (): JournalEntry => $this->reverseEntry($entry, $date, $description, null));
+    }
+
+    /**
+     * The same for a document's entry, called only by the documents' services (PK-08): $source, the document
+     * that undoes it, becomes the reversing entry's source. An entry with no source or the closing entry is a
+     * caller's mistake.
+     */
+    public function reverseForDocument(JournalEntry $entry, string $date, string $description, Model $source): JournalEntry
+    {
+        return $this->write(fn (): JournalEntry => $this->reverseEntry($entry, $date, $description, $source));
     }
 
     /**
@@ -252,6 +273,56 @@ final class PostingService
     }
 
     /**
+     * The reversal (V-16, R-02) under decision 94's locks: the company, the original FOR UPDATE, then the year and
+     * period of $date. The refusals run in the contract's order; the line checks do not run (owner point 14): the
+     * lines are the original's, an account, cost center or currency switched off since stays on the reversal.
+     */
+    private function reverseEntry(JournalEntry $entry, string $date, string $description, ?Model $source): JournalEntry
+    {
+        $this->lockCompany();
+        $original = JournalEntry::query()->whereKey($entry->getKey())->lockForUpdate()->firstOrFail();
+        if ($original->status === JournalEntryStatus::Draft || $original->type === JournalEntryType::Reversal) {
+            throw new ApiException('validation_failed', 422, ['entry' => [__('errors.reverse_not_booked', [], 'ar')]]);
+        }
+        // Only manual and opening entries are the journal's (section 7, point 4); the rest are their documents', the closing entry its year's.
+        $journals = in_array($original->type, [JournalEntryType::Manual, JournalEntryType::Opening], true) && $original->source_type === null;
+        if ($source === null && ! $journals) {
+            throw new ApiException('reverse_through_document', 409);
+        }
+        if ($source !== null && ($journals || $original->type === JournalEntryType::Closing || ! $source->exists)) {
+            throw new LogicException('reverseForDocument reverses a document\'s entry, never a manual, opening or closing one, by a saved document.');
+        }
+        if ($original->status === JournalEntryStatus::Reversed) {
+            throw new ApiException('already_reversed', 409);
+        }
+        // Only a real Y-m-d date is compared, so '2026-03-9' is refused, never read as text after '2026-03-10'.
+        $day = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if ($day === false || $day->format('Y-m-d') !== $date) {
+            throw new ApiException('validation_failed', 422, ['entry_date' => [__('errors.reverse_date_invalid', [], 'ar')]]);
+        }
+        if ($date < $original->entry_date->format('Y-m-d')) {
+            throw new ApiException('validation_failed', 422, ['entry_date' => [__('errors.reverse_before_entry', [], 'ar')]]);
+        }
+        [$year, $period] = self::yearAndPeriod($date, lockPeriod: true);
+
+        $reversal = new JournalEntry;
+        $reversal->forceFill(['entry_date' => $date, 'branch_id' => $original->branch_id, 'description' => $description,
+            'type' => JournalEntryType::Reversal, 'reversal_of_id' => $original->id, 'source_type' => $source?->getTable(),
+            'source_id' => $source?->getKey(), 'created_by' => self::userId()])->save();
+        foreach ($original->lines()->get() as $line) {
+            (new JournalLine)->forceFill([...$line->only(['line_no', 'account_id', 'cost_center_id', 'description', 'currency_id', 'exchange_rate']),
+                'journal_entry_id' => $reversal->id, 'debit' => $line->credit, 'credit' => $line->debit,
+                'base_debit' => $line->base_credit, 'base_credit' => $line->base_debit])->save();
+        }
+        $this->stamp($reversal, $year, $period, $original->total_credit, $original->total_debit);
+
+        // R-02, database point 7: the original changes only its state, audited as reversed.
+        $original->forceFill(['status' => JournalEntryStatus::Reversed, 'reversed_by_id' => $reversal->id])->save();
+
+        return $reversal;
+    }
+
+    /**
      * The end of every post: the rounding line in the base currency at rate 1 (R-01), the number (R-07),
      * the totals, who and when, and status posted, saved once so the audit row is 'posted'.
      */
@@ -266,6 +337,12 @@ final class PostingService
             [$debit, $credit] = [Money::add($debit, $rounding['base_debit']), Money::add($credit, $rounding['base_credit'])];
         }
 
+        return $this->stamp($entry, $year, $period, $debit, $credit);
+    }
+
+    /** The number (R-07), the totals, who and when, and status posted, saved once so the audit row is 'posted'. */
+    private function stamp(JournalEntry $entry, FiscalYear $year, Period $period, string $debit, string $credit): JournalEntry
+    {
         $entry->forceFill(['fiscal_year_id' => $year->id, 'period_id' => $period->id, 'number' => $this->sequence->next('journal_entry', $year->name),
             'total_debit' => $debit, 'total_credit' => $credit, 'posted_by' => self::userId(), 'posted_at' => now(),
             'status' => JournalEntryStatus::Posted])->save();
