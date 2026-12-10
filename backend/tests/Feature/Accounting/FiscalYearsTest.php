@@ -559,6 +559,9 @@ it('V-07 closes only a fully locked, balanced year', function () {
         ->and(inCo($owner, fn () => AuditLog::query()->where('event', 'closed')->where('auditable_type', 'fiscal_years')->where('auditable_id', $id)->count()))->toBe(1)
         ->and(inCo($owner, fn () => AuditLog::query()->where('event', 'posted')->where('auditable_id', $entryId)->count()))->toBe(1);
     send($owner, 'GET', '/api/v1/fiscal-years')->assertJsonPath('data.0.closing_entry', ['id' => $entryId, 'number' => 'JV-2026-00004']);
+    // A closed year's preview still shows the year's result, without its own closing entry, and cannot close again.
+    send($owner, 'GET', "/api/v1/fiscal-years/{$id}/close-preview")->assertOk()->assertJsonPath('data.net_result', '4500.0000')
+        ->assertJsonPath('data.lines_count', 4)->assertJsonPath('data.can_close', false);
 
     $before = written($owner);
     send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertStatus(409)->assertJsonPath('code', 'year_close_blocked');
@@ -644,4 +647,42 @@ it('an earlier open year blocks the close', function () {
     lockYear($owner, '2025');
     send($owner, 'POST', "/api/v1/fiscal-years/{$earlier}/close")->assertOk();
     send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk()->assertJsonPath('data.status', 'closed');
+});
+
+// The review's cases.
+
+it('a loss year debits retained earnings, and a revenue and an expense that cancel out need no retained line', function () {
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    booked($owner, '2026-03-10', [['1101', '500.00'], ['4101', '0', '500.00']]);
+    booked($owner, '2026-04-10', [['5201', '500.00'], ['1101', '0', '500.00']]);
+    lockYear($owner, '2026');
+    send($owner, 'GET', "/api/v1/fiscal-years/{$id}/close-preview")->assertJsonPath('data.net_result', '0.0000')->assertJsonPath('data.lines_count', 2);
+    $entryId = send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk()->json('data.closing_entry.id');
+    expect(closingLines($owner, $entryId))->toBe([['4101', '500.0000', '0.0000', null], ['5201', '0.0000', '500.0000', null]]);
+
+    $other = company('owner@loss.test');
+    $lossId = createYear($other, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    booked($other, '2026-03-10', [['1101', '300.00'], ['4101', '0', '300.00']]);
+    booked($other, '2026-04-10', [['5202', '1000.00'], ['1101', '0', '1000.00']]);
+    lockYear($other, '2026');
+    send($other, 'GET', "/api/v1/fiscal-years/{$lossId}/close-preview")->assertJsonPath('data.net_result', '-700.0000');
+    $lossEntry = send($other, 'POST', "/api/v1/fiscal-years/{$lossId}/close")->assertOk()->json('data.closing_entry.id');
+    expect(closingLines($other, $lossEntry))->toBe([['4101', '300.0000', '0.0000', null], ['5202', '0.0000', '1000.0000', null],
+        ['3103', '700.0000', '0.0000', null]]);
+});
+
+it('a switched-off revenue account with a balance refuses the close and writes nothing', function () {
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    booked($owner, '2026-03-10', [['1101', '500.00'], ['4101', '0', '500.00']]);
+    lockYear($owner, '2026');
+    inCo($owner, fn () => Books::acc('4101')->forceFill(['is_active' => false])->save());
+
+    $before = written($owner);
+    // The preview runs the closing lines' checks too, so it never offers a close that posting would refuse.
+    send($owner, 'GET', "/api/v1/fiscal-years/{$id}/close-preview")->assertOk()->assertJsonPath('data.all_periods_locked', true)
+        ->assertJsonPath('data.can_close', false);
+    send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertStatus(422)->assertJsonPath('code', 'account_inactive');
+    expect(written($owner))->toBe($before)->and(year($owner, '2026')->status->value)->toBe('open');
 });

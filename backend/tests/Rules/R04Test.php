@@ -12,8 +12,10 @@ use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\DocumentSequence;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use LogicException;
 use RuntimeException;
 use Tests\Support\Books;
 
@@ -48,4 +50,24 @@ it('R-04 a failed year close changes nothing', function () {
         ->and($next())->toBe(2)
         ->and(AuditLog::query()->where('event', 'closed')->count())->toBe(0)
         ->and(JournalWriteGuard::isOpen())->toBeFalse();
+
+    // A fault after the closing entry is posted and numbered, when the year is saved closed: the entry and its number go too.
+    Event::forget('eloquent.created: '.JournalLine::class);
+    Event::listen('eloquent.updated: '.FiscalYear::class, fn () => throw new RuntimeException('the disk is full'));
+    expect(fn () => app(YearCloseService::class)->close($year))->toThrow(RuntimeException::class, 'the disk is full');
+
+    expect($year->refresh()->status)->toBe(FiscalYearStatus::Open)
+        ->and(JournalEntry::count())->toBe(1)
+        ->and($next())->toBe(2)
+        ->and(AuditLog::query()->whereIn('event', ['closed', 'posted'])->count())->toBe(1);
+});
+
+it('a year close with no signed-in user writes nothing', function () {
+    Books::lockThrough(12);
+    $year = FiscalYear::query()->where('name', '2026')->sole();
+    session()->flush(); // registration signed the owner in
+    Auth::forgetGuards();
+
+    expect(fn () => app(YearCloseService::class)->close($year))->toThrow(LogicException::class);
+    expect($year->refresh()->status)->toBe(FiscalYearStatus::Open);
 });

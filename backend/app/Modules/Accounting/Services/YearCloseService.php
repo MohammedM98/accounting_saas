@@ -3,13 +3,16 @@
 namespace App\Modules\Accounting\Services;
 
 use App\Modules\Accounting\Enums\FiscalYearStatus;
+use App\Modules\Accounting\Enums\JournalEntryType;
 use App\Modules\Accounting\Enums\PeriodStatus;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Posting\LineRules;
 use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\User;
 use App\Support\Exceptions\ApiException;
 use App\Support\Money;
 use App\Support\TenantContext;
@@ -23,13 +26,14 @@ use LogicException;
  * is locked, the year's trial balance difference is zero and no earlier year of the company is open,
  * one transaction posts the closing entry through PostingService::postClosing and closes the year
  * (R-04). The entry moves each revenue and expense account's base balance for the year (its booked
- * lines with this fiscal_year_id) to retained_earnings; a year whose revenue and expense all net to
+ * lines with this fiscal_year_id, its closing entry left out) to retained_earnings; a year whose revenue and expense all net to
  * zero gets no entry. A closed year does not reopen.
  */
 final class YearCloseService
 {
     public function __construct(
         private readonly PostingService $posting,
+        private readonly LineRules $lineRules,
         private readonly TenantContext $context,
     ) {}
 
@@ -42,28 +46,34 @@ final class YearCloseService
     public function preview(FiscalYear $year): array
     {
         $state = $this->state($year, Period::query()->where('fiscal_year_id', $year->id)->orderBy('number')->get());
-        unset($state['lines']);
+        unset($state['lines'], $state['ready']);
 
         return $state;
     }
 
     /**
      * Under decision 94's locks (the company's row, the year, its periods, all FOR UPDATE, so no year is
-     * created, closed or posted into meanwhile): refuses year_close_blocked unless the preview's can_close,
+     * created, closed or posted into meanwhile): refuses year_close_blocked unless V-07's checks pass,
      * else posts the closing entry and sets status, closed_at, closed_by and closing_entry_id (audit closed).
      */
     public function close(FiscalYear $year): FiscalYear
     {
-        return DB::transaction(function () use ($year): FiscalYear {
+        $user = Auth::user();
+        if (! $user instanceof User) {
+            throw new LogicException('A year is closed by a signed-in user.');
+        }
+
+        return DB::transaction(function () use ($year, $user): FiscalYear {
             Tenant::query()->lockForUpdate()->findOrFail($this->context->id(), ['id']);
             $year = FiscalYear::query()->lockForUpdate()->findOrFail($year->id);
             $state = $this->state($year, Period::query()->where('fiscal_year_id', $year->id)->orderBy('number')->lockForUpdate()->get());
-            if (! $state['can_close']) {
+            // V-07's own checks; a line posting refuses (an account switched off) answers posting's code below, nothing written.
+            if (! $state['ready']) {
                 throw new ApiException('year_close_blocked', 409);
             }
 
             $entry = $state['lines'] === [] ? null : $this->posting->postClosing($year, $state['lines']);
-            $year->forceFill(['status' => FiscalYearStatus::Closed, 'closed_at' => now(), 'closed_by' => Auth::id(),
+            $year->forceFill(['status' => FiscalYearStatus::Closed, 'closed_at' => now(), 'closed_by' => $user->id,
                 'closing_entry_id' => $entry?->id])->save();
 
             return $year->load(['closer:id,name', 'closingEntry:id,number']);
@@ -73,7 +83,7 @@ final class YearCloseService
     /**
      * @param  Collection<int, Period>  $periods
      * @return array{all_periods_locked: bool, open_periods: list<string>, earlier_open_year: array{id: int, name: string}|null,
-     *     trial_balance_difference: string, net_result: string, lines_count: int, can_close: bool, lines: list<array<string, mixed>>}
+     *     trial_balance_difference: string, net_result: string, lines_count: int, can_close: bool, lines: list<array<string, mixed>>, ready: bool}
      */
     private function state(FiscalYear $year, Collection $periods): array
     {
@@ -81,19 +91,30 @@ final class YearCloseService
         $earlier = FiscalYear::query()->where('start_date', '<', $year->start_date)->where('status', FiscalYearStatus::Open->value)
             ->orderBy('start_date')->first(['id', 'name']);
         $difference = Money::add(AccountPostings::booked()->where('journal_entries.fiscal_year_id', $year->id)
-            ->selectRaw('coalesce(sum(journal_lines.base_debit) - sum(journal_lines.base_credit), 0) as net')->value('net') ?? '0');
+            ->selectRaw('coalesce(sum(journal_lines.base_debit) - sum(journal_lines.base_credit), 0) as net')->value('net'));
         [$lines, $profit] = self::closingLines($year);
+        $locked = $open === [] && $periods->isNotEmpty();
+        // The closing lines' own checks (an account switched off, more than 500 lines), so the preview never offers
+        // a close that posting would refuse; the close itself answers posting's code.
+        try {
+            $this->lineRules->check(['branch_id' => null], $lines, JournalEntryType::Closing);
+            $linesPass = true;
+        } catch (ApiException) {
+            $linesPass = false;
+        }
+
+        $ready = $year->status === FiscalYearStatus::Open && $locked && $earlier === null && Money::isZero($difference);
 
         return [
-            'all_periods_locked' => $open === [] && $periods->isNotEmpty(),
+            'all_periods_locked' => $locked,
             'open_periods' => $open,
             'earlier_open_year' => $earlier === null ? null : ['id' => $earlier->id, 'name' => $earlier->name],
             'trial_balance_difference' => $difference,
             'net_result' => $profit,
             'lines_count' => count($lines),
-            'can_close' => $year->status === FiscalYearStatus::Open && $open === [] && $periods->isNotEmpty() && $earlier === null
-                && Money::isZero($difference),
+            'can_close' => $ready && $linesPass,
             'lines' => $lines,
+            'ready' => $ready,
         ];
     }
 
@@ -114,7 +135,8 @@ final class YearCloseService
 
         $nets = AccountPostings::booked()->join('accounts', fn ($join) => $join->on('accounts.id', '=', 'journal_lines.account_id')
             ->on('accounts.tenant_id', '=', 'journal_lines.tenant_id'))
-            ->where('journal_entries.fiscal_year_id', $year->id)->whereIn('accounts.type', ['revenue', 'expense'])
+            ->where('journal_entries.fiscal_year_id', $year->id)->where('journal_entries.type', '!=', JournalEntryType::Closing->value)
+            ->whereIn('accounts.type', ['revenue', 'expense'])
             ->groupBy('accounts.id', 'accounts.type', 'accounts.code')
             ->orderByRaw("accounts.type = 'expense'")->orderBy('accounts.code')
             ->selectRaw('accounts.id as id, sum(journal_lines.base_debit) - sum(journal_lines.base_credit) as net')
