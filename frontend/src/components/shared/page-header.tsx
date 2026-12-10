@@ -67,6 +67,44 @@ function ActionButton({ action, main }: { action: HeaderAction; main: boolean })
   );
 }
 
+/** The rarer actions behind "المزيد"; "حذف" and the like in red. A document form puts it among its actions. */
+export function HeaderMenu({ menu }: { menu: HeaderAction[] }) {
+  const { t } = useTranslation();
+  if (menu.length === 0) return null;
+  return (
+    <Dropdown.Root>
+      <Dropdown.Trigger asChild>
+        <Button.Root variant='neutral' mode='stroke' size='small' aria-label={t('header.more')}>
+          <Button.Icon as={RiMore2Fill} />
+        </Button.Root>
+      </Dropdown.Trigger>
+      <Dropdown.Content align='end' className='w-56'>
+        {menu.map((item, index) => (
+          <Dropdown.Item
+            key={index}
+            disabled={item.disabled}
+            onSelect={item.onClick}
+            asChild={Boolean(item.href && !item.disabled)}
+            className={item.tone === 'error' ? 'text-error-base' : undefined}
+          >
+            {item.href && !item.disabled ? (
+              <Link to={item.href}>
+                {item.icon && <Dropdown.ItemIcon as={item.icon} className={item.tone === 'error' ? 'text-error-base' : undefined} />}
+                {item.label}
+              </Link>
+            ) : (
+              <>
+                {item.icon && <Dropdown.ItemIcon as={item.icon} className={item.tone === 'error' ? 'text-error-base' : undefined} />}
+                {item.label}
+              </>
+            )}
+          </Dropdown.Item>
+        ))}
+      </Dropdown.Content>
+    </Dropdown.Root>
+  );
+}
+
 export function PageHeader({ title, line, status, unsaved = false, mainAction, actions = [], menu = [], autoFocus = true }: PageHeaderProps) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -91,38 +129,7 @@ export function PageHeader({ title, line, status, unsaved = false, mainAction, a
       </div>
       {(mainAction || actions.length > 0 || menu.length > 0) && (
         <div className='flex flex-wrap items-center gap-2 print:hidden'>
-          {menu.length > 0 && (
-            <Dropdown.Root>
-              <Dropdown.Trigger asChild>
-                <Button.Root variant='neutral' mode='stroke' size='small' aria-label={t('header.more')}>
-                  <Button.Icon as={RiMore2Fill} />
-                </Button.Root>
-              </Dropdown.Trigger>
-              <Dropdown.Content align='end' className='w-56'>
-                {menu.map((item, index) => (
-                  <Dropdown.Item
-                    key={index}
-                    disabled={item.disabled}
-                    onSelect={item.onClick}
-                    asChild={Boolean(item.href && !item.disabled)}
-                    className={item.tone === 'error' ? 'text-error-base' : undefined}
-                  >
-                    {item.href && !item.disabled ? (
-                      <Link to={item.href}>
-                        {item.icon && <Dropdown.ItemIcon as={item.icon} className={item.tone === 'error' ? 'text-error-base' : undefined} />}
-                        {item.label}
-                      </Link>
-                    ) : (
-                      <>
-                        {item.icon && <Dropdown.ItemIcon as={item.icon} className={item.tone === 'error' ? 'text-error-base' : undefined} />}
-                        {item.label}
-                      </>
-                    )}
-                  </Dropdown.Item>
-                ))}
-              </Dropdown.Content>
-            </Dropdown.Root>
-          )}
+          <HeaderMenu menu={menu} />
           {actions.map((action, index) => (
             <ActionButton key={index} action={action} main={false} />
           ))}
