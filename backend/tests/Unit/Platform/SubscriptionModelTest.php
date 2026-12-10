@@ -38,12 +38,14 @@ function asCompany(Tenant $tenant, callable $fn): mixed
     return app(TenantContext::class)->run($tenant->id, $fn);
 }
 
-/** The migration of decision 96, run again as on a database that already has companies. */
-function runStarterMigration(): void
+/** The migration of decision 96, run again as on a database that already has companies, $batch at a time. */
+function runStarterMigration(int $batch = 500): void
 {
     $files = glob(database_path('migrations/*_insert_starter_plan.php')) ?: [];
     expect($files)->toHaveCount(1);
-    (require $files[0])->up();
+    $migration = require $files[0];
+    $migration->batch = $batch;
+    $migration->up();
 }
 
 it('R-08 a company reads only its own subscriptions', function () {
@@ -177,12 +179,13 @@ it('a fresh database has the registration plan and every company a current row (
     // Companies that existed before PK-10: one with a row already, one without.
     $paying = Tenant::factory()->create();
     $old = Tenant::factory()->create(['timezone' => 'Asia/Hebron']);
+    $others = Tenant::factory()->count(3)->create();
     $basic = Plan::factory()->basic()->create();
     $kept = asCompany($paying, fn () => Subscription::factory()->active(BillingCycle::Monthly)->create(['plan_id' => $basic->id]));
     $auditRows = AuditLog::query()->withoutGlobalScopes()->count();
 
     Carbon::setTestNow('2026-06-15 10:00:00'); // 13:00 on 15/06 in Hebron (UTC+3)
-    runStarterMigration();
+    runStarterMigration(batch: 2); // several batches: no company is skipped
 
     $trial = DB::table('subscriptions')->where('tenant_id', $old->id)->get();
     expect($trial)->toHaveCount(1)
@@ -192,6 +195,7 @@ it('a fresh database has the registration plan and every company a current row (
             'trial_ends_at' => '2026-06-29 21:00:00'])
         // The company that had a row keeps it alone; the plan is not inserted twice; no audit row is written.
         ->and(DB::table('subscriptions')->where('tenant_id', $paying->id)->pluck('id')->all())->toBe([$kept->id])
+        ->and(DB::table('subscriptions')->whereIn('tenant_id', $others->modelKeys())->where('is_current', true)->count())->toBe(3)
         ->and(Plan::where('code', 'starter')->count())->toBe(1)
         ->and(AuditLog::query()->withoutGlobalScopes()->count())->toBe($auditRows);
 });

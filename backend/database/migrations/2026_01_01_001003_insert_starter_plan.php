@@ -8,10 +8,14 @@ use Illuminate\Support\Facades\DB;
 | Decision 96: every database starts with the registration plan starter «باقة البداية», and every
 | company without a subscription row gets a trial on it from the moment this runs, for its trial_days.
 | DB::table, not the models: no company scope, no audit row, and safe against later model changes.
-| Running it again inserts nothing twice.
+| Running it again inserts nothing twice. chunkById, not chunk: each batch leaves the query's result,
+| so an offset would skip the next companies.
 */
 return new class extends Migration
 {
+    /** Companies written per insert; a test sets it lower to cross a batch. */
+    public int $batch = 500;
+
     public function up(): void
     {
         $now = Carbon::now();
@@ -22,7 +26,7 @@ return new class extends Migration
         $plan = DB::table('plans')->where('code', 'starter')->sole(['id', 'trial_days']);
 
         DB::table('tenants')->whereNotExists(fn ($q) => $q->from('subscriptions')->whereColumn('subscriptions.tenant_id', 'tenants.id'))
-            ->orderBy('id')->select('id', 'timezone')->chunk(500, function ($tenants) use ($plan, $now) {
+            ->select('id', 'timezone')->chunkById($this->batch, function ($tenants) use ($plan, $now) {
                 DB::table('subscriptions')->insert($tenants->map(fn ($t) => [
                     'tenant_id' => $t->id, 'plan_id' => $plan->id, 'status' => 'trial', 'starts_at' => $now,
                     // The last covered day is today + trial_days in the company's time zone; the trial ends
