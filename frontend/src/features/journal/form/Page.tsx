@@ -1,14 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { RiDeleteBinLine } from '@remixicon/react';
 import { useEffect, useState } from 'react';
-import { FormProvider, useForm } from 'react-hook-form';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { useShellDefaults } from '@/app/layout/AppShell';
 import { ErrorPage } from '@/app/errors/ErrorPage';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { DocumentFormPage } from '@/components/shared/layout/document-form-page';
-import { LinesEditor, type LineColumn } from '@/components/shared/lines-editor';
 import { HeaderMenu, PageHeader } from '@/components/shared/page-header';
 import { StateBlock } from '@/components/shared/state-block';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -22,12 +21,15 @@ import { useActiveBranches, type Branch } from '@/features/branches/api';
 import type { Currency } from '@/features/currencies/api';
 import { useDeleteEntry, useEntryCurrencies, useJournalEntry, usePostEntry, useSaveEntry, type JournalEntry } from './api';
 import { EntryHeader } from './Header';
+import { EntryLines } from './Lines';
 import { PostDialog } from './PostDialog';
-import { emptyLine, entrySchema, lineCurrency, NO_BRANCH, toForm, toPayload, type EntryForm, type FormLine } from './schema';
+import { emptyLine, entrySchema, NO_BRANCH, toForm, toPayload, toPreview, type EntryForm } from './schema';
+import { EntryTotals } from './Totals';
+import { usePreview } from './usePreview';
 
-// S2-06 Journal entry form, part 1 (docs/screens/S2.md, PK-05-P4-02) on DocumentFormPage: the header
-// fields, LinesEditor with the account, line description, debit and credit (the cost center, currency,
-// rate, base columns and the totals are PK-05-P4-03's), "حفظ كمسودة" (POST, then the edit route; PUT on a
+// S2-06 Journal entry form (docs/screens/S2.md, PK-05-P4-02 and P4-03) on DocumentFormPage: the header
+// fields, the lines (`Lines.tsx`) with their base amounts and the totals (`Totals.tsx`) from the preview
+// that runs 400 ms after a change (`usePreview.ts`), "حفظ كمسودة" (POST, then the edit route; PUT on a
 // draft), "حذف المسودة" after a confirmation, and "ترحيل": a new or changed entry is saved first, a failed
 // save stops there, then the confirmation of part 3 and the post, then S2-07. A refusal shows beside its
 // field or line and in the message area; what has no place on the form is said there. A booked entry's
@@ -35,8 +37,8 @@ import { emptyLine, entrySchema, lineCurrency, NO_BRANCH, toForm, toPayload, typ
 // and the leave guard follow the form's changes (decision 93). Nothing is calculated here.
 
 const HEADER = ['entry_date', 'branch_id', 'reference', 'description'] as const;
-// The line fields this part shows; a refusal of any other is said in the message area.
-const SHOWN = /^lines\.\d+\.(account_id|description|debit|credit)$/;
+// The line fields the form shows; a refusal of any other (`partner_id` until PK-06) is said in the message area.
+const SHOWN = /^lines\.\d+\.(account_id|cost_center_id|description|currency_id|exchange_rate|debit|credit)$/;
 
 // `post`: the posting asked on the new entry, opened once on its edit route.
 type Arrival = { post?: boolean } | null;
@@ -80,6 +82,7 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
   const can = useCan();
   const me = useMe().data;
   const shell = useShellDefaults();
+  const base = currencies.find((currency) => currency.is_base);
   const save = useSaveEntry(entry?.id);
   const post = usePostEntry();
   const remove = useDeleteEntry();
@@ -94,7 +97,7 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
           branch_id: proposedBranch(branches, shell.branchId ?? me?.user.branch_id ?? null),
           reference: '',
           description: '',
-          lines: [emptyLine(), emptyLine()],
+          lines: [emptyLine(base), emptyLine(base)],
         },
   });
 
@@ -122,7 +125,8 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
   // From the click: the resolver runs before the mutation is pending, and the form is never sent twice (part 4).
   const busy = form.formState.isSubmitting || save.isPending || post.isPending || remove.isPending || going !== null;
   const mayPost = can('journal.post');
-  const base = currencies.find((currency) => currency.is_base);
+  const [entryDate, lines] = useWatch({ control: form.control, name: ['entry_date', 'lines'] });
+  const preview = usePreview(toPreview(entryDate, lines, currencies));
 
   const refuse = (error: unknown) => {
     setRefusal(error);
@@ -192,18 +196,6 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
     setGoing({ to: '/journal-entries', replace: true });
   };
 
-  const columns: LineColumn<FormLine>[] = [
-    {
-      key: 'account_id',
-      header: 'journal.form.account',
-      width: 'lg',
-      control: { type: 'picker', endpoint: '/api/v1/accounts', params: { 'filter[postable]': '1', 'filter[exclude_reserved]': '1' }, display: { code: 'code', name: 'name_ar' }, entity: 'account' },
-    },
-    { key: 'description', header: 'journal.form.lineDescription', width: 'fill', control: { type: 'text' } },
-    { key: 'debit', header: 'journal.form.debit', width: 'sm', control: { type: 'money', currency: (line) => lineCurrency(line, currencies) } },
-    { key: 'credit', header: 'journal.form.credit', width: 'sm', control: { type: 'money', currency: (line) => lineCurrency(line, currencies) } },
-  ];
-
   const invalid = HEADER.some((name) => form.formState.errors[name]?.type !== 'server' && form.formState.errors[name]);
   const message = invalid ? <FailureAlert error={null}>{t('journal.form.summary')}</FailureAlert> : refusal ? <Refusal error={refusal} /> : null;
 
@@ -239,9 +231,10 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
         }
         lines={
           <fieldset disabled={busy} className='contents'>
-            <LinesEditor<FormLine> name='lines' caption='journal.form.lines' columns={columns} newLine={emptyLine} minLines={1} errors={lineErrors} />
+            <EntryLines currencies={currencies} preview={preview} errors={lineErrors} />
           </fieldset>
         }
+        totals={base && <EntryTotals preview={preview} base={base} />}
       />
       {entry && (
         <>

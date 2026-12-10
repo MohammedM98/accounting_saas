@@ -7,21 +7,25 @@ import type { JournalEntry } from './api';
 
 // The fields of S2-06 part 2, as `SaveJournalEntryRequest` checks them: a date, a description up to 500, a
 // reference up to 50 (empty sent as null), the branch an id or none. The lines are the server's to check
-// (V-04, V-10, V-13, V-14, decision 118): each answers on `lines.n.field`. Part 1 has no currency or rate
-// column (PK-05-P4-03): a line keeps the currency it was saved with, and a newly picked account gives its
-// own currency, else the base one (part 2); the rate is kept while the currency is, and left to the server
-// (1 for the base) when it changes.
+// (V-04, V-10, V-13, V-14, decision 118): each answers on `lines.n.field`. A line's currency is its
+// `currency_id` select; picking an account sets it to the account's currency, else the base (part 2), and
+// `Lines.tsx` sets the rate from the latest one when the currency changes. A line sends the rate it holds.
 
 /** The picked account: a row of `GET /api/v1/accounts` carries `currency`, a saved line's account does not. */
 export type LineAccount = { id: number; code: string; name_ar: string; currency?: { id: number; code: string } | null };
+
+export type LineCurrency = { id: number; code: string; decimal_places: number };
 
 export type FormLine = {
   account_id: number | null;
   account: LineAccount | null;
   cost_center_id: number | null;
+  cost_center: { id: number; code: string; name: string } | null;
   description: string;
-  /** The currency the line was saved with; null on a new line. */
-  currency: { id: number; code: string; decimal_places: number } | null;
+  /** The select's value: the currency's id as a string. */
+  currency_id: string;
+  /** The line's currency when it is not an active one (saved before it was switched off, or an account's own). */
+  currency: LineCurrency | null;
   exchange_rate: string | null;
   debit: Money;
   credit: Money;
@@ -45,18 +49,26 @@ export type EntryPayload = { entry_date: string; branch_id: number | null; refer
 /** The branch select's value for «بلا فرع»: a select item cannot hold an empty value. */
 export const NO_BRANCH = 'none';
 
-export const emptyLine = (): FormLine => ({ account_id: null, account: null, cost_center_id: null, description: '', currency: null, exchange_rate: null, debit: '', credit: '' });
+/** A new line, in the base currency. */
+export const emptyLine = (base: Currency | undefined): FormLine => ({
+  account_id: null,
+  account: null,
+  cost_center_id: null,
+  cost_center: null,
+  description: '',
+  currency_id: base ? String(base.id) : '',
+  currency: null,
+  exchange_rate: null,
+  debit: '',
+  credit: '',
+});
 
-/** The line's currency: a newly picked account's own, else the base; otherwise the one it was saved with. */
+/** The line's currency: the active one chosen, else the one it keeps (switched off since), else the base. */
 export function lineCurrency(line: FormLine, currencies: Currency[]): MoneyCurrency & { id: number } {
-  const base = currencies.find((currency) => currency.is_base) ?? { id: 0, code: '', decimal_places: 2 };
-  if (line.account && 'currency' in line.account) {
-    const own = line.account.currency;
-    if (!own) return base;
-    // A currency switched off since is still the account's: its id is sent, with the base's places shown.
-    return currencies.find((currency) => currency.id === own.id) ?? { ...own, decimal_places: base.decimal_places };
-  }
-  return line.currency ?? base;
+  const chosen = currencies.find((currency) => String(currency.id) === line.currency_id);
+  if (chosen) return chosen;
+  if (line.currency && String(line.currency.id) === line.currency_id) return line.currency;
+  return currencies.find((currency) => currency.is_base) ?? { id: 0, code: '', decimal_places: 2 };
 }
 
 export function toForm(entry: JournalEntry): EntryForm {
@@ -69,7 +81,9 @@ export function toForm(entry: JournalEntry): EntryForm {
       account_id: line.account.id,
       account: { id: line.account.id, code: line.account.code, name_ar: line.account.name_ar },
       cost_center_id: line.cost_center?.id ?? null,
+      cost_center: line.cost_center,
       description: line.description ?? '',
+      currency_id: String(line.currency.id),
       currency: line.currency,
       exchange_rate: line.exchange_rate,
       debit: line.debit ?? '',
@@ -84,18 +98,29 @@ export function toPayload(values: EntryForm, currencies: Currency[]): EntryPaylo
     branch_id: values.branch_id === NO_BRANCH ? null : Number(values.branch_id),
     reference: values.reference.trim() || null,
     description: values.description.trim(),
-    lines: values.lines.map((line) => {
-      const currency = lineCurrency(line, currencies);
-      return {
-        account_id: line.account_id,
-        cost_center_id: line.cost_center_id,
-        description: line.description.trim() || null,
-        currency_id: currency.id || null,
-        exchange_rate: currency.id === line.currency?.id ? line.exchange_rate : null,
-        debit: line.debit || null,
-        credit: line.credit || null,
-      };
-    }),
+    lines: values.lines.map((line) => ({
+      account_id: line.account_id,
+      cost_center_id: line.cost_center_id,
+      description: line.description.trim() || null,
+      ...sides(line, currencies),
+    })),
+  };
+}
+
+/** What `POST …/preview` reads of a line (the server leaves out a line it cannot read yet). */
+export type PreviewBody = { entry_date: string; lines: Pick<PayloadLine, 'currency_id' | 'exchange_rate' | 'debit' | 'credit'>[] };
+
+/** The preview's body: only the date and the lines' currencies, rates and amounts, so a description typed sends nothing. */
+export function toPreview(entryDate: string, lines: FormLine[], currencies: Currency[]): PreviewBody {
+  return { entry_date: entryDate, lines: lines.map((line) => sides(line, currencies)) };
+}
+
+function sides(line: FormLine, currencies: Currency[]) {
+  return {
+    currency_id: lineCurrency(line, currencies).id || null,
+    exchange_rate: line.exchange_rate?.trim() || null,
+    debit: line.debit || null,
+    credit: line.credit || null,
   };
 }
 
