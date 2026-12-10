@@ -81,6 +81,18 @@ class User extends Authenticatable
     }
 
     /**
+     * Every company's users, read by the platform owner's queries only (R-08 allow-list): the owner,
+     * the active count and the latest sign-in of each company (screens S5 section 1.2), on routes that
+     * never set a company context (conventions C3). Read-only by use: no platform code writes through it.
+     *
+     * @return TenantBuilder<static>
+     */
+    public static function forPlatform(): TenantBuilder
+    {
+        return static::query()->withoutGlobalScope('tenant');
+    }
+
+    /**
      * The user's company; none for the platform owner.
      *
      * @return BelongsTo<Tenant, $this>

@@ -85,6 +85,17 @@ class AuditLog extends Model
         return $log;
     }
 
+    /**
+     * The platform events only (tenant_id NULL), for the platform owner's queries (R-08 allow-list):
+     * never a company's own rows. Append-only like every read of the log.
+     *
+     * @return AppendOnlyBuilder<static>
+     */
+    public static function forPlatform(): AppendOnlyBuilder
+    {
+        return static::query()->withoutGlobalScope('tenant')->whereNull('tenant_id');
+    }
+
     /** @param  array<string, mixed>  $options */
     public function save(array $options = []): bool
     {

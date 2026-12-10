@@ -32,4 +32,14 @@ return [
             'rounding' => 'فروق التقريب',
         ],
     ],
+    'platform_companies' => [
+        'title' => 'الشركات',
+        // S5-05's columns: the company, its owner and its subscription only, nothing of its books (S5 section 1.2).
+        'headers' => ['الشركة', 'الاسم القانوني', 'الرقم الضريبي', 'المالك', 'بريد المالك', 'تاريخ التسجيل', 'الباقة', 'حالة الاشتراك',
+            'تنتهي في', 'حالة الشركة', 'المستخدمون', 'آخر دخول'],
+        // Screens S5 section 1.3, and tenants.status as S5-05 names it.
+        'subscription_statuses' => ['trial' => 'تجربة', 'active' => 'نشط', 'expired' => 'منتهٍ', 'suspended' => 'موقوف لعدم الدفع'],
+        'statuses' => ['active' => 'نشطة', 'suspended' => 'محظورة'],
+        'too_many' => 'لا يمكن تصدير أكثر من :max شركة في ملف واحد: ضيّق التصفية.',
+    ],
 ];

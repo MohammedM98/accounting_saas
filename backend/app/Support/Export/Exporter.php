@@ -199,7 +199,8 @@ final class Exporter
      */
     private function download(string $name, string $extension, string $type): array
     {
-        $file = "{$name} ".now($this->company()->timezone)->format('Y-m-d').".{$extension}";
+        // A platform file has no company: it is dated in UTC, the platform's time (decision 110).
+        $file = "{$name} ".now($this->context->has() ? $this->company()->timezone : 'UTC')->format('Y-m-d').".{$extension}";
         $fallback = Str::ascii($file);
 
         return ['Content-Type' => $type, 'Cache-Control' => 'no-store, private',

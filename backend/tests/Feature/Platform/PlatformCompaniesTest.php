@@ -75,7 +75,11 @@ function company(string $name, ?Plan $plan, ?string $status, ?string $cycle = nu
     return $tenant->refresh();
 }
 
-/** The users of $tenant besides its owner: each [is_active, last_login_at]. @param list<array{bool, ?string}> $users */
+/**
+ * The users of $tenant besides its owner: each [is_active, last_login_at].
+ *
+ * @param  list<array{bool, ?string}>  $users
+ */
 function users(Tenant $tenant, array $users): void
 {
     app(TenantContext::class)->run($tenant->id, function () use ($users) {
@@ -220,7 +224,10 @@ it('the detail holds no field of the books', function () {
         'billing_cycle' => null, 'starts_at' => '2026-04-10 08:00:00', 'trial_ends_at' => '2026-04-25 21:00:00',
         'is_current' => false, 'created_at' => now(), 'updated_at' => now()]);
     users($tenant, [[true, '2026-06-14 07:00:00'], [false, null]]);
-    app(TenantContext::class)->run($tenant->id, fn () => Branch::factory()->create(['is_active' => false]));
+    app(TenantContext::class)->run($tenant->id, function () {
+        Branch::factory()->create();
+        Branch::factory()->create(['is_active' => false]);
+    });
     $owner = User::forSignIn()->where('tenant_id', $tenant->id)->where('is_owner', true)->sole();
     DB::table('users')->where('id', $owner->id)->update(['phone' => '0599000000', 'email_verified_at' => '2026-04-10 08:05:00',
         'last_login_at' => '2026-06-13 08:00:00']);
@@ -339,7 +346,9 @@ it('the export refuses 10,001 rows and writes an exported audit row', function (
     ]);
 
     $audit = DB::table('audit_logs')->where('event', 'exported')->sole();
+    $values = (array) json_decode((string) $audit->new_values, true);
+    ksort($values); // a JSON column keeps its keys in its own order
     expect($audit->tenant_id)->toBeNull()
         ->and($audit->user_id)->toBe($platformOwner->id)
-        ->and(json_decode((string) $audit->new_values, true))->toBe(['export' => 'platform_companies', 'format' => 'xlsx', 'rows' => 1]);
+        ->and($values)->toBe(['export' => 'platform_companies', 'format' => 'xlsx', 'rows' => 1]);
 });
