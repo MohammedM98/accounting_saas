@@ -4,6 +4,7 @@ namespace Tests\Feature\Accounting\ExchangeRates;
 
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Rules\RateValue;
 use App\Modules\Accounting\Services\ExchangeRateService;
 use App\Modules\Core\Models\AuditLog;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Books;
 
 use function Pest\Laravel\actingAs;
 
@@ -111,7 +113,19 @@ it('V-08 refuses zero, duplicate and base-currency rates', function () {
 
 it('V-08 stores an ILS line sent at rate 2 at rate 1', function () {
     // Posts an entry with an ILS line sent at rate 2 and checks the line was stored at rate 1 (PostingService).
-})->todo('PK-05');
+    $owner = Books::company();
+    $id = send($owner, 'POST', '/api/v1/journal-entries', [...Books::head(), 'lines' => [
+        Books::line('1101', '100.00', '0', ['exchange_rate' => '2']), Books::line('3101', '0', '100.00', ['exchange_rate' => '2.00000000']),
+    ]])->assertCreated()->json('data.id');
+    send($owner, 'POST', "/api/v1/journal-entries/{$id}/post")->assertOk()->assertJsonPath('data.status', 'posted')
+        ->assertJsonPath('data.total_debit', '100.0000');
+
+    expect(JournalLine::query()->where('journal_entry_id', $id)->orderBy('line_no')->get()
+        ->map->only(['exchange_rate', 'debit', 'credit', 'base_debit', 'base_credit'])->all())->toBe([
+            ['exchange_rate' => '1.00000000', 'debit' => '100.0000', 'credit' => '0.0000', 'base_debit' => '100.0000', 'base_credit' => '0.0000'],
+            ['exchange_rate' => '1.00000000', 'debit' => '0.0000', 'credit' => '100.0000', 'base_debit' => '0.0000', 'base_credit' => '100.0000'],
+        ]);
+});
 
 it('Given USD rates 3.70 on 01/03/2026 and 3.75 on 15/03/2026, when the latest rate for 10/03/2026 is asked, then it is 3.70000000 dated 2026-03-01; for 20/03/2026 it is 3.75000000; for ILS it is 1.00000000 with no date; for JOD with no rate data is null', function () {
     $owner = company();

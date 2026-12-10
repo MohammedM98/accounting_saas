@@ -201,8 +201,8 @@ Package: PK-04
 
 ### V-09 The base currency is fixed after the first entry
 
-Statement: A company's base currency (`tenants.base_currency_code` and the `is_base` currency) cannot change once the company has a booked entry, and the base currency cannot be switched off.
-Enforced in: the company-settings service and the currency service (check for any booked entry first).
+Statement: A company's base currency (`tenants.base_currency_code` and the `is_base` currency) cannot change once the company has a booked entry, nor while it has a draft entry (a draft's base-currency lines would post at rate 1 under a new base; owner point 21 of `PK-05-P3-03`), and the base currency cannot be switched off.
+Enforced in: the company-settings service and the currency service (check for any booked entry or draft first, under the company row that posting and saving a draft also lock).
 Error: 409 `base_currency_locked`.
 Test: `backend/tests/Feature/Accounting/CurrenciesTest.php` › `V-09 keeps the base currency after the first posting`: changes the base to USD before any entry (accepted), posts an entry, changes it back (refused), switches ILS off (refused).
 Package: PK-05 (it needs `journal_entries`; the currency table is PK-01's)
@@ -915,7 +915,7 @@ Every `code` the API returns with 409, 422 or 423, the rule behind it, and the A
 | `year_close_blocked` | 409 | V-07 | لا يمكن إقفال السنة: يجب إقفال كل فتراتها وتوازن ميزان المراجعة، وإقفال السنوات التي قبلها |
 | `rate_invalid` | 422 | V-08 | سعر الصرف يجب أن يكون أكبر من صفر، ولا يُدخل سعر لعملة الأساس |
 | `rate_date_taken` | 422 | V-08 | يوجد سعر لهذه العملة في هذا التاريخ |
-| `base_currency_locked` | 409 | V-09 | لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد |
+| `base_currency_locked` | 409 | V-09 | لا يمكن تغيير عملة الأساس بعد تسجيل أول قيد |
 | `line_amount_invalid` | 422 | V-10 | السطر يحتاج مبلغاً مديناً أو دائناً أكبر من صفر، لا الاثنين معاً |
 | `date_outside_fiscal_year` | 422 | V-12 | التاريخ خارج أي سنة مالية |
 | `year_closed` | 409 | V-12 | السنة المالية مقفلة ولا تقبل حركات |

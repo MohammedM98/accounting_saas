@@ -8,6 +8,7 @@ use App\Modules\Accounting\Queries\AccountTree;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Support\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -15,8 +16,10 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Books;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\travelTo;
 
 /*
 | Reading the chart of accounts (docs/packages/PK-04.md section 1, PK-04-P3-02): GET /api/v1/accounts
@@ -166,7 +169,7 @@ it('reads one account with its parent and the list fields', function () {
         'id' => $bank->id, 'parent_id' => account($owner, '1110')->id, 'code' => '1111', 'name_ar' => 'بنك فلسطين',
         'name_en' => 'Bank of Palestine', 'type' => 'asset', 'normal_balance' => 'debit', 'is_group' => false, 'level' => 4,
         'currency' => ['id' => $usd->id, 'code' => 'USD'], 'system_key' => null, 'is_active' => true, 'is_control' => false,
-        'children_count' => 0, 'path' => null,
+        'children_count' => 0, 'path' => null, 'has_postings' => false,
         'parent' => ['id' => account($owner, '1110')->id, 'code' => '1110', 'name_ar' => 'البنوك'],
     ]]);
     $top = call($owner, '/api/v1/accounts/'.account($owner, '1')->id)->assertOk();
@@ -248,4 +251,111 @@ it('a search still answers when bad data puts a loop in the tree', function () {
     DB::table('accounts')->where('id', $x->id)->update(['parent_id' => $y->id]); // what V-02 refuses
 
     expect(codes(call($owner, '/api/v1/accounts?search='.urlencode('حساب الحلقة'))))->toBe(['9003']);
+});
+
+// PK-05-P3-09: the balances of the tree.
+
+/**
+ * The balance and side of each row, by code.
+ *
+ * @param  TestResponse<Response>  $response
+ * @return array<int|string, array{0: string, 1: ?string}> (a code of digits is an int key)
+ */
+function balances(TestResponse $response): array
+{
+    $rows = (array) $response->assertOk()->json('data');
+
+    return array_combine(array_column($rows, 'code'), array_map(fn (array $row) => [$row['balance'], $row['balance_side']], $rows));
+}
+
+it('a group\'s balance sums its subtree to the balances date', function () {
+    // Another company's booked lines never count.
+    Books::company('owner@other.test');
+    Books::posting()->post(Books::draft([Books::line('1101', '9000.00'), Books::line('3101', '0', '9000.00')]));
+
+    $owner = Books::company();
+    $post = fn (array $lines, string $date) => Books::posting()->post(Books::draft($lines, ['entry_date' => $date]));
+    $post([Books::line('1101', '500.00'), Books::line('3101', '0', '500.00')], '2026-03-10');
+    $post([Books::usd('1111', '100.00', '0', '3.70'), Books::line('1101', '0', '370.00')], '2026-03-20');
+    $post([Books::line('5201', '200.00'), Books::line('1101', '0', '200.00')], '2026-04-05');
+    // A reversed entry and its reversal both count, and cancel.
+    $wrong = $post([Books::line('5202', '50.00'), Books::line('1101', '0', '50.00')], '2026-04-10');
+    Books::posting()->reverse($wrong, '2026-04-12', 'عكس قيد خاطئ');
+    // A draft never counts.
+    Books::draft([Books::line('1101', '1000.00'), Books::line('3101', '0', '1000.00')], ['entry_date' => '2026-03-01']);
+
+    $top = '/api/v1/accounts?filter[parent_id]=null&include=balance&balance_date=';
+    expect(balances(call($owner, $top.'2026-03-31')))->toBe([
+        '1' => ['500.0000', 'debit'], '2' => ['0.0000', null], '3' => ['500.0000', 'credit'], '4' => ['0.0000', null], '5' => ['0.0000', null],
+    ])->and(balances(call($owner, $top.'2026-04-11')))->toBe([
+        '1' => ['250.0000', 'debit'], '2' => ['0.0000', null], '3' => ['500.0000', 'credit'], '4' => ['0.0000', null], '5' => ['250.0000', 'debit'],
+    ])->and(balances(call($owner, $top.'2026-04-30')))->toBe([
+        '1' => ['300.0000', 'debit'], '2' => ['0.0000', null], '3' => ['500.0000', 'credit'], '4' => ['0.0000', null], '5' => ['200.0000', 'debit'],
+    ]);
+
+    // The bank group 1110 takes 1111 two levels down; 1101 is a final account.
+    $current = balances(call($owner, '/api/v1/accounts?include=balance&balance_date=2026-03-31&filter[parent_id]='.Books::acc('11')->id));
+    expect($current['1101'])->toBe(['130.0000', 'debit'])->and($current['1110'])->toBe(['370.0000', 'debit'])
+        ->and($current['1102'])->toBe(['0.0000', null]);
+    // A search hit carries its balance too.
+    expect(balances(call($owner, '/api/v1/accounts?include=balance&balance_date=2026-04-30&search=الرواتب')))->toBe(['5201' => ['200.0000', 'debit']]);
+});
+
+it('a page of 100 accounts with balances takes at most 4 queries', function () {
+    Books::company();
+    $group = Account::factory()->group()->create(['parent_id' => Books::acc('52')->id, 'code' => '5290', 'name_ar' => 'مجموعة 5290',
+        'type' => 'expense', 'normal_balance' => 'debit', 'level' => 3]);
+    foreach (range(1, 120) as $i) {
+        Account::factory()->create(['parent_id' => $group->id, 'code' => '5290'.str_pad((string) $i, 3, '0', STR_PAD_LEFT),
+            'name_ar' => "مصروف تجريبي {$i}", 'type' => 'expense', 'normal_balance' => 'debit', 'level' => 4,
+            'currency_id' => $i % 2 === 0 ? Books::cur('USD')->id : null]);
+    }
+    Books::posting()->post(Books::draft([Books::line('5290001', '10.00'), Books::line('5290099', '0.50'), Books::line('1101', '0', '10.50')]));
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $page = app(AccountTree::class)->page(['filter' => ['parent_id' => (string) $group->id], 'per_page' => 100], '2026-12-31');
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    /** @var list<Account> $rows */
+    $rows = $page->items();
+    $byCode = collect($rows)->mapWithKeys(fn (Account $row) => [$row->code => $row->only(['balance', 'balance_side'])]);
+    expect($queries)->toBeLessThanOrEqual(4)
+        ->and($rows)->toHaveCount(100)
+        ->and($byCode->get('5290001'))->toBe(['balance' => '10.0000', 'balance_side' => 'debit'])
+        ->and($byCode->get('5290099'))->toBe(['balance' => '0.5000', 'balance_side' => 'debit'])
+        ->and($byCode->get('5290002'))->toBe(['balance' => '0.0000', 'balance_side' => null]);
+});
+
+it('data entry never gets a balance', function () {
+    $owner = Books::company();
+    Books::posting()->post(Books::draft([Books::line('1101', '500.00'), Books::line('3101', '0', '500.00')]));
+    $clerk = member($owner, 'data_entry');
+
+    $rows = (array) call($clerk, '/api/v1/accounts?filter[parent_id]=null&include=balance&balance_date=2026-12-31')->assertOk()->json('data');
+    expect($rows)->toHaveCount(5)
+        ->and(array_filter($rows, fn (array $row) => array_key_exists('balance', $row) || array_key_exists('balance_side', $row)))->toBe([]);
+    // Without include=balance no one gets one; the accountant and the viewer do with it.
+    expect(call($owner, '/api/v1/accounts?filter[parent_id]=null')->json('data.0'))->not->toHaveKey('balance');
+    foreach (['accountant', 'viewer'] as $role) {
+        expect(balances(call(member($owner, $role), '/api/v1/accounts?filter[parent_id]=null&include=balance&balance_date=2026-12-31'))['1'])
+            ->toBe(['500.0000', 'debit']);
+    }
+});
+
+it('a zero balance has no side and the date defaults to today', function () {
+    $owner = Books::company();
+    Books::posting()->post(Books::draft([Books::line('1101', '75.00'), Books::line('3101', '0', '75.00')], ['entry_date' => '2026-03-20']));
+
+    // 23:30 on 19/03 in UTC is already 20/03 in the company's time zone (Asia/Hebron, UTC+2).
+    travelTo(CarbonImmutable::parse('2026-03-19 23:30:00', 'UTC'));
+    expect(balances(call($owner, '/api/v1/accounts?filter[parent_id]=null&include=balance')))->toBe([
+        '1' => ['75.0000', 'debit'], '2' => ['0.0000', null], '3' => ['75.0000', 'credit'], '4' => ['0.0000', null], '5' => ['0.0000', null],
+    ])->and(balances(call($owner, '/api/v1/accounts?filter[parent_id]=null&include=balance&balance_date=2026-03-19'))['1'])->toBe(['0.0000', null]);
+
+    foreach (['balance_date=2026-02-30', 'balance_date=19/03/2026', 'include=balances'] as $query) {
+        call($owner, "/api/v1/accounts?include=balance&{$query}")->assertStatus(422)->assertJsonPath('code', 'validation_failed')
+            ->assertJsonValidationErrors([str_starts_with($query, 'include') ? 'include' : 'balance_date']);
+    }
 });

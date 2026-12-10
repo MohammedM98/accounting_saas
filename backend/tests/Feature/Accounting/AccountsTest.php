@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Books;
 
 use function Pest\Laravel\actingAs;
 
@@ -154,6 +155,42 @@ it('V-02 refuses a parent that is final, of another type, or a child', function 
 
     expect(acc($owner, '11')->parent_id)->toBe(acc($owner, '1')->id)
         ->and(inCo($owner, fn () => Account::query()->count()))->toBe(52);
+});
+
+it('V-03 keeps type, group flag and currency of an account with postings', function () {
+    $owner = Books::company();
+    // A booked line on 5201 (ILS) and on 1111 (limited to USD); 5202 has a draft line only.
+    Books::posting()->post(Books::draft([Books::line('5201', '100.00'), Books::usd('1111', '10.00', '0', '3.70'), Books::line('1101', '0', '137.00')]));
+    Books::draft([Books::line('5202', '50.00'), Books::line('1101', '0', '50.00')]);
+    $body = fn (Account $a, array $with = []) => $with + ['parent_id' => $a->parent_id, 'code' => $a->code, 'name_ar' => $a->name_ar,
+        'name_en' => $a->name_en, 'type' => $a->type->value, 'normal_balance' => $a->normal_balance->value, 'is_group' => $a->is_group,
+        'currency_id' => $a->currency_id];
+    [$salaries, $bank] = [Books::acc('5201'), Books::acc('1111')];
+    $audit = auditRows($owner);
+
+    foreach ([['normal_balance' => 'credit'], ['is_group' => true], ['type' => 'asset', 'parent_id' => Books::acc('11')->id]] as $change) {
+        send($owner, 'PUT', "/api/v1/accounts/{$salaries->id}", $body($salaries, $change))->assertStatus(409)
+            ->assertJsonPath('code', 'account_has_postings');
+    }
+    foreach ([null, Books::cur('JOD')->id] as $currency) {
+        send($owner, 'PUT', "/api/v1/accounts/{$bank->id}", $body($bank, ['currency_id' => $currency]))->assertStatus(409)
+            ->assertJsonPath('code', 'account_has_postings');
+    }
+    expect(auditRows($owner))->toBe($audit)
+        ->and(Books::acc('5201')->only(['type', 'normal_balance', 'is_group', 'currency_id', 'parent_id']))
+        ->toBe($salaries->only(['type', 'normal_balance', 'is_group', 'currency_id', 'parent_id']));
+
+    // Its name still changes, and the answer says it has postings; a draft line alone books nothing.
+    send($owner, 'PUT', "/api/v1/accounts/{$salaries->id}", $body($salaries, ['name_ar' => 'رواتب الموظفين']))->assertOk()
+        ->assertJsonPath('data.name_ar', 'رواتب الموظفين')->assertJsonPath('data.has_postings', true);
+    $rent = Books::acc('5202');
+    send($owner, 'PUT', "/api/v1/accounts/{$rent->id}", $body($rent, ['normal_balance' => 'credit']))->assertOk()
+        ->assertJsonPath('data.normal_balance', 'credit')->assertJsonPath('data.has_postings', false);
+    send($owner, 'GET', "/api/v1/accounts/{$salaries->id}")->assertOk()->assertJsonPath('data.has_postings', true);
+
+    // Only an asset or liability account is limited to one currency.
+    refusedWith(send($owner, 'POST', '/api/v1/accounts', form(['code' => '4203', 'type' => 'revenue', 'normal_balance' => 'credit',
+        'parent_id' => Books::acc('42')->id, 'currency_id' => Books::cur('USD')->id])), 'account_currency_not_allowed', ['currency_id']);
 });
 
 it('a tree deeper than level 255 is refused with invalid_parent, not a 500', function () {

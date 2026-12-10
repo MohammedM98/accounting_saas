@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Books;
 
 use function Pest\Laravel\actingAs;
 
@@ -187,8 +188,26 @@ it('V-09 refuses to switch off the base currency', function () {
 });
 
 it('V-09 keeps the base currency after the first posting', function () {
-    // Changes the base to USD before any entry (accepted), posts an entry, changes it back (refused), switches ILS off (refused).
-})->todo('PK-05');
+    // Changes the base to USD before any entry (accepted), posts an entry, changes it back (refused), switches the base off (refused).
+    $owner = Books::company();
+    send($owner, 'PUT', '/api/v1/settings', ['company' => ['base_currency_code' => 'USD']])->assertOk()
+        ->assertJsonPath('data.company.base_currency_code', 'USD')->assertJsonPath('data.base_currency_locked', false);
+
+    $usd = ['currency_id' => Books::cur('USD')->id];
+    Books::posting()->post(Books::draft([Books::line('1101', '100.00', '0', $usd), Books::line('3101', '0', '100.00', $usd)]));
+    $audit = inCo($owner, fn () => AuditLog::query()->count());
+
+    send($owner, 'PUT', '/api/v1/settings', ['company' => ['base_currency_code' => 'ILS']])->assertStatus(409)
+        ->assertJsonPath('code', 'base_currency_locked');
+    send($owner, 'POST', '/api/v1/currencies/'.Books::cur('USD')->id.'/deactivate')->assertStatus(409)
+        ->assertJsonPath('code', 'base_currency_locked');
+
+    expect(DB::table('tenants')->where('id', $owner->tenant_id)->value('base_currency_code'))->toBe('USD')
+        ->and(Currency::query()->where('is_base', true)->pluck('code')->all())->toBe(['USD'])
+        ->and(Books::cur('USD')->is_active)->toBeTrue()
+        ->and(inCo($owner, fn () => AuditLog::query()->count()))->toBe($audit);
+    send($owner, 'GET', '/api/v1/settings')->assertOk()->assertJsonPath('data.base_currency_locked', true);
+});
 
 it('lists the latest rate of each currency', function () {
     $owner = company();
