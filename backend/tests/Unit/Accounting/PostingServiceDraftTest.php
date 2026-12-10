@@ -25,6 +25,7 @@ use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
+use PHPUnit\Framework\AssertionFailedError;
 
 /*
 | PostingService::saveDraft and deleteDraft (docs/packages/PK-05.md section 1, PK-05-P3-02) and the line
@@ -74,13 +75,21 @@ function owner(): User
     return Auth::user();
 }
 
-/** @return array<string, mixed> */
+/**
+ * @param  array<string, mixed>  $with
+ * @return array<string, mixed>
+ */
 function head(array $with = []): array
 {
     return [...['entry_date' => '2026-03-10', 'branch_id' => Branch::query()->value('id'), 'description' => 'قيد يدوي', 'reference' => null], ...$with];
 }
 
-/** @return array<string, mixed> one line, ILS unless said */
+/**
+ * One line, ILS unless said.
+ *
+ * @param  array<string, mixed>  $with
+ * @return array<string, mixed>
+ */
 function line(string $account, ?string $debit, ?string $credit = '0', array $with = []): array
 {
     return [...['account_id' => acc($account)->id, 'cost_center_id' => null, 'description' => null, 'currency_id' => cur('ILS')->id,
@@ -109,7 +118,7 @@ function refused(callable $fn, string $code, ?string $field = null, int $status 
 
         return;
     }
-    test()->fail("Expected ApiException {$code}.");
+    throw new AssertionFailedError("Expected ApiException {$code}.");
 }
 
 /** A saved draft marked posted behind the service's back, as a post in another request would. */
@@ -146,11 +155,12 @@ it('saves line_no in array order and base amounts 0', function () {
         line('1101', '5.00', '', ['exchange_rate' => '2']), // a base-currency line's rate becomes 1
     ]);
 
-    $lines = $draft->lines()->get();
-    expect($lines->pluck('line_no')->all())->toBe([1, 2, 3])
-        ->and($lines->pluck('account_id')->all())->toBe([acc('3101')->id, acc('1111')->id, acc('1101')->id])
-        ->and($lines->pluck('base_debit')->unique()->all())->toBe(['0.0000'])
-        ->and($lines->pluck('base_credit')->unique()->all())->toBe(['0.0000'])
+    $all = $draft->lines()->get();
+    $lines = $all->all();
+    expect($all->pluck('line_no')->all())->toBe([1, 2, 3])
+        ->and($all->pluck('account_id')->all())->toBe([acc('3101')->id, acc('1111')->id, acc('1101')->id])
+        ->and($all->pluck('base_debit')->unique()->all())->toBe(['0.0000'])
+        ->and($all->pluck('base_credit')->unique()->all())->toBe(['0.0000'])
         ->and($lines[1]->exchange_rate)->toBe('3.70000000')
         ->and($lines[1]->cost_center_id)->toBe(center('11')->id)
         ->and($lines[2]->exchange_rate)->toBe('1.00000000')
@@ -164,7 +174,7 @@ it('replaces every line on save', function () {
 
     $saved = service()->saveDraft(head(['description' => 'قيد معدَّل', 'entry_date' => '2026-04-02']), [line('5206', '7.50')], $draft);
 
-    $lines = $saved->lines()->get();
+    $lines = $saved->lines()->get()->all();
     expect($saved->id)->toBe($draft->id)
         ->and($saved->refresh()->description)->toBe('قيد معدَّل')
         ->and($saved->entry_date->toDateString())->toBe('2026-04-02')
