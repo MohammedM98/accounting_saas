@@ -28,7 +28,7 @@ trait Audited
             $keys = array_values(array_filter(array_keys($model->auditValues(array_keys($model->getChanges()), null)),
                 fn (string $key): bool => self::normalised($model->getOriginal($key)) !== self::normalised($model->getAttribute($key))));
             if ($keys !== []) {
-                app(AuditLogger::class)->log('updated', $model, $model->auditValues($keys, true), $model->auditValues($keys, false));
+                app(AuditLogger::class)->log($model->auditUpdateEvent(), $model, $model->auditValues($keys, true), $model->auditValues($keys, false));
             }
         });
 
@@ -36,6 +36,12 @@ trait Audited
             /** @var Model&self $model */
             app(AuditLogger::class)->log('deleted', $model, $model->auditValues(array_keys($model->getOriginal()), true), null);
         });
+    }
+
+    /** The event of a saved change; a model may name it, as a journal entry's post is 'posted' (PK-05 section 1, Events). */
+    public function auditUpdateEvent(): string
+    {
+        return 'updated';
     }
 
     /**

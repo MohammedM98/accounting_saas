@@ -19,7 +19,7 @@ final class EntryCalculator
     public const ROUNDING_LIMIT = '0.05';
 
     /**
-     * @param  list<array{currency_id: int|string, exchange_rate?: string|null, debit?: string|null, credit?: string|null}>  $lines
+     * @param  list<array<string, mixed>>  $lines  currency_id, exchange_rate, debit, credit, each as sent (see the class)
      */
     public function calculate(array $lines, Currency $base, int $roundingAccountId): EntryTotals
     {
