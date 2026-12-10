@@ -166,7 +166,7 @@ it('the base currency is locked after the first entry', function () {
     Books::posting()->reverse($entry, '2026-03-11', 'عكس');
     $before = lastLogId();
     $toUsd()->assertStatus(409)->assertJsonPath('code', 'base_currency_locked')
-        ->assertJsonPath('message', 'لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد');
+        ->assertJsonPath('message', 'لا يمكن تغيير عملة الأساس بعد تسجيل أول قيد');
     expect($get())->toBeTrue()
         ->and(DB::table('tenants')->where('id', $owner->tenant_id)->value('base_currency_code'))->toBe('ILS')
         ->and(DB::table('currencies')->where('tenant_id', $owner->tenant_id)->where('is_base', true)->pluck('code')->all())->toBe(['ILS'])

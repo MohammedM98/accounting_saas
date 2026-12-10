@@ -2,14 +2,27 @@
 
 namespace App\Support;
 
+use App\Modules\Accounting\Models\JournalEntry;
+use App\Support\Exceptions\ApiException;
+
 /**
- * V-09: the base currency is fixed once the company has a booked entry. PK-05 answers it from the
- * journal; until then nothing can be booked, so it is always open.
+ * V-09: the base currency is fixed once the company has a booked entry, and while it has a draft
+ * entry, whose base-currency lines would post at rate 1 under a new base (owner point 21 of
+ * docs/ar/packages-PK-05.md). Read under the company row that SettingsService locks FOR UPDATE and
+ * that posting and saving a draft lock FOR SHARE, so no entry arrives between the check and the change.
  */
 final class BaseCurrencyLock
 {
+    /** Whether the company has any journal entry: a draft, a posted or a reversed one. */
     public function locked(): bool
     {
-        return false;
+        return JournalEntry::query()->exists();
+    }
+
+    public function assertOpen(): void
+    {
+        if ($this->locked()) {
+            throw new ApiException('base_currency_locked', 409);
+        }
     }
 }

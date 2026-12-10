@@ -55,6 +55,7 @@ final class PostingService
     public function saveDraft(array $head, array $lines, ?JournalEntry $draft = null): JournalEntry
     {
         return $this->write(function () use ($head, $lines, $draft): JournalEntry {
+            $this->lockCompany(); // a draft waits for a change of the base currency (V-09), whose lines it reads
             $entry = $draft === null ? new JournalEntry : self::lockDraft($draft);
             self::yearAndPeriod($head['entry_date'] ?? null, lockPeriod: false);
             $this->lineRules->check($head, $lines, JournalEntryType::Manual);
@@ -383,7 +384,7 @@ final class PostingService
         ])->save();
     }
 
-    /** Decision 94 (1): a post waits for a settings save, which may change the base currency (V-09), and the other way round. */
+    /** Decision 94 (1): a post or a draft save waits for a settings save, which may change the base currency (V-09), and the other way round. */
     private function lockCompany(): void
     {
         Tenant::query()->sharedLock()->findOrFail($this->context->id(), ['id']);

@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\travelTo;
 
 /*
 | Reading the chart of accounts (docs/packages/PK-04.md section 1, PK-04-P3-02): GET /api/v1/accounts
@@ -168,7 +169,7 @@ it('reads one account with its parent and the list fields', function () {
         'id' => $bank->id, 'parent_id' => account($owner, '1110')->id, 'code' => '1111', 'name_ar' => 'بنك فلسطين',
         'name_en' => 'Bank of Palestine', 'type' => 'asset', 'normal_balance' => 'debit', 'is_group' => false, 'level' => 4,
         'currency' => ['id' => $usd->id, 'code' => 'USD'], 'system_key' => null, 'is_active' => true, 'is_control' => false,
-        'children_count' => 0, 'path' => null,
+        'children_count' => 0, 'path' => null, 'has_postings' => false,
         'parent' => ['id' => account($owner, '1110')->id, 'code' => '1110', 'name_ar' => 'البنوك'],
     ]]);
     $top = call($owner, '/api/v1/accounts/'.account($owner, '1')->id)->assertOk();
@@ -258,7 +259,7 @@ it('a search still answers when bad data puts a loop in the tree', function () {
  * The balance and side of each row, by code.
  *
  * @param  TestResponse<Response>  $response
- * @return array<string, array{0: string, 1: ?string}>
+ * @return array<int|string, array{0: string, 1: ?string}> (a code of digits is an int key)
  */
 function balances(TestResponse $response): array
 {
@@ -319,12 +320,12 @@ it('a page of 100 accounts with balances takes at most 4 queries', function () {
 
     /** @var list<Account> $rows */
     $rows = $page->items();
-    $byCode = collect($rows)->keyBy('code');
+    $byCode = collect($rows)->mapWithKeys(fn (Account $row) => [$row->code => $row->only(['balance', 'balance_side'])]);
     expect($queries)->toBeLessThanOrEqual(4)
         ->and($rows)->toHaveCount(100)
-        ->and($byCode['5290001']->only(['balance', 'balance_side']))->toBe(['balance' => '10.0000', 'balance_side' => 'debit'])
-        ->and($byCode['5290099']->only(['balance', 'balance_side']))->toBe(['balance' => '0.5000', 'balance_side' => 'debit'])
-        ->and($byCode['5290002']->only(['balance', 'balance_side']))->toBe(['balance' => '0.0000', 'balance_side' => null]);
+        ->and($byCode->get('5290001'))->toBe(['balance' => '10.0000', 'balance_side' => 'debit'])
+        ->and($byCode->get('5290099'))->toBe(['balance' => '0.5000', 'balance_side' => 'debit'])
+        ->and($byCode->get('5290002'))->toBe(['balance' => '0.0000', 'balance_side' => null]);
 });
 
 it('data entry never gets a balance', function () {
@@ -348,7 +349,7 @@ it('a zero balance has no side and the date defaults to today', function () {
     Books::posting()->post(Books::draft([Books::line('1101', '75.00'), Books::line('3101', '0', '75.00')], ['entry_date' => '2026-03-20']));
 
     // 23:30 on 19/03 in UTC is already 20/03 in the company's time zone (Asia/Hebron, UTC+2).
-    $this->travelTo(CarbonImmutable::parse('2026-03-19 23:30:00', 'UTC'));
+    travelTo(CarbonImmutable::parse('2026-03-19 23:30:00', 'UTC'));
     expect(balances(call($owner, '/api/v1/accounts?filter[parent_id]=null&include=balance')))->toBe([
         '1' => ['75.0000', 'debit'], '2' => ['0.0000', null], '3' => ['75.0000', 'credit'], '4' => ['0.0000', null], '5' => ['0.0000', null],
     ])->and(balances(call($owner, '/api/v1/accounts?filter[parent_id]=null&include=balance&balance_date=2026-03-19'))['1'])->toBe(['0.0000', null]);

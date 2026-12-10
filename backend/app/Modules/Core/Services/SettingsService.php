@@ -62,9 +62,7 @@ final class SettingsService
             $company = $data['company'] ?? [];
             $base = $company['base_currency_code'] ?? $tenant->base_currency_code;
             if ($base !== $tenant->base_currency_code) {
-                if ($this->lock->locked()) {
-                    throw new ApiException('base_currency_locked', 409);
-                }
+                $this->lock->assertOpen();
                 $this->moveBaseCurrency((string) $base);
             }
             $tenant->update($company);

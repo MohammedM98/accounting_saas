@@ -4,6 +4,7 @@ namespace App\Modules\Accounting\Http\Requests;
 
 use App\Modules\Accounting\Enums\AccountType;
 use App\Modules\Accounting\Models\Account;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,7 +12,7 @@ use Illuminate\Validation\Rule;
  * The list parameters of S2-01 and the account pickers (docs/packages/PK-04.md section 1, conventions
  * C4): 100 a page by default; filter[parent_id] an id or null (the top level); filter[type] one type
  * or a comma list (screens S3, point 19); is_group and is_active 0 or 1; postable and the two
- * exclusions 1 only.
+ * exclusions 1 only; include=balance with balance_date (Y-m-d) for the balances of PK-05.
  */
 final class ListAccountsRequest extends FormRequest
 {
@@ -41,7 +42,23 @@ final class ListAccountsRequest extends FormRequest
             'filter.postable' => $only,
             'filter.exclude_reserved' => $only,
             'filter.exclude_control' => $only,
+            'include' => [Rule::in(['balance'])],
+            'balance_date' => ['date_format:Y-m-d'],
         ];
+    }
+
+    /**
+     * The date of the balances (PK-05): with include=balance and accounts.view only, balance_date or
+     * today in the company's time zone; null otherwise, so the list has no balance and no error.
+     */
+    public function balanceDate(): ?string
+    {
+        $user = $this->user();
+        if ($user === null || $this->validated('include') !== 'balance' || ! $user->can('viewBalances', Account::class)) {
+            return null;
+        }
+
+        return $this->validated('balance_date') ?? CarbonImmutable::now((string) $user->tenant?->timezone)->format('Y-m-d');
     }
 
     /** The company's base currency, the list's meta.currency_code. */
