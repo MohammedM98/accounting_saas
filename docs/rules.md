@@ -862,16 +862,23 @@ HAVING COUNT(je.id) <> 1 OR NOT (MAX(je.id) <=> i.journal_entry_id)
 9. **Numbers of each document type and fiscal year run 1 … n with no gap**: the count and the highest number both equal `next_number − 1`, and the unique keys rule out repeats.
 
 ```sql
+-- A number's head is all before its last '-' (JV-2026, or JV-2025/2026), matched to prefix-series
+-- exactly, so a series is never counted in another whose name starts with it (2026 and 2026-B)
+-- and a series named with % or _ means itself; the numbers are counted per head first.
 SELECT ds.tenant_id, ds.document_type, ds.series
 FROM document_sequences ds
 LEFT JOIN (
-  SELECT tenant_id, number FROM journal_entries WHERE number IS NOT NULL
-  UNION ALL SELECT tenant_id, number FROM invoices WHERE number IS NOT NULL
-  UNION ALL SELECT tenant_id, number FROM vouchers WHERE number IS NOT NULL
-) n ON n.tenant_id = ds.tenant_id AND n.number LIKE CONCAT(ds.prefix, '-', ds.series, '-%')
-GROUP BY ds.tenant_id, ds.document_type, ds.series, ds.next_number
-HAVING COUNT(n.number) <> ds.next_number - 1
-    OR COALESCE(MAX(CAST(SUBSTRING_INDEX(n.number, '-', -1) AS UNSIGNED)), 0) <> ds.next_number - 1;
+  SELECT tenant_id, LEFT(number, CHAR_LENGTH(number) - CHAR_LENGTH(SUBSTRING_INDEX(number, '-', -1)) - 1) AS head,
+         COUNT(*) AS taken, MAX(CAST(SUBSTRING_INDEX(number, '-', -1) AS UNSIGNED)) AS highest
+  FROM (
+    SELECT tenant_id, number FROM journal_entries WHERE number IS NOT NULL
+    UNION ALL SELECT tenant_id, number FROM invoices WHERE number IS NOT NULL
+    UNION ALL SELECT tenant_id, number FROM vouchers WHERE number IS NOT NULL
+  ) numbers
+  GROUP BY tenant_id, head
+) n ON n.tenant_id = ds.tenant_id AND n.head = CONCAT(ds.prefix, '-', ds.series)
+WHERE COALESCE(n.taken, 0) <> ds.next_number - 1
+   OR COALESCE(n.highest, 0) <> ds.next_number - 1;
 ```
 
 10. **No booked line is on a group account, outside its period's dates, or in a locked period after the lock time** (the closing entry excepted, R-03).
