@@ -57,6 +57,21 @@ return [
         'no_lines' => 'لا سطور في هذه المسودة',
         'signatures' => ['أعدّه', 'رحّله', 'اعتمده'],
     ],
+    // S2-09's file and print: the columns, the opening and closing rows, the sides, the bar's choices in words.
+    'general_ledger' => [
+        'title' => 'دفتر الأستاذ',
+        'headers' => ['التاريخ', 'رقم القيد', 'البيان', 'العميل / المورد', 'مركز التكلفة', 'مدين (عملة الأساس)', 'دائن (عملة الأساس)', 'الرصيد', 'جهة الرصيد'],
+        'opening' => 'رصيد افتتاحي',
+        'closing' => 'رصيد ختامي',
+        'sides' => ['debit' => 'مدين', 'credit' => 'دائن'],
+        'choices' => 'من :from إلى :to، الفرع: :branch، العملة: :currency',
+        'cost_center' => 'مركز التكلفة: :name',
+        'all_branches' => 'كل الفروع',
+        'account' => 'الحساب',
+        'strip' => ['opening' => 'الرصيد الافتتاحي', 'debit' => 'حركة المدين', 'credit' => 'حركة الدائن', 'closing' => 'الرصيد الختامي'],
+        'no_lines' => 'لا حركات في هذه الفترة',
+        'too_many' => 'لا يمكن تصدير أكثر من :max سطر في ملف واحد: ضيّق الفترة.',
+    ],
     'platform_companies' => [
         'title' => 'الشركات',
         // S5-05's columns: the company, its owner and its subscription only, nothing of its books (S5 section 1.2).

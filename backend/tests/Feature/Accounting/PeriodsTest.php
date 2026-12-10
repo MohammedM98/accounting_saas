@@ -251,7 +251,9 @@ it('lets the owner and the accountant lock, and refuses data entry and the viewe
 
     foreach (['data_entry', 'viewer'] as $role) {
         $user = staff($owner, $role);
-        send($user, 'GET', '/api/v1/periods?filter[fiscal_year_id]='.$year)->assertForbidden()->assertJsonPath('code', 'forbidden');
+        // The viewer reads the periods for the reports' «هذه الفترة» (reports.view, PK-05-P3-10), never locks them.
+        $list = send($user, 'GET', '/api/v1/periods?filter[fiscal_year_id]='.$year);
+        $role === 'viewer' ? $list->assertOk()->assertJsonCount(12, 'data') : $list->assertForbidden()->assertJsonPath('code', 'forbidden');
         lock($user, 1)->assertForbidden()->assertJsonPath('code', 'forbidden');
         unlock($user, 1)->assertForbidden()->assertJsonPath('code', 'forbidden');
     }

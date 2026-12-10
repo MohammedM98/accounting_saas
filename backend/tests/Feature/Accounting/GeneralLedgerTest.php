@@ -59,7 +59,12 @@ function booked(string $date, array $lines, array $head = []): JournalEntry
     return Books::posting()->post(Books::draft($lines, ['entry_date' => $date, ...$head]));
 }
 
-/** 1101 debit $amount against 3101, on $date. */
+/**
+ * 1101 debit $amount against 3101, on $date.
+ *
+ * @param  array<string, mixed>  $head
+ * @param  array<string, mixed>  $line
+ */
 function deposit(string $date, string $amount, array $head = [], array $line = []): JournalEntry
 {
     return booked($date, [Books::line('1101', $amount, '0', $line), Books::line('3101', '0', $amount)], $head);
@@ -231,9 +236,10 @@ it('a group account takes its final descendants', function () {
 
 it('filters by branch and cost center', function () {
     $owner = Books::company();
+    $main = Branch::query()->sole()->id; // named on each entry: Books::head's default reads any branch once there are two
     $nablus = Branch::create(['code' => 'B2', 'name' => 'فرع نابلس']);
     $center = CostCenter::query()->where('code', '11')->sole();
-    $ramallah = deposit('2026-03-05', '100.00', [], ['cost_center_id' => $center->id]);
+    $ramallah = deposit('2026-03-05', '100.00', ['branch_id' => $main], ['cost_center_id' => $center->id]);
     $inNablus = deposit('2026-03-06', '40.00', ['branch_id' => $nablus->id]);
 
     $byBranch = ledger($owner, ['branch_id' => $nablus->id])->assertOk();
@@ -267,9 +273,10 @@ it('250 lines: page 3 opens at the balance after line 200', function () {
 
 it('the opening balance follows the branch and cost-center filters', function () {
     $owner = Books::company();
+    $main = Branch::query()->sole()->id;
     $nablus = Branch::create(['code' => 'B2', 'name' => 'فرع نابلس']);
     $center = CostCenter::query()->where('code', '11')->sole();
-    deposit('2026-02-05', '300.00', [], ['cost_center_id' => $center->id]);
+    deposit('2026-02-05', '300.00', ['branch_id' => $main], ['cost_center_id' => $center->id]);
     deposit('2026-02-06', '40.00', ['branch_id' => $nablus->id]);
     deposit('2026-03-05', '1.00', ['branch_id' => $nablus->id]);
 
@@ -311,10 +318,12 @@ it('a page takes at most 4 queries', function () {
     twoHundredFifty();
     booked('2026-02-05', [Books::usd('1111', '1.00', '0', '3.70'), Books::line('3101', '0', '3.70')]);
 
+    $filters = ['account_id' => Books::acc('11')->id, 'date_from' => '2026-03-01', 'date_to' => '2026-03-31',
+        'branch_id' => Branch::query()->sole()->id, 'cost_center_id' => null, 'page' => 2, 'per_page' => 100];
+
     DB::flushQueryLog();
     DB::enableQueryLog();
-    $page = app(GeneralLedgerQuery::class)->run(['account_id' => Books::acc('11')->id, 'date_from' => '2026-03-01', 'date_to' => '2026-03-31',
-        'branch_id' => Branch::query()->value('id'), 'cost_center_id' => null, 'page' => 2, 'per_page' => 100]);
+    $page = app(GeneralLedgerQuery::class)->run($filters);
     $queries = count(DB::getQueryLog());
     DB::disableQueryLog();
 
