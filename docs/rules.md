@@ -257,7 +257,7 @@ Package: PK-06 (it adds `journal_lines.partner_id`)
 
 ### V-16 Reversing an entry
 
-Statement: A booked entry is reversed at most once, by a reversing entry dated in an open period on or after the original's date (an `opening` entry on its own date only, so the months between never hold two opening balances, decision 105); an entry made by a document (an invoice, a voucher, a cheque event or a year close) is reversed only through its document, never from the journal screen.
+Statement: A booked entry is reversed at most once, by a reversing entry dated in an open period on or after the original's date (an `opening` entry on its own date only, so the months between never hold two opening balances, decision 107); an entry made by a document (an invoice, a voucher, a cheque event or a year close) is reversed only through its document, never from the journal screen.
 Enforced in: PostingService (`reverse()` refuses `status = 'reversed'`, a source document, a date before the original, and for an `opening` entry any date but its own, 422 `validation_failed` on `entry_date` (added by PK-11); R-03 for the period); database constraint (unique `(tenant_id, reversal_of_id)`); Policy (`journal.reverse`).
 Error: 409 `already_reversed`; 409 `reverse_through_document`; 409 `period_locked` (R-03).
 Test: `JournalEntriesTest.php` › `V-16 reverses once and never a document's entry`: reverses a manual entry twice (second refused), reverses an invoice's entry from `/journal-entries/{id}/reverse` (refused), dates a reversal in a locked period (refused); reverses two at once in parallel and checks only one reversal exists.
@@ -353,10 +353,10 @@ Package: PK-08
 
 ### V-28 What an allocation may settle
 
-Statement: An allocation is not above the invoice's open balance, and the invoice is approved or partly paid, of the voucher's partner and currency, and of the matching kind: a receipt settles sales invoices, a payment settles purchase invoices.
+Statement: An allocation is not above the invoice's open balance, and the invoice is approved or partly paid, of the voucher's partner and currency, of the matching kind (a receipt settles sales invoices, a payment settles purchase invoices), and dated on or before the voucher; the invoice may be of any branch (decision 105).
 Enforced in: Form Request; the voucher service (reads the invoice with `SELECT … FOR UPDATE` at posting and checks the open balance again, so two vouchers cannot settle the same money).
 Error: 422 `allocation_exceeds_balance`, field allocations.n.amount; 422 `allocation_invoice_invalid`, field allocations.n.invoice_id.
-Test: `VouchersTest.php` › `V-28 settles only the open balance of a matching invoice`: allocates 1,200 to an invoice of 1,160; a receipt against a purchase invoice; another partner's invoice; a JOD invoice from a USD voucher; two vouchers of 1,000 against an invoice of 1,160 posted in parallel (one refused).
+Test: `VouchersTest.php` › `V-28 settles only the open balance of a matching invoice`: allocates 1,200 to an invoice of 1,160; a receipt against a purchase invoice; another partner's invoice; a JOD invoice from a USD voucher; an invoice dated after the voucher; two vouchers of 1,000 against an invoice of 1,160 posted in parallel (one refused).
 Package: PK-08
 
 ### V-29 Cash account currency and cash boxes
@@ -369,16 +369,16 @@ Package: PK-08 (the cash-box check in PostingService is added in PK-06 with `cas
 
 ### V-30 Cheques
 
-Statement: Every cheque has a number, a bank name, a due date and an amount above zero; a voucher paid by cheque names a partner, and its cheques add up to its amount; an outgoing cheque names the bank account it is drawn on.
-Enforced in: Form Request; database constraint (`amount > 0`, `direction = 'incoming' OR cash_account_id IS NOT NULL`, `cheque_number`, `bank_name`, `due_date` not null); the voucher service (sums the cheques at posting).
-Error: 422 `cheques_total_mismatch`, field cheques; missing fields give 422 `validation_failed`.
-Test: `backend/tests/Feature/Trade/ChequesTest.php` › `V-30 needs complete cheques that add up`: a cheque without a number; two cheques of 400 on a voucher of 1,000; a cheque voucher with a counter account and no partner.
+Statement: Every cheque has a number, a bank name, a due date not before its voucher's date and an amount above zero; a voucher paid by cheque names a partner, and its cheques add up to its amount; an outgoing cheque names the bank account it is drawn on, and its number is used once on that bank while the cheque is not returned (decision 105).
+Enforced in: Form Request; database constraint (`amount > 0`, `direction = 'incoming' OR cash_account_id IS NOT NULL`, `cheque_number`, `bank_name`, `due_date` not null, unique `(tenant_id, issued_bank_id, cheque_number)`); the voucher service (sums the cheques and checks the due dates and the outgoing numbers at posting).
+Error: 422 `cheques_total_mismatch`, field cheques; missing fields, a due date before the voucher's and an outgoing number already used on its bank by a cheque not returned give 422 `validation_failed`, field cheques.n.field.
+Test: `backend/tests/Feature/Trade/ChequesTest.php` › `V-30 needs complete cheques that add up`: a cheque without a number; two cheques of 400 on a voucher of 1,000; a cheque voucher with a counter account and no partner; a cheque due before its voucher; an outgoing number twice on one bank.
 Package: PK-08
 
 ### V-31 Cheques move along their path
 
-Statement: An incoming cheque moves only `in_hand → deposited → collected` or `deposited → bounced`; an outgoing cheque only `issued → cleared` or `issued → returned`; `collected`, `bounced`, `cleared` and `returned` are final; each event is dated on or after the one before it; a voucher paid by cheque is never reversed, because its cheques undo it.
-Enforced in: the cheque service (a transition table in the cheque-status enum; reads the cheque with `SELECT … FOR UPDATE`); Form Request (the date, and a bank account for `deposited` and `cleared`); the voucher service (refuses reversing a cheque voucher).
+Statement: An incoming cheque moves only `in_hand → deposited → collected` or `deposited → bounced`; an outgoing cheque only `issued → cleared` or `issued → returned`; `collected`, `bounced`, `cleared` and `returned` are final; each event is dated on or after the one before it (a deposit may come before the due date); a collection uses the bank of the deposit and a clearing the bank the cheque is drawn on; a voucher paid by cheque is never reversed, because its cheques undo it.
+Enforced in: the cheque service (a transition table in the cheque-status enum; reads the cheque with `SELECT … FOR UPDATE`); Form Request (the date, and a bank account for `deposited` only); the voucher service (refuses reversing a cheque voucher).
 Error: 409 `cheque_transition_invalid`; 422 `cheque_event_date_invalid`, field event_date; 409 `voucher_has_cheques`.
 Test: `ChequesTest.php` › `V-31 follows the allowed path in date order`: collects a cheque in hand; bounces a collected cheque; deposits a cheque twice in parallel (one refused); dates a collection before its deposit; reverses a cheque voucher.
 Package: PK-08
@@ -401,7 +401,7 @@ Package: PK-10
 
 ### V-34 Imported opening balances
 
-Statement: An opening-balance file is posted whole or not at all: every row names an existing, final, active account of the company (never a cheque account), control-account rows name a partner (V-15), the debits equal the credits, and the fiscal year is the company's first booked year: no booked entry is dated before its start, and no year of the company has an opening entry that is still live (an opening entry that was reversed does not count; decision 105).
+Statement: An opening-balance file is posted whole or not at all: every row names an existing, final, active account of the company (never a cheque account), control-account rows name a partner (V-15), the debits equal the credits, and the fiscal year is the company's first booked year: no booked entry is dated before its start, and no year of the company has an opening entry that is still live (an opening entry that was reversed does not count; decision 107).
 Enforced in: the import service (validates every row first, collects every error by row number, then posts one `opening` entry through PostingService in one transaction); Policy (`data.import`).
 Error: 422 `import_invalid`, with errors keyed by row number.
 Test: `backend/tests/Feature/Platform/ImportTest.php` › `V-34 refuses the whole file when one row is wrong`: a file of 50 rows with one unknown account code, one with a group account, one that does not balance by 0.01, one with a row on `notes_receivable`; each leaves no entry and no row written; a correct file posts one entry; a second file is refused until that entry is reversed, and then accepted.
@@ -487,7 +487,7 @@ Check: The response is an API Resource whose `toArray()` lists its fields by han
 
 ### SB-09 Uploads
 
-Statement: An upload is a PDF, JPEG or PNG detected from its content, at most 5 MB, at most 10 files per document; it is stored on the private disk under the company's folder with a random name, and served only through an endpoint that authorizes the document it belongs to. The opening-balance file of V-34 is an `.xlsx` detected from its content, at most 2 MB, read without external entities and never stored (decision 105).
+Statement: An upload is a PDF, JPEG or PNG detected from its content, at most 5 MB, at most 10 files per document; it is stored on the private disk under the company's folder with a random name, and served only through an endpoint that authorizes the document it belongs to. The opening-balance file of V-34 is an `.xlsx` detected from its content, at most 2 MB, read without external entities and never stored (decision 107).
 Enforced in: Form Request (`mimetypes`, `max:5120`, count; the import file through `FileCheck` with the `.xlsx` type and 2 MB); the attachment service (random path under `tenant_id`); Policy (the document's `view` ability); configuration (the private disk has no public URL).
 Error: 422 `file_invalid`, field file.
 Test: `backend/tests/Feature/Security/UploadTest.php` › `SB-09 refuses wrong files and serves only to the company`: a PHP file renamed `.pdf`; a 6 MB PDF; an 11th file; downloads company A's file as company B (404) and by its storage path (no route).
