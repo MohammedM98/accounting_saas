@@ -1,6 +1,8 @@
 <?php
 
+use App\Modules\Platform\Http\Controllers\PlatformDashboardController;
 use App\Modules\Platform\Http\Controllers\SubscriptionController;
+use App\Modules\Platform\Http\Middleware\EnsurePlatformOwner;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -10,3 +12,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('subscription', [SubscriptionController::class, 'show']);
 Route::post('subscription/renewal-request', [SubscriptionController::class, 'renewalRequest'])->middleware('throttle:renewal');
+
+// The platform owner's routes (S5-04 to S5-07): no company context, the platform owner only (SB-01).
+Route::prefix('platform')->middleware(EnsurePlatformOwner::class)->group(function () {
+    Route::get('dashboard', [PlatformDashboardController::class, 'show']);
+});

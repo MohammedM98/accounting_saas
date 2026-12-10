@@ -14,6 +14,7 @@
 | PK-03-P2-02 adds AuditLog::writeWithoutCompany(), the one write without a company, for the same review.
 | PK-10-P2-01 adds Subscription::forPlatform(), the platform owner's read of every company, for the same review.
 | PK-10-P3-04 adds a caller of User::forSignIn(): the platform owner's email for the renewal request, for the same review.
+| PK-10-P3-05 adds CreatePlatformOwner's insert of the one platform owner and its callers of User::forSignIn(), for the same review.
 */
 
 return [
@@ -22,7 +23,8 @@ return [
         .'id and by remember token (TenantUserProvider), by email (TenantUserProvider, SignInService) and by '
         .'id (the email link); the writes that follow go by that user\'s own id, PK-01. PK-10-P3-04 also reads the '
         .'platform owner\'s email (is_platform_owner = true, the email column only) as the renewal request\'s address '
-        .'when config/platform.php has none (RenewalRequests, decision 108)',
+        .'when config/platform.php has none (RenewalRequests, decision 108). PK-10-P3-05: platform:owner (console only) reads '
+        .'the platform owner and checks an email across companies, then writes by that row\'s id (CreatePlatformOwner)',
     ]],
     'app/Modules/Core/Services/SessionTerminator.php' => ['DB::table(' => [
         'sessions has no tenant_id and no model: its rows are deleted by the user_id of a user already read in '
@@ -37,6 +39,11 @@ return [
         'AuditLog::writeWithoutCompany() inserts one audit_logs row with tenant_id NULL (a platform event, the '
         .'platform owner\'s own event, a failed sign-in of an unknown email), which the company scope cannot '
         .'write; it refuses a tenant_id, writes only the fillable columns and reads nothing, PK-03-P2-02',
+    ]],
+    'app/Modules/Platform/Console/CreatePlatformOwner.php' => ['DB::table(' => [
+        'platform:owner inserts the one platform owner (tenant_id NULL, is_platform_owner = 1), a users row without a '
+        .'company, which BelongsToTenant refuses to save; only when no platform owner exists, from the console (no '
+        .'route), with the password hashed and typed at the prompt; the later changes go by that row\'s id, PK-10-P3-05',
     ]],
     'app/Modules/Platform/Models/Subscription.php' => ['withoutGlobalScope' => [
         "Subscription::forPlatform() drops only the 'tenant' scope: the platform owner's services, job and queries "
