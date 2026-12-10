@@ -13,6 +13,7 @@ use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Platform\Console\CreatePlatformOwner;
+use App\Modules\Platform\Models\Plan;
 use App\Modules\Platform\Services\CurrentSubscription;
 use App\Support\Console\SequenceProbe;
 use App\Support\TenantContext;
@@ -76,10 +77,13 @@ class AppServiceProvider extends ServiceProvider
                 : throw new AuthorizationException);
         }
 
-        // A {company} of a platform path (S5-06) is read for the platform owner only: anyone else gets 403
-        // before the read, so a company user learns nothing of which companies exist (SB-01).
+        // A {company} or {plan} of a platform path (S5-06, S5-07) is read for the platform owner only: anyone
+        // else gets 403 before the read, so a company user learns nothing of which companies exist (SB-01).
         Route::bind('company', fn (string $id) => Gate::allows('platform')
             ? Tenant::query()->findOrFail($id)
+            : throw new AuthorizationException);
+        Route::bind('plan', fn (string $id) => Gate::allows('platform')
+            ? Plan::query()->findOrFail($id)
             : throw new AuthorizationException);
 
         // GET /up answers 200 only when MySQL and Redis both answer; a throw here makes it 500.

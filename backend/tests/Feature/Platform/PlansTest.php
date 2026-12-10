@@ -83,7 +83,10 @@ function send(User $user, string $method, string $uri, array $body = []): TestRe
     return actingAs(User::forSignIn()->findOrFail($user->id), 'web')->json($method, $uri, $body);
 }
 
-/** @return array<string, mixed> a valid plan body */
+/**
+ * @param  array<string, mixed>  $over
+ * @return array<string, mixed> a valid plan body
+ */
 function body(array $over = []): array
 {
     return [...['code' => 'basic', 'name_ar' => 'أساسية', 'price_monthly' => '20.0000', 'price_yearly' => '200.0000',
@@ -238,8 +241,9 @@ it('a used plan cannot be deleted (has_history)', function () {
     onPlan($owner, $other, '2026-08-15'); // the plan is history now, no longer current
 
     send($platform, 'DELETE', "/api/v1/platform/plans/{$plan->id}")->assertStatus(409)->assertJsonPath('code', 'has_history');
+    // The two factories' created rows only.
     expect(Plan::query()->whereKey($plan->id)->exists())->toBeTrue()
-        ->and(planEvents())->toBe([]);
+        ->and(array_slice(planEvents(), 2))->toBe([]);
     send($platform, 'POST', "/api/v1/platform/plans/{$plan->id}/deactivate")->assertOk()->assertJsonPath('data.is_active', false);
 });
 
@@ -249,7 +253,8 @@ it('an unused plan is deleted', function () {
 
     send($platform, 'DELETE', "/api/v1/platform/plans/{$plan->id}")->assertOk()->assertJsonPath('data.deleted', true);
     expect(Plan::query()->whereKey($plan->id)->exists())->toBeFalse()
-        ->and(planEvents())->toBe([['event' => 'deleted', 'id' => $plan->id, 'tenant_id' => null]]);
+        ->and(planEvents())->toBe([['event' => 'created', 'id' => $plan->id, 'tenant_id' => null],
+            ['event' => 'deleted', 'id' => $plan->id, 'tenant_id' => null]]);
     send($platform, 'DELETE', "/api/v1/platform/plans/{$plan->id}")->assertNotFound();
 });
 
@@ -264,5 +269,5 @@ it('a company user gets 403', function () {
     }
     expect(Plan::query()->whereKey($plan->id)->exists())->toBeTrue()
         ->and(Plan::query()->where('code', 'mine')->exists())->toBeFalse()
-        ->and(planEvents())->toBe([]);
+        ->and(planEvents())->toBe([['event' => 'created', 'id' => $plan->id, 'tenant_id' => null]]); // the factory's only
 });

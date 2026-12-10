@@ -16,6 +16,7 @@
 | PK-10-P3-04 adds a caller of User::forSignIn(): the platform owner's email for the renewal request, for the same review.
 | PK-10-P3-05 adds CreatePlatformOwner's insert of the one platform owner and its callers of User::forSignIn(), for the same review.
 | PK-10-P3-06 adds User::forPlatform(), Branch::forPlatform() and AuditLog::forPlatform(), the platform owner's reads of every company, for the same review.
+| PK-10-P3-08 adds a caller of User::forPlatform() and Branch::forPlatform(): PlanService's over_limit_count, for the same review.
 */
 
 return [
@@ -28,11 +29,13 @@ return [
         .'the platform owner and checks an email across companies, then writes by that row\'s id (CreatePlatformOwner)',
         "User::forPlatform() drops only the 'tenant' scope: the platform owner's queries (CompanyList, CompanyDetail) read "
         .'each company\'s owner (name, email, phone, verified, last sign-in), its active-user count and latest sign-in, and '
-        .'the platform owner\'s own name on a platform event, on routes that never set a company context; they write nothing, PK-10-P3-06',
+        .'the platform owner\'s own name on a platform event, on routes that never set a company context; they write nothing, PK-10-P3-06. PK-10-P3-08: PlanService counts the active '
+        .'users of each company whose current row is on a changed plan (over_limit_count, S5-07), counts only',
     ]],
     'app/Modules/Core/Models/Branch.php' => ['withoutGlobalScope' => [
         "Branch::forPlatform() drops only the 'tenant' scope: CompanyDetail counts one company's active branches (S5-06 "
-        .'usage), by its tenant_id, on a platform route; nothing else is read or written through it, PK-10-P3-06',
+        .'usage), by its tenant_id, on a platform route; nothing else is read or written through it, PK-10-P3-06. PK-10-P3-08: '
+        .'PlanService counts the active branches of each company whose current row is on a changed plan (over_limit_count, S5-07), counts only',
     ]],
     'app/Modules/Core/Services/SessionTerminator.php' => ['DB::table(' => [
         'sessions has no tenant_id and no model: its rows are deleted by the user_id of a user already read in '
