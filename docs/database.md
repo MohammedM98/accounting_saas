@@ -568,7 +568,7 @@ Rules: a line's cost center is final, active and of this company; nothing with h
 
 Package: PK-05
 
-A row is the head of one journal entry. Only `PostingService` writes it. After posting, the only changes allowed are `status` to `reversed` and `reversed_by_id`, both made by the service when the reversing entry is posted.
+A row is the head of one journal entry. Only `PostingService` writes it. After posting, the only changes allowed are `status` to `reversed` and `reversed_by_id`, both made by the service when the reversing entry is posted, with the `updated_at` that save stamps.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
