@@ -192,6 +192,11 @@ final class AbilityMap
             'POST /api/v1/fiscal-years' => fn (User $caller) => self::needs(['periods.manage'], body: ['name' => (string) (3000 + $caller->id),
                 'start_date' => (3000 + $caller->id).'-01-01', 'end_date' => (3000 + $caller->id).'-12-31']),
             'DELETE /api/v1/fiscal-years/{fiscalYear}' => fn (User $caller) => self::needs(['periods.manage'], ['fiscalYear' => self::yearOf($caller)]),
+            // PK-05-P3-11: the close preview and the close of a year on periods.lock; each caller closes a one-month year of its own,
+            // its only period locked and every earlier open year of its company closed first (V-07).
+            'GET /api/v1/fiscal-years/{fiscalYear}/close-preview' => fn (User $caller) => self::needs(['periods.lock'], ['fiscalYear' => self::januaryOf($caller, 9000, false)->fiscal_year_id]),
+            'POST /api/v1/fiscal-years/{fiscalYear}/close' => fn (User $caller) => self::needs(['periods.lock'], ['fiscalYear' => self::closableYearOf($caller)],
+                sees: fn (TestResponse $r) => $r->json('data.status') === 'closed'),
             // PK-04: the periods of S2-04 are listed on periods.manage (and read on reports.view for S2-09's "هذه الفترة", PK-05-P3-10)
             // and locked or unlocked on periods.lock, each caller on a year of its own.
             'GET /api/v1/periods' => fn (User $caller) => self::needs(['periods.manage', 'reports.view'],
@@ -338,6 +343,18 @@ final class AbilityMap
 
         return app(TenantContext::class)->run((int) $user->tenant_id, fn () => FiscalYear::factory()
             ->create(['name' => $year, 'start_date' => "{$year}-01-01", 'end_date' => "{$year}-12-31"])->id);
+    }
+
+    /** A new one-month year of $user's company, named 1000 plus the user's id, its January locked and every earlier open year closed. */
+    private static function closableYearOf(User $user): int
+    {
+        $period = self::januaryOf($user, 1000, true);
+
+        return app(TenantContext::class)->run((int) $user->tenant_id, function () use ($period): int {
+            FiscalYear::query()->where('start_date', '<', $period->start_date)->where('status', 'open')->update(['status' => 'closed']);
+
+            return $period->fiscal_year_id;
+        });
     }
 
     /** The January of a new one-month year of $user's company named $base plus the user's id, open or locked. */

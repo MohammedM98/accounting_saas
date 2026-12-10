@@ -70,7 +70,7 @@ final class AccountPostings
     }
 
     /** @return Builder<JournalLine> the lines of posted and reversed entries, their entry joined in the company */
-    private static function booked(): Builder
+    public static function booked(): Builder
     {
         return JournalLine::query()
             ->join('journal_entries', fn (JoinClause $join) => $join->on('journal_entries.id', '=', 'journal_lines.journal_entry_id')
