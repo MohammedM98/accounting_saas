@@ -41,7 +41,8 @@ final class CostCenterService
     public function update(CostCenter $center, array $data): CostCenter
     {
         return $this->write(function () use ($center, $data): CostCenter {
-            $center->refresh()->fill($data);
+            // The row FOR UPDATE: a draft saving a line on it (LineRules reads it FOR SHARE) finishes first, so the line check below sees its line.
+            $center = CostCenter::query()->lockForUpdate()->findOrFail($center->id)->fill($data);
             if ($center->isDirty('parent_id')) {
                 $this->assertParent($center);
             }
@@ -134,7 +135,7 @@ final class CostCenterService
     {
         // PK-07 adds the invoice lines here.
         $message = match (true) {
-            JournalLine::query()->where('cost_center_id', $center->id)->exists() => 'errors.cost_center_used',
+            JournalLine::query()->where('cost_center_id', $center->id)->sharedLock()->exists() => 'errors.cost_center_used',
             ! $center->is_group && $center->children()->exists() => 'errors.cost_center_has_children',
             default => null,
         };

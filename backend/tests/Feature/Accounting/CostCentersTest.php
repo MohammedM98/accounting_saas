@@ -234,7 +234,8 @@ it('creates, edits and deletes a center, its code once in the company and audite
     $owner = Books::company();
     $group = center('10')->id;
 
-    $created = call($owner, 'POST', '/api/v1/cost-centers', centerForm(['parent_id' => $group, 'is_active' => false, 'tenant_id' => 999]))->assertCreated();
+    // parent_id sent as digits answers as the number GET gives.
+    $created = call($owner, 'POST', '/api/v1/cost-centers', centerForm(['parent_id' => (string) $group, 'is_active' => false, 'tenant_id' => 999]))->assertCreated();
     expect($created->json('data'))->toBe(['id' => center('20')->id, 'parent_id' => $group, 'code' => '20', 'name' => 'المشاريع', 'is_group' => false,
         'is_active' => true, 'children_count' => 0, 'path' => null, 'parent' => ['id' => $group, 'code' => '10', 'name' => 'الإدارة']]);
 
