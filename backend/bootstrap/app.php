@@ -4,6 +4,7 @@ use App\Modules\Core\Http\Middleware\EnsureCompanyActive;
 use App\Modules\Core\Http\Middleware\EnsureTwoFactor;
 use App\Modules\Core\Http\Middleware\SetTenantContext;
 use App\Modules\Platform\Http\Middleware\EnsureCompanyWritable;
+use App\Modules\Platform\Http\Middleware\EnsurePlatformOwner;
 use App\Support\Exceptions\ApiException;
 use App\Support\Http\Middleware\SecurityHeaders;
 use Illuminate\Auth\AuthenticationException;
@@ -38,6 +39,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToPriorityList(SetTenantContext::class, EnsureCompanyActive::class);
         $middleware->appendToPriorityList(EnsureCompanyActive::class, EnsureTwoFactor::class);
         $middleware->appendToPriorityList(EnsureTwoFactor::class, EnsureCompanyWritable::class);
+        // A company user on a platform route gets 403 forbidden before any company check answers (SB-01).
+        $middleware->prependToPriorityList(EnsureCompanyActive::class, EnsurePlatformOwner::class);
         // A guest gets 401 unauthenticated whatever it asks for: the API has no login page to send it to.
         $middleware->redirectGuestsTo(null);
     })
