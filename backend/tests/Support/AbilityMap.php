@@ -14,6 +14,7 @@ use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
+use App\Modules\Platform\Models\Plan;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Support\Facades\Storage;
@@ -187,6 +188,10 @@ final class AbilityMap
                 body: ['filter' => ['fiscal_year_id' => self::januaryOf($caller, 6000, false)->fiscal_year_id]]),
             'POST /api/v1/periods/{period}/lock' => fn (User $caller) => self::needs(['periods.lock'], ['period' => self::januaryOf($caller, 7000, false)->id]),
             'POST /api/v1/periods/{period}/unlock' => fn (User $caller) => self::needs(['periods.lock'], ['period' => self::januaryOf($caller, 8000, true)->id]),
+            // PK-10: the company's subscription page and its renewal request (S5-01) are the owner's.
+            'GET /api/v1/subscription' => fn () => self::needs(['subscription.manage']),
+            'POST /api/v1/subscription/renewal-request' => fn () => self::needs(['subscription.manage'],
+                body: ['plan_id' => Plan::query()->where('code', 'starter')->value('id'), 'billing_cycle' => 'yearly']),
         ];
     }
 
