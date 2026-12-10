@@ -7,6 +7,7 @@ use App\Modules\Core\Models\Tenant;
 use App\Modules\Platform\Enums\BillingCycle;
 use App\Modules\Platform\Enums\SubscriptionStatus;
 use App\Modules\Platform\Models\Subscription;
+use App\Modules\Platform\Services\CurrentSubscription;
 use App\Support\Money;
 use App\Support\TenantBuilder;
 use Illuminate\Support\Carbon;
@@ -52,10 +53,7 @@ final class PlatformDashboardQuery
         $previous = (int) $tenants->getAttribute('previous');
 
         $states = array_fill_keys(array_map(fn (SubscriptionStatus $s) => $s->value, SubscriptionStatus::cases()), 0);
-        $byState = $this->current()->selectRaw('case '
-            ."when status = 'trial' and (trial_ends_at is null or trial_ends_at > ?) then 'trial' "
-            ."when status = 'active' and ".self::ACTIVE_NOT_ENDED." then 'active' "
-            ."when status = 'suspended' then 'suspended' else 'expired' end as state, count(*) as n", [$now, $now])
+        $byState = $this->current()->selectRaw(CurrentSubscription::stateSql().' as state, count(*) as n', [$now, $now])
             ->groupBy('state')->pluck('n', 'state');
         foreach ($byState as $state => $n) {
             $states[$state] = (int) $n;

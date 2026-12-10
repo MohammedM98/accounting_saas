@@ -49,7 +49,7 @@ final class Exporter
     public function __construct(private readonly TenantContext $context, private readonly LogoService $logo) {}
 
     /**
-     * An Excel file "$name <the company's date>.xlsx" with one sheet: $headers, then $rows, every
+     * An Excel file "$name <the company's date, UTC without a company>.xlsx" with one sheet: $headers, then $rows, every
      * cell the text of its value.
      *
      * @param  list<string>  $headers
@@ -185,21 +185,22 @@ final class Exporter
         ];
     }
 
-    /** The company whose file this is: its name, and its time zone, which dates the file and the page. */
+    /** The company whose file this is: its name, and its time zone, which dates the file and the page. Only with a company set. */
     private function company(): Tenant
     {
         return Tenant::query()->findOrFail($this->context->id(), ['name', 'timezone']);
     }
 
     /**
-     * The headers of a download: an attachment named "$name <the company's date>.$extension" (an ASCII
+     * The headers of a download: an attachment named "$name <the company's date, UTC without a company>.$extension" (an ASCII
      * name for old clients), never kept by a cache.
      *
      * @return array<string, string>
      */
     private function download(string $name, string $extension, string $type): array
     {
-        $file = "{$name} ".now($this->company()->timezone)->format('Y-m-d').".{$extension}";
+        // A platform file has no company: it is dated in UTC, the platform's time (decision 110).
+        $file = "{$name} ".now($this->context->has() ? $this->company()->timezone : 'UTC')->format('Y-m-d').".{$extension}";
         $fallback = Str::ascii($file);
 
         return ['Content-Type' => $type, 'Cache-Control' => 'no-store, private',
