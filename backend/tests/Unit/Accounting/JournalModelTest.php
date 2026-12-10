@@ -66,20 +66,24 @@ function postedEntry(array $head = []): JournalEntry
     return $entry;
 }
 
-/** The stored row of a table, to compare before and after a refused write. */
+/**
+ * The stored row of a table, to compare before and after a refused write.
+ *
+ * @return array<string, mixed>
+ */
 function row(string $table, int $id): array
 {
     return (array) DB::table($table)->where('id', $id)->first();
 }
 
-/** @return list<array{0: string, 1: string, 2: string, 3: string}> */
+/** @return array<int, array<int, string|null>> */
 function foreignKeys(string $table): array
 {
     return collect(Schema::getForeignKeys($table))->map(fn (array $f) => [implode(',', $f['columns']), $f['foreign_table'],
         implode(',', $f['foreign_columns']), $f['on_delete']])->sortBy(0)->values()->all();
 }
 
-/** @return list<string> */
+/** @return array<int, string> */
 function uniqueKeys(string $table): array
 {
     return collect(Schema::getIndexes($table))->where('unique', true)->map(fn (array $i) => implode(',', $i['columns']))->sort()->values()->all();
@@ -186,7 +190,7 @@ it('a model\'s own save and delete still work inside the guard', function () {
 it('R-02 a posted entry and its lines refuse update and delete even inside the guard', function () {
     company();
     $entry = postedEntry();
-    $line = $entry->lines()->first();
+    $line = $entry->lines()->firstOrFail();
     $entryRow = row('journal_entries', $entry->id);
     $lineRow = row('journal_lines', $line->id);
     $notDraft = function (callable $write) {
@@ -200,9 +204,9 @@ it('R-02 a posted entry and its lines refuse update and delete even inside the g
     };
 
     expect($notDraft(fn () => $entry->forceFill(['description' => 'تغيير'])->save()))->toBe(['entry_not_draft', 409])
-        ->and($notDraft(fn () => $entry->fresh()->delete()))->toBe(['entry_not_draft', 409])
+        ->and($notDraft(fn () => JournalEntry::findOrFail($entry->id)->delete()))->toBe(['entry_not_draft', 409])
         ->and($notDraft(fn () => $line->forceFill(['debit' => '90.0000'])->save()))->toBe(['entry_not_draft', 409])
-        ->and($notDraft(fn () => $line->fresh()->delete()))->toBe(['entry_not_draft', 409])
+        ->and($notDraft(fn () => JournalLine::findOrFail($line->id)->delete()))->toBe(['entry_not_draft', 409])
         // A line moved from a draft onto the posted entry.
         ->and($notDraft(function () use ($entry) {
             $draftLine = JournalLine::factory()->for(JournalEntry::factory())->create();
@@ -214,7 +218,7 @@ it('R-02 a posted entry and its lines refuse update and delete even inside the g
 
     // A model read while the entry was a draft is checked against the stored row, not its own copy.
     $draft = JournalEntry::factory()->create();
-    $stale = JournalEntry::find($draft->id);
+    $stale = JournalEntry::findOrFail($draft->id);
     $staleLine = JournalLine::factory()->for($draft)->create();
     JournalWriteGuard::run(fn () => $draft->forceFill(['status' => 'posted', 'number' => 'JV-2026-00009', 'fiscal_year_id' => $entry->fiscal_year_id,
         'period_id' => $entry->period_id, 'total_debit' => '5.0000', 'total_credit' => '5.0000'])->save());
@@ -226,10 +230,10 @@ it('R-02 a posted entry and its lines refuse update and delete even inside the g
 it('R-02 a posted entry accepts only status reversed and reversed_by_id', function () {
     company();
     $original = postedEntry();
-    $reversal = JournalEntry::factory()->posted($original->fiscalYear, $original->period)
+    $reversal = JournalEntry::factory()->posted(FiscalYear::query()->sole(), Period::query()->sole())
         ->create(['type' => 'reversal', 'reversal_of_id' => $original->id]);
     $try = function (array $values) use ($original) {
-        $model = JournalEntry::find($original->id);
+        $model = JournalEntry::findOrFail($original->id);
         try {
             JournalWriteGuard::run(fn () => $model->forceFill($values)->save());
         } catch (ApiException $e) {
@@ -246,14 +250,14 @@ it('R-02 a posted entry accepts only status reversed and reversed_by_id', functi
         ->and($original->refresh()->status)->toBe(JournalEntryStatus::Posted)
         ->and($try(['status' => 'reversed', 'reversed_by_id' => $reversal->id]))->toBe('written')
         ->and($original->refresh()->status)->toBe(JournalEntryStatus::Reversed)
-        ->and($original->reversedBy->is($reversal))->toBeTrue()
-        ->and($reversal->reversalOf->is($original))->toBeTrue()
+        ->and($original->reversedBy()->is($reversal))->toBeTrue()
+        ->and($reversal->reversalOf()->is($original))->toBeTrue()
         // A reversed entry accepts nothing more.
         ->and($try(['status' => 'posted', 'reversed_by_id' => null]))->toBe('entry_not_draft')
         ->and($try(['description' => 'x']))->toBe('entry_not_draft');
 
     // An entry is reversed at most once: unique (tenant_id, reversal_of_id).
-    expect(fn () => JournalEntry::factory()->posted($original->fiscalYear, $original->period)
+    expect(fn () => JournalEntry::factory()->posted(FiscalYear::query()->sole(), Period::query()->sole())
         ->create(['type' => 'reversal', 'reversal_of_id' => $original->id]))->toThrow(UniqueConstraintViolationException::class);
 });
 
@@ -302,7 +306,7 @@ it('deleting a draft deletes its lines', function () {
     expect(JournalEntry::find($draft->id))->toBeNull()
         ->and(JournalLine::pluck('id')->all())->toBe([$kept->id])
         // One line number per entry.
-        ->and(fn () => JournalLine::factory()->for($kept->journalEntry)->create(['line_no' => $kept->line_no]))
+        ->and(fn () => JournalLine::factory()->for(JournalEntry::findOrFail($kept->journal_entry_id))->create(['line_no' => $kept->line_no]))
         ->toThrow(UniqueConstraintViolationException::class)
         ->and(uniqueKeys('journal_lines'))->toBe(['id', 'tenant_id,id', 'tenant_id,journal_entry_id,line_no'])
         ->and(foreignKeys('journal_lines'))->toBe([
@@ -334,7 +338,7 @@ it('R-08 lines are scoped to the company', function () {
         expect(JournalEntry::pluck('id')->all())->toBe([$ours->id])
             ->and(JournalLine::pluck('id')->all())->toBe([$ourLine->id])
             ->and(JournalEntry::find($theirs->id))->toBeNull()
-            ->and($ourLine->journalEntry->is($ours))->toBeTrue()
+            ->and($ourLine->journalEntry()->is($ours))->toBeTrue()
             ->and($ours->lines->modelKeys())->toBe([$ourLine->id])
             ->and($ourLine->tenant_id)->toBe($a->id)
             // The composite keys refuse a line on another company's entry or account.
@@ -358,6 +362,6 @@ it('R-08 lines are scoped to the company', function () {
             ['tenant_id,reversal_of_id', 'journal_entries', 'tenant_id,id', 'restrict'],
             ['tenant_id,reversed_by_id', 'journal_entries', 'tenant_id,id', 'restrict'],
         ])
-        ->and(collect(foreignKeys('fiscal_years'))->firstWhere(0, 'tenant_id,closing_entry_id'))
+        ->and(collect(foreignKeys('fiscal_years'))->first(fn (array $f) => $f[0] === 'tenant_id,closing_entry_id'))
         ->toBe(['tenant_id,closing_entry_id', 'journal_entries', 'tenant_id,id', 'restrict']);
 });
