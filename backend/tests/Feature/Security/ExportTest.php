@@ -11,16 +11,17 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Books;
 use Tests\Support\PdfText;
 use Tests\Support\TwoCompanies;
 
 use function Pest\Laravel\actingAs;
 
 /*
-| The exports of PK-04 under the security baseline (PK-04-P5-01): a name a user typed reaches a
-| spreadsheet and the PDF as text, never a formula (formula injection); Chromium runs no script
-| while it prints a page (decision 80). The other company's rows and the
-| network are AccountsExportTest's.
+| The exports of PK-04 (PK-04-P5-01) and of PK-05 (PK-05-P5-01) under the security baseline: a name
+| or a description a user typed reaches a spreadsheet and the PDF as text, never a formula (formula
+| injection) or markup; Chromium runs no script while it prints a page (decision 80). The other
+| company's rows and the network are AccountsExportTest's, JournalExportTest's and GeneralLedgerTest's.
 */
 
 uses(RefreshDatabase::class);
@@ -45,9 +46,7 @@ function sheetXml(string $xlsx): string
 /** @return TestResponse<Response> */
 function exportAs(User $user, string $format): TestResponse
 {
-    Auth::forgetGuards();
-
-    return actingAs($user, 'web')->get("/api/v1/accounts/export?format={$format}", ['Accept' => 'application/json'])->assertOk();
+    return getFile($user, '/api/v1/accounts/export', ['format' => $format]);
 }
 
 it('an account named =1+1 is exported as text', function () {
@@ -90,4 +89,56 @@ it('Chromium runs no script while it prints a page (decision 80)', function () {
     foreach (['INLINE', 'HANDLER', 'FRAME'] as $way) {
         expect($text)->toContain("{$way} DID NOT RUN")->and($text)->not->toContain("{$way} RAN");
     }
+});
+
+/**
+ * @param  array<string, mixed>  $query
+ * @return TestResponse<Response>
+ */
+function getFile(User $user, string $path, array $query): TestResponse
+{
+    Auth::forgetGuards();
+
+    return actingAs($user, 'web')->get($path.'?'.http_build_query($query), ['Accept' => 'application/json'])->assertOk();
+}
+
+/** Posts one manual entry whose description, reference and (with $onLines) line descriptions are $text, on 1101 and 3101 in March 2026. */
+function entryTyped(string $text, bool $onLines = true): int
+{
+    $line = ['description' => $onLines ? $text : null];
+    $draft = Books::draft([Books::line('1101', '10.00', '0', $line), Books::line('3101', '0', '10.00', $line)],
+        ['description' => $text, 'reference' => mb_substr($text, 0, 50)]);
+
+    return Books::posting()->post($draft)->id;
+}
+
+it('a journal entry described as =1+1 is exported as text in the list and the ledger', function () {
+    $owner = Books::company();
+    foreach (FORMULAS as $text) {
+        entryTyped($text);
+    }
+
+    $ledger = ['format' => 'xlsx', 'filter' => ['account_id' => Books::acc('1101')->id, 'date_from' => '2026-03-01', 'date_to' => '2026-03-31']];
+    foreach (['/api/v1/journal-entries/export' => ['format' => 'xlsx'], '/api/v1/reports/general-ledger/export' => $ledger] as $path => $query) {
+        $sheet = sheetXml(getFile($owner, $path, $query)->streamedContent());
+        foreach (FORMULAS as $text) {
+            expect($sheet)->toContain('t="inlineStr"><is><t>'.htmlspecialchars($text, ENT_XML1 | ENT_COMPAT).'</t></is>');
+        }
+        foreach (['<f>', '<f ', '<v>', 't="n"', 't="str"'] as $notText) {
+            expect($sheet)->not->toContain($notText);
+        }
+    }
+});
+
+it('a journal entry described as markup is printed as its text in the entry and the ledger', function () {
+    $owner = Books::company();
+    $markup = 'a<i>x</i> & <b>y</b>z'; // as the account name above
+    $id = entryTyped($markup, onLines: false); // the head's description alone, which the ledger shows on a line with none
+
+    $entry = PdfText::of((string) getFile($owner, "/api/v1/journal-entries/{$id}/export", ['format' => 'pdf'])->getContent());
+    $ledger = PdfText::of((string) getFile($owner, '/api/v1/reports/general-ledger/export', ['format' => 'pdf',
+        'filter' => ['account_id' => Books::acc('1101')->id, 'date_from' => '2026-03-01', 'date_to' => '2026-03-31']])->getContent());
+    // The ledger's narrow column wraps the text after «&», and the extracted text puts the line's amounts between the halves.
+    // The entry: the reference beside the branch, and the description under its label (each line repeats it, wrapped).
+    expect($entry)->toContain("الفرع الرئيسي{$markup}\n")->toContain("البيان\n{$markup}\n")->and($ledger)->toContain('a<i>x</i> &')->toContain('<b>y</b>z');
 });
