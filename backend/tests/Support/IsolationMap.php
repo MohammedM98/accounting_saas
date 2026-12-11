@@ -21,6 +21,7 @@ use App\Modules\Core\Services\LogoService;
 use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
 use App\Modules\Platform\Models\Plan;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Http\UploadedFile;
@@ -291,6 +292,13 @@ final class IsolationMap
             'POST /api/v1/taxes/{tax}/deactivate' => fn (TwoCompanies $c) => self::notFound(['tax' => self::taxOfA($c)]),
             'POST /api/v1/taxes/{tax}/activate' => fn (TwoCompanies $c) => self::notFound(['tax' => self::taxOfA($c)]),
             'DELETE /api/v1/taxes/{tax}' => fn (TwoCompanies $c) => self::notFound(['tax' => self::taxOfA($c)]),
+            // PK-06-P3-03: the parties of S3-01 and S3-02. A's accounts are no accounts of B; A's party is not found.
+            'POST /api/v1/partners' => fn (TwoCompanies $c) => self::refused('receivable_account_id',
+                AbilityMap::partnerForm('C-001', ['receivable_account_id' => self::accountOfA($c, '1102')])),
+            'PUT /api/v1/partners/{partner}' => fn (TwoCompanies $c) => self::notFound(['partner' => self::partnerOfA($c)], AbilityMap::partnerForm('C-001')),
+            'POST /api/v1/partners/{partner}/deactivate' => fn (TwoCompanies $c) => self::notFound(['partner' => self::partnerOfA($c)]),
+            'POST /api/v1/partners/{partner}/activate' => fn (TwoCompanies $c) => self::notFound(['partner' => self::partnerOfA($c)]),
+            'DELETE /api/v1/partners/{partner}' => fn (TwoCompanies $c) => self::notFound(['partner' => self::partnerOfA($c)]),
             // PK-10: the subscription page takes no id. A pays, so A has an earlier row and an active one; B sees its own trial and no history.
             'GET /api/v1/subscription' => function (TwoCompanies $c) {
                 Subscriptions::onPlan($c->a, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
@@ -371,6 +379,12 @@ final class IsolationMap
 
         return $c->inA(fn () => JournalEntry::factory()->hasLines(1, ['account_id' => self::accountOfA($c, '1101'), 'currency_id' => self::currencyOfA($c, 'ILS')])
             ->create(['created_by' => $c->a->id])->id);
+    }
+
+    /** Company A's customer C-001, made once; its id. */
+    private static function partnerOfA(TwoCompanies $c): int
+    {
+        return $c->inA(fn (): int => Partner::query()->where('code', 'C-001')->value('id') ?? Partner::factory()->create(['code' => 'C-001'])->id);
     }
 
     /** Company A's seeded VAT16; its id. */
