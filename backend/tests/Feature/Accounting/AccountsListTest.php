@@ -240,6 +240,45 @@ it('exclude_cash leaves out cash ledgers', function () {
     call($owner, "/api/v1/accounts/{$shop->id}")->assertOk()->assertJsonPath('data.is_control', false);
 });
 
+// PK-07-P3-03: the invoice pickers' two filters (screens S2-01, decision 104).
+
+it('exclude_system leaves out the system accounts', function () {
+    $owner = nour();
+
+    $revenue = codes(call($owner, '/api/v1/accounts?filter[type]=revenue&filter[postable]=1&filter[exclude_system]=1&per_page=100'));
+    $assets = codes(call($owner, '/api/v1/accounts?filter[type]=asset&filter[postable]=1&filter[exclude_system]=1&per_page=100'));
+    $keyed = inCompanyOf($owner, fn () => Account::query()->whereNotNull('system_key')->pluck('code')->all());
+
+    expect(array_intersect([...$revenue, ...$assets], $keyed))->toBe([])
+        ->and($revenue)->toContain('4101')->and($assets)->toContain('1101', '1106', '1202')
+        ->and(array_intersect($assets, ['1102', '1103', '1104', '1105']))->toBe([]);
+    // Without it the system accounts are listed; 0 is refused, as for the other narrowing filters.
+    expect(codes(call($owner, '/api/v1/accounts?filter[type]=asset&filter[postable]=1&per_page=100')))->toContain('1102', '1105');
+    call($owner, '/api/v1/accounts?filter[exclude_system]=0')->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+});
+
+it('usable_currency_id keeps the accounts of no currency and of that currency', function () {
+    $owner = nour();
+    [$ils, $usd, $jod] = inCompanyOf($owner, function () use ($owner) {
+        $ids = array_map(fn (string $code) => Currency::query()->where('code', $code)->sole()->id, ['ILS', 'USD', 'JOD']);
+        Account::factory()->create(['parent_id' => account($owner, '12')->id, 'code' => '1204', 'name_ar' => 'حواسيب دولارية',
+            'type' => 'asset', 'level' => 3, 'currency_id' => $ids[1]]);
+        Account::factory()->create(['parent_id' => account($owner, '12')->id, 'code' => '1205', 'name_ar' => 'معدات بالشيكل',
+            'type' => 'asset', 'level' => 3, 'currency_id' => $ids[0]]);
+
+        return $ids;
+    });
+
+    $inIls = codes(call($owner, "/api/v1/accounts?filter[type]=asset&filter[postable]=1&filter[usable_currency_id]={$ils}&per_page=100"));
+    $inUsd = codes(call($owner, "/api/v1/accounts?filter[type]=asset&filter[postable]=1&filter[usable_currency_id]={$usd}&per_page=100"));
+    $inJod = codes(call($owner, "/api/v1/accounts?filter[type]=asset&filter[postable]=1&filter[usable_currency_id]={$jod}&per_page=100"));
+
+    expect($inIls)->toContain('1201', '1205')->not->toContain('1204')
+        ->and($inUsd)->toContain('1201', '1204')->not->toContain('1205')
+        ->and($inJod)->toContain('1201')->not->toContain('1204')->not->toContain('1205');
+    call($owner, '/api/v1/accounts?filter[usable_currency_id]=x')->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+});
+
 it('is_control is true for a partner\'s account', function () {
     $owner = nour();
     parties($owner);
