@@ -2668,5 +2668,54 @@
         "fiscal_years": "إقفال السنة المالية"
       }
     }
+  },
+  "reports": {
+    "bar": {
+      "range": "الفترة",
+      "branch": "الفرع",
+      "allBranches": "كل الفروع",
+      "costCenter": "مركز التكلفة",
+      "allCenters": "كل المراكز",
+      "currency": "العملة",
+      "baseCurrency": "عملة الأساس"
+    },
+    "sides": {
+      "debit": "مدين",
+      "credit": "دائن"
+    },
+    "ledger": {
+      "title": "دفتر الأستاذ",
+      "caption": "حركات الحساب",
+      "account": "الحساب",
+      "accountHint": "رمز الحساب أو اسمه",
+      "accountRequired": "اختر الحساب",
+      "rangeRequired": "حدّد تاريخ البداية والنهاية",
+      "choose": "اختر حساباً وفترة لعرض دفتر الأستاذ",
+      "noLines": "لا حركات في هذه الفترة",
+      "opening": "رصيد افتتاحي",
+      "pageOpening": "رصيد بداية الصفحة",
+      "closing": "رصيد ختامي",
+      "groupType": "{{type}}، حساب رئيسي",
+      "print": "طباعة",
+      "fileFailed": "تعذّر تجهيز الملف. أعد المحاولة",
+      "col": {
+        "date": "التاريخ",
+        "number": "رقم القيد",
+        "description": "البيان",
+        "partner": "العميل / المورد",
+        "costCenter": "مركز التكلفة",
+        "debit": "مدين",
+        "credit": "دائن",
+        "balance": "الرصيد",
+        "side": "جهة الرصيد"
+      },
+      "strip": {
+        "label": "أرصدة الحساب",
+        "opening": "الرصيد الافتتاحي",
+        "debit": "حركة المدين",
+        "credit": "حركة الدائن",
+        "closing": "الرصيد الختامي"
+      }
+    }
   }
 }

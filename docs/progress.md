@@ -992,10 +992,87 @@ Entry format:
 - Review: /code-review (high; 4 important, 3 minor) and /ponytail-review (2 should, 2 nice), each in a subagent on the diff. Fixed: `DefaultTaxes::seed` could not run as a registration part (now `__invoke`); `JournalLineResource`'s `is_control` was missed (P3-06); the PK-05 `PostingService` row, its Arabic point 8 and PK-07's checklist still named the old place; the preview promised V-15 refusals it cannot give (dropped, S2-06 shows none); the code comments naming the old place are corrected in P3-06; the cash check's exact place in `reverseEntry`; R11's per-table maps; when the partner check runs beside other refusals; decision 131 and PK-06 now place the cash check alike; one example says "in a fresh company".
 - Open: decision 131 under the delegation, point 16 of `docs/ar/packages-PK-06.md`. Not checked: CI until the pull request runs; the accountant's review of PK-05's entries (not written yet).
 - Next: PK-06-P2-01
+
+### PK-05-P4-06 — Screen S2-09 General ledger
+- Date: 11/12/2026 · Branch: PK-05-P4-06-general-ledger-screen · PR: #163
+- Built:
+  - S2-09 on `ReportPage` (`frontend/src/features/reports/general-ledger/Page.tsx`, `ReportBar.tsx`, `AccountStrip.tsx`, `columns.ts`, `api.ts`; route `/reports/general-ledger` in `router.tsx`; `ar.json` gains `reports`).
+  - The shared report bar `components/shared/report-bar.tsx` is the bar every report copies. It is named in the folder's kebab-case, not `ReportBar.tsx` (decision 132). It holds:
+    - the range «من»/«إلى» with «هذا الشهر», «هذه الفترة» (the server's periods of the shell's year) and «هذه السنة المالية» (the shell's year);
+    - «الفرع», «مركز التكلفة», and «العملة», which shows «عملة الأساس» disabled;
+    - the screen's own fields (here «الحساب»);
+    - «عرض», which alone applies the choices to the address.
+  - The account strip has the code, name and type, and the four figures from `meta`.
+  - The lines:
+    - the shaded «رصيد افتتاحي» above page 1, «رصيد بداية الصفحة» (`page_opening_balance`) above later pages, and «رصيد ختامي» under the last page;
+    - the running balance and its side from the API;
+    - 100 lines per page; a zero debit, credit or side shows nothing.
+  - «طباعة» and Ctrl+P print the export PDF from a hidden frame. Excel and PDF download through the export route.
+  - On a phone, the bar is the «تصفية» sheet and each line is a card. A refused range shows beside «تصفية».
+  - Beyond the Files line:
+    - `DataTable`: the `report` prop (`ReportSpec`, the edge rows, `onMeta`) and the column options `blankZero` and `card`;
+    - `StatsStrip`: `title`;
+    - `ReportPage`: `refusal`;
+    - `lib/api.ts`: `print`;
+    - `lib/date.ts`: `thisMonth`, with its test;
+    - `e2e-review/PK-05-P4-06.review.ts`.
+  - Nothing is calculated on the screen.
+- Test:
+  - `general-ledger/Page.test.tsx` was committed first as `PK-05-P4-06 tests first`. It holds the acceptance examples of part 8 by name, `nothing reloads until عرض is pressed`, «هذه الفترة», the no-lines strip and Excel/PDF. 9 tests failed on the Pending route. The 403 example passed from the start, because `RequireAbility` already guarded the route.
+  - Before any of them first passed, I changed my own «هذه الفترة» test to wait for the periods.
+  - The review added a Ctrl+P test. It was seen to fail with the Shift fix removed.
+  - The export mock now answers a string body, because jsdom's Blob cannot feed undici's Response. This is my own mock, never merged.
+  - 11 tests in the file.
+  - `./scripts/check.sh`: ALL CHECKS PASSED (Pest 837 passed, 17,606 assertions; Vitest 567 passed, 3 todo; gitleaks no leaks).
+  - The first run failed only on `composer audit`: this container's vendor had Carbon 3.15.1 against the lock's 3.15.2. `composer install` from the unchanged lock cleared it, with no new advisory.
+  - `scripts/test-guard.sh origin/claude/epic-goodall-vxb26a` prints six timeout lines, all in the new test file:
+    - five are waits for the cold start (lazy route, `/me`, the shell's lists) and the picker's search, as in S2-08's tests;
+    - one is a 50 ms pause that lets a wrong reload happen before the test asserts there was none.
+  - No timeout was raised, and no assertion, skip or test file was removed.
+  - Screenshots in `docs/review/PK-05-P4-06/`:
+    - states: empty, ledger, page 2, the refused range, and the phone sheet;
+    - each at 1280 and 390, light and dark;
+    - print as the PDF through `pdftoppm`.
+- Review: /ponytail-review (2 should, 3 nice) and /code-review (high; 2 important, 6 nits), each in a subagent on the diff. Fixed:
+  - the print fallback opened a tab outside the click, which popup blockers stop; it now saves the file;
+  - print had no test;
+  - Ctrl+Shift+P was caught;
+  - while the next answer loaded, the edge rows followed the local page and showed the wrong opening or closing; they now follow the answer's own page;
+  - the strip kept the old account during a new filter; it now clears only on new filters, not on a page change;
+  - the edge label sat in the hideable description column; it is now its own spanning cell;
+  - a zero balance's side showed «—»;
+  - «اختر الحساب» outlived a link to another ledger;
+  - the zero test was written twice;
+  - the print frame had an English title.
+  
+  Left, in point 36:
+  - «عرض» with unchanged choices reloads the page shown, not page 1;
+  - real-browser printing in Safari and Firefox is untested.
+
+  ui-ux-pro-max checklist:
+  - icons from the one Remix set, tokens only;
+  - both themes read on every image;
+  - no sideways scroll at 390;
+  - the file buttons disabled until a report shows;
+  - the focus in the account picker on an empty bar.
+
+  unslop with `rtl.md`:
+  - logical CSS;
+  - codes and amounts left to right in `bdi`, Western digits;
+  - «،» with no space before it;
+  - no emoji or exclamation marks;
+  - the picker's placeholder shortened to «رمز الحساب أو اسمه».
+- Open:
+  - decision 132 under the delegation, with the owner's approval of S2-09 as the pattern for reports (the images are the evidence); point 36 of `docs/ar/packages-PK-05.md`;
+  - the backend PDF of PK-05-P3-10 (`print/general-ledger.blade.php`) prints 4 decimal places and «0.0000» for a zero side, for a later step;
+  - the partner filter waits for PK-06;
+  - the shared pager's arrows in RTL predate this step.
+  - Not checked: CI until the pull request runs.
+- Next: PK-05-P4-07
 ### PK-06-P2-01 — Table taxes and the seeded VAT16
-- Date: 11/12/2026 · Branch: PK-06-P2-01-taxes · PR: see the pull request of this branch
+- Date: 11/12/2026 · Branch: PK-06-P2-01-taxes · PR: #164
 - Built: migration `2026_01_01_000601_create_taxes_table.php` as database section 4 (the columns, unique `(tenant_id, code)` and `(tenant_id, id)`, the restrict keys to `tenants` and, by `(tenant_id, …)`, to `accounts` for both accounts, `taxes_rate_check` 0 to 100); `Accounting\Models\Tax` (`BelongsToTenant`, `Audited`, `rate` cast `decimal:4` so a string, `is_active` not fillable, `salesAccount()`, `purchaseAccount()`); `TaxFactory` (16% on two new accounts of the company); `Accounting\Services\DefaultTaxes`, a registration part between `ChartOfAccounts` and `StartTrial`: `VAT16` «ضريبة القيمة المضافة 16%» at `16.0000` on `vat_output` (2103) and `vat_input` (1105), and the two default-tax settings written only where the company has no value; the data migration `2026_01_01_000602_seed_default_taxes_for_existing_companies.php` runs `DefaultTaxes` as each company with no tax, with its owner, one transaction each; a company without `vat_output`/`vat_input` or without an owner is skipped with a `Log::warning` naming its `tenant_id`; a second run adds nothing. Registration now writes 143 audit rows (the tax and its two settings). The plan was changed first in its own commit: the step's Files line names four more test files that read what registration seeds.
 - Test: `TaxModelTest.php` (five named tests) and `RegistrationTest` › `registration seeds VAT16 on vat_output and vat_input as both defaults`, with the count changes of `ChartSeedTest` and `R11Test`, were committed as `PK-06-P2-01 tests first`; all nine failed for the right reason (no `taxes` table, no `Tax` class, the parts without `DefaultTaxes`, 141 rows for 144). The first full run then showed nine more failures in tests that read a new company; the plan was changed to name them, then each was changed and stays exact. `scripts/test-guard.sh origin/claude/epic-goodall-vxb26a` prints nine removed assertions, each replaced by an exact one: `ChartSeedTest` the first two parts → the first three, ending in `DefaultTaxes`, and 140 → 143 rows with one more line asserting exactly one `taxes` row; `R11Test` 141 → 144 and 140 → 143, and the per-table map gains `taxes` 1 with `tenant_settings` 3 → 5 (the demo company's sorted map the same); `AuditLogsTest` 144 → 147; `SettingsTest` the new company's three settings → five, the two tax defaults naming its `VAT16` id; `SettingsTest`'s refused other-company tax id `not->toHaveKeys` → the stored settings `toBe` what they were before (stricter), and it now sends the other company's real `VAT16` id; `HealthTest`'s table list gains `taxes` in its sorted place. `R12Test`'s `afterEach` deletes `taxes` before `accounts` (a clean-up line, no assertion). No skip, todo, timeout or deleted test file. The guard «a set default is never overwritten» was seen to fail its test with the `=== null` check removed. `./scripts/check.sh`: ALL CHECKS PASSED (Pest 843 passed, 17,809 assertions; Vitest 555 passed, 3 todo; gitleaks no leaks). One run stopped only at `composer audit` (this container's vendor had Carbon 3.15.1); `composer install` from the unchanged lock cleared it, with no new advisory.
-- Review: /ponytail-review (1 should, 3 nice) and /code-review (high; no important finding, 5 nits; its skill first picked the last merge, so the subagent reviewed the branch diff by hand), each in a subagent. Fixed: the `is_group` filter in the migration could never filter (a system account is always final); a test line read an in-memory flag; a double cast; the "set default is kept" rule had no test (a company now has a purchase default 777 that survives); the other-company test now sends a real tax id of the other company. Left as point 17 (decision 132): the owner skip is kept, because the plan says "with its owner"; the vat accounts' active state is not checked; the audit rows name no user, as every registration part's; the migration runs the app's `DefaultTaxes` and `Tax`, so later steps must keep it running.
-- Open: decision 132 under the delegation, point 17 of `docs/ar/packages-PK-06.md`. Not checked: CI until the pull request runs; the data migration on a copy of staging (G2 asks for it).
+- Review: /ponytail-review (1 should, 3 nice) and /code-review (high; no important finding, 5 nits; its skill first picked the last merge, so the subagent reviewed the branch diff by hand), each in a subagent. Fixed: the `is_group` filter in the migration could never filter (a system account is always final); a test line read an in-memory flag; a double cast; the "set default is kept" rule had no test (a company now has a purchase default 777 that survives); the other-company test now sends a real tax id of the other company. Left as point 17 (decision 133): the owner skip is kept, because the plan says "with its owner"; the vat accounts' active state is not checked; the audit rows name no user, as every registration part's; the migration runs the app's `DefaultTaxes` and `Tax`, so later steps must keep it running.
+- Open: decision 133 under the delegation, point 17 of `docs/ar/packages-PK-06.md` (first taken as 132; after merging the base, PK-05-P4-06, #163, held it, so it was renumbered). Not checked: CI until the pull request runs; the data migration on a copy of staging (G2 asks for it).
 - Next: PK-06-P2-02

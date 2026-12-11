@@ -39,3 +39,12 @@ export function lastDays(count: number, timeZone: string): { from: string; to: s
   start.setUTCDate(start.getUTCDate() - (count - 1));
   return { from: start.toISOString().slice(0, 10), to };
 }
+
+/** The calendar month that holds today in `timeZone`, first to last day, as `YYYY-MM-DD` (a report's "هذا الشهر"). */
+export function thisMonth(timeZone: string): { from: string; to: string } {
+  const today = lastDays(1, timeZone).to;
+  const end = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+  end.setUTCMonth(end.getUTCMonth() + 1);
+  end.setUTCDate(0);
+  return { from: `${today.slice(0, 7)}-01`, to: end.toISOString().slice(0, 10) };
+}

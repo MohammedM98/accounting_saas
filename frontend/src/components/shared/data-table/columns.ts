@@ -35,6 +35,13 @@ export type Column<Row> = {
   tag?: (row: Row) => string | null;
   /** code or text: a link inside the cell; none for this row, plain text. */
   href?: (row: Row) => string | undefined;
+  /** A zero (money) or no value shows nothing, not "—": the side a line does not take (S2-09's debit and credit), a zero balance's side. */
+  blankZero?: boolean;
+  /**
+   * The phone's card (a report's line, S2-09): 'amount' takes the card's amount place, 'beside' follows
+   * it there (the balance's side), 'labelled' joins the card's second line with its header, when it has a value.
+   */
+  card?: 'amount' | 'beside' | 'labelled';
   /** actions: the row menu, already filtered by can() and by the row's state; none, no menu. */
   actions?: (row: Row) => RowAction<Row>[];
 };

@@ -15,6 +15,7 @@ import { AccountPage } from '@/features/account/Page';
 import { AccountFormPage } from '@/features/accounts/form/Page';
 import { AccountsTreePage } from '@/features/accounts/tree/Page';
 import { AuditLogPage } from '@/features/audit-log/Page';
+import { GeneralLedgerPage } from '@/features/reports/general-ledger/Page';
 import { BranchesPage } from '@/features/branches/Page';
 import { CostCentersPage } from '@/features/cost-centers/Page';
 import { CurrenciesPage } from '@/features/currencies/Page';
@@ -126,7 +127,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/cost-centers': <CostCentersPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/journal-entries': <JournalListPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage />, '/subscription': <SubscriptionPage /> };
+const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/cost-centers': <CostCentersPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/journal-entries': <JournalListPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage />, '/reports/general-ledger': <GeneralLedgerPage />, '/subscription': <SubscriptionPage /> };
 // A screen whose tabs are routes of their own (S1-12).
 const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 
