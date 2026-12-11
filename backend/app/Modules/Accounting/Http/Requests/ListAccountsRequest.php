@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 /**
  * The list parameters of S2-01 and the account pickers (docs/packages/PK-04.md section 1, conventions
  * C4): 100 a page by default; filter[parent_id] an id or null (the top level); filter[type] one type
- * or a comma list (screens S3, point 19); is_group and is_active 0 or 1; postable and the two
+ * or a comma list (screens S3, point 19); is_group and is_active 0 or 1; postable and the three
  * exclusions 1 only; include=balance with balance_date (Y-m-d) for the balances of PK-05.
  */
 final class ListAccountsRequest extends FormRequest
@@ -33,7 +33,7 @@ final class ListAccountsRequest extends FormRequest
             'per_page' => ['integer', 'min:1', 'max:100'],
             'sort' => [Rule::in(['code', '-code', 'name_ar', '-name_ar'])],
             'search' => ['nullable', 'string', 'max:150'],
-            'filter' => ['array:parent_id,type,is_group,is_active,currency_id,postable,exclude_reserved,exclude_control'],
+            'filter' => ['array:parent_id,type,is_group,is_active,currency_id,postable,exclude_reserved,exclude_control,exclude_cash'],
             'filter.parent_id' => ['string', 'regex:/^(null|[1-9][0-9]{0,17})\z/'],
             'filter.type' => ['string', "regex:/^({$type})(,({$type}))*\\z/"],
             'filter.is_group' => $flag,
@@ -42,6 +42,7 @@ final class ListAccountsRequest extends FormRequest
             'filter.postable' => $only,
             'filter.exclude_reserved' => $only,
             'filter.exclude_control' => $only,
+            'filter.exclude_cash' => $only,
             'include' => [Rule::in(['balance'])],
             'balance_date' => ['date_format:Y-m-d'],
         ];

@@ -8,6 +8,8 @@ use App\Modules\Accounting\Services\AccountService;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
+use App\Modules\Trade\Models\CashAccount;
+use App\Modules\Trade\Models\Partner;
 use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -191,6 +193,48 @@ it('V-03 keeps type, group flag and currency of an account with postings', funct
     // Only an asset or liability account is limited to one currency.
     refusedWith(send($owner, 'POST', '/api/v1/accounts', form(['code' => '4203', 'type' => 'revenue', 'normal_balance' => 'credit',
         'parent_id' => Books::acc('42')->id, 'currency_id' => Books::cur('USD')->id])), 'account_currency_not_allowed', ['currency_id']);
+});
+
+it('refuses the currency change of a cash ledger and the type change of a control account', function () {
+    $owner = Books::company();
+    // 1108 "صندوق المحل" limited to ILS is a cash box's ledger (V-19); 1106 is customer C-001's receivable account (V-17).
+    $shop = Account::create(['parent_id' => Books::acc('11')->id, 'code' => '1108', 'name_ar' => 'صندوق المحل', 'type' => 'asset',
+        'normal_balance' => 'debit', 'level' => 3, 'currency_id' => Books::cur('ILS')->id]);
+    CashAccount::factory()->create(['name' => 'صندوق المحل', 'account_id' => $shop->id]);
+    $advances = Books::acc('1106');
+    Partner::factory()->customer()->create(['code' => 'C-001', 'receivable_account_id' => $advances->id]);
+    $body = fn (Account $a, array $with = []) => $with + ['parent_id' => $a->parent_id, 'code' => $a->code, 'name_ar' => $a->name_ar,
+        'name_en' => $a->name_en, 'type' => $a->type->value, 'normal_balance' => $a->normal_balance->value, 'is_group' => $a->is_group,
+        'currency_id' => $a->currency_id];
+    $audit = auditRows($owner);
+
+    foreach ([Books::cur('USD')->id, null] as $currency) {
+        refusedWith(send($owner, 'PUT', "/api/v1/accounts/{$shop->id}", $body($shop, ['currency_id' => $currency])), 'validation_failed', ['currency_id']);
+    }
+    refusedWith(send($owner, 'PUT', "/api/v1/accounts/{$advances->id}", $body($advances, ['type' => 'liability', 'normal_balance' => 'credit',
+        'parent_id' => Books::acc('21')->id])), 'validation_failed', ['type']);
+    // Nor does either become a liability ledger or a group: V-19 and V-17 want a final account of its type.
+    refusedWith(send($owner, 'PUT', "/api/v1/accounts/{$shop->id}", $body($shop, ['type' => 'liability', 'normal_balance' => 'credit',
+        'parent_id' => Books::acc('21')->id])), 'validation_failed', ['type']);
+    foreach ([$shop, $advances] as $account) {
+        refusedWith(send($owner, 'PUT', "/api/v1/accounts/{$account->id}", $body($account, ['is_group' => true])), 'validation_failed', ['is_group']);
+    }
+    expect(auditRows($owner))->toBe($audit)
+        ->and(Books::acc('1108')->currency_id)->toBe(Books::cur('ILS')->id)
+        ->and(Books::acc('1106')->type->value)->toBe('asset')
+        ->and(Books::acc('1108')->type->value)->toBe('asset')
+        ->and([Books::acc('1106')->is_group, Books::acc('1108')->is_group])->toBe([false, false]);
+
+    // Their names still change; a ledger of a cash account is no control account.
+    send($owner, 'PUT', "/api/v1/accounts/{$shop->id}", $body($shop, ['name_ar' => 'صندوق المحل الجديد']))->assertOk()
+        ->assertJsonPath('data.name_ar', 'صندوق المحل الجديد')->assertJsonPath('data.is_control', false);
+    send($owner, 'PUT', "/api/v1/accounts/{$advances->id}", $body($advances, ['name_ar' => 'ذمم العميل']))->assertOk()
+        ->assertJsonPath('data.is_control', true);
+
+    // An account with a booked line is refused first with PK-05's account_has_postings (V-03).
+    Books::posting()->post(Books::draft([Books::line('1108', '100.00'), Books::line('3101', '0', '100.00')]));
+    send($owner, 'PUT', "/api/v1/accounts/{$shop->id}", $body(Books::acc('1108'), ['currency_id' => Books::cur('USD')->id]))->assertStatus(409)
+        ->assertJsonPath('code', 'account_has_postings');
 });
 
 it('a tree deeper than level 255 is refused with invalid_parent, not a 500', function () {

@@ -3,7 +3,7 @@
 namespace App\Modules\Accounting\Http\Resources;
 
 use App\Modules\Accounting\Models\Account;
-use App\Modules\Accounting\Queries\AccountTree;
+use App\Modules\Accounting\Support\ControlAccounts;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -38,7 +38,7 @@ final class AccountResource extends JsonResource
             'currency' => $this->currency ? ['id' => $this->currency->id, 'code' => $this->currency->code] : null,
             'system_key' => $this->system_key,
             'is_active' => $this->is_active,
-            'is_control' => in_array($this->system_key, AccountTree::CONTROL, true),
+            'is_control' => app(ControlAccounts::class)->isControl($this->id),
             'children_count' => $this->whenCounted('children'),
             'path' => $this->getAttribute('path'),
             'balance' => $this->whenHas('balance'),
