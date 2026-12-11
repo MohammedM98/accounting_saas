@@ -397,6 +397,33 @@ it('deleting a fiscal year takes the company lock first, as creating one does', 
     expect(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
 });
 
+it('a year saved while a later year closes waits for the close and is refused', function () {
+    $owner = company();
+    createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated();
+    lockYear($owner, '2026');
+
+    // A probe closes 2026 and keeps its transaction 1,500 ms; 2025 is saved 500 ms into that hold. The save waits on the
+    // company's row the close holds (decision 136), then sees 2026 closed and refuses: no year slips in before a year
+    // that is closing meanwhile.
+    $startAt = (int) (microtime(true) * 1000) + 3000; // milliseconds
+    $database = DB::connection()->getDatabaseName();
+    $close = Process::path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])->start([
+        PHP_BINARY, 'artisan', 'accounting:probe', 'close', (string) $owner->tenant_id, '2026', '--hold=1500', "--start-at={$startAt}",
+    ]);
+    usleep(max(0, $startAt + 500 - (int) (microtime(true) * 1000)) * 1000);
+    $asked = hrtime(true);
+    $save = createYear($owner, '2025', '2025-01-01', '2025-12-31');
+    $waited = intdiv(hrtime(true) - $asked, 1_000_000);
+    $result = $close->wait();
+
+    expect($result->successful())->toBeTrue($result->errorOutput())
+        ->and($result->output())->toStartWith('closed 2026')
+        ->and($save->status())->toBe(422)
+        ->and($save->json('code'))->toBe('fiscal_year_before_closed')
+        ->and($waited)->toBeGreaterThanOrEqual(500)
+        ->and(inCo($owner, fn () => FiscalYear::query()->pluck('status', 'name')->map->value->all()))->toBe(['2026' => 'closed']);
+});
+
 // The rest of the contract.
 
 it('lists the years newest first with the list fields, filtered by status and paged', function () {
