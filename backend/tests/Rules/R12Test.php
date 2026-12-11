@@ -51,6 +51,8 @@ afterEach(function () {
     Schema::dropIfExists('r12_global_probes');
     DB::table('accounts')->update(['parent_id' => null]); // InnoDB checks the tree's key row by row
     DB::table('cost_centers')->update(['parent_id' => null]);
+    DB::table('journal_entries')->update(['reversal_of_id' => null, 'reversed_by_id' => null]); // an entry and its reversal point at each other
+    DB::table('fiscal_years')->update(['closing_entry_id' => null]);
     foreach (['journal_lines', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
@@ -164,6 +166,65 @@ it('R-12 refuses to delete a cost center a posted line names', function () {
     Auth::forgetGuards();
     actingAs($owner, 'web')->deleteJson("/api/v1/cost-centers/{$unused->id}")->assertOk();
     expect(DB::table('cost_centers')->orderBy('code')->pluck('code')->all())->toBe(['10', '11']);
+});
+
+it('R-12 a posted entry is never deleted, a draft is', function () {
+    $owner = Books::company();
+    $posted = Books::posting()->post(Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')]));
+    $reversal = Books::posting()->reverse($posted, '2026-03-11', 'عكس');
+    $draft = Books::draft([Books::line('1101', '40.00'), Books::line('3101', '0', '40.00')]);
+    $booked = fn () => DB::table('journal_lines')->whereIn('journal_entry_id', [$posted->id, $reversal->id])->orderBy('id')->get()->toJson();
+    $before = $booked();
+
+    // The posted entry and its reversal stay through the endpoint, and the keys between them refuse a raw delete.
+    // A raw delete of a posted entry nothing points at is refused only from PK-12 (rules R-02, the journal guard).
+    foreach ([$posted, $reversal] as $entry) {
+        Auth::forgetGuards();
+        actingAs($owner, 'web')->deleteJson("/api/v1/journal-entries/{$entry->id}")->assertStatus(409)->assertJsonPath('code', 'entry_not_draft');
+        expect(fn () => DB::table('journal_entries')->where('id', $entry->id)->delete())->toThrow(QueryException::class, 'foreign key constraint');
+    }
+    expect($booked())->toBe($before);
+
+    // The draft goes, with its lines.
+    Auth::forgetGuards();
+    actingAs($owner, 'web')->deleteJson("/api/v1/journal-entries/{$draft->id}")->assertOk()->assertExactJson(['data' => ['deleted' => true]]);
+    expect(DB::table('journal_entries')->orderBy('id')->pluck('id')->all())->toBe([$posted->id, $reversal->id])
+        ->and(DB::table('journal_lines')->where('journal_entry_id', $draft->id)->exists())->toBeFalse()
+        ->and($booked())->toBe($before);
+});
+
+it('R-12 an account and a cost center a journal line names, and the user an entry names, are not deleted', function () {
+    $owner = Books::company();
+    $named = Account::factory()->create();
+    $center = CostCenter::create(['code' => '12', 'name' => 'فرع نابلس']);
+    $booked = Account::factory()->create();
+    $draft = Books::draft([Books::line($named->code, '30.00', '0', ['cost_center_id' => $center->id]), Books::line('3101', '0', '30.00')]);
+    Books::posting()->post(Books::draft([Books::line($booked->code, '50.00'), Books::line('3101', '0', '50.00')]));
+    $delete = function (string $uri) use ($owner) {
+        Auth::forgetGuards();
+
+        return actingAs($owner, 'web')->deleteJson($uri);
+    };
+
+    // A draft's line is history while the draft lives; a posted line for ever, the restrict keys behind the guard.
+    $delete("/api/v1/accounts/{$named->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+    $delete("/api/v1/cost-centers/{$center->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+    $delete("/api/v1/accounts/{$booked->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+    foreach ([['accounts', $named->id], ['cost_centers', $center->id], ['accounts', $booked->id]] as [$table, $id]) {
+        expect(fn () => DB::table($table)->where('id', $id)->delete())->toThrow(QueryException::class, 'foreign key constraint')
+            ->and(DB::table($table)->where('id', $id)->exists())->toBeTrue();
+    }
+    // The owner wrote and posted the entries; with their audit rows out of the way (a raw test delete), the entries' keys still hold them.
+    DB::table('audit_logs')->where('user_id', $owner->id)->delete();
+    expect(fn () => DB::table('users')->where('id', $owner->id)->delete())->toThrow(QueryException::class, '`journal_entries`, CONSTRAINT')
+        ->and(DB::table('users')->where('id', $owner->id)->exists())->toBeTrue();
+
+    // Once the draft is gone, nothing points at the draft's account and center.
+    $delete("/api/v1/journal-entries/{$draft->id}")->assertOk();
+    $delete("/api/v1/accounts/{$named->id}")->assertOk();
+    $delete("/api/v1/cost-centers/{$center->id}")->assertOk();
+    expect(DB::table('accounts')->whereIn('id', [$named->id, $booked->id])->pluck('id')->all())->toBe([$booked->id])
+        ->and(DB::table('cost_centers')->where('id', $center->id)->exists())->toBeFalse();
 });
 
 it('R-12 usedKeys reads which rows of a page are in use in one pass, as assertUnused counts them', function () {
