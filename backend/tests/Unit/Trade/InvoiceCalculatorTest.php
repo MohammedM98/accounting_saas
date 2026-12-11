@@ -83,14 +83,16 @@ it('10 × 50.00 less 50.00 at 16% is 450.00, 72.00 and 522.00', function () {
 });
 
 it('a discount above the line amount is refused', function (string $discount) {
+    $refused = null;
     try {
         calc([item('1', '10.00', '0'), item('10', '5.00', $discount)]);
-        $this->fail('The discount was accepted.');
     } catch (ApiException $e) {
-        expect($e->errorCode)->toBe('invoice_lines_invalid')
-            ->and($e->status)->toBe(422)
-            ->and(array_keys($e->errors))->toBe(['items.1.discount_amount']);
+        $refused = $e;
     }
+
+    expect($refused?->errorCode)->toBe('invoice_lines_invalid')
+        ->and($refused?->status)->toBe(422)
+        ->and(array_keys($refused->errors ?? []))->toBe(['items.1.discount_amount']);
 })->with(['above the line' => '50.01', 'below zero' => '-0.01']);
 
 it('a discount equal to the line amount gives a zero line', function () {

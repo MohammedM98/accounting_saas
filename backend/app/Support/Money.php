@@ -69,6 +69,26 @@ final class Money
     }
 
     /**
+     * An amount times numerator / denominator, rounded once to $places: an inclusive price's tax
+     * `round(gross × rate / (100 + rate))` or a share, with no rounding between the two steps.
+     * The product is exact (4 + 8 decimals); truncating the quotient at 13 decimals never moves
+     * it across a half at 4 places or fewer.
+     *
+     * @param  string  $amount
+     * @param  string  $numerator
+     * @param  string  $denominator
+     */
+    public static function share(mixed $amount, mixed $numerator, mixed $denominator, int $places = 4): string
+    {
+        $denominator = self::factor($denominator);
+        if (bccomp($denominator, '0', 8) === 0) {
+            throw new InvalidAmount('Money cannot divide by zero.');
+        }
+
+        return self::roundExact(bcdiv(bcmul(self::amount($amount), self::factor($numerator), 12), $denominator, 13), self::places($places));
+    }
+
+    /**
      * @param  string  $a
      * @param  string  $b
      * @return -1|0|1
