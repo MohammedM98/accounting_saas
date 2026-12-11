@@ -3,6 +3,7 @@
 namespace App\Modules\Accounting\Models;
 
 use App\Modules\Accounting\Enums\JournalEntryStatus;
+use App\Modules\Trade\Models\Partner;
 use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use App\Support\Casts\MoneyCast;
@@ -16,13 +17,15 @@ use Illuminate\Database\Query\Builder;
 /**
  * One line of a journal entry (database section 4): its currency, rate and amounts, and the base
  * amounts PostingService writes once at posting (R-06). Only PostingService writes it, inside
- * JournalWriteGuard (R-10); a line of a posted entry never changes (R-02). partner_id comes with PK-06.
+ * JournalWriteGuard (R-10); a line of a posted entry never changes (R-02). partner_id (PK-06) is written only by
+ * PostingService too (PK-06-P3-06); the lines PK-05 booked on receivables or payables keep it null.
  *
  * @property int $id
  * @property int $tenant_id
  * @property int $journal_entry_id
  * @property int $line_no
  * @property int $account_id
+ * @property int|null $partner_id
  * @property int|null $cost_center_id
  * @property string|null $description
  * @property int $currency_id
@@ -31,7 +34,9 @@ use Illuminate\Database\Query\Builder;
  * @property string $credit
  * @property string $base_debit
  * @property string $base_credit
+ * @property-read JournalEntry $journalEntry
  * @property-read Account $account
+ * @property-read Partner|null $partner
  * @property-read CostCenter|null $costCenter
  * @property-read Currency $currency
  */
@@ -90,6 +95,12 @@ class JournalLine extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);
+    }
+
+    /** @return BelongsTo<Partner, $this> */
+    public function partner(): BelongsTo
+    {
+        return $this->belongsTo(Partner::class);
     }
 
     /** @return BelongsTo<CostCenter, $this> */
