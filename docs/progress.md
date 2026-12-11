@@ -1290,3 +1290,11 @@ Entry format:
 - Review: /code-review (high) and /ponytail-review, each in a subagent on the branch diff. Fixed: `path` reached `audit_logs.new_values`, which `AuditLogResource` returns as stored, against the contract's "`path` never in a response" (now in `$auditExcept`, with an assertion); the scope test's list ordered by id; the disk test removes its folder; the visibility asserted without a fallback; a `/storage/app/private/` request that could never match a route removed. phpstan's two findings in the new test fixed (Pest's `get`, no `->not` on a mixed value).
 - Open: decision 149 under the delegation; owner point 21 of `docs/ar/packages-PK-07.md`. Not checked: CI until the pull request runs.
 - Next: PK-07-P3-01
+
+### PK-06-FX-02 — Screen tests wait 5 s for a first render, in the shared test setup
+- Date: 11/12/2026 · Branch: PK-06-FX-02-test-first-wait · PR: see the pull request of this branch
+- Built: `frontend/src/test/setup.ts` sets Testing Library's `asyncUtilTimeout` to 5 s for every test file, so `findBy*` and `waitFor` wait as long as the currencies helpers already did (PK-04-FX-01). The first case of `features/partners/list/Page.test.tsx` (PK-06-P4-01) timed out at 1.16 s on a cold CI worker and failed `checks` on PR #189 (PK-07-P2-01), whose diff has no frontend file; a re-run passed. Fixing it once in the setup stops the same flake in the next screens' tests. No assertion changed; no screen changed.
+- Test: reproduced first by delaying the partners mock's answer by 1.2 s: with the 1 s default ten cases failed at about 1,015 ms; with the setup change all 24 passed (1 todo) with the delay, and three times without it. `./scripts/check.sh` ALL CHECKS PASSED.
+- Review: a one-line configuration and its comment; only the longest wait for something to appear is longer (Vitest's `testTimeout` stays 30 s), every expectation is the same.
+- Open: none.
+- Next: unchanged (PK-06-P4-02 and PK-07-P2-02 running).
