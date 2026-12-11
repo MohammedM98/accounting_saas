@@ -73,7 +73,11 @@ function api(string $method, string $uri, array $body = []): TestResponse
     return $response;
 }
 
-/** A 422 with $code and an error on lines.0.account_id. */
+/**
+ * A 422 with $code and an error on lines.0.account_id.
+ *
+ * @param  TestResponse<Response>  $response
+ */
 function refusedLine(TestResponse $response, string $code): void
 {
     $response->assertStatus(422)->assertJsonPath('code', $code);

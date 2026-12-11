@@ -17,6 +17,7 @@ use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -55,6 +56,7 @@ afterEach(function () {
             }
         }
     });
+    StarterPlan::restore(); // every database has the registration plan (decision 96)
 });
 
 /**
@@ -77,7 +79,11 @@ function api(string $method, string $uri, array $body = []): TestResponse
     return $response;
 }
 
-/** The API's refusal of a locked period: 409 period_locked on entry_date. */
+/**
+ * The API's refusal of a locked period: 409 period_locked on entry_date.
+ *
+ * @param  TestResponse<Response>  $response
+ */
 function lockedAnswer(TestResponse $response): void
 {
     $response->assertStatus(409)->assertJsonPath('code', 'period_locked');
@@ -85,17 +91,17 @@ function lockedAnswer(TestResponse $response): void
 }
 
 /**
- * Runs accounting:probe once per call, each started at its own offset (milliseconds from now plus three seconds, so
- * every process has booted), and returns each call's outcome line ("posted JV-2026-00001", "locked 3",
- * "refused period_locked") in the order given.
+ * Runs accounting:probe once per call, each started at its own offset (milliseconds from now plus five seconds, so
+ * every process has booted, even on a loaded runner), and returns each call's outcome ("posted JV-2026-00001", "locked 3",
+ * "refused period_locked") and the milliseconds its call took, in the order given.
  *
  * @param  list<array{int, list<string>}>  $calls  [offset, [action, ...args, options]]
- * @return list<string>
+ * @return list<array{string, int}>
  */
 function race(array $calls): array
 {
     $tenant = (string) Auth::user()?->tenant_id;
-    $startAt = (int) (microtime(true) * 1000) + 3000;
+    $startAt = (int) (microtime(true) * 1000) + 5000;
     $database = DB::connection()->getDatabaseName();
     $results = Process::pool(function (Pool $pool) use ($calls, $tenant, $startAt, $database) {
         foreach ($calls as [$offset, $call]) {
@@ -107,10 +113,10 @@ function race(array $calls): array
 
     $outcomes = [];
     foreach ($results->collect() as $result) {
-        if (! $result->successful() || preg_match('/^(posted|locked|refused) (\S+) \d+$/m', $result->output(), $line) !== 1) {
+        if (! $result->successful() || preg_match('/^(posted|locked|refused) (\S+) (\d+)$/m', $result->output(), $line) !== 1) {
             throw new RuntimeException('accounting:probe failed: '.$result->errorOutput().$result->output());
         }
-        $outcomes[] = $line[1].' '.$line[2];
+        $outcomes[] = [$line[1].' '.$line[2], (int) $line[3]];
     }
 
     return $outcomes;
@@ -119,6 +125,12 @@ function race(array $calls): array
 function period(int $number): Period
 {
     return Period::query()->where('number', $number)->firstOrFail();
+}
+
+/** A time that must be set (posted_at of a posted entry, locked_at of a locked period). */
+function at(?Carbon $time): Carbon
+{
+    return $time ?? throw new RuntimeException('The time is not set.');
 }
 
 it('R-03 refuses a manual post dated in a locked March', function () {
@@ -162,11 +174,14 @@ it('R-03 refuses a post, a document post, a draft and a reversal dated in a lock
 });
 
 it('R-03 only the closing entry passes a locked period', function () {
-    Books::posting()->post(Books::draft([Books::line('1101', '1000.00'), Books::line('4101', '0', '1000.00')], ['entry_date' => '2026-12-01']));
-    Books::lockThrough(12);
+    $sale = Books::posting()->post(Books::draft([Books::line('1101', '1000.00'), Books::line('4101', '0', '1000.00')], ['entry_date' => '2026-12-01']));
     $lines = [Books::line('1101', '100.00'), Books::line('4101', '0', '100.00')];
+    $draft = Books::draft($lines, ['entry_date' => '2026-12-31']);
+    Books::lockThrough(12);
 
     // The last day of the year, where the closing entry goes: every other door is refused.
+    Books::refused(fn () => Books::posting()->post($draft), 'period_locked', 'entry_date', 409);
+    Books::refused(fn () => Books::posting()->reverse($sale, '2026-12-31', 'عكس'), 'period_locked', 'entry_date', 409);
     Books::refused(fn () => Books::draft($lines, ['entry_date' => '2026-12-31']), 'period_locked', 'entry_date', 409);
     foreach ([JournalEntryType::SalesInvoice, JournalEntryType::Opening] as $type) {
         Books::refused(fn () => Books::posting()->postNew(new EntryData($type, '2026-12-31', 'قيد', $lines)), 'period_locked', 'entry_date', 409);
@@ -178,8 +193,8 @@ it('R-03 only the closing entry passes a locked period', function () {
         ->and([$closing->type, $closing->status, $closing->entry_date->format('Y-m-d')])->toBe([JournalEntryType::Closing, JournalEntryStatus::Posted, '2026-12-31'])
         ->and($closing->period_id)->toBe(period(12)->id)
         ->and(period(12)->status)->toBe(PeriodStatus::Locked)
-        ->and($closing->posted_at->greaterThanOrEqualTo(period(12)->locked_at))->toBeTrue()
-        ->and(JournalEntry::query()->where('entry_date', '2026-12-31')->pluck('type')->all())->toBe([JournalEntryType::Closing]);
+        ->and(at($closing->posted_at))->toBeGreaterThanOrEqual(at(period(12)->locked_at))
+        ->and(JournalEntry::query()->where('entry_date', '2026-12-31')->where('status', '!=', 'draft')->pluck('type')->all())->toBe([JournalEntryType::Closing]);
     assertBooksClean(); // invariant 10 lets the closing entry through, and only it
 });
 
@@ -189,23 +204,25 @@ it('R-03 a post and a lock at the same time never cross', function () {
 
     // The lock first: it keeps its transaction 1,500 ms; the post starts 1,100 ms in, waits for it, then reads March locked.
     $march = Books::draft($lines, ['entry_date' => '2026-03-15']);
-    expect(race([[0, ['lock', '2026', '3', '--hold=1500']], [1100, ['post', (string) $march->id]]]))
-        ->toBe(['locked 3', 'refused period_locked'])
+    [$lock, $post] = race([[0, ['lock', '2026', '3', '--hold=1500']], [1100, ['post', (string) $march->id]]]);
+    expect([$lock[0], $post[0]])->toBe(['locked 3', 'refused period_locked'])
+        ->and($post[1])->toBeGreaterThanOrEqual(200) // it waited for the lock, so the two overlapped
         ->and($march->refresh()->status)->toBe(JournalEntryStatus::Draft);
 
     // The post first: it keeps its transaction 1,500 ms; the lock starts 1,100 ms in and waits, so the post lands before it.
     $april = Books::draft($lines, ['entry_date' => '2026-04-15']);
-    expect(race([[0, ['post', (string) $april->id, '--hold=1500']], [1100, ['lock', '2026', '4']]]))
-        ->toBe(['posted JV-2026-00001', 'locked 4'])
-        ->and($april->refresh()->posted_at->lessThanOrEqualTo(period(4)->locked_at))->toBeTrue();
+    [$post, $lock] = race([[0, ['post', (string) $april->id, '--hold=1500']], [1100, ['lock', '2026', '4']]]);
+    expect([$post[0], $lock[0]])->toBe(['posted JV-2026-00001', 'locked 4'])
+        ->and($lock[1])->toBeGreaterThanOrEqual(200)
+        ->and(at($april->refresh()->posted_at))->toBeLessThanOrEqual(at(period(4)->locked_at));
 
     // Both at once: either outcome, never a line after the lock.
     $may = Books::draft($lines, ['entry_date' => '2026-05-15']);
-    $outcomes = race([[0, ['post', (string) $may->id, '--hold=400']], [0, ['lock', '2026', '5', '--hold=400']]]);
-    expect($outcomes[1])->toBe('locked 5')
-        ->and($outcomes[0])->toBeIn(['posted JV-2026-00002', 'refused period_locked']);
+    [$post, $lock] = race([[0, ['post', (string) $may->id, '--hold=400']], [0, ['lock', '2026', '5', '--hold=400']]]);
+    expect($lock[0])->toBe('locked 5')
+        ->and($post[0])->toBeIn(['posted JV-2026-00002', 'refused period_locked']);
 
     assertBooksClean(); // invariant 10: no line in a locked period after its lock time
     expect(JournalEntry::query()->where('status', 'posted')->pluck('entry_date')->map->format('Y-m-d')->sort()->values()->all())
-        ->toBe($outcomes[0] === 'refused period_locked' ? ['2026-04-15'] : ['2026-04-15', '2026-05-15']);
+        ->toBe($post[0] === 'refused period_locked' ? ['2026-04-15'] : ['2026-04-15', '2026-05-15']);
 });
