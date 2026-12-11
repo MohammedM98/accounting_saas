@@ -6,7 +6,7 @@ use App\Modules\Trade\Models\Invoice;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
-final class PriceCalculator
+class PriceCalculator
 {
     public function calculate(Invoice $invoice, array $items): string
     {
