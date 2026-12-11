@@ -255,7 +255,7 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   if (column.type === 'actions') return null; // The row menu: PK-00-P4-16.
   if (column.type === 'status' && column.status && column.states) {
     return (
-      <span className='inline-flex flex-wrap gap-1'>
+      <span className='inline-flex gap-1 whitespace-nowrap'>
         {column.states(row).map((state) => (
           <StatusBadge key={state} kind={column.status!} state={state as never} />
         ))}
