@@ -1,5 +1,5 @@
 -- Invariant 3, payables (rules section 5): the mirror of the receivables query, on the payable account,
--- credit - debit. BooksCheck fills {parts} with the document parts of config/invariant_parts.php.
+-- credit - debit. BooksCheck fills the parts placeholder with the document parts of config/invariant_parts.php.
 SELECT 'payable' AS side, tenant_id, partner_id, currency_id, SUM(amt) AS difference FROM (
   SELECT jl.tenant_id, jl.partner_id, jl.currency_id, jl.credit - jl.debit AS amt
   FROM journal_lines jl

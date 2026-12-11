@@ -1,7 +1,7 @@
 -- Invariant 7, the days (rules section 5): no cash box (active or not) ends a day below zero on its ledger
 -- account, in its own currency. A day is the one CashBoxNotNegative::lowestDay reads (decision 144): the
 -- booked lines grouped by entry_date, the running sum of debit - credit at the end of each.
-SELECT DISTINCT tenant_id, id FROM (
+SELECT DISTINCT tenant_id, id AS cash_account_id FROM (
   SELECT ca.tenant_id, ca.id,
          SUM(SUM(jl.debit - jl.credit)) OVER (PARTITION BY ca.tenant_id, ca.id ORDER BY je.entry_date) AS running
   FROM cash_accounts ca

@@ -294,7 +294,7 @@ it('query 7 finds a cash box below zero at the end of a day', function () {
 
     [$code, $output] = check();
     expect($code)->toBe(1)
-        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 7: tenant_id={$owner->tenant_id}, id={$box->id}")
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 7: tenant_id={$owner->tenant_id}, cash_account_id={$box->id}")
         ->and(substr_count($output, 'invariant 7:'))->toBe(1)
         // The same reading of a day as the posting check of V-29.
         ->and(CashBoxNotNegative::lowestDay((int) $box->account_id))->toBe('-50.0000');
@@ -319,4 +319,27 @@ it('query 7 runs with no voucher or cheque table', function () {
     expect($code)->toBe(1)
         ->and($output)->toContain("tenant {$owner->tenant_id} invariant 7: tenant_id={$owner->tenant_id}, cash_account_id={$box->id}, difference=60.0000")
         ->and(substr_count($output, 'invariant 7:'))->toBe(1);
+})->group('books-unchecked');
+
+it('query 7 joins the document parts listed for it, comments and all', function () {
+    Books::company();
+    [$box] = moneyAccounts();
+    postedNew(JournalEntryType::Receipt, [Books::line('1101', '60.00'), Books::line('4101', '0', '60.00')], document('vouchers', 9));
+    expect(check()[0])->toBe(1);
+
+    // A stand-in for PK-08's voucher part, a comment line first: the box's 60.00 now has its document, so nothing is found.
+    $dir = base_path('app/Modules/Accounting/Invariants/parts');
+    $made = ! is_dir($dir) && mkdir($dir);
+    $file = "{$dir}/07-test-stand-in.sql";
+    file_put_contents($file, "-- A stand-in voucher part.\nSELECT tenant_id, id AS cash_account_id, -60.0000 AS amt FROM cash_accounts WHERE id = {$box->id};\n");
+    try {
+        config(['invariant_parts.07-cash-accounts' => ['07-test-stand-in']]);
+        [$code, $output] = check();
+        expect($code)->toBe(0)->and(trim($output))->toBe('');
+    } finally {
+        unlink($file);
+        if ($made) {
+            rmdir($dir);
+        }
+    }
 })->group('books-unchecked');
