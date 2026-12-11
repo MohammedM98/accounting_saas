@@ -15,7 +15,7 @@ class Percent implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! is_string($value) || preg_match('/^\d{1,3}(\.\d{1,4})?$/D', $value) !== 1 || bccomp($value, '100', 4) > 0) {
+        if (! is_string($value) || ! is_numeric($value) || preg_match('/^\d{1,3}(\.\d{1,4})?$/D', $value) !== 1 || bccomp($value, '100', 4) > 0) {
             $fail('errors.'.static::CODE)->translate();
         }
     }

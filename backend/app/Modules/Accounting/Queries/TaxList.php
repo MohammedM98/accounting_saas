@@ -32,7 +32,7 @@ final class TaxList
             })
             ->orderBy(ltrim($sort, '-'), str_starts_with($sort, '-') ? 'desc' : 'asc')->orderBy('id')
             ->paginate(perPage: (int) ($query['per_page'] ?? 100), page: (int) ($query['page'] ?? 1));
-        self::markDefaults($page->getCollection()->all());
+        self::markDefaults($page->getCollection());
 
         return $page;
     }
@@ -40,9 +40,9 @@ final class TaxList
     /**
      * Sets is_default_sales and is_default_purchase on each tax (never saved: the resource reads them) and loads its accounts.
      *
-     * @param  list<Tax>  $taxes
+     * @param  iterable<Tax>  $taxes
      */
-    public static function markDefaults(array $taxes): void
+    public static function markDefaults(iterable $taxes): void
     {
         $defaults = TenantSetting::query()->whereIn('key', ['default_sales_tax_id', 'default_purchase_tax_id'])->pluck('value', 'key');
         foreach ($taxes as $tax) {
