@@ -34,11 +34,15 @@ use LogicException;
  * The only writer of journal_entries and journal_lines (R-10, docs/packages/PK-05.md section 1). Every
  * write runs in one transaction inside JournalWriteGuard::run and throws an ApiException with the
  * rule's code, never half a result (R-04). Locks follow decision 94: the company's row, the draft,
- * the date's year, its period, the cash boxes an entry credits (V-29), the sequence. Every entry is written as a draft head, then its lines,
+ * the date's year, its period, the ledgers FOR SHARE and cash boxes FOR UPDATE an entry credits (V-29, decision 144),
+ * the sequence. Every entry is written as a draft head, then its lines,
  * then posted (decision 98).
  */
 final class PostingService
 {
+    /** How many times a write runs when a deadlock rolls it back. */
+    public const ATTEMPTS = 3;
+
     public function __construct(
         private readonly LineRules $lineRules,
         private readonly EntryCalculator $calculator,
@@ -193,6 +197,11 @@ final class PostingService
     }
 
     /**
+     * One transaction, run again (up to ATTEMPTS times) when MySQL rolls it back for a deadlock: the cash-box
+     * check reads the box's lines with a locking read while it holds the period, and a post of another draft on
+     * the box holds that draft and waits for the period (decision 144 (6)). Inside a caller's transaction a
+     * deadlock is the caller's to retry.
+     *
      * @template T
      *
      * @param  callable(): T  $write
@@ -200,7 +209,7 @@ final class PostingService
      */
     private function write(callable $write): mixed
     {
-        return DB::transaction(fn () => JournalWriteGuard::run($write));
+        return DB::transaction(fn () => JournalWriteGuard::run($write), self::ATTEMPTS);
     }
 
     /**
