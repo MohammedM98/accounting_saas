@@ -254,12 +254,16 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   const value = valueAt(row, column.key);
   if (column.type === 'actions') return null; // The row menu: PK-00-P4-16.
   if (column.type === 'status' && column.status && column.states) {
-    return (
-      <span className='inline-flex gap-1 whitespace-nowrap'>
-        {column.states(row).map((state) => (
-          <StatusBadge key={state} kind={column.status!} state={state as never} />
-        ))}
-      </span>
+    const badges = column.states(row).map((state) => <StatusBadge key={state} kind={column.status!} state={state as never} />);
+    const to = inLink || badges.length === 0 ? undefined : column.href?.(row);
+    const layout = column.stacked ? 'inline-flex flex-col items-start gap-1 whitespace-nowrap' : 'inline-flex gap-1 whitespace-nowrap';
+    // A link around the badges (S3-03's defaults open S1-12), as a text cell's link.
+    return to === undefined ? (
+      <span className={layout}>{badges}</span>
+    ) : (
+      <Link to={to} onClick={(event) => event.stopPropagation()} className={cn(layout, 'rounded transition-opacity hover:opacity-75 focus-visible:focus-ring')}>
+        {badges}
+      </Link>
     );
   }
   // A yes/no status: the kind's first word when true; when false its second ("معطَّل"), or nothing for a one-word kind (`is_current`).
@@ -280,6 +284,7 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   const text = column.type === 'code' ? (
     <bdi dir='ltr' className='num text-text-strong-950'>
       {String(value)}
+      {column.suffix}
     </bdi>
   ) : (
     <bdi className='text-text-strong-950'>{column.named ? t(`${column.named}.${String(value)}`, { defaultValue: String(value) }) : String(value)}</bdi>

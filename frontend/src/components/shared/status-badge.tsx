@@ -27,6 +27,8 @@ export const STATUS_STATES = {
   partner_kind: ['customer', 'supplier'],
   /** A customer's balance above its credit limit (S3-01), a one-word kind: nothing while within. */
   credit: ['over_limit'],
+  /** A tax the settings of S1-12 name as a default (S3-03): one badge each, both for the seeded VAT16. */
+  tax_default: ['default_sales', 'default_purchase'],
   two_factor: ['enabled', 'disabled'],
   /** The 14 values of `audit_logs.event` (S1-13). */
   audit_event: ['created', 'updated', 'deleted', 'posted', 'reversed', 'approved', 'locked', 'unlocked', 'closed', 'login', 'login_failed', 'logout', 'exported', 'imported'],
@@ -73,6 +75,8 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   customer: 'label',
   supplier: 'label',
   over_limit: 'problem',
+  default_sales: 'label',
+  default_purchase: 'label',
   // The audit events this table does not share with a document (an audit event is quiet: see below).
   created: 'quiet',
   updated: 'quiet',
