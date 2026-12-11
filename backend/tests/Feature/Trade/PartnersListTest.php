@@ -384,9 +384,9 @@ it('exports the filtered list with the balances', function () {
     $owner = Books::company();
     $customer = party('C-001', ['name' => 'شركة النور', 'phone' => '0599123456', 'credit_limit' => '800', 'currency_id' => Books::cur('USD')->id]);
     $both = party('B-001', ['name' => 'مخبز الأمل', 'is_supplier' => true, 'payable_account_id' => Books::acc('2101')->id]);
-    $both->forceFill(['is_active' => false])->save();
     book('1102', '1000', '0', $customer);
     book('2101', '0', '250', $both);
+    $both->forceFill(['is_active' => false])->save(); // after its line: a manual line never names a switched-off party (V-15)
     party('S-001', ['name' => 'مطبعة الأمل', 'is_customer' => false, 'is_supplier' => true, 'receivable_account_id' => null,
         'payable_account_id' => Books::acc('2101')->id]);
 

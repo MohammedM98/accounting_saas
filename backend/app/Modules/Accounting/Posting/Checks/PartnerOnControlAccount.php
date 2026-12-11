@@ -3,7 +3,6 @@
 namespace App\Modules\Accounting\Posting\Checks;
 
 use App\Modules\Accounting\Enums\JournalEntryType;
-use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Support\ControlAccounts;
 use App\Modules\Trade\Models\Partner;
 
@@ -16,9 +15,8 @@ use App\Modules\Trade\Models\Partner;
  * copy a booked entry (R-02, section 7 point 11). LineRules calls it on every draft save and post with
  * the lines whose account passed its own checks, keyed by their position, and merges what it refuses.
  *
- * The lines' accounts, then their partners, are read FOR SHARE in that order, the order a line insert
- * takes them through its foreign keys and PartnerService locks them, so a partner's control account
- * cannot change between this check and the commit.
+ * It takes no lock: decision 94's order has no place for accounts or partners, and a line insert takes
+ * both shared through its foreign keys. The control accounts are ControlAccounts' (one query a request).
  */
 final class PartnerOnControlAccount
 {
@@ -26,7 +24,7 @@ final class PartnerOnControlAccount
 
     /**
      * @param  array<string, mixed>  $head
-     * @param  array<int, array<string, mixed>>  $lines  account_id, partner_id
+     * @param  array<int, array{account_id: int, partner_id: ?int}>  $lines  partner_id null when none was sent, 0 when not an id
      * @return array<string, string> lines.n.partner_id => code
      */
     public function __invoke(array $head, array $lines, JournalEntryType $type): array
@@ -34,32 +32,22 @@ final class PartnerOnControlAccount
         if ($type === JournalEntryType::Reversal || $lines === []) {
             return [];
         }
-        $accountIds = array_values(array_unique(array_map(fn (array $line) => (int) $line['account_id'], $lines)));
-        Account::query()->whereKey($accountIds)->orderBy('id')->sharedLock()->pluck('id');
-        $partnerIds = array_values(array_unique(array_filter(array_map(fn (array $line) => self::id($line['partner_id'] ?? null), $lines))));
-        // The named partners, and every partner naming one of the lines' accounts, read as they stand now.
-        $partners = Partner::query()->where(fn ($q) => $q->whereKey($partnerIds)
-            ->orWhereIn('receivable_account_id', $accountIds)->orWhereIn('payable_account_id', $accountIds))
-            ->orderBy('id')->sharedLock()->get(['id', 'is_active', 'receivable_account_id', 'payable_account_id'])->keyBy('id');
-        $named = []; // the accounts a partner names now: control accounts (ControlAccounts may predate this lock)
-        foreach ($partners as $partner) {
-            $named += array_fill_keys(array_filter([$partner->receivable_account_id, $partner->payable_account_id]), true);
-        }
+        $ids = array_values(array_unique(array_filter(array_map(fn (array $line) => $line['partner_id'], $lines))));
+        $partners = $ids === [] ? collect() : Partner::query()->whereKey($ids)->get(['id', 'is_active', 'receivable_account_id', 'payable_account_id'])->keyBy('id');
 
         $errors = [];
         foreach ($lines as $n => $line) {
-            $accountId = (int) $line['account_id'];
-            $control = $this->control->isControl($accountId) || isset($named[$accountId]);
-            $sent = $line['partner_id'] ?? null;
+            $accountId = $line['account_id'];
+            $control = $this->control->isControl($accountId);
             $field = "lines.{$n}.partner_id";
-            if ($sent === null || $sent === '') {
+            if ($line['partner_id'] === null) {
                 if ($control) {
                     $errors[$field] = 'partner_required';
                 }
 
                 continue;
             }
-            $partner = $partners->get(self::id($sent));
+            $partner = $partners->get($line['partner_id']);
             if ($partner === null || ($type === JournalEntryType::Manual && ! $partner->is_active)) {
                 $errors[$field] = 'validation_failed';
             } elseif (! $control || ! in_array($accountId, [$partner->receivable_account_id, $partner->payable_account_id], true)) {
@@ -68,11 +56,5 @@ final class PartnerOnControlAccount
         }
 
         return $errors;
-    }
-
-    /** A positive integer id as sent (int or digits), else 0, which names no row. */
-    private static function id(mixed $id): int
-    {
-        return is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : 0;
     }
 }

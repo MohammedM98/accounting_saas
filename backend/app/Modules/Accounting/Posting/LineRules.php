@@ -68,7 +68,8 @@ final class LineRules
             } elseif ($reserved && in_array($account->system_key, AccountTree::RESERVED, true)) {
                 $errors[$field('account_id')] = 'account_reserved';
             } else {
-                $postable[$n] = ['account_id' => $account->id, 'partner_id' => $line['partner_id'] ?? null];
+                $partner = $line['partner_id'] ?? null;
+                $postable[$n] = ['account_id' => $account->id, 'partner_id' => $partner === null || $partner === '' ? null : self::id($partner)];
             }
 
             if (($line['cost_center_id'] ?? null) !== null) {
