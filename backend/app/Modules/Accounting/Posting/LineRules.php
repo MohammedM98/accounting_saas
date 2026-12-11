@@ -160,7 +160,7 @@ final class LineRules
      * @param  array<int, array<string, mixed>>  $lines
      * @return Collection<int, T>
      */
-    private static function byId($query, array $lines, string $key): Collection
+    public static function byId($query, array $lines, string $key): Collection
     {
         $ids = array_values(array_unique(array_filter(array_map(fn (array $line) => self::id($line[$key] ?? null), $lines))));
 
@@ -168,7 +168,7 @@ final class LineRules
     }
 
     /** A positive integer id as sent (int or digits), else 0, which names no row. */
-    private static function id(mixed $id): int
+    public static function id(mixed $id): int
     {
         return is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : 0;
     }

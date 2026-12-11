@@ -144,4 +144,9 @@ return [
 
     // Not a code: the field message of validation_failed on the type, currency or ledger of a used cash account (screens S3-04, PK-06-P3-05).
     'cash_account_in_use' => 'على الصندوق أو البنك حركات، فلا يتغير نوعه ولا عملته ولا حسابه في الشجرة',
+
+    // Not codes: the field messages of validation_failed on an invoice's line account, line tax and reference (PK-07 section 7 points 2 and 13, decision 146, database invoices; PK-07-P3-02).
+    'invoice_account_invalid' => 'اختر حساب إيرادات فرعياً للمبيعات، أو حساب مصروفات أو أصول فرعياً للمشتريات؛ ليس حساب نظام ولا حساب صندوق أو بنك ولا حساب ذمم',
+    'invoice_tax_invalid' => 'اختر ضريبة نشطة، حسابها لهذا النوع من الفواتير ليس حساب ذمم ولا حساب صندوق أو بنك',
+    'invoice_reference_purchase' => 'رقم فاتورة المورد يُكتب على فواتير المشتريات ومرتجعاتها فقط',
 ];
