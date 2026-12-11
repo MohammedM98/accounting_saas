@@ -480,7 +480,8 @@ export function DataTable<Row extends { id: number | string }>({
   });
   const top = useLevel<Row>(source, tree?.param ?? '', 'null', sort, filters, treeOn);
   // The groups open, at first the ones the screen names; a new sort or filter starts with every group closed.
-  const treeKey = JSON.stringify([sort, filterKey]);
+  // The screen's own params (S2-01's balances date) change the numbers, not the rows: the groups stay open.
+  const treeKey = JSON.stringify([sort, filters]);
   const [openGroups, setOpenGroups] = useState<{ key: string; ids: Set<string> }>(() => ({ key: treeKey, ids: new Set(tree?.open) }));
   // The marked row takes the focus once, in the table or the phone's list, whichever shows.
   const marked = useRef(false);
@@ -904,8 +905,11 @@ export function DataTable<Row extends { id: number | string }>({
               </span>
             ))}
             {amount && (
-              <span className='ms-auto shrink-0 text-text-strong-950'>
+              <span className='ms-auto flex shrink-0 items-baseline gap-1.5 text-text-strong-950'>
                 <CellValue column={amount} row={original} base={base} inLink={opens} />
+                {beside.map((column) => (
+                  <CellValue key={column.key} column={column} row={original} base={base} inLink={opens} />
+                ))}
               </span>
             )}
           </span>

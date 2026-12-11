@@ -4,15 +4,17 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
+import { lastDays } from '@/lib/date';
 import { meAnswers, type MeAnswer } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
 // S2-01 Chart of accounts (docs/screens/S2.md, PK-04-P4-01), on the API of PK-04-P3-02 to P3-04
 // mocked as it answers: `GET /api/v1/accounts` one level per call with `filter[parent_id]`, a flat
-// page of hits with `path` on a search; the writes answer the account, or 409 `has_history`, or 422
-// `validation_failed` on `system_key`. A posted line comes with PK-05: until then the refusal of the
-// first example is the mocked `has_history` the server already gives for any history (R-12). The
-// server half of each example is backend/tests/Feature/Accounting/AccountsListTest.php and AccountsTest.php.
+// page of hits with `path` on a search, each row with `balance` and `balance_side` under
+// `include=balance` as of `balance_date` (PK-05-P3-09, decision 123: the amount without sign, zero
+// `0.0000` with no side); the writes answer the account, or 409 `has_history` (R-12), or 422
+// `validation_failed` on `system_key`. The server half of each example is
+// backend/tests/Feature/Accounting/AccountsListTest.php and AccountsTest.php.
 
 beforeAll(() => {
   Element.prototype.hasPointerCapture ??= () => false;
@@ -58,6 +60,12 @@ const CHART: Account[] = [
   acc(10, null, '5', 'المصروفات', 'expense', true),
 ];
 
+/** The balances the server gives: 650.0000 today, 120.5000 on 31/03/2026, on «الأصول» down to «الصندوق الرئيسي» (debit) and «الإيرادات» (credit); the rest zero. */
+const balances = (date: string): Record<number, [string, 'debit' | 'credit']> => {
+  const amount = date === '2026-03-31' ? '120.5000' : '650.0000';
+  return { 1: [amount, 'debit'], 2: [amount, 'debit'], 3: [amount, 'debit'], 9: [amount, 'credit'] };
+};
+
 function api({ me = 'owner' as MeAnswer, history = [] as number[] } = {}) {
   const state = { accounts: CHART.map((a) => ({ ...a, currency: a.id === 3 ? { id: 1, code: 'ILS' } : a.currency })) };
   const reads: string[] = [];
@@ -79,7 +87,12 @@ function api({ me = 'owner' as MeAnswer, history = [] as number[] } = {}) {
         ? state.accounts.filter((a) => a.name_ar.includes(search) || a.code.startsWith(search)).map((a) => ({ ...a, path: pathOf(a) }))
         : state.accounts.filter((a) => parent === null || String(a.parent_id) === parent).map((a) => ({ ...a, path: null }));
       if (q.get('filter[is_active]')) rows = rows.filter((a) => a.is_active === (q.get('filter[is_active]') === '1'));
-      const withCount = rows.map((a) => ({ ...a, children_count: state.accounts.filter((c) => c.parent_id === a.id).length }));
+      const date = q.get('balance_date') ?? today();
+      const balanceOf = (a: Account) => {
+        const [balance, balance_side] = balances(date)[a.id] ?? ['0.0000', null];
+        return q.get('include') === 'balance' ? { balance, balance_side } : {};
+      };
+      const withCount = rows.map((a) => ({ ...a, ...balanceOf(a), children_count: state.accounts.filter((c) => c.parent_id === a.id).length }));
       return HttpResponse.json({ data: withCount, meta: { page: Number(q.get('page')), per_page: Number(q.get('per_page')), total: rows.length, currency_code: 'ILS' } });
     }),
     http.post('*/api/v1/accounts/:id/deactivate', ({ params }) => {
@@ -137,6 +150,8 @@ const openMenu = async (name: string) => {
   fireEvent.pointerDown(within(await rowOf(name)).getByRole('button', { name: /^إجراءات/ }), { button: 0, ctrlKey: false });
   return screen.findByRole('menu');
 };
+const today = () => lastDays(1, 'Asia/Hebron').to;
+const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.textContent);
 const items = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => item.textContent);
 
 describe('S2-01 Chart of accounts', () => {
@@ -145,14 +160,14 @@ describe('S2-01 Chart of accounts', () => {
     open();
     const t = await table();
     await within(t).findByText('الأصول');
-    expect(reads).toEqual(['page=1&per_page=100&sort=code&filter[is_active]=1&filter[parent_id]=null']);
+    expect(reads).toEqual([`page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&filter[parent_id]=null`]);
     expect(bodyRows(t).map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual(['1', '2', '3', '4', '5']);
     // The count line under the tree, from the API's total.
     expect(screen.getByText('5 حسابات رئيسية')).toBeInTheDocument();
 
     await expand('الأصول');
     expect(await within(t).findByText('الأصول المتداولة')).toBeInTheDocument();
-    expect(reads.slice(1)).toEqual(['page=1&per_page=100&sort=code&filter[is_active]=1&filter[parent_id]=1']);
+    expect(reads.slice(1)).toEqual([`page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&filter[parent_id]=1`]);
     expect(bodyRows(t)).toHaveLength(7);
   });
 
@@ -186,10 +201,10 @@ describe('S2-01 Chart of accounts', () => {
   });
 
   it('Given a viewer, when the tree opens, then there is no "حساب جديد", no row menu change and no "حذف"; the balances and export are there', async () => {
-    // The balance columns come with PK-05 (PK-05-P4-07); export is here.
     api({ me: 'viewer' });
     open();
-    await rowOf('الأصول');
+    // The balance with its side, as the API gives them.
+    expect(cells(await rowOf('الأصول'))).toEqual(expect.arrayContaining(['650.00', 'مدين']));
     expect(screen.queryByRole('button', { name: 'حساب جديد' })).toBeNull();
     expect(screen.getByRole('button', { name: 'تصدير Excel' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'تصدير PDF' })).toBeInTheDocument();
@@ -205,14 +220,14 @@ describe('S2-01 Chart of accounts', () => {
     const row = await rowOf('الصندوق الرئيسي');
     expect(within(row).getByText('الأصول › الأصول المتداولة')).toBeInTheDocument();
     expect(within(await rowOf('شيكات في الصندوق')).getByText('الأصول › الأصول المتداولة')).toBeInTheDocument();
-    expect(reads).toEqual(['page=1&per_page=25&sort=code&search=صندوق&filter[is_active]=1']);
+    expect(reads).toEqual([`page=1&per_page=25&sort=code&search=صندوق&filter[is_active]=1&include=balance`]);
     expect(screen.getByRole('navigation', { name: 'التنقّل بين الصفحات' })).toBeInTheDocument();
     // A flat list: no chevrons, no count of top-level accounts.
     expect(within(await table()).queryByRole('button', { name: /^فتح/ })).toBeNull();
     expect(screen.queryByText(/حسابات رئيسية/)).toBeNull();
   });
 
-  it('a phone card is laid out the same in the tree and in a search: the code and name on its first line, the path under it', async () => {
+  it('a phone card is laid out the same in the tree and in a search: the code, name and balance with its side on its first line, the path under it', async () => {
     api();
     // Each card of the phone's list: its first line, and the text under it.
     const cardOf = async (name: string) => {
@@ -222,14 +237,15 @@ describe('S2-01 Chart of accounts', () => {
       return { first: first!.textContent, under: under.map((line) => line.textContent) };
     };
     open('/accounts?search=%D8%B5%D9%86%D8%AF%D9%88%D9%82');
-    expect(await cardOf('الصندوق الرئيسي')).toEqual({ first: '1101الصندوق الرئيسي', under: ['الأصول › الأصول المتداولة'] });
-    expect(await cardOf('شيكات في الصندوق')).toEqual({ first: '1103شيكات في الصندوقحساب نظام', under: ['الأصول › الأصول المتداولة'] });
+    expect(await cardOf('الصندوق الرئيسي')).toEqual({ first: '1101الصندوق الرئيسي650.00مدين', under: ['الأصول › الأصول المتداولة'] });
+    // A zero balance has no side: «—» (PK-05 section 1).
+    expect(await cardOf('شيكات في الصندوق')).toEqual({ first: '1103شيكات في الصندوقحساب نظام0.00—', under: ['الأصول › الأصول المتداولة'] });
     cleanup();
 
     api();
     open();
     await expand('الأصول');
-    expect(await cardOf('الأصول المتداولة')).toEqual({ first: '11الأصول المتداولة', under: [] });
+    expect(await cardOf('الأصول المتداولة')).toEqual({ first: '11الأصول المتداولة650.00مدين', under: [] });
   });
 
   it('switching off asks first, then sends deactivate and says so', async () => {
@@ -279,7 +295,7 @@ describe('S2-01 Chart of accounts', () => {
     await rowOf('الأصول');
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'الحالة' }), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('option', { name: 'الكل' }));
-    await waitFor(() => expect(reads.at(-1)).toBe('page=1&per_page=100&sort=code&filter[parent_id]=null'));
+    await waitFor(() => expect(reads.at(-1)).toBe(`page=1&per_page=100&sort=code&include=balance&filter[parent_id]=null`));
     expect(decodeURIComponent(router.state.location.search)).toBe('?filter[is_active]=');
 
     // Back from another screen: the same address, the same list.
@@ -294,6 +310,46 @@ describe('S2-01 Chart of accounts', () => {
     await waitFor(() => expect(decodeURIComponent(router.state.location.search)).toBe('?filter[is_active]=1'));
     // The active list is still in the cache: no new call.
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'الحالة' })).toHaveTextContent('نشط'));
+  });
+
+  it('the balance and its side show as the API gives them, as of today; a zero balance shows «—» for its side', async () => {
+    api();
+    open();
+    const t = await table();
+    expect(within(t).getByRole('columnheader', { name: /^الرصيد/ })).toBeInTheDocument();
+    expect(within(t).getByRole('columnheader', { name: 'جهة الرصيد' })).toBeInTheDocument();
+    expect(cells(await rowOf('الأصول'))).toEqual(expect.arrayContaining(['650.00', 'مدين']));
+    expect(cells(await rowOf('الإيرادات'))).toEqual(expect.arrayContaining(['650.00', 'دائن']));
+    const liabilities = cells(await rowOf('الخصوم'));
+    expect(liabilities).toEqual(expect.arrayContaining(['0.00']));
+    expect(liabilities).not.toContain('مدين');
+    expect(liabilities).not.toContain('دائن');
+    expect(liabilities).toContain('—');
+    // The balances date opens on today in the company's time zone.
+    expect(screen.getByLabelText('تاريخ الأرصدة')).toHaveValue(today().split('-').reverse().join('/'));
+  });
+
+  it('a balances date chosen in the filter bar asks the server again with balance_date, stays in the address, and keeps the open groups open', async () => {
+    const { reads } = api();
+    const router = open();
+    await rowOf('الأصول');
+    await expand('الأصول');
+    await rowOf('الأصول المتداولة');
+    fireEvent.change(screen.getByLabelText('تاريخ الأرصدة'), { target: { value: '31/03/2026' } });
+    await waitFor(async () => expect(cells(await rowOf('الأصول'))).toEqual(expect.arrayContaining(['120.50', 'مدين'])));
+    expect(router.state.location.search).toContain('balance_date=2026-03-31');
+    // A date half retyped keeps its text, and the address keeps the last whole date.
+    fireEvent.change(screen.getByLabelText('تاريخ الأرصدة'), { target: { value: '3' } });
+    expect(screen.getByLabelText('تاريخ الأرصدة')).toHaveValue('3');
+    expect(router.state.location.search).toContain('balance_date=2026-03-31');
+    // The date changes the numbers, not the rows: the open group stays open and reads its children as of the same date.
+    await waitFor(async () => expect(cells(await rowOf('الأصول المتداولة'))).toEqual(expect.arrayContaining(['120.50', 'مدين'])));
+    expect(reads).toEqual(
+      expect.arrayContaining([
+        'page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&balance_date=2026-03-31&filter[parent_id]=null',
+        'page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&balance_date=2026-03-31&filter[parent_id]=1',
+      ]),
+    );
   });
 
   it('exports the chart with the current filters', async () => {

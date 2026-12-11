@@ -32,8 +32,9 @@ import { accountSchema, ANY_CURRENCY, natureOf, takesCurrency, TYPES, type Accou
 // account's parents open and the account marked; "حفظ وإضافة آخر" empties the form and keeps the parent
 // and type. Ctrl+S saves, Enter in a text field saves, Escape is "إلغاء", which asks first when a field
 // changed and goes back to the S2-01 entry that opened the form, filters and all. A group with children
-// keeps its type and group flag, as the server holds it (account_has_children). The fields locked by a
-// posted line (`has_postings`) come with PK-05 (PK-05-P4-07).
+// keeps its type and group flag, as the server holds it (account_has_children). An account with a booked
+// line (`has_postings`, V-03) keeps its type, group flag, nature and currency, and its parent picker offers
+// only groups of its type; the server refuses a change with account_has_postings, said at the top.
 
 const FIELDS = ['parent_id', 'type', 'code', 'name_ar', 'name_en', 'is_group', 'normal_balance', 'currency_id'] as const;
 type Name = (typeof FIELDS)[number];
@@ -85,6 +86,8 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
   const system = account?.system_key ?? null;
   // A system account, or a group with children, keeps its type and group flag; a system one its nature too.
   const keepsShape = system !== null || (account?.children_count ?? 0) > 0;
+  // A booked line fixes the nature: type, group flag, normal balance and currency (V-03).
+  const posted = account?.has_postings === true;
 
   // The parent the picker shows: the account's own, the one the address names, then the one picked.
   const [parent, setParent] = useState<ParentOption | null>(account ? account.parent : (given ?? null));
@@ -228,8 +231,9 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
     ...currencies.map((c): [string, string] => [String(c.id), `${c.code} — ${c.name_ar}`]),
     ...(own && !currencies.some((c) => c.id === own.id) ? [[String(own.id), own.code] as [string, string]] : []),
   ];
-  const typeLocked = Boolean(parentValue) || keepsShape;
-  const locked: Partial<Record<Name, boolean>> = { type: typeLocked, is_group: keepsShape, normal_balance: system !== null };
+  const typeLocked = Boolean(parentValue) || keepsShape || posted;
+  const natureLocked = system !== null || posted;
+  const locked: Partial<Record<Name, boolean>> = { type: typeLocked, is_group: keepsShape || posted, normal_balance: natureLocked, currency_id: posted };
 
   return (
     <>
@@ -286,7 +290,7 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
                           {...props}
                           endpoint='/api/v1/accounts'
                           // A system account keeps its type, so only groups of that type can hold it.
-                          params={{ 'filter[is_group]': '1', ...(keepsShape && account ? { 'filter[type]': account.type } : {}) }}
+                          params={{ 'filter[is_group]': '1', ...((keepsShape || posted) && account ? { 'filter[type]': account.type } : {}) }}
                           value={field.value || null}
                           selected={parent}
                           display={{ code: 'code', name: 'name_ar' }}
@@ -317,13 +321,16 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
               {text('name_ar', { required: true })}
               {text('name_en', { ltr: true })}
             </FormSection>
-            <FormSection title={t('accounts.form.nature')} line={system ? t('accounts.form.systemLocked') : keepsShape ? t('accounts.form.childrenLocked') : undefined}>
+            <FormSection
+              title={t('accounts.form.nature')}
+              line={system ? t('accounts.form.systemLocked') : posted ? t('accounts.form.postingsLocked') : keepsShape ? t('accounts.form.childrenLocked') : undefined}
+            >
               <FormField name='is_group' label={t('accounts.form.is_group')} hint={t('accounts.form.groupHint')}>
                 {(props) => (
                   <Controller
                     name='is_group'
                     control={form.control}
-                    render={({ field: { ref, value, onChange, onBlur } }) => <Switch.Root {...props} ref={ref} checked={value} onCheckedChange={onChange} onBlur={onBlur} disabled={keepsShape || busy} />}
+                    render={({ field: { ref, value, onChange, onBlur } }) => <Switch.Root {...props} ref={ref} checked={value} onCheckedChange={onChange} onBlur={onBlur} disabled={keepsShape || posted || busy} />}
                   />
                 )}
               </FormField>
@@ -333,9 +340,9 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
                   ['debit', t('accounts.form.debit')],
                   ['credit', t('accounts.form.credit')],
                 ],
-                { required: true, disabled: system !== null },
+                { required: true, disabled: natureLocked },
               )}
-              {(takesCurrency(chosenType) || currency !== ANY_CURRENCY) && choice('currency_id', currencyOptions, { hint: t('accounts.form.currencyHint') })}
+              {(takesCurrency(chosenType) || currency !== ANY_CURRENCY) && choice('currency_id', currencyOptions, { disabled: posted, hint: t('accounts.form.currencyHint') })}
             </FormSection>
           </fieldset>
         </FormProvider>

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { accountsQueryKey } from '@/features/accounts/tree/api';
 import type { Money } from '@/lib/money';
 import { currenciesQueryKey, type Currency } from '@/features/currencies/api';
 import { journalEntriesQueryKey } from '../list/api';
@@ -85,7 +86,7 @@ export function usePostEntry() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post<{ data: JournalEntry }>(`/api/v1/journal-entries/${id}/post`).then((answer) => answer.data),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: journalEntriesQueryKey }),
+    onSettled: () => Promise.all([journalEntriesQueryKey, accountsQueryKey].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
 }
 

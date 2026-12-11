@@ -14,7 +14,9 @@ import { server } from '@/test/setup';
 // year with its twelve periods and its seven series, an overlap refused with `fiscal_year_overlap` on
 // `start_date`; a year with a locked period or a given number refused with 409 `has_history`
 // (decision 86); the periods of one year in order with `drafts_count`; a lock or unlock out of order
-// refused with 409 `period_lock_order` (V-06). The server half of each example is
+// refused with 409 `period_lock_order` (V-06); the year close of PK-05-P3-11 (decision 127): the
+// preview with its checks and `can_close`, and the close answering the year with its closing entry,
+// or 409 `year_close_blocked`. The server half of each example is
 // backend/tests/Feature/Accounting/FiscalYearsTest.php and PeriodsTest.php.
 
 beforeAll(() => {
@@ -24,7 +26,19 @@ beforeAll(() => {
 });
 afterEach(() => localStorage.clear());
 
-type Year = { id: number; name: string; start_date: string; end_date: string; status: 'open' | 'closed'; closed_at: string | null; closed_by: null; closing_entry: { id: number; number: string } | null };
+type Year = { id: number; name: string; start_date: string; end_date: string; status: 'open' | 'closed'; closed_at: string | null; closed_by: { id: number; name: string } | null; closing_entry: { id: number; number: string } | null };
+type Preview = {
+  all_periods_locked: boolean;
+  open_periods: string[];
+  earlier_open_year: { id: number; name: string } | null;
+  trial_balance_difference: string;
+  net_result: string;
+  lines_count: number;
+  can_close: boolean;
+};
+/** A year every check passes: a profit of 1,250.00 closed by three lines. */
+const READY: Preview = { all_periods_locked: true, open_periods: [], earlier_open_year: null, trial_balance_difference: '0.0000', net_result: '1250.0000', lines_count: 3, can_close: true };
+const BLOCKED = 'لا يمكن إقفال السنة: يجب إقفال كل فتراتها وتوازن ميزان المراجعة، وإقفال السنوات التي قبلها';
 type Period = {
   id: number;
   fiscal_year_id: number;
@@ -74,8 +88,8 @@ const ORDER = 'تُقفل الفترات بالترتيب، ولا يُفتح إ
 const OVERLAP = 'السنة المالية تتداخل مع سنة موجودة';
 const HISTORY = 'لا يمكن الحذف لأن لهذا السجل حركات، ويمكن تعطيله';
 
-function api({ years = [] as Year[], periods = [] as Period[], me = 'owner' as MeAnswer, change = (m: Me) => m, nextYear = { name: '2026', start_date: '2026-01-01', end_date: '2026-12-31' } } = {}) {
-  const state = { years: years.map((y) => ({ ...y })), periods: periods.map((p) => ({ ...p })), nextYear, given: new Set<number>() };
+function api({ years = [] as Year[], periods = [] as Period[], me = 'owner' as MeAnswer, change = (m: Me) => m, nextYear = { name: '2026', start_date: '2026-01-01', end_date: '2026-12-31' }, preview = READY } = {}) {
+  const state = { years: years.map((y) => ({ ...y })), periods: periods.map((p) => ({ ...p })), nextYear, given: new Set<number>(), preview, refuseClose: false };
   const sent: string[] = [];
   const yearReads: URLSearchParams[] = [];
   const sequenceReads: URLSearchParams[] = [];
@@ -126,6 +140,18 @@ function api({ years = [] as Year[], periods = [] as Period[], me = 'owner' as M
       }
       return HttpResponse.json({ data: period });
     }),
+    http.get('*/api/v1/fiscal-years/:id/close-preview', ({ params }) => {
+      sent.push(`preview ${String(params.id)}`);
+      return HttpResponse.json({ data: state.preview });
+    }),
+    // V-07 under the server's own state: the preview the screen holds may be behind it.
+    http.post('*/api/v1/fiscal-years/:id/close', ({ params }) => {
+      sent.push(`close ${String(params.id)}`);
+      if (!state.preview.can_close || state.refuseClose) return refuse('year_close_blocked', 409, BLOCKED);
+      const closed = state.years.find((y) => String(y.id) === params.id)!;
+      Object.assign(closed, { status: 'closed', closed_at: '2027-01-05T08:00:00.000000Z', closed_by: { id: 1, name: 'سامر خليل' }, closing_entry: { id: 42, number: `JV-${closed.name}-00042` } });
+      return HttpResponse.json({ data: closed });
+    }),
     http.get('*/api/v1/document-sequences', ({ request }) => {
       const q = new URL(request.url).searchParams;
       sequenceReads.push(q);
@@ -160,6 +186,15 @@ const openMenu = (row: HTMLElement) => {
   return screen.findByRole('menu');
 };
 const pane = () => screen.findByRole('region', { name: /^السنة المالية/ });
+async function openClose() {
+  fireEvent.click(await within(await pane()).findByRole('button', { name: 'إقفال السنة' }));
+  const dialog = await screen.findByRole('alertdialog', { name: /^إقفال السنة/ });
+  // The checks come from the server's preview.
+  await within(dialog).findByRole('list', { name: 'فحوص الإقفال' });
+  return dialog;
+}
+const checks = (dialog: HTMLElement) => within(within(dialog).getByRole('list', { name: 'فحوص الإقفال' })).getAllByRole('listitem').map((item) => item.textContent);
+const closeButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'إقفال السنة' });
 
 describe('S2-04 Fiscal years and periods', () => {
   it('Given a new company, when the owner creates the year 2026 from 01/01/2026 to 31/12/2026, then 12 periods show, January to December, each open, and the numbering tab of S1-12 shows seven series for 2026', async () => {
@@ -243,7 +278,97 @@ describe('S2-04 Fiscal years and periods', () => {
     expect(within(february).getByRole('menuitem', { name: 'فتح' })).toBeInTheDocument();
   });
 
-  it.todo('PK-05: Given one open period, when "إقفال السنة" opens, then the preview names that period, the button is disabled, and a direct `POST …/close` is refused with `year_close_blocked`');
+  it('Given one open period, when "إقفال السنة" opens, then the preview names that period, the button is disabled, and a direct `POST …/close` is refused with `year_close_blocked`', async () => {
+    // The direct POST is FiscalYearsTest's; the screen never sends one while a check fails.
+    const y2026 = year(3, '2026', 2026);
+    const { sent } = api({ me: 'accountant', years: [y2026], periods: periodsOf(y2026, 11), preview: { ...READY, all_periods_locked: false, open_periods: ['كانون الأول 2026'], can_close: false } });
+    open('/fiscal-years/3');
+    await periodRow('كانون الأول 2026');
+    const dialog = await openClose();
+    expect(checks(dialog)).toEqual(['فترات مفتوحة: كانون الأول 2026', 'لا سنة سابقة مفتوحة', 'ميزان المراجعة متوازن']);
+    expect(closeButton(dialog)).toBeDisabled();
+    // The focus starts on "إلغاء", so Enter alone never books anything (part 7).
+    expect(within(dialog).getByRole('button', { name: 'إلغاء' })).toHaveFocus();
+    expect(sent).toEqual(['preview 3']);
+  });
+
+  it('an earlier open year is named in the preview, and the button stays disabled', async () => {
+    const y2025 = year(2, '2025', 2025);
+    const y2026 = year(3, '2026', 2026);
+    const { sent } = api({ me: 'accountant', years: [y2026, y2025], periods: periodsOf(y2026, 12), preview: { ...READY, earlier_open_year: { id: 2, name: '2025' }, trial_balance_difference: '0.5000', can_close: false } });
+    open('/fiscal-years/3');
+    const dialog = await openClose();
+    expect(checks(dialog)).toEqual(['كل الفترات مقفلة', 'السنة 2025 قبلها ما زالت مفتوحة، فتُقفل أولاً', 'فرق ميزان المراجعة 0.50']);
+    expect(closeButton(dialog)).toBeDisabled();
+    expect(sent).toEqual(['preview 3']);
+  });
+
+  it('when only the closing lines fail posting\'s checks, the dialog says so and the button stays disabled', async () => {
+    const y2026 = year(3, '2026', 2026);
+    api({ me: 'accountant', years: [y2026], periods: periodsOf(y2026, 12), preview: { ...READY, can_close: false } });
+    open('/fiscal-years/3');
+    const dialog = await openClose();
+    expect(checks(dialog)).toEqual(['كل الفترات مقفلة', 'لا سنة سابقة مفتوحة', 'ميزان المراجعة متوازن', 'قيد الإقفال لا يمر بفحوص الترحيل، كحساب إيرادات أو مصروفات معطَّل عليه رصيد في السنة']);
+    expect(closeButton(dialog)).toBeDisabled();
+  });
+
+  it('a year that passes every check: the dialog says what will be booked; closing shows the year مقفلة with its closing entry linked to S2-07', async () => {
+    const y2026 = year(3, '2026', 2026);
+    const { sent } = api({ me: 'accountant', years: [y2026], periods: periodsOf(y2026, 12) });
+    open('/fiscal-years/3');
+    const dialog = await openClose();
+    expect(dialog).toHaveTextContent('سيُرحَّل قيد إقفال بتاريخ 31/12/2026، آخر يوم في السنة، ينقل أرصدة الإيرادات والمصروفات إلى الأرباح المحتجزة: ربح قدره 1,250.00 بعملة الأساس. لا تُفتح السنة بعد إقفالها.');
+    expect(checks(dialog)).toEqual(['كل الفترات مقفلة', 'لا سنة سابقة مفتوحة', 'ميزان المراجعة متوازن']);
+    fireEvent.click(closeButton(dialog));
+
+    expect(await screen.findByText('أُقفلت السنة 2026')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(sent).toEqual(['preview 3', 'close 3']);
+    const strip = await pane();
+    await waitFor(() => expect(within(strip).getByRole('link', { name: 'JV-2026-00042' })).toHaveAttribute('href', '/journal-entries/42'));
+    expect(within(await yearRow('2026')).getByText('مقفلة')).toBeInTheDocument();
+    // A closed year offers no close, no delete and no unlock.
+    expect(within(strip).queryByRole('button', { name: 'إقفال السنة' })).toBeNull();
+    expect(within(strip).queryByRole('button', { name: 'حذف السنة' })).toBeNull();
+    expect(actionsOf(await periodRow('كانون الأول 2026'))).toBeNull();
+  });
+
+  it('a loss is said as a loss, revenue and expense that cancel out close with no result, and a year with no revenue or expense balance closes with no entry', async () => {
+    const y2026 = year(3, '2026', 2026);
+    const { state } = api({ me: 'accountant', years: [y2026], periods: periodsOf(y2026, 12), preview: { ...READY, net_result: '-300.2500' } });
+    open('/fiscal-years/3');
+    let dialog = await openClose();
+    expect(dialog).toHaveTextContent('خسارة قدرها 300.25 بعملة الأساس');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    state.preview = { ...READY, net_result: '0.0000', lines_count: 2 };
+    dialog = await openClose();
+    await waitFor(() => expect(dialog).toHaveTextContent('سيُرحَّل قيد إقفال بتاريخ 31/12/2026، آخر يوم في السنة، يصفّر أرصدة الإيرادات والمصروفات، ولا ربح ولا خسارة. لا تُفتح السنة بعد إقفالها.'));
+    expect(dialog).not.toHaveTextContent('ربح قدره');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    state.preview = { ...READY, net_result: '0.0000', lines_count: 0 };
+    dialog = await openClose();
+    await waitFor(() => expect(dialog).toHaveTextContent('لا أرصدة إيرادات أو مصروفات في السنة، فتُقفل بلا قيد إقفال. لا تُفتح السنة بعد إقفالها.'));
+    expect(closeButton(dialog)).toBeEnabled();
+  });
+
+  it('a close the server refuses (the books moved since the preview) keeps the dialog open with the refusal', async () => {
+    const y2026 = year(3, '2026', 2026);
+    const { state, sent } = api({ me: 'accountant', years: [y2026], periods: periodsOf(y2026, 12) });
+    open('/fiscal-years/3');
+    const dialog = await openClose();
+    state.refuseClose = true;
+    fireEvent.click(closeButton(dialog));
+    expect(await within(dialog).findByText(BLOCKED)).toBeInTheDocument();
+    // The preview is read again, so the checks show what the server holds now.
+    await waitFor(() => expect(sent).toEqual(['preview 3', 'close 3', 'preview 3']));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(within(await yearRow('2026')).getByText('مفتوحة')).toBeInTheDocument();
+  });
 
   it('Given a year from 01/06/2026 while 2026 exists, when it is saved, then it is refused with `fiscal_year_overlap`', async () => {
     const { sent, state } = api({ years: [year(3, '2026', 2026)], periods: periodsOf(year(3, '2026', 2026)), nextYear: { name: '2027', start_date: '2027-01-01', end_date: '2027-12-31' } });
@@ -358,6 +483,9 @@ describe('S2-04 Fiscal years and periods', () => {
     expect(within(await yearRow('2025')).getByRole('link', { name: 'JV-2025-00090' })).toHaveAttribute('href', '/journal-entries/77');
     expect(actionsOf(december)).toBeNull();
     expect(within(await pane()).queryByRole('button', { name: 'حذف السنة' })).toBeNull();
+    expect(within(await pane()).queryByRole('button', { name: 'إقفال السنة' })).toBeNull();
+    // The strip names the closing entry too, linked to S2-07.
+    expect(within(await pane()).getByRole('link', { name: 'JV-2025-00090' })).toHaveAttribute('href', '/journal-entries/77');
   });
 
   it('a read-only company sees the years and periods with no button', async () => {
@@ -367,6 +495,7 @@ describe('S2-04 Fiscal years and periods', () => {
     await periodRow('شباط 2026');
     expect(screen.queryByRole('button', { name: 'سنة مالية جديدة' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'حذف السنة' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'إقفال السنة' })).toBeNull();
     expect(screen.queryAllByRole('button', { name: /^إجراءات/ })).toHaveLength(0);
   });
 
@@ -376,6 +505,8 @@ describe('S2-04 Fiscal years and periods', () => {
     open('/fiscal-years/3');
     await periodRow('شباط 2026');
     expect(screen.queryAllByRole('button', { name: /^إجراءات/ })).toHaveLength(0);
+    // Closing a year is `periods.lock`'s too.
+    expect(screen.queryByRole('button', { name: 'إقفال السنة' })).toBeNull();
     // Creating and deleting a year are `periods.manage`'s.
     expect(screen.getByRole('button', { name: 'سنة مالية جديدة' })).toBeInTheDocument();
   });

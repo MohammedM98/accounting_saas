@@ -11,6 +11,8 @@ import { server } from '@/test/setup';
 // PK-03-P3-04 and P3-05 mocked as it answers: `GET` and `PUT /api/v1/settings`, and the logo routes,
 // which refuse a file over 5 MB or not PNG or JPEG by its content with 422 `file_invalid`. The server
 // half of each example is backend/tests/Feature/Core/SettingsTest.php and LogoTest.php.
+// `base_currency_locked` is the server's (PK-05-P3-09, decision 123): true once the company has any
+// entry, a draft included; its half is SettingsTest.php too.
 
 beforeAll(() => {
   Element.prototype.hasPointerCapture ??= () => false;
@@ -30,10 +32,10 @@ function api({ locked = false, logo = true, lockOnSave = false } = {}) {
     http.put('*/api/v1/settings', async ({ request }) => {
       const body = (await request.json()) as { company: Partial<Answer['company']>; settings: Partial<Answer['settings']> };
       sent.push({ method: 'PUT', body });
-      // An entry was posted elsewhere after the tab opened (V-09).
+      // An entry, a draft included, was saved elsewhere after the tab opened (V-09, decision 123).
       if (lockOnSave && body.company.base_currency_code !== state.answer.company.base_currency_code) {
         state.answer = { ...state.answer, base_currency_locked: true };
-        return HttpResponse.json({ message: 'لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد', code: 'base_currency_locked' }, { status: 409 });
+        return HttpResponse.json({ message: 'لا يمكن تغيير عملة الأساس بعد تسجيل أول قيد', code: 'base_currency_locked' }, { status: 409 });
       }
       state.answer = {
         ...state.answer,
@@ -143,7 +145,7 @@ describe('S1-12 Company settings, the company data tab', () => {
     open();
     const select = await currency();
     expect(select).toBeDisabled();
-    expect(screen.getByText('لا تتغير بعد ترحيل أول قيد')).toBeInTheDocument();
+    expect(screen.getByText('لا تتغير بعد تسجيل أول قيد')).toBeInTheDocument();
     // The other fields stay open.
     expect(screen.getByLabelText(/اسم الشركة التجاري/)).toBeEnabled();
     // Read-only fields are text, not inputs.
@@ -191,6 +193,16 @@ describe('S1-12 Company settings, the company data tab', () => {
     expect(sent[0]?.body).toMatchObject({ company: { name: 'النور' } });
   });
 
+  it('Given only a draft entry, when the tab opens, then the base currency is disabled on the server\'s base_currency_locked, with the line the server\'s refusal matches', async () => {
+    // Nothing posted yet: the lock is the server's flag alone, never worked out on the screen.
+    api({ locked: true });
+    open();
+    const select = await currency();
+    expect(select).toBeDisabled();
+    expect(select).toHaveAccessibleDescription(expect.stringContaining('لا تتغير بعد تسجيل أول قيد'));
+    expect(screen.queryByText(/ترحيل أول قيد/)).toBeNull();
+  });
+
   it('a base currency locked after the tab opened goes back, and the next save keeps the stored one', async () => {
     const { sent } = api({ lockOnSave: true });
     open();
@@ -199,7 +211,7 @@ describe('S1-12 Company settings, the company data tab', () => {
     fireEvent.keyDown(select, { key: 'Enter' });
     fireEvent.click(await screen.findByRole('option', { name: /USD/ }));
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
-    expect(await screen.findByText('لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد')).toBeInTheDocument();
+    expect(await screen.findByText('لا يمكن تغيير عملة الأساس بعد تسجيل أول قيد')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('combobox', { name: /^عملة الأساس/ })).toBeDisabled());
     expect(screen.getByRole('combobox', { name: /^عملة الأساس/ })).toHaveTextContent('ILS');
 

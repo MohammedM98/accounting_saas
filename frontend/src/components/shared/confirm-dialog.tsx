@@ -1,3 +1,4 @@
+import { RiCheckboxCircleFill, RiCloseCircleFill } from '@remixicon/react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Alert from '@/components/ui/alert';
@@ -18,6 +19,12 @@ export type ConfirmDialogProps = {
   title: string;
   /** The sentence of what will happen, with the numbers from the API. */
   body: ReactNode;
+  /** The API's checks under the sentence, each passed or failed by name (a year close); `label` names the list. */
+  checks?: { label: string; items: { ok: boolean; text: string }[] };
+  /** Shown under the sentence in place of the checks while they load or fail to (a StateBlock). */
+  details?: ReactNode;
+  /** The confirm button stays shut while the API says the action cannot run. */
+  disabled?: boolean;
   confirmLabel: string;
   tone?: 'neutral' | 'error';
   /** Runs on confirm; the dialog closes when it resolves and stays open when it throws. */
@@ -30,7 +37,7 @@ export type ConfirmDialogProps = {
   returnFocus?: () => HTMLElement | null;
 };
 
-export function ConfirmDialog({ open, onOpenChange, title, body, confirmLabel, tone = 'neutral', onConfirm, typeToConfirm, error, returnFocus }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, onOpenChange, title, body, checks, details, disabled, confirmLabel, tone = 'neutral', onConfirm, typeToConfirm, error, returnFocus }: ConfirmDialogProps) {
   const { t } = useTranslation();
   const cancel = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -94,6 +101,21 @@ export function ConfirmDialog({ open, onOpenChange, title, body, confirmLabel, t
         <Modal.Header title={title} className='pe-5' />
         <Modal.Body className='flex flex-col gap-4'>
           <Modal.Description className='text-paragraph-sm text-pretty text-text-sub-600'>{body}</Modal.Description>
+          {checks && (
+            <ul aria-label={checks.label} className='flex flex-col gap-2 text-paragraph-sm'>
+              {checks.items.map((check) => (
+                <li key={check.text} className='flex items-start gap-2'>
+                  {check.ok ? (
+                    <RiCheckboxCircleFill aria-hidden className='mt-0.5 size-4 shrink-0 text-success-base' />
+                  ) : (
+                    <RiCloseCircleFill aria-hidden className='mt-0.5 size-4 shrink-0 text-error-base' />
+                  )}
+                  <span className={check.ok ? 'text-text-sub-600' : 'text-text-strong-950'}>{check.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {details}
           {typeToConfirm !== undefined && (
             <div className='flex flex-col gap-1'>
               <Label.Root htmlFor={inputId}>{t('confirm.typeToConfirm', { text: typeToConfirm })}</Label.Root>
@@ -119,7 +141,7 @@ export function ConfirmDialog({ open, onOpenChange, title, body, confirmLabel, t
             size='small'
             className='w-full'
             onClick={() => void confirm()}
-            disabled={busy || locked}
+            disabled={busy || locked || disabled}
             aria-busy={busy}
           >
             {confirmLabel}

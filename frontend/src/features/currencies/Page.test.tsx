@@ -100,7 +100,7 @@ function api(rates: Rate[] = [], { me = 'owner' as MeAnswer, currencies = [ILS, 
     http.post('*/api/v1/currencies/:id/deactivate', ({ params }) => {
       const row = findCurrency(params.id);
       sent.push(`deactivate ${row.id}`);
-      if (row.is_base) return HttpResponse.json({ message: 'لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد', code: 'base_currency_locked' }, { status: 409 });
+      if (row.is_base) return HttpResponse.json({ message: 'لا يمكن تغيير عملة الأساس بعد تسجيل أول قيد', code: 'base_currency_locked' }, { status: 409 });
       row.is_active = false;
       return HttpResponse.json({ data: withLatest(row) });
     }),
@@ -223,7 +223,75 @@ describe('S2-03 Currencies and exchange rates', () => {
     expect(rateReads).toHaveLength(0);
   });
 
-  it.todo('PK-05: Given an entry posted with USD at 3.70 on 10/03/2026, when that day\'s rate is changed to 3.80, then the change is saved and the posted line still holds 3.70 (R-06)');
+  it('Given an entry posted with USD at 3.70 on 10/03/2026, when that day\'s rate is changed to 3.80, then the change is saved and the posted line still holds 3.70 (R-06)', async () => {
+    // The server half (the stored line never recalculated) is backend/tests/Rules/R06Test.php. Here: the
+    // used rate is not refused, and S2-07 shows the line's own stored rate and base amounts, never the rates table's.
+    const { sent, state } = api([rate(1, 2, '2026-03-10', '3.70000000')]);
+    const usdLine = (no: number, account: [number, string, string], debit: string | null, credit: string | null, base: [string, string]) => ({
+      line_no: no,
+      account: { id: account[0], code: account[1], name_ar: account[2], is_control: false },
+      cost_center: null,
+      description: null,
+      currency: { id: 2, code: 'USD', decimal_places: 2 },
+      exchange_rate: '3.70000000',
+      debit,
+      credit,
+      base_debit: base[0],
+      base_credit: base[1],
+    });
+    server.use(
+      http.get('*/api/v1/settings/logo', () => new HttpResponse(null, { status: 404 })),
+      http.get('*/api/v1/journal-entries/5', () =>
+        HttpResponse.json({
+          data: {
+            id: 5,
+            number: 'JV-2026-00005',
+            entry_date: '2026-03-10',
+            type: 'manual',
+            status: 'posted',
+            description: 'قبض بالدولار',
+            reference: null,
+            branch: { id: 1, name: 'الفرع الرئيسي' },
+            period: { id: 3, name: 'آذار 2026' },
+            fiscal_year: { id: 7, name: '2026' },
+            source_type: null,
+            source_id: null,
+            source_number: null,
+            reversal_of: null,
+            reversed_by: null,
+            total_debit: '370.0000',
+            total_credit: '370.0000',
+            created_by: { id: 1, name: 'سامر خليل' },
+            posted_by: { id: 1, name: 'سامر خليل' },
+            posted_at: '2026-03-10T09:30:00.000000Z',
+            can: { update: false, post: false, reverse: true, delete: false },
+            lines: [usdLine(1, [11, '1101', 'الصندوق الرئيسي'], '100.0000', null, ['370.0000', '0.0000']), usdLine(2, [41, '4101', 'المبيعات'], null, '100.0000', ['0.0000', '370.0000'])],
+          },
+        }),
+      ),
+    );
+    const router = open('/currencies/2/rates');
+    const menu = await openMenu(await rateRow('3.70000000'));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'تعديل' }));
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل سعر' });
+    fireEvent.change(within(dialog).getByLabelText(/^السعر/), { target: { value: '3.80' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    expect(await screen.findByText('تم الحفظ')).toBeInTheDocument();
+    expect(sent).toEqual(['update rate 1 2026-03-10 3.80']);
+    expect(state.rates[0]!.rate).toBe('3.80');
+    expect(await rateRow('3.80')).toBeDefined();
+
+    // The posted entry still reads 3.70 and 370.00 on each line.
+    await router.navigate('/journal-entries/5');
+    const lines = await screen.findByRole('table', { name: 'سطور القيد' });
+    const rows = within(lines).getAllByRole('row').filter((row) => row.closest('tbody'));
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row).toHaveTextContent('3.7');
+      expect(row).not.toHaveTextContent('3.8');
+      expect(row).toHaveTextContent('370.00');
+    }
+  });
 
   it('Given ILS is the base currency, when its row menu opens, then it has no "تعطيل", and a direct `POST /api/v1/currencies/{id}/deactivate` for ILS is refused with `base_currency_locked`', async () => {
     const { sent } = api();
