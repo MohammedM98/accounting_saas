@@ -94,7 +94,7 @@ final class FiscalYearService
                     ->lockForUpdate()->first(['id']) !== null) {
                     throw new ApiException('fiscal_year_overlap', 422, ['start_date' => [__('errors.fiscal_year_overlap', [], 'ar')]]);
                 }
-                // A closed year's closing entry already carried what lies before it, and it never reopens (decision 136).
+                // A closed year's closing entry already carried what lies before it, and it never reopens (decision 137).
                 if (FiscalYear::query()->where('status', FiscalYearStatus::Closed->value)->where('end_date', '>=', $data['start_date'])
                     ->lockForUpdate()->first(['id']) !== null) {
                     throw new ApiException('fiscal_year_before_closed', 422, ['start_date' => [__('errors.fiscal_year_before_closed', [], 'ar')]]);

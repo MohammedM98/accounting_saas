@@ -159,7 +159,7 @@ it('V-05 refuses overlapping years and makes gap-free periods', function () {
 });
 
 it('V-05 refuses a year before a closed year', function () {
-    // Decision 136: posting into a year before a closed one would change what its closing entry carried, and a closed year never reopens.
+    // Decision 137: posting into a year before a closed one would change what its closing entry carried, and a closed year never reopens.
     $owner = company();
     $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
     lockYear($owner, '2026');
@@ -403,7 +403,7 @@ it('a year saved while a later year closes waits for the close and is refused', 
     lockYear($owner, '2026');
 
     // A probe closes 2026 and keeps its transaction 1,500 ms; 2025 is saved 500 ms into that hold. The save waits on the
-    // company's row the close holds (decision 136), then sees 2026 closed and refuses: no year slips in before a year
+    // company's row the close holds (decision 137), then sees 2026 closed and refuses: no year slips in before a year
     // that is closing meanwhile.
     $startAt = (int) (microtime(true) * 1000) + 3000; // milliseconds
     $database = DB::connection()->getDatabaseName();
