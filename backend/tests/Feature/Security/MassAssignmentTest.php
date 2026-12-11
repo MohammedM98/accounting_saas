@@ -7,14 +7,17 @@ use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AbilityMap;
 use Tests\Support\TwoCompanies;
 
 use function Pest\Laravel\actingAs;
 
 /*
-| SB-04 on the user routes of PK-02 (PK-02-P5-01) and the branch routes of PK-03 (PK-03-P5-01): a field the Form Request does not list never reaches
+| SB-04 on the user routes of PK-02 (PK-02-P5-01), the branch routes of PK-03 (PK-03-P5-01), the PK-04 routes (PK-04-P5-01) and the
+| journal and cost-center routes of PK-05 (PK-05-P5-01): a field the Form Request does not list never reaches
 | the row. The company, the owner flags, the active state, the verified email, the two-factor columns,
 | the sign-in counter and the remember token are set by the services alone, never from input.
 */
@@ -194,4 +197,75 @@ it('SB-04 ignores system_key, level, is_base and status on the PK-04 routes', fu
     signedAs($owner)->postJson("/api/v1/periods/{$january}/lock", ['locked_by' => $companies->b->id, 'locked_at' => $stamp, 'status' => 'open'])->assertOk();
     expect($row('periods', $january, ['status', 'locked_by']))->toBe(['status' => 'locked', 'locked_by' => $owner->id])
         ->and((string) DB::table('periods')->where('id', $january)->value('locked_at'))->toStartWith(now()->format('Y-m-d'));
+});
+
+it('SB-04 ignores number, status, type, totals and base amounts on the journal routes', function () {
+    $companies = TwoCompanies::make();
+    $owner = $companies->a;
+    $b = (int) $companies->b->tenant_id;
+    $theirs = AbilityMap::entryOf($companies->b, true); // B's posted entry, which a planted id points at
+    [$theirYear, $theirPeriod] = [(int) DB::table('journal_entries')->where('id', $theirs)->value('fiscal_year_id'),
+        (int) DB::table('journal_entries')->where('id', $theirs)->value('period_id')];
+    $before = DB::table('journal_entries')->where('tenant_id', $b)->get()->all();
+    $stamp = '2026-01-01 00:00:00';
+    $head = ['id' => 999_999, 'tenant_id' => $b, 'number' => 'JV-2026-99999', 'status' => 'posted', 'type' => 'opening',
+        'fiscal_year_id' => $theirYear, 'period_id' => $theirPeriod, 'total_debit' => '999.0000', 'total_credit' => '999.0000',
+        'source_type' => 'fiscal_year', 'source_id' => $theirYear, 'reversal_of_id' => $theirs, 'reversed_by_id' => $theirs,
+        'created_by' => $companies->b->id, 'posted_by' => $companies->b->id, 'posted_at' => $stamp, 'created_at' => $stamp];
+    $line = ['id' => 999_999, 'tenant_id' => $b, 'journal_entry_id' => $theirs, 'line_no' => 9, 'base_debit' => '999.0000', 'base_credit' => '999.0000'];
+    $form = AbilityMap::entryForm($owner);
+    $planted = fn (array $form): array => [...$form, ...$head, 'lines' => array_map(fn (array $l) => [...$l, ...$line], $form['lines'])];
+    $entryColumns = ['tenant_id', 'number', 'status', 'type', 'fiscal_year_id', 'period_id', 'total_debit', 'total_credit', 'source_type',
+        'source_id', 'reversal_of_id', 'reversed_by_id', 'created_by', 'posted_by', 'posted_at'];
+    $entry = fn (int $id): array => (array) DB::table('journal_entries')->where('id', $id)->first($entryColumns);
+    $lines = fn (int $id): array => DB::table('journal_lines')->where('journal_entry_id', $id)->orderBy('line_no')
+        ->get(['tenant_id', 'line_no', 'base_debit', 'base_credit'])->map(fn ($row) => (array) $row)->all();
+    $draft = ['tenant_id' => $owner->tenant_id, 'number' => null, 'status' => 'draft', 'type' => 'manual', 'fiscal_year_id' => null,
+        'period_id' => null, 'total_debit' => '0.0000', 'total_credit' => '0.0000', 'source_type' => null, 'source_id' => null,
+        'reversal_of_id' => null, 'reversed_by_id' => null, 'created_by' => $owner->id, 'posted_by' => null, 'posted_at' => null];
+    $unbooked = [['tenant_id' => $owner->tenant_id, 'line_no' => 1, 'base_debit' => '0.0000', 'base_credit' => '0.0000'],
+        ['tenant_id' => $owner->tenant_id, 'line_no' => 2, 'base_debit' => '0.0000', 'base_credit' => '0.0000']];
+
+    // POST and PUT: a draft of A, numbered by nothing, its lines in their place with no base amount yet.
+    $id = (int) signedAs($owner)->postJson('/api/v1/journal-entries', $planted($form))->assertCreated()->json('data.id');
+    expect($id)->not->toBe(999_999)->and($entry($id))->toBe($draft)->and($lines($id))->toBe($unbooked);
+    signedAs($owner)->putJson("/api/v1/journal-entries/{$id}", $planted([...$form, 'description' => 'قيد معدل']))->assertOk();
+    expect($entry($id))->toBe($draft)->and($lines($id))->toBe($unbooked)
+        ->and(DB::table('journal_entries')->where('id', $id)->value('description'))->toBe('قيد معدل');
+
+    // The preview writes nothing, whatever it is sent.
+    $rows = $companies->rowsOfA();
+    signedAs($owner)->postJson('/api/v1/journal-entries/preview', $planted($form))->assertOk();
+    expect($companies->rowsOfA())->toBe($rows);
+
+    // Posting takes no input: the number, the year, the period, the totals and the base amounts are the service's.
+    signedAs($owner)->postJson("/api/v1/journal-entries/{$id}/post", $head)->assertOk();
+    $year = (int) DB::table('fiscal_years')->where('tenant_id', $owner->tenant_id)->where('name', '2026')->value('id');
+    $march = (int) DB::table('periods')->where('fiscal_year_id', $year)->where('number', 3)->value('id');
+    $posted = $entry($id);
+    expect(Arr::except($posted, 'posted_at'))->toBe([...Arr::except($draft, 'posted_at'), 'number' => 'JV-2026-00001', 'status' => 'posted',
+        'fiscal_year_id' => $year, 'period_id' => $march, 'total_debit' => '100.0000', 'total_credit' => '100.0000', 'posted_by' => $owner->id])
+        ->and((string) $posted['posted_at'])->toStartWith(now()->format('Y-m-d'))
+        ->and($lines($id))->toBe([['tenant_id' => $owner->tenant_id, 'line_no' => 1, 'base_debit' => '100.0000', 'base_credit' => '0.0000'],
+            ['tenant_id' => $owner->tenant_id, 'line_no' => 2, 'base_debit' => '0.0000', 'base_credit' => '100.0000']]);
+
+    // Reversing takes a date and a description only: the type, the link to the original and the swapped amounts are the service's.
+    $reversal = (int) signedAs($owner)->postJson("/api/v1/journal-entries/{$id}/reverse", ['entry_date' => '2026-03-20',
+        'description' => 'عكس القيد', ...Arr::except($head, ['id'])])->assertCreated()->json('data.id');
+    expect(Arr::except($entry($reversal), 'posted_at'))->toBe([...Arr::except($posted, 'posted_at'), 'number' => 'JV-2026-00002', 'type' => 'reversal',
+        'reversal_of_id' => $id])
+        ->and($lines($reversal))->toBe([['tenant_id' => $owner->tenant_id, 'line_no' => 1, 'base_debit' => '0.0000', 'base_credit' => '100.0000'],
+            ['tenant_id' => $owner->tenant_id, 'line_no' => 2, 'base_debit' => '100.0000', 'base_credit' => '0.0000']])
+        ->and($entry($id))->toBe([...$posted, 'status' => 'reversed', 'reversed_by_id' => $reversal])
+        ->and(DB::table('journal_entries')->where('tenant_id', $b)->get()->all())->toEqual($before);
+
+    // Cost centers: the company and the active state are the server's (is_active has its own routes).
+    $centerColumns = ['tenant_id', 'parent_id', 'code', 'is_group', 'is_active'];
+    $center = (int) signedAs($owner)->postJson('/api/v1/cost-centers', [...AbilityMap::centerForm('77'), 'id' => 999_999, 'tenant_id' => $b,
+        'is_active' => false])->assertCreated()->json('data.id');
+    $stored = ['tenant_id' => $owner->tenant_id, 'parent_id' => null, 'code' => '77', 'is_group' => 0, 'is_active' => 1];
+    expect($center)->not->toBe(999_999)->and((array) DB::table('cost_centers')->where('id', $center)->first($centerColumns))->toBe($stored);
+    signedAs($owner)->putJson("/api/v1/cost-centers/{$center}", [...AbilityMap::centerForm('77'), 'tenant_id' => $b, 'is_active' => false])->assertOk();
+    expect((array) DB::table('cost_centers')->where('id', $center)->first($centerColumns))->toBe($stored)
+        ->and(DB::table('cost_centers')->where('tenant_id', $b)->exists())->toBeFalse();
 });
