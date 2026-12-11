@@ -8,6 +8,7 @@ use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Core\Models\Branch;
+use App\Modules\Trade\Models\Partner;
 use App\Support\Money;
 use App\Support\TenantContext;
 use Closure;
@@ -22,13 +23,14 @@ use Illuminate\Validation\ValidationException;
  * reversed, never a draft) of one account, or of every account under a group, in the range, in the
  * fixed order date, number, line. The opening balance is the lines before the range under the same
  * branch and cost-center filters; each line's running balance is a window sum in that order, so a page
- * starts where the one before it ended (page_opening_balance). A cost center that is a group takes the
+ * starts where the one before it ended (page_opening_balance). The partner filter keeps the lines naming the
+ * party, the opening balance too (PK-06). A cost center that is a group takes the
  * centers under it, as an account group does. A page is three queries: the account with the base
  * currency's code, the figures of the range, and the page's lines.
  *
  * @phpstan-import-type LedgerLine from LedgerPage
  *
- * @phpstan-type LedgerFilters array{account_id: int, date_from: string, date_to: string, branch_id: ?int, cost_center_id: ?int, page?: int, per_page?: int}
+ * @phpstan-type LedgerFilters array{account_id: int, date_from: string, date_to: string, branch_id: ?int, cost_center_id: ?int, partner_id?: ?int, page?: int, per_page?: int}
  */
 final class GeneralLedgerQuery
 {
@@ -101,16 +103,17 @@ final class GeneralLedgerQuery
     }
 
     /**
-     * The branch's and the cost center's names for the bar's choices in words (the print); null for all.
+     * The branch's, the cost center's and the partner's names for the bar's choices in words (the print); null for all.
      *
      * @param  LedgerFilters  $filters
-     * @return array{branch: ?string, cost_center: ?string}
+     * @return array{branch: ?string, cost_center: ?string, partner: ?string}
      */
     public function names(array $filters): array
     {
         return [
             'branch' => $filters['branch_id'] === null ? null : (string) Branch::query()->whereKey($filters['branch_id'])->value('name'),
             'cost_center' => $filters['cost_center_id'] === null ? null : (string) CostCenter::query()->whereKey($filters['cost_center_id'])->value('name'),
+            'partner' => ($filters['partner_id'] ?? null) === null ? null : (string) Partner::query()->whereKey($filters['partner_id'])->value('name'),
         ];
     }
 
@@ -127,7 +130,7 @@ final class GeneralLedgerQuery
         $meta = $page->meta;
         yield [$filters['date_from'], '', (string) __('export.general_ledger.opening'), '', '', '', '', $meta['opening_balance'], $side($meta['opening_side'])];
         foreach ($page as $line) {
-            yield [$line['entry_date'], $line['number'], $line['description'], '', $line['cost_center']['name'] ?? '',
+            yield [$line['entry_date'], $line['number'], $line['description'], $line['partner']['name'] ?? '', $line['cost_center']['name'] ?? '',
                 $line['base_debit'], $line['base_credit'], $line['balance'], $side($line['balance_side'])];
         }
         yield [$filters['date_to'], '', (string) __('export.general_ledger.closing'), '', '', $meta['period_debit'], $meta['period_credit'],
@@ -197,10 +200,12 @@ final class GeneralLedgerQuery
         return $this->booked($filters)
             ->leftJoin('cost_centers', fn (JoinClause $join) => $join->on('cost_centers.id', '=', 'journal_lines.cost_center_id')
                 ->on('cost_centers.tenant_id', '=', 'journal_lines.tenant_id'))
+            ->leftJoin('partners', fn (JoinClause $join) => $join->on('partners.id', '=', 'journal_lines.partner_id')
+                ->on('partners.tenant_id', '=', 'journal_lines.tenant_id'))
             ->where('journal_entries.entry_date', '>=', $filters['date_from'])
             ->select(['journal_lines.journal_entry_id', 'journal_lines.line_no', 'journal_lines.cost_center_id', 'journal_lines.base_debit',
-                'journal_lines.base_credit', 'journal_entries.entry_date', 'journal_entries.number',
-                'cost_centers.code as cost_center_code', 'cost_centers.name as cost_center_name'])
+                'journal_lines.base_credit', 'journal_lines.partner_id', 'journal_entries.entry_date', 'journal_entries.number',
+                'cost_centers.code as cost_center_code', 'cost_centers.name as cost_center_name', 'partners.name as partner_name'])
             ->selectRaw('coalesce(journal_lines.description, journal_entries.description) as line_description')
             ->selectRaw('sum(journal_lines.base_debit - journal_lines.base_credit) over (order by journal_entries.entry_date, journal_entries.number, journal_lines.line_no'
                 .' rows between unbounded preceding and current row) as running')
@@ -229,6 +234,7 @@ final class GeneralLedgerQuery
             ->where('journal_entries.entry_date', '<=', $filters['date_to'])
             ->whereRaw('journal_lines.account_id in ('.self::ACCOUNT_TREE.')', [$tenant, $filters['account_id'], $tenant])
             ->when($filters['branch_id'], fn (Builder $q, int $id) => $q->where('journal_entries.branch_id', $id))
+            ->when($filters['partner_id'] ?? null, fn (Builder $q, int $id) => $q->where('journal_lines.partner_id', $id))
             ->when($filters['cost_center_id'], fn (Builder $q, int $id) => $q->whereRaw('journal_lines.cost_center_id in ('.self::CENTER_TREE.')',
                 [$tenant, $id, $tenant]));
     }
@@ -244,7 +250,7 @@ final class GeneralLedgerQuery
             'entry_date' => substr((string) $row->getAttribute('entry_date'), 0, 10),
             'number' => (string) $row->getAttribute('number'),
             'description' => (string) $row->getAttribute('line_description'),
-            'partner' => null, // filter[partner_id] and the partner's name come with PK-06
+            'partner' => $row->partner_id === null ? null : ['id' => (int) $row->partner_id, 'name' => (string) $row->getAttribute('partner_name')],
             'cost_center' => $row->cost_center_id === null ? null : ['id' => (int) $row->cost_center_id,
                 'code' => (string) $row->getAttribute('cost_center_code'), 'name' => (string) $row->getAttribute('cost_center_name')],
             'base_debit' => $row->base_debit,

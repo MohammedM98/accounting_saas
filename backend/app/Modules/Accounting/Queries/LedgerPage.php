@@ -11,7 +11,7 @@ use Traversable;
  * running balance. A page holds at most 100 lines; an export holds every line of the range, read one by
  * one as it is iterated. Every amount is a four-decimal string with its side, debit or credit, null at zero.
  *
- * @phpstan-type LedgerLine array{journal_entry_id: int, line_no: int, entry_date: string, number: string, description: string, partner: null, cost_center: ?array{id: int, code: string, name: string}, base_debit: string, base_credit: string, balance: string, balance_side: ?string}
+ * @phpstan-type LedgerLine array{journal_entry_id: int, line_no: int, entry_date: string, number: string, description: string, partner: ?array{id: int, name: string}, cost_center: ?array{id: int, code: string, name: string}, base_debit: string, base_credit: string, balance: string, balance_side: ?string}
  *
  * @implements IteratorAggregate<int, LedgerLine>
  */

@@ -50,7 +50,7 @@ final class PostingService
      * compared (V-11); base amounts stay 0 and the period unset until posting (database, point 6).
      *
      * @param  array<string, mixed>  $head  entry_date, branch_id, description, reference
-     * @param  array<int, array<string, mixed>>  $lines  account_id, cost_center_id, description, currency_id, exchange_rate, debit, credit
+     * @param  array<int, array<string, mixed>>  $lines  account_id, partner_id, cost_center_id, description, currency_id, exchange_rate, debit, credit
      */
     public function saveDraft(array $head, array $lines, ?JournalEntry $draft = null): JournalEntry
     {
@@ -100,7 +100,7 @@ final class PostingService
             $entry = self::lockDraft($draft);
             [$year, $period] = self::yearAndPeriod($entry->entry_date, lockPeriod: true);
             $lines = $entry->lines()->get();
-            $rows = $lines->map->only(['account_id', 'cost_center_id', 'currency_id', 'exchange_rate', 'debit', 'credit'])->all();
+            $rows = $lines->map->only(['account_id', 'partner_id', 'cost_center_id', 'currency_id', 'exchange_rate', 'debit', 'credit'])->all();
             $base = self::baseCurrency();
             $head = ['entry_date' => $entry->entry_date->format('Y-m-d'), 'branch_id' => $entry->branch_id,
                 'description' => $entry->description, 'reference' => $entry->reference];
@@ -244,8 +244,8 @@ final class PostingService
     }
 
     /**
-     * The checks of posting after the date (R-01, R-05): LineRules with the checks of config/posting_checks.php,
-     * at least two lines, then the base amounts; balanced after the rounding line or refused.
+     * The checks of posting after the date (R-01, R-05): LineRules (V-15's partner among them) with the checks of
+     * config/posting_checks.php, at least two lines, then the base amounts; balanced after the rounding line or refused.
      *
      * @param  array<string, mixed>  $head
      * @param  array<int, array<string, mixed>>  $lines
@@ -292,7 +292,8 @@ final class PostingService
     /**
      * The reversal (V-16, R-02) under decision 94's locks: the company, the original FOR UPDATE, then the year and
      * period of $date. The refusals run in the contract's order; the line checks do not run (owner point 14): the
-     * lines are the original's, an account, cost center or currency switched off since stays on the reversal.
+     * lines are the original's, an account, cost center, currency or partner switched off since stays on the reversal,
+     * and a PK-05 line on a control account with no partner is reversed as it is (V-15, PK-06 section 7 point 11).
      */
     private function reverseEntry(JournalEntry $entry, string $date, string $description, ?Model $source): JournalEntry
     {
@@ -327,7 +328,7 @@ final class PostingService
             'type' => JournalEntryType::Reversal, 'reversal_of_id' => $original->id, 'source_type' => $source?->getTable(),
             'source_id' => $source?->getKey(), 'created_by' => self::userId()])->save();
         foreach ($original->lines()->get() as $line) {
-            (new JournalLine)->forceFill([...$line->only(['line_no', 'account_id', 'cost_center_id', 'description', 'currency_id', 'exchange_rate']),
+            (new JournalLine)->forceFill([...$line->only(['line_no', 'account_id', 'partner_id', 'cost_center_id', 'description', 'currency_id', 'exchange_rate']),
                 'journal_entry_id' => $reversal->id, 'debit' => $line->credit, 'credit' => $line->debit,
                 'base_debit' => $line->base_credit, 'base_credit' => $line->base_debit])->save();
         }
@@ -378,6 +379,7 @@ final class PostingService
         $currencyId = (int) $line['currency_id'];
         (new JournalLine)->forceFill([
             'journal_entry_id' => $entry->id, 'line_no' => $no, 'account_id' => (int) $line['account_id'],
+            'partner_id' => empty($line['partner_id']) ? null : (int) $line['partner_id'], // LineRules has checked it (V-15)
             'cost_center_id' => $line['cost_center_id'] ?? null, 'description' => $line['description'] ?? null,
             'currency_id' => $currencyId, 'exchange_rate' => $currencyId === $base->id ? Currency::BASE_RATE : $line['exchange_rate'],
             'debit' => self::side($line['debit'] ?? null), 'credit' => self::side($line['credit'] ?? null), ...$baseAmounts,

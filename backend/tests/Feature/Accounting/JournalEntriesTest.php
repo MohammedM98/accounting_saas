@@ -164,7 +164,7 @@ it('V-11 saves an unbalanced draft and refuses to post it', function () {
         ->and($response->json('data.lines'))->toHaveCount(2)
         ->and($response->json('data.lines.0'))->toBe(['line_no' => 1,
             'account' => ['id' => Books::acc('1101')->id, 'code' => '1101', 'name_ar' => Books::acc('1101')->name_ar, 'is_control' => false],
-            'cost_center' => null, 'description' => null, 'currency' => ['id' => Books::cur('ILS')->id, 'code' => 'ILS', 'decimal_places' => 2],
+            'partner' => null, 'cost_center' => null, 'description' => null, 'currency' => ['id' => Books::cur('ILS')->id, 'code' => 'ILS', 'decimal_places' => 2],
             'exchange_rate' => '1.00000000', 'debit' => '100.0000', 'credit' => '0.0000', 'base_debit' => '0.0000', 'base_credit' => '0.0000']);
     // GET answers the same entry.
     actingAs($owner)->getJson("/api/v1/journal-entries/{$id}")->assertOk()->assertExactJson($response->json());
@@ -645,7 +645,7 @@ it('a switched-off partner cannot be named on a manual line', function () {
     refusedOn(save($owner, body($lines)), 'validation_failed', 'lines.0.partner_id');
     // A draft saved before the switch is refused at posting, and stays a draft.
     refusedOn(post($owner, $draft), 'validation_failed', 'lines.0.partner_id');
-    expect(JournalEntry::query()->findOrFail($draft)->status->value)->toBe('draft');
+    expect(JournalEntry::query()->whereKey($draft)->sole()->status->value)->toBe('draft');
 });
 
 it('a PK-05 entry on receivables with no partner can still be reversed', function () {

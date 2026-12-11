@@ -292,7 +292,7 @@ it('filters by partner and names it on each line', function () {
     expect($rows)->toHaveCount(4)
         ->and($rows[2])->toBe(['2026-03-05', 'JV-2026-00002', 'قيد يدوي', 'شركة النور', '', '100.0000', '0.0000', '170.0000', 'مدين']);
     $text = PdfText::of((string) ledger($owner, [...$filter, 'partner_id' => $first->id], ['format' => 'pdf'], '/export')->assertOk()->getContent());
-    expect($text)->toContain('شركة النور')->not->toContain('شركة الضياء');
+    expect($text)->toContain('شركة النور')->and(str_contains($text, 'شركة الضياء'))->toBeFalse();
 });
 
 it('250 lines: page 3 opens at the balance after line 200', function () {

@@ -64,6 +64,6 @@ final class JournalEntryController extends Controller
     public static function answer(JournalEntry $entry): JournalEntryResource
     {
         return new JournalEntryResource($entry->load(['branch', 'period', 'fiscalYear', 'reversalOf', 'reversedBy', 'creator', 'poster',
-            'lines.account', 'lines.costCenter', 'lines.currency']));
+            'lines.account', 'lines.partner', 'lines.costCenter', 'lines.currency']));
     }
 }
