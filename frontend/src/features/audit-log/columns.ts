@@ -21,6 +21,7 @@ const RECORD_SCREENS: Record<string, { ability: Ability; to: (id: number) => str
   // S2-04 (decision 81): a year opens with its periods; a period's year is in no column of the row.
   fiscal_years: { ability: 'periods.manage', to: (id) => `/fiscal-years/${id}` },
   periods: { ability: 'periods.manage', to: () => '/fiscal-years' },
+  cost_centers: { ability: 'cost-centers.manage', to: () => '/cost-centers' },
   journal_entries: { ability: 'journal.view', to: (id) => `/journal-entries/${id}` },
 };
 
