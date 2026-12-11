@@ -162,11 +162,15 @@ function taxesOf(int $tenantId): array
 it('the data migration seeds VAT16 for a company without a tax and leaves a company with a tax alone', function () {
     $plain = registerBeforeTaxes('plain@alamal.test');
     $taxed = registerBeforeTaxes('taxed@alamal.test');
-    // A company that already keeps a tax of its own, and one whose sales default is already set (to its own VAT0).
+    // A company that already keeps a tax of its own.
     app(TenantContext::class)->run((int) $taxed->tenant_id, fn () => Tax::create(['code' => 'VAT10', 'name' => 'ضريبة 10%', 'rate' => '10',
         'sales_account_id' => Account::where('system_key', 'vat_output')->value('id'), 'purchase_account_id' => Account::where('system_key', 'vat_input')->value('id')]));
     $preset = registerBeforeTaxes('preset@alamal.test');
-    app(TenantContext::class)->run((int) $preset->tenant_id, fn () => TenantSetting::create(['key' => 'default_sales_tax_id', 'value' => null]));
+    // A company whose sales default is stored as null and whose purchase default is already set: the first is filled, the second kept.
+    app(TenantContext::class)->run((int) $preset->tenant_id, function () {
+        TenantSetting::create(['key' => 'default_sales_tax_id', 'value' => null]);
+        TenantSetting::create(['key' => 'default_purchase_tax_id', 'value' => 777]);
+    });
     // A company with no chart (no vat_output, no vat_input), and one with no owner: each skipped and named, never a stop.
     $bare = Tenant::factory()->create(['name' => 'شركة بلا دليل']);
     asCompany($bare, fn () => User::factory()->create()->forceFill(['is_owner' => true])->save());
@@ -182,18 +186,18 @@ it('the data migration seeds VAT16 for a company without a tax and leaves a comp
     $vat16Of = fn (User $owner) => app(TenantContext::class)->run((int) $owner->tenant_id, fn () => Tax::where('code', 'VAT16')->value('id'));
     $defaults = fn (int $id) => ['default_purchase_tax_id' => $id, 'default_sales_tax_id' => $id];
     expect($plainTaxes)->toBe(['taxes' => $vat16, 'settings' => $defaults($vat16Of($plain))])
-        // A default stored as null is filled.
-        ->and(taxesOf((int) $preset->tenant_id))->toBe(['taxes' => $vat16, 'settings' => $defaults($vat16Of($preset))])
+        // A default stored as null is filled; a default already set is never overwritten.
+        ->and(taxesOf((int) $preset->tenant_id))->toBe(['taxes' => $vat16, 'settings' => ['default_purchase_tax_id' => 777, 'default_sales_tax_id' => $vat16Of($preset)]])
         // A company with a tax is left alone: no VAT16, no default written.
         ->and(taxesOf((int) $taxed->tenant_id))->toBe(['taxes' => [['VAT10', 'ضريبة 10%', '10.0000', 'vat_output', 'vat_input', true]], 'settings' => []])
         // The skipped companies have no tax.
         ->and(DB::table('taxes')->whereIn('tenant_id', [$bare->id, $ownerless->tenant_id])->count())->toBe(0);
 
-    // Each seeded company writes its tax and its two settings (or one, where the row was there), each with its audit row, by nobody.
+    // Each seeded company writes its tax and its empty defaults, each with its audit row, by nobody.
     $logs = DB::table('audit_logs')->where('id', '>', $before)->get();
     expect($logs->where('tenant_id', $plain->tenant_id)->pluck('auditable_type')->all())->toBe(['taxes', 'tenant_settings', 'tenant_settings'])
-        ->and($logs->where('tenant_id', $preset->tenant_id)->pluck('event')->all())->toBe(['created', 'updated', 'created'])
-        ->and($logs)->toHaveCount(6)
+        ->and($logs->where('tenant_id', $preset->tenant_id)->pluck('event')->all())->toBe(['created', 'updated'])
+        ->and($logs)->toHaveCount(5)
         ->and($logs->pluck('user_id')->unique()->all())->toBe([null]);
 
     $log->shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []) => str_contains($message, 'vat_output')
@@ -203,6 +207,6 @@ it('the data migration seeds VAT16 for a company without a tax and leaves a comp
 
     // Run again: nothing more.
     seedDefaultTaxes();
-    expect(DB::table('audit_logs')->where('id', '>', $before)->count())->toBe(6)
+    expect(DB::table('audit_logs')->where('id', '>', $before)->count())->toBe(5)
         ->and(DB::table('taxes')->count())->toBe(3);
 });

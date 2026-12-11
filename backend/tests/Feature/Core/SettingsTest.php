@@ -214,10 +214,11 @@ it('Given default_sales_tax_id set to a tax id of another company, when the sett
     $owner = nour();
     $other = nour('owner@other.test');
     $settings = stored($owner); // its own VAT16 in both defaults, seeded by registration (PK-06)
+    $theirs = inCompanyOf($other, fn () => Tax::query()->where('code', 'VAT16')->sole()->id);
     $before = lastLogId();
 
     foreach (['default_sales_tax_id', 'default_purchase_tax_id'] as $key) {
-        actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => [$key => $other->tenant_id]])
+        actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => [$key => $theirs]])
             ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(["settings.{$key}"]);
     }
     expect(stored($owner))->toBe($settings)->and(lastLogId())->toBe($before);
