@@ -3,8 +3,10 @@
 namespace Tests\Feature\Core\Registration;
 
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Notifications\VerifyEmail;
 use App\Support\Rules\PasswordRule;
@@ -92,6 +94,20 @@ it('registers a new email with base currency ILS: 201, signed in, one default br
         ->toBe(['is_owner' => true, 'is_platform_owner' => false, 'is_active' => true, 'branch_id' => $branch->id, 'phone' => '0599000000'])
         ->and($owner->password)->toStartWith('$2y$');
     Notification::assertSentTo($owner, VerifyEmail::class);
+});
+
+it('registration seeds VAT16 on vat_output and vat_input as both defaults', function () {
+    postJson('/api/v1/register', form())->assertCreated();
+    $owner = User::forSignIn()->where('email', 'owner@alamal.ps')->sole();
+
+    app(TenantContext::class)->run((int) $owner->tenant_id, function () {
+        $tax = Tax::query()->sole();
+        expect($tax->only('code', 'name', 'rate', 'is_active'))->toBe(['code' => 'VAT16', 'name' => 'ضريبة القيمة المضافة 16%', 'rate' => '16.0000', 'is_active' => true])
+            ->and([$tax->salesAccount?->code, $tax->salesAccount?->system_key, $tax->purchaseAccount?->code, $tax->purchaseAccount?->system_key])
+            ->toBe(['2103', 'vat_output', '1105', 'vat_input'])
+            ->and(TenantSetting::whereIn('key', ['default_sales_tax_id', 'default_purchase_tax_id'])->orderBy('key')->pluck('value', 'key')->all())
+            ->toBe(['default_purchase_tax_id' => $tax->id, 'default_sales_tax_id' => $tax->id]);
+    });
 });
 
 it('registers with base currency USD: tenants.base_currency_code is USD and only the USD row has is_base = 1', function () {
