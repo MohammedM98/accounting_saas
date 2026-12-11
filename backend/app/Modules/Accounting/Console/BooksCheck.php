@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
  * ../Invariants (one SQL file each, named by its number) over every company, or the one of
  * --tenant, and prints each row it returns as "tenant <id> invariant <n>: <column>=<value>, …".
  * Exit code 0 when every query is empty, 1 otherwise. Query 9 counts the numbers of the tables of
- * config/numbered_documents.php. It only reads, across companies, on purpose (R-08 allow-list).
+ * config/numbered_documents.php; queries 3 and 7 add to their journal part the document parts that
+ * config/invariant_parts.php lists for their file. It only reads, across companies, on purpose (R-08 allow-list).
  */
 final class BooksCheck extends Command
 {
@@ -51,9 +52,13 @@ final class BooksCheck extends Command
         $tables = config('numbered_documents');
         $numbered = implode("\n  UNION ALL ", array_map(
             fn (string $table) => "SELECT tenant_id, number FROM {$table} WHERE number IS NOT NULL", $tables));
-        // Only query 9 holds the placeholder, once, outside its comments.
+        /** @var list<string> $names */
+        $names = config('invariant_parts.'.basename($file, '.sql'), []);
+        $parts = implode('', array_map(fn (string $part) => "\n  UNION ALL "
+            .rtrim((string) file_get_contents(dirname($file)."/parts/{$part}.sql"), ";\n "), $names));
+        // Query 9 holds {numbered}, queries 3 and 7 {parts}, each once, outside its comments.
 
-        return rtrim(str_replace('{numbered}', $numbered, (string) file_get_contents($file)), ";\n ");
+        return rtrim(str_replace(['{numbered}', '{parts}'], [$numbered, $parts], (string) file_get_contents($file)), ";\n ");
     }
 
     /** @param array<string, mixed> $row */

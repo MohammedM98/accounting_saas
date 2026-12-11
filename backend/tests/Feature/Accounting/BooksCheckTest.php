@@ -207,13 +207,21 @@ function document(string $table, int $id): Model
     return $model;
 }
 
-/** An entry of $type with $lines dated 2026-03-10, its source $source, posted through PostingService::postNew. */
+/**
+ * An entry of $type with $lines dated 2026-03-10, its source $source, posted through PostingService::postNew.
+ *
+ * @param  list<array<string, mixed>>  $lines
+ */
 function postedNew(JournalEntryType $type, array $lines, ?Model $source): JournalEntry
 {
     return Books::posting()->postNew(new EntryData($type, '2026-03-10', 'قيد', $lines, source: $source));
 }
 
-/** The cash box on 1101 and the bank on 1111 of the company, each limited to its ledger's currency. */
+/**
+ * The cash box on 1101 and the bank on 1111 of the company, each limited to its ledger's currency.
+ *
+ * @return array{CashAccount, CashAccount}
+ */
 function moneyAccounts(): array
 {
     $ils = Books::cur('ILS')->id;
