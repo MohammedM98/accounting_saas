@@ -174,15 +174,17 @@ it('an entry that only debits the box takes no lock', function () {
     $locks = Locks::during(fn () => posted('1108', '500.00', true, '2026-03-10'));
     expect($tables($locks))->not->toContain('cash_accounts');
 
-    // A credit of both boxes and the bank: the two boxes' cash accounts FOR UPDATE, by id ascending, after the
-    // period and before the sequence (decision 94); the bank is no box.
+    // A credit of both boxes and the bank: their three ledgers FOR SHARE, then the two boxes' cash accounts FOR UPDATE,
+    // by id ascending, after the period and before the sequence (decisions 94 and 144); the bank is no box.
     $draft = Books::draft([Books::line('3101', '1110.00'), Books::line('1108', '0', '10.00'), Books::line('1101', '0', '10.00'),
         Books::usd('1111', '0', '300.00', '3.7'), Books::line('3101', '20.00')]);
     $locks = Locks::during(fn () => Books::posting()->post($draft));
-    $order = $tables($locks);
-    $cash = array_values(array_filter($locks, fn (string $sql) => str_contains($sql, 'from `cash_accounts`')));
-    expect($cash)->toHaveCount(1)
-        ->and($cash[0])->toEndWith('for update')->toContain('order by `id` asc')
-        ->and(array_search('cash_accounts', $order, true))->toBeGreaterThan(array_search('periods', $order, true))
-        ->and(array_search('cash_accounts', $order, true))->toBeLessThan(array_search('document_sequences', $order, true));
+    $order = array_values(array_unique(array_filter($tables($locks),
+        fn (string $t) => in_array($t, ['tenants', 'fiscal_years', 'periods', 'accounts', 'cash_accounts', 'document_sequences'], true))));
+    $of = fn (string $table) => array_values(array_filter($locks, fn (string $sql) => str_contains($sql, "from `{$table}`")));
+    expect($order)->toBe(['tenants', 'fiscal_years', 'periods', 'accounts', 'cash_accounts', 'document_sequences'])
+        ->and($of('accounts'))->toHaveCount(1)
+        ->and($of('accounts')[0])->toEndWith('order by `id` asc lock in share mode')
+        ->and($of('cash_accounts'))->toHaveCount(1)
+        ->and($of('cash_accounts')[0])->toEndWith('order by `id` asc for update');
 });

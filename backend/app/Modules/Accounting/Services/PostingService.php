@@ -12,6 +12,7 @@ use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Posting\Checks\CashBoxNotNegative;
 use App\Modules\Accounting\Posting\EntryData;
 use App\Modules\Accounting\Posting\LineRules;
 use App\Modules\Accounting\Support\JournalWriteGuard;
@@ -33,7 +34,7 @@ use LogicException;
  * The only writer of journal_entries and journal_lines (R-10, docs/packages/PK-05.md section 1). Every
  * write runs in one transaction inside JournalWriteGuard::run and throws an ApiException with the
  * rule's code, never half a result (R-04). Locks follow decision 94: the company's row, the draft,
- * the date's year, its period, the sequence. Every entry is written as a draft head, then its lines,
+ * the date's year, its period, the cash boxes an entry credits (V-29), the sequence. Every entry is written as a draft head, then its lines,
  * then posted (decision 98).
  */
 final class PostingService
@@ -43,6 +44,7 @@ final class PostingService
         private readonly EntryCalculator $calculator,
         private readonly Sequence $sequence,
         private readonly TenantContext $context,
+        private readonly CashBoxNotNegative $cashBox,
     ) {}
 
     /**
@@ -245,7 +247,8 @@ final class PostingService
 
     /**
      * The checks of posting after the date (R-01, R-05): LineRules (V-15's partner among them) with the checks of
-     * config/posting_checks.php, at least two lines, then the base amounts; balanced after the rounding line or refused.
+     * config/posting_checks.php, at least two lines, then the base amounts; balanced after the rounding line or refused;
+     * then no cash box below zero (V-29, 409), the last check before the entry is written and numbered.
      *
      * @param  array<string, mixed>  $head
      * @param  array<int, array<string, mixed>>  $lines
@@ -260,6 +263,7 @@ final class PostingService
         if (! $totals->balanced) {
             throw new ApiException('entry_unbalanced', 422, ['lines' => [__('errors.entry_unbalanced', [], 'ar')]]);
         }
+        $this->cashBox->check($head['entry_date'], $lines);
 
         return $totals;
     }
@@ -322,12 +326,16 @@ final class PostingService
             throw new ApiException('validation_failed', 422, ['entry_date' => [__('errors.reverse_before_entry', [], 'ar')]]);
         }
         [$year, $period] = self::yearAndPeriod($date, lockPeriod: true);
+        $lines = $original->lines()->get();
+        // V-29 on the swapped lines, before the reversal's lines are written, so they are counted once.
+        $this->cashBox->check($date, $lines->map(fn (JournalLine $line) => ['account_id' => $line->account_id,
+            'debit' => $line->credit, 'credit' => $line->debit])->all());
 
         $reversal = new JournalEntry;
         $reversal->forceFill(['entry_date' => $date, 'branch_id' => $original->branch_id, 'description' => $description,
             'type' => JournalEntryType::Reversal, 'reversal_of_id' => $original->id, 'source_type' => $source?->getTable(),
             'source_id' => $source?->getKey(), 'created_by' => self::userId()])->save();
-        foreach ($original->lines()->get() as $line) {
+        foreach ($lines as $line) {
             (new JournalLine)->forceFill([...$line->only(['line_no', 'account_id', 'partner_id', 'cost_center_id', 'description', 'currency_id', 'exchange_rate']),
                 'journal_entry_id' => $reversal->id, 'debit' => $line->credit, 'credit' => $line->debit,
                 'base_debit' => $line->base_credit, 'base_credit' => $line->base_debit])->save();

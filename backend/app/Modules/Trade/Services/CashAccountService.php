@@ -4,6 +4,7 @@ namespace App\Modules\Trade\Services;
 
 use App\Modules\Accounting\Enums\AccountType;
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Posting\Checks\CashBoxNotNegative;
 use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Accounting\Queries\AccountTree;
 use App\Modules\Accounting\Support\ControlAccounts;
@@ -148,17 +149,12 @@ final class CashAccountService
     }
 
     /**
-     * Section 7 point 12: 409 cash_box_negative when the booked lines on $ledger, in its currency, end
-     * any day below zero; summed day by day in SQL with a locking read of the lines.
+     * Section 7 point 12: 409 cash_box_negative when the booked lines on $ledger, in its currency, end any day
+     * below zero; posting's own query (decision 144), summed day by day in SQL with a locking read of the lines.
      */
     private static function assertNeverNegative(Account $ledger): void
     {
-        // Each day's closing balance by a window over the days, the lowest first: one row read.
-        $lowest = AccountPostings::booked()->where('journal_lines.account_id', $ledger->id)
-            ->groupBy('journal_entries.entry_date')
-            ->selectRaw('sum(sum(journal_lines.debit) - sum(journal_lines.credit)) over (order by journal_entries.entry_date) as running')
-            ->orderBy('running')->limit(1)->sharedLock()->value('running');
-        if ($lowest !== null && Money::compare($lowest, '0') < 0) {
+        if (Money::compare(CashBoxNotNegative::lowestDay($ledger->id), '0') < 0) {
             throw new ApiException('cash_box_negative', 409);
         }
     }
