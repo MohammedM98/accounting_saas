@@ -95,6 +95,24 @@ it('a discount above the line amount is refused', function (string $discount) {
         ->and(array_keys($refused->errors ?? []))->toBe(['items.1.discount_amount']);
 })->with(['above the line' => '50.01', 'below zero' => '-0.01']);
 
+it('the discount is held to quantity × price before rounding', function () {
+    // JOD 3 × 0.3335 = 1.0005, shown as 1.001: a discount of 1.001 is above the line.
+    expect(fn () => calc([item('3', '0.3335', '1.001')], currency: currency(JOD, 'JOD', 3), rate: '5.2000'))
+        ->toThrow(ApiException::class, 'invoice_lines_invalid');
+});
+
+it('a discount finer than the currency is refused with invalid_amount', function (string $discount) {
+    $refused = null;
+    try {
+        calc([item('3', '1', $discount)]);
+    } catch (ApiException $e) {
+        $refused = $e;
+    }
+
+    expect($refused?->errorCode)->toBe('invalid_amount')
+        ->and(array_keys($refused->errors ?? []))->toBe(['items.0.discount_amount']);
+})->with(['0.005', '-0.005']);
+
 it('a discount equal to the line amount gives a zero line', function () {
     expect(line(calc([item('10', '5.00', '50.00')])))->toBe(['0.0000', '0.0000', '0.0000']);
 });
@@ -195,13 +213,12 @@ it('a quantity with decimals is multiplied in one rounding', function () {
         ->and(line(calc([item('0.5', '5.35', '0', null)])))->toBe(['2.6800', '0.0000', '2.6800']);
 });
 
-it('refuses a float and a discount finer than the currency', function (array $item) {
+it('refuses a float', function (array $item) {
     calc([$item]);
 })->throws(InvalidAmount::class)->with([
     'float quantity' => [['quantity' => 3.0, 'unit_price' => '1', 'discount_amount' => '0', 'tax_rate' => null]],
     'float price' => [['quantity' => '3', 'unit_price' => 1.5, 'discount_amount' => '0', 'tax_rate' => null]],
     'float rate' => [['quantity' => '3', 'unit_price' => '1', 'discount_amount' => '0', 'tax_rate' => 16.0]],
-    'discount of three places in ILS' => [item('3', '1', '0.005')],
 ]);
 
 it('keeps the lines in the order given and makes no query', function () {

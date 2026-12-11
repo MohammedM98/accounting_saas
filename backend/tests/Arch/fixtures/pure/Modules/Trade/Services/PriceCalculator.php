@@ -16,7 +16,9 @@ final class PriceCalculator
         $rate = Invoice::query()->value('exchange_rate');
         $invoice->load('items');
         $fresh = app(Invoice::class);
-        $total = self::sum($items);
+        $total = static::sum($items);
+        $name = 'items';
+        $more = [$invoice->{'items'}, $invoice->$name, data_get($invoice, 'items'), Invoice::of($invoice)];
 
         return Money::add($total, $invoice->total);
     }

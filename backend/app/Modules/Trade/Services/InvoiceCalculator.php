@@ -4,7 +4,6 @@ namespace App\Modules\Trade\Services;
 
 use App\Modules\Accounting\Models\Currency;
 use App\Support\Exceptions\ApiException;
-use App\Support\InvalidAmount;
 use App\Support\Money;
 
 /**
@@ -12,8 +11,10 @@ use App\Support\Money;
  * only, each line rounded half up to the invoice currency's places. Without tax-inclusive prices
  * `line_subtotal = round(q × p) − d` and `tax = round(line_subtotal × rate / 100)`; with them
  * `line_total = round(q × p) − d` and `tax = round(line_total × rate / (100 + rate))`. The discount
- * is on the currency's places (decision 95), so `round(q × p) − d` is `round(q × p − d)`. Values go
- * to Money as sent, so a float is refused with InvalidAmount, never cast.
+ * is on the currency's places (decision 95, else `invalid_amount`), so `round(q × p) − d` is
+ * `round(q × p − d)`. The quantity above zero and the price of zero or more are V-20's, checked by
+ * the caller's item rules first. Values go to Money as sent, so a float is refused with
+ * InvalidAmount, never cast.
  */
 final class InvoiceCalculator
 {
@@ -31,10 +32,11 @@ final class InvoiceCalculator
             $amount = Money::mul($item['unit_price'] ?? null, $item['quantity'] ?? null, $places);
             $discount = self::orZero($item['discount_amount'] ?? null);
             if (Money::compare(Money::round($discount, $places), $discount) !== 0) {
-                throw InvalidAmount::of($discount);
+                throw self::refused('invalid_amount', $n);
             }
-            if (Money::compare($discount, '0') < 0 || Money::compare($discount, $amount) > 0) {
-                throw new ApiException('invoice_lines_invalid', 422, ["items.{$n}.discount_amount" => [__('errors.invoice_lines_invalid', [], 'ar')]]);
+            // Up to quantity × unit_price itself (four places hold it to within half a ten-thousandth).
+            if (Money::compare($discount, '0') < 0 || Money::compare($discount, Money::mul($item['unit_price'], $item['quantity'])) > 0) {
+                throw self::refused('invoice_lines_invalid', $n);
             }
             $net = Money::sub($amount, $discount);
             $taxRate = self::orZero($item['tax_rate'] ?? null);
@@ -57,6 +59,11 @@ final class InvoiceCalculator
         $rate = $currency->id === $base->id ? Currency::BASE_RATE : $rate;
 
         return new InvoiceTotals($lines, $subtotal, $discountTotal, $taxTotal, $total, Money::mul($total, $rate, $base->decimal_places));
+    }
+
+    private static function refused(string $code, int|string $n): ApiException
+    {
+        return new ApiException($code, 422, ["items.{$n}.discount_amount" => [__("errors.{$code}", [], 'ar')]]);
     }
 
     /** An empty value is zero; anything else goes to Money as sent, so a float is refused there. */

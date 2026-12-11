@@ -28,7 +28,11 @@ it('fails on its fixture', function () {
         "{$calculator}:16  Invoice::query(",
         "{$calculator}:17  ->load(",
         "{$calculator}:18  app(",
-        "{$calculator}:21  ->total",
+        "{$calculator}:21  ->\$name",
+        "{$calculator}:21  ->{",
+        "{$calculator}:21  Invoice::of(",
+        "{$calculator}:21  data_get(",
+        "{$calculator}:23  ->total",
     ]);
 });
 

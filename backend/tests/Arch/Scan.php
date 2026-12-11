@@ -226,8 +226,10 @@ final class Scan
      * V-23: in a calculator (`*Calculator.php`) or an entry builder (`*EntryBuilder.php`)
      * under $root, anything that can run a query: an import of Illuminate\Database or of a facade,
      * a method call on an object but `$this`, a static call but on Money, self, static or parent
-     * (and `::of(` of an exception), app( or resolve(, and an attribute read on an object but
-     * `$this` other than PURE_ATTRIBUTES, which would load a relation lazily.
+     * (and InvalidAmount::of(), app(, resolve( or data_get(, an attribute read on an object but
+     * `$this` other than PURE_ATTRIBUTES, and a name built at run time (->{…}, ->$name), any of
+     * which could load a relation lazily. Array access on a model (`$invoice['items']`) cannot be
+     * told from an array here; an entry builder's own test proves it makes no query.
      *
      * @return list<string>
      */
@@ -243,12 +245,18 @@ final class Scan
                 && preg_match('/^\\\\?Illuminate\\\\(Database|Support\\\\Facades)\\\\/', $next->text) === 1) {
                 return "use {$next->text}";
             }
-            if (self::isFunctionCall($t, $i, ['app', 'resolve'])) {
+            if (self::isFunctionCall($t, $i, ['app', 'resolve', 'data_get'])) {
                 return self::last($token->text).'(';
             }
+            // Money, the class itself and InvalidAmount::of( by their plain names only: a qualified name could be any class.
+            $class = ($t[$i - 1] ?? null)?->text;
             if ($token->is(T_DOUBLE_COLON) && ($next?->is(T_STRING) ?? false) && self::isCall($t, $i + 1)
-                && ! self::isName($t[$i - 1] ?? null, ['Money', 'self', 'static', 'parent']) && $next->text !== 'of') {
-                return "{$t[$i - 1]->text}::{$next->text}(";
+                && ! in_array($class, ['Money', 'self', 'static', 'parent'], true) && ! ($class === 'InvalidAmount' && $next->text === 'of')) {
+                return "{$class}::{$next->text}(";
+            }
+            // A name built at run time ($x->{'items'}, $x->$name) could be a relation.
+            if ($token->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR]) && ($next?->is(T_VARIABLE) || $next?->text === '{')) {
+                return "->{$next->text}";
             }
             if ($token->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR]) && ($next?->is(T_STRING) ?? false)
                 && ($t[$i - 1] ?? null)?->text !== '$this') {
