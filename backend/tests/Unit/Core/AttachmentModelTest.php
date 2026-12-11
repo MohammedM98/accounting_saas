@@ -74,10 +74,10 @@ it('R-08 is scoped to the company', function () {
             ->and($onEntry->path)->toStartWith('tenants/'.$a->id.'/attachments/')->toEndWith('.pdf');
 
         // Audited.
-        expect(AuditLog::where('auditable_type', 'attachments')->where('auditable_id', $attachment->id)->sole()->new_values)
-            ->toMatchArray(['attachable_type' => 'invoices', 'attachable_id' => $invoice->id, 'original_name' => 'فاتورة المورد.pdf', 'size' => 2048])
+        $logged = AuditLog::where('auditable_type', 'attachments')->where('auditable_id', $attachment->id)->sole()->new_values;
+        expect($logged)->toMatchArray(['attachable_type' => 'invoices', 'attachable_id' => $invoice->id, 'original_name' => 'فاتورة المورد.pdf', 'size' => 2048])
             // The storage path is never in a response, the audit log's included.
-            ->not->toHaveKey('path');
+            ->and(array_key_exists('path', (array) $logged))->toBeFalse();
     });
 
     expect(fn () => Attachment::count())->toThrow(MissingTenant::class);
