@@ -49,7 +49,7 @@ type SystemAccount = AccountRef & { system_key: string | null };
 /**
  * The system account a new tax opens on (part 2's defaults: `vat_output` for sales, `vat_input` for
  * purchases), found among the final, active accounts of its type; none, the picker opens empty
- * (decision 152).
+ * (decision 153).
  */
 export function useSystemAccount(type: 'liability' | 'asset', key: 'vat_output' | 'vat_input', enabled: boolean) {
   const query = new URLSearchParams({ 'filter[type]': type, 'filter[postable]': '1', per_page: '100' });
