@@ -24,6 +24,8 @@ const RECORD_SCREENS: Record<string, { ability: Ability; to: (id: number) => str
   cost_centers: { ability: 'cost-centers.manage', to: () => '/cost-centers' },
   journal_entries: { ability: 'journal.view', to: (id) => `/journal-entries/${id}` },
   partners: { ability: 'partners.manage', to: (id) => `/partners/${id}/edit` },
+  // S3-03: the tax's dialog is opened from its list.
+  taxes: { ability: 'taxes.manage', to: () => '/taxes' },
 };
 
 /** The label's link: the record's screen for a user who holds its ability; none on a deletion or a row with no record. */

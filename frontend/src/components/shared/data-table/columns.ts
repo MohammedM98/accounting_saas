@@ -29,13 +29,17 @@ export type Column<Row> = {
   status?: StatusKind;
   /** status: several states of the row at once, a badge each (a party both customer and supplier); the column's key is then only its name. */
   states?: (row: Row) => string[];
+  /** status with `states`: the badges one above the other, so the column stays narrow (S3-03's two defaults). */
+  stacked?: boolean;
   /** text: the value is a key, shown as the translation `<named>.<value>` (the Arabic name of a document type). */
   named?: string;
   /** text: shown, as a translation key, when the value is empty ("النظام" for a row with no user); none, a dash. */
   fallback?: string;
   /** text: a small badge beside the value, a translation key ("المالك" beside the owner's name); none, no badge. */
   tag?: (row: Row) => string | null;
-  /** code or text: a link inside the cell; none for this row, plain text. */
+  /** code: written right after the value, inside its left-to-right run (S3-03's rate: "16.0000%"). */
+  suffix?: string;
+  /** code, text, or status with `states`: a link inside the cell; none for this row, plain text. */
   href?: (row: Row) => string | undefined;
   /** A zero (money) or no value shows nothing, not "—": the side a line does not take (S2-09's debit and credit), a zero balance's side. */
   blankZero?: boolean;
