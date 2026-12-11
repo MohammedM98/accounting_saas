@@ -288,6 +288,8 @@ describe('S2-09 General ledger', () => {
     await table();
     fireEvent.click(screen.getByRole('button', { name: 'Excel' }));
     await waitFor(() => expect(exports).toHaveLength(1));
+    // The file buttons stay off until the Excel download ends (one file at a time), so wait for PDF to come back on.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'PDF' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
     await waitFor(() => expect(exports).toHaveLength(2));
     expect(exports.map((q) => q.get('format'))).toEqual(['xlsx', 'pdf']);
