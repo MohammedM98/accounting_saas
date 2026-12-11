@@ -40,7 +40,8 @@ class PartnerFactory extends Factory
 
     public function both(): static
     {
-        return $this->state(['is_supplier' => true, 'payable_account_id' => fn () => self::control('payables', 'liability')]);
+        return $this->state(['is_customer' => true, 'is_supplier' => true, 'receivable_account_id' => fn () => self::control('receivables', 'asset'),
+            'payable_account_id' => fn () => self::control('payables', 'liability')]);
     }
 
     /** The company's system account $key, or a new final account of $type when it has none. */

@@ -33,6 +33,11 @@ final class PartnerlessLines extends Command
             return self::INVALID;
         }
         $ids = Tenant::query()->when($tenant !== null, fn ($q) => $q->whereKey((int) $tenant))->orderBy('id')->pluck('id');
+        if ($tenant !== null && $ids->isEmpty()) {
+            $this->error("No company with id {$tenant}.");
+
+            return self::INVALID;
+        }
         $found = 0;
         foreach ($ids as $id) {
             $context->run((int) $id, function () use ($id, &$found) {

@@ -194,7 +194,10 @@ it('a partner\'s money fields cast to four-decimal strings', function () {
         $kinds = fn (Partner $p) => [$p->is_customer, $p->is_supplier, $p->receivable_account_id !== null, $p->payable_account_id !== null];
         expect($kinds(Partner::factory()->customer()->create()))->toBe([true, false, true, false])
             ->and($kinds(Partner::factory()->supplier()->create()))->toBe([false, true, false, true])
-            ->and($kinds(Partner::factory()->both()->create()))->toBe([true, true, true, true]);
+            ->and($kinds(Partner::factory()->both()->create()))->toBe([true, true, true, true])
+            // Each state sets its kind whatever came before it.
+            ->and($kinds(Partner::factory()->supplier()->both()->create()))->toBe([true, true, true, true])
+            ->and($kinds(Partner::factory()->both()->customer()->create()))->toBe([true, false, true, false]);
     });
 });
 
@@ -230,5 +233,8 @@ it('trade:partnerless-lines lists a PK-05 line on receivables with no partner', 
     expect(DB::table('journal_lines')->whereNotNull('partner_id')->count())->toBe(0)
         ->and(Artisan::call('trade:partnerless-lines', ['--tenant' => Tenant::factory()->create()->id]))->toBe(0)
         ->and(trim(Artisan::output()))->toBe('No booked line on receivables or payables without a partner.')
-        ->and(Artisan::call('trade:partnerless-lines', ['--tenant' => 'x']))->toBe(2);
+        ->and(Artisan::call('trade:partnerless-lines', ['--tenant' => 'x']))->toBe(2)
+        // An id with no company is refused, never answered clean.
+        ->and(Artisan::call('trade:partnerless-lines', ['--tenant' => (string) (Tenant::max('id') + 1)]))->toBe(2)
+        ->and(Artisan::output())->not->toContain('No booked line');
 });
