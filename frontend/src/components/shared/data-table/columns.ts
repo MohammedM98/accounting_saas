@@ -35,7 +35,9 @@ export type Column<Row> = {
   fallback?: string;
   /** text: a small badge beside the value, a translation key ("المالك" beside the owner's name); none, no badge. */
   tag?: (row: Row) => string | null;
-  /** code or text: a link inside the cell; none for this row, plain text. */
+  /** code: written right after the value, inside its left-to-right run (S3-03's rate: "16.0000%"). */
+  suffix?: string;
+  /** code, text, or status with `states`: a link inside the cell; none for this row, plain text. */
   href?: (row: Row) => string | undefined;
   /** A zero (money) or no value shows nothing, not "—": the side a line does not take (S2-09's debit and credit), a zero balance's side. */
   blankZero?: boolean;

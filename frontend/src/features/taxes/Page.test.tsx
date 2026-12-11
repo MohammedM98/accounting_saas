@@ -203,19 +203,24 @@ describe('S3-03 Taxes', () => {
 
   it('Given VAT16 on an approved invoice line, when it is deleted, then it is refused with has_history; when its rate is changed to 17, then the approved line still holds 16.0000', async () => {
     // The list was read before the invoice was approved, so "حذف" is still offered; the server refuses it.
-    const { sent, bodies } = api([{ ...VAT16, is_default_sales: false, is_default_purchase: false }], { history: [1] });
+    const { sent, bodies, state } = api([{ ...VAT16, is_default_sales: false, is_default_purchase: false }], { history: [1] });
     open();
     await choose('VAT16', 'حذف');
     const ask = await screen.findByRole('alertdialog');
+    state.taxes[0]!.in_use = true;
     fireEvent.click(within(ask).getByRole('button', { name: 'حذف' }));
     expect(await within(ask).findByText('لا يمكن حذف هذا السجل لأن له حركات')).toBeInTheDocument();
     fireEvent.click(within(ask).getByRole('button', { name: 'إلغاء' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 
-    // Now used: the rate's edit says that approved invoices keep theirs.
-    server.use(
-      http.get('*/api/v1/taxes', () => HttpResponse.json({ data: [{ ...VAT16, is_default_sales: false, is_default_purchase: false, in_use: true }], meta: { page: 1, per_page: 25, total: 1 } })),
-    );
+    // The list read again after the refusal: now used, the tax has no "حذف", and the rate's edit says
+    // that approved invoices keep theirs.
+    await waitFor(async () => {
+      const menu = await openMenu(await rowOf('VAT16'));
+      expect(within(menu).queryByRole('menuitem', { name: 'حذف' })).toBeNull();
+      fireEvent.keyDown(menu, { key: 'Escape' });
+    });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     await choose('VAT16', 'تعديل');
     const dialog = await screen.findByRole('dialog', { name: 'تعديل ضريبة' });
     const line = 'الفواتير المعتمدة تحتفظ بنسبتها، والتغيير يسري على الفواتير الجديدة والمسودات عند حفظها';
@@ -311,7 +316,8 @@ describe('S3-03 Taxes', () => {
     expect(screen.getAllByRole('button', { name: 'ضريبة جديدة' }).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'XYZ' } });
     expect(await screen.findByText('لا ضرائب بهذا البحث')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'مسح التصفية' })).toBeInTheDocument();
+    // The empty state's, beside the filter bar's own.
+    expect(screen.getAllByRole('button', { name: 'مسح التصفية' })).toHaveLength(2);
   });
 
   it('Enter on a focused row opens its edit', async () => {
