@@ -3,9 +3,11 @@
 namespace Tests\Rules\R04;
 
 use App\Modules\Accounting\Enums\FiscalYearStatus;
+use App\Modules\Accounting\Enums\JournalEntryType;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalLine;
+use App\Modules\Accounting\Posting\EntryData;
 use App\Modules\Accounting\Services\YearCloseService;
 use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\AuditLog;
@@ -21,7 +23,7 @@ use Tests\Support\Books;
 
 /*
 | R-04: a document and its entry are one transaction (docs/rules.md). PK-05-P3-11 starts the file with
-| the year close; PK-07 adds the invoice, PK-08 the voucher and the cheque.
+| the year close, PK-05-P6-04 the document's entry of postNew; PK-07 adds the invoice, PK-08 the voucher and the cheque.
 */
 
 uses(RefreshDatabase::class);
@@ -70,4 +72,33 @@ it('a year close with no signed-in user writes nothing', function () {
 
     expect(fn () => app(YearCloseService::class)->close($year))->toThrow(LogicException::class);
     expect($year->refresh()->status)->toBe(FiscalYearStatus::Open);
+});
+
+it('R-04 a postNew that fails half-way leaves no row', function () {
+    $next = fn () => DocumentSequence::query()->where('document_type', 'journal_entry')->where('series', '2026')->value('next_number');
+    $lines = [Books::line('1101', '300.00'), Books::line('4101', '0', '300.00')];
+    $audits = AuditLog::count();
+
+    // A fault inside PostingService after the head is written, at its second line; then one after the number, when the head is saved posted.
+    $faults = [
+        'eloquent.created: '.JournalLine::class => fn (JournalLine $line) => $line->line_no === 2 ? throw new RuntimeException('the disk is full') : null,
+        'eloquent.updated: '.JournalEntry::class => fn () => throw new RuntimeException('the disk is full'),
+    ];
+    foreach ($faults as $event => $fault) {
+        Event::listen($event, $fault);
+        foreach ([JournalEntryType::SalesInvoice, JournalEntryType::Opening] as $type) {
+            expect(fn () => Books::posting()->postNew(new EntryData($type, '2026-03-20', 'فاتورة', $lines)))
+                ->toThrow(RuntimeException::class, 'the disk is full');
+
+            expect(JournalEntry::count())->toBe(0)
+                ->and(JournalLine::count())->toBe(0)
+                ->and($next())->toBe(1)
+                ->and(AuditLog::count())->toBe($audits)
+                ->and(JournalWriteGuard::isOpen())->toBeFalse();
+        }
+        Event::forget($event);
+    }
+
+    // With no fault the same call books the entry under the first number.
+    expect(Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-20', 'فاتورة', $lines))->number)->toBe('JV-2026-00001');
 });

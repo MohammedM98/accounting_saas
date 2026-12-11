@@ -2,6 +2,11 @@
 
 namespace Tests\Rules\R07;
 
+use App\Modules\Accounting\Enums\JournalEntryStatus;
+use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Services\FiscalYearService;
+use App\Modules\Accounting\Support\JournalWriteGuard;
+use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\DocumentSequence;
 use App\Modules\Core\Models\Tenant;
 use App\Support\DocumentSequences;
@@ -9,11 +14,15 @@ use App\Support\Sequence;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
 use RuntimeException;
+use Tests\Support\Books;
 use Tests\Support\StarterPlan;
 
 /*
@@ -217,4 +226,85 @@ it('R-07 next outside a transaction throws', function () {
         ->and(fn () => asCompany($tenant, fn () => app(DocumentSequences::class)->createForYear('2027')))
         ->toThrow(LogicException::class, 'inside')
         ->and(asCompany($tenant, fn () => DocumentSequence::query()->where('series', '2027')->count()))->toBe(0);
+});
+
+/** The company of Books (section 2 of rules), with $count balanced manual drafts dated 10/03/2026, committed so the probes see them. */
+function booksWithDrafts(int $count): Tenant
+{
+    Notification::fake();
+    $owner = Books::company();
+    foreach (range(1, $count) as $n) {
+        Books::draft([Books::line('1101', "{$n}.00"), Books::line('4101', '0', "{$n}.00")]);
+    }
+
+    return Tenant::query()->findOrFail($owner->tenant_id);
+}
+
+it('R-07 four processes posting five entries each get JV 1 to 20', function () {
+    $tenant = booksWithDrafts(20);
+    $drafts = JournalEntry::query()->orderBy('id')->get();
+    expect($drafts->pluck('number')->unique()->all())->toBe([null]); // a draft has no number
+
+    // Four processes start together; each posts its five drafts one transaction at a time, holding each 100 ms.
+    $startAt = (int) (microtime(true) * 1000) + 5000;
+    $database = DB::connection()->getDatabaseName();
+    $results = Process::pool(function (Pool $pool) use ($tenant, $drafts, $startAt, $database) {
+        foreach ($drafts->pluck('id')->chunk(5) as $ids) {
+            $pool->path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])->command([
+                PHP_BINARY, 'artisan', 'accounting:probe', 'post-each', (string) $tenant->id, ...$ids->map(fn (int $id) => (string) $id)->values()->all(),
+                '--hold=100', "--start-at={$startAt}",
+            ]);
+        }
+    })->start()->wait();
+
+    $perProcess = array_map(function ($result) {
+        if (! $result->successful() || preg_match_all('/^posted (JV-\S+) (\d+)$/m', $result->output(), $lines, PREG_SET_ORDER) !== 5) {
+            throw new RuntimeException('accounting:probe failed: '.$result->errorOutput().$result->output());
+        }
+
+        return array_map(fn (array $line) => [$line[1], (int) $line[2]], $lines);
+    }, array_values($results->collect()->all()));
+
+    expect($perProcess)->toHaveCount(4)
+        ->and(sortedNumbers($perProcess))->toBe(journalNumbers(1, 20))
+        // A post took at least two holds: it waited for another process's post, so the four really overlapped.
+        ->and(max([0, ...array_column(array_merge(...$perProcess), 1)]))->toBeGreaterThanOrEqual(200)
+        ->and(nextNumber($tenant))->toBe(21);
+
+    // Every draft is posted under the number its process printed, once.
+    $booked = JournalEntry::query()->orderBy('number')->get();
+    expect($booked->pluck('status')->unique()->all())->toBe([JournalEntryStatus::Posted])
+        ->and($booked->pluck('number')->all())->toBe(journalNumbers(1, 20));
+
+    assertBooksClean(); // query 9: every number within its sequence, none repeated
+});
+
+it('R-07 a failed post gives its number back', function () {
+    booksWithDrafts(2);
+    [$first, $second] = JournalEntry::query()->orderBy('id')->get()->all();
+    $tenant = Tenant::query()->findOrFail(Auth::user()?->tenant_id);
+
+    // A fault after the number is taken: when the head is saved posted with it.
+    Event::listen('eloquent.updated: '.JournalEntry::class, fn () => throw new RuntimeException('the disk is full'));
+    expect(fn () => Books::posting()->post($first))->toThrow(RuntimeException::class, 'the disk is full');
+
+    $first->refresh();
+    expect([$first->status, $first->number, $first->period_id, $first->posted_at])->toBe([JournalEntryStatus::Draft, null, null, null])
+        ->and(nextNumber($tenant))->toBe(1)
+        ->and(AuditLog::query()->where('event', 'posted')->count())->toBe(0)
+        ->and(JournalWriteGuard::isOpen())->toBeFalse();
+
+    Event::forget('eloquent.updated: '.JournalEntry::class);
+    expect(Books::posting()->post($second)->number)->toBe('JV-2026-00001')
+        ->and(Books::posting()->post($first)->number)->toBe('JV-2026-00002')
+        ->and(nextNumber($tenant))->toBe(3);
+
+    // A new year starts at 1.
+    app(FiscalYearService::class)->create(['name' => '2027', 'start_date' => '2027-01-01', 'end_date' => '2027-12-31']);
+    $january = Books::draft([Books::line('1101', '5.00'), Books::line('4101', '0', '5.00')], ['entry_date' => '2027-01-05']);
+    expect($january->number)->toBeNull()
+        ->and(Books::posting()->post($january)->number)->toBe('JV-2027-00001')
+        ->and(nextNumber($tenant, 'journal_entry', '2027'))->toBe(2);
+
+    assertBooksClean();
 });
