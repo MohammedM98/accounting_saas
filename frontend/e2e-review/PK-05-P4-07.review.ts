@@ -82,6 +82,6 @@ test('review: the journal in S2-01, S2-02, S1-12 and S2-04', async ({ page }, in
   await dialog.getByRole('button', { name: 'إقفال السنة' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('link', { name: /^JV-2026-/ }).filter({ visible: true }).first()).toBeVisible();
-  if (phone) await expect(page.getByText('مقفلة').first()).toBeVisible();
+  if (phone) await expect(page.getByText('مقفلة').filter({ visible: true }).first()).toBeVisible();
   await shoot(page, info, 'year-closed');
 });
