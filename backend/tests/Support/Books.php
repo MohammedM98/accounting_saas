@@ -18,6 +18,7 @@ use App\Modules\Core\Services\RegistrationService;
 use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\AssertionFailedError;
 
 /**
@@ -98,6 +99,17 @@ final class Books
     public static function posting(): PostingService
     {
         return app(PostingService::class);
+    }
+
+    /**
+     * A line PK-05 booked on a control account with no partner, which posting refuses since V-15 (PK-06-P3-06): $entry's
+     * line $no, written on an account that is no control account, moved to $account by raw SQL (the base amounts unchanged).
+     */
+    public static function moveLine(JournalEntry $entry, int $no, string $account): JournalEntry
+    {
+        DB::table('journal_lines')->where('journal_entry_id', $entry->id)->where('line_no', $no)->update(['account_id' => self::acc($account)->id]);
+
+        return $entry;
     }
 
     /** Locks periods 1 to $through of 2026, in order, as the owner. */

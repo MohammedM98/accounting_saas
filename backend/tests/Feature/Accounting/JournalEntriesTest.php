@@ -16,6 +16,7 @@ use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
@@ -511,10 +512,10 @@ it('filters by account and type, searches the number and sorts by amount', funct
     $owner = Books::company();
     $small = booked('10.00');
     $large = booked('900.00');
-    $cash = Books::posting()->post(Books::draft([Books::line('1102', '50.00'), Books::line('3101', '0', '50.00')]));
-    Books::draft([Books::line('1102', '7.00')]);
+    $cash = Books::posting()->post(Books::draft([Books::line('1106', '50.00'), Books::line('3101', '0', '50.00')]));
+    Books::draft([Books::line('1106', '7.00')]);
 
-    expect(array_column(entries($owner, ['filter' => ['account_id' => Books::acc('1102')->id, 'status' => 'posted']])->json('data'), 'id'))->toBe([$cash->id])
+    expect(array_column(entries($owner, ['filter' => ['account_id' => Books::acc('1106')->id, 'status' => 'posted']])->json('data'), 'id'))->toBe([$cash->id])
         ->and(array_column(entries($owner, ['filter' => ['status' => 'posted'], 'sort' => '-total_debit'])->json('data'), 'id'))->toBe([$large->id, $cash->id, $small->id])
         ->and(array_column(entries($owner, ['search' => 'JV-2026-00002'])->json('data'), 'id'))->toBe([$large->id])
         ->and(entries($owner, ['filter' => ['type' => 'opening']])->json('data'))->toBe([])
@@ -553,4 +554,133 @@ it('an account or branch of another company in a filter answers 422', function (
     // Another company's posted entry is in no list of this one.
     expect(entries($owner)->assertOk()->json('data'))->toBe([])
         ->and(entries($owner, ['filter' => ['branch_id' => Branch::query()->sole()->id]])->assertOk()->json('meta.total'))->toBe(0);
+});
+
+// PK-06-P3-06: the partner on journal lines (V-15).
+
+/**
+ * Customer C-001 on 1107 (so 1107 becomes a control account) and supplier S-001 on payables (2101).
+ *
+ * @return array{Partner, Partner}
+ */
+function parties(): array
+{
+    return [Partner::factory()->create(['code' => 'C-001', 'name' => 'شركة النور', 'receivable_account_id' => Books::acc('1107')->id]),
+        Partner::factory()->supplier()->create(['code' => 'S-001', 'name' => 'مورد الشمال'])];
+}
+
+/**
+ * An ILS line naming $partner.
+ *
+ * @return array<string, mixed>
+ */
+function partnerLine(string $account, string $debit, string $credit, ?Partner $partner): array
+{
+    return Books::line($account, $debit, $credit, ['partner_id' => $partner?->id]);
+}
+
+it('V-15 asks for the partner on control accounts', function () {
+    $owner = Books::company();
+    [$customer, $supplier] = parties();
+
+    // A line on receivables with no partner.
+    refusedOn(save($owner, body([Books::line('1102', '100.00'), Books::line('4202', '0', '100.00')])), 'partner_required', 'lines.0.partner_id');
+    // A line on receivables naming a supplier whose control account is payables.
+    refusedOn(save($owner, body([partnerLine('1102', '100.00', '0', $supplier), Books::line('4202', '0', '100.00')])), 'partner_account_mismatch', 'lines.0.partner_id');
+    // A partner on a line whose account is not a control account.
+    refusedOn(save($owner, body([Books::line('5201', '100.00'), partnerLine('4202', '0', '100.00', $customer)])), 'partner_account_mismatch', 'lines.1.partner_id');
+    // An account a partner names is a control account too; every refused field is named at once, the shared code kept.
+    $all = save($owner, body([Books::line('1107', '10.00'), partnerLine('1102', '10.00', '0', $customer), Books::line('2101', '0', '20.00')]));
+    refusedOn($all, 'validation_failed', 'lines.0.partner_id');
+    expect(array_keys((array) $all->json('errors')))->toBe(['lines.0.partner_id', 'lines.1.partner_id', 'lines.2.partner_id'])
+        ->and($all->json('errors')['lines.2.partner_id'][0])->toBe(__('errors.partner_required', [], 'ar'));
+    // A line whose account was refused is not judged for its partner; another company's partner does not exist.
+    $inactive = Books::acc('1102');
+    $inactive->forceFill(['is_active' => false])->save();
+    $refused = save($owner, body([Books::line('1102', '5.00'), Books::line('4202', '0', '5.00')]));
+    refusedOn($refused, 'account_inactive', 'lines.0.account_id');
+    expect(array_keys((array) $refused->json('errors')))->toBe(['lines.0.account_id']);
+    $inactive->forceFill(['is_active' => true])->save();
+    expect(JournalEntry::count())->toBe(0);
+
+    // Each line on its partner's own account: saved, posted, and shown with the partner.
+    $id = save($owner, body([partnerLine('1107', '100.00', '0', $customer), partnerLine('2101', '0', '60.00', $supplier), Books::line('4202', '0', '40.00')]))
+        ->assertCreated()->json('data.id');
+    $posted = post($owner, $id)->assertOk();
+    expect($posted->json('data.lines.0.partner'))->toBe(['id' => $customer->id, 'code' => 'C-001', 'name' => 'شركة النور'])
+        ->and($posted->json('data.lines.0.account.is_control'))->toBeTrue()
+        ->and($posted->json('data.lines.1.partner.code'))->toBe('S-001')
+        ->and($posted->json('data.lines.2.partner'))->toBeNull()
+        ->and($posted->json('data.lines.2.account.is_control'))->toBeFalse()
+        ->and(JournalLine::query()->where('journal_entry_id', $id)->orderBy('line_no')->pluck('partner_id')->all())->toBe([$customer->id, $supplier->id, null]);
+    // The form refuses another company's partner, or a partner that does not exist, before the service.
+    refusedOn(save($owner, body([Books::line('1107', '1.00', '0', ['partner_id' => 999999]), Books::line('4202', '0', '1.00')])), 'validation_failed', 'lines.0.partner_id');
+});
+
+it('postNew checks the partner too', function () {
+    Books::company();
+    [$customer, $supplier] = parties();
+    $opening = fn (array $lines) => Books::posting()->postNew(new EntryData(JournalEntryType::Opening, '2026-01-01', 'أرصدة افتتاحية', $lines));
+
+    Books::refused(fn () => $opening([Books::line('1102', '100.00'), Books::line('3101', '0', '100.00')]), 'partner_required', 'lines.0.partner_id');
+    Books::refused(fn () => $opening([partnerLine('2101', '100.00', '0', $customer), Books::line('3101', '0', '100.00')]), 'partner_account_mismatch', 'lines.0.partner_id');
+    Books::refused(fn () => $opening([Books::line('1101', '100.00'), partnerLine('3101', '0', '100.00', $supplier)]), 'partner_account_mismatch', 'lines.1.partner_id');
+    // A partner that does not exist is refused, not written.
+    Books::refused(fn () => $opening([Books::line('1107', '100.00', '0', ['partner_id' => 999999]), Books::line('3101', '0', '100.00')]), 'validation_failed', 'lines.0.partner_id');
+
+    // A switched-off partner on a document's or the import's entry is taken: only a manual line refuses it.
+    $customer->forceFill(['is_active' => false])->save();
+    $entry = $opening([partnerLine('1107', '100.00', '0', $customer), Books::line('3101', '0', '100.00')]);
+    expect(JournalLine::query()->where('journal_entry_id', $entry->id)->where('line_no', 1)->value('partner_id'))->toBe($customer->id);
+});
+
+it('a switched-off partner cannot be named on a manual line', function () {
+    $owner = Books::company();
+    [$customer] = parties();
+    $lines = [partnerLine('1107', '100.00', '0', $customer), Books::line('4202', '0', '100.00')];
+    $draft = save($owner, body($lines))->assertCreated()->json('data.id');
+
+    $customer->forceFill(['is_active' => false])->save();
+
+    refusedOn(save($owner, body($lines)), 'validation_failed', 'lines.0.partner_id');
+    // A draft saved before the switch is refused at posting, and stays a draft.
+    refusedOn(post($owner, $draft), 'validation_failed', 'lines.0.partner_id');
+    expect(JournalEntry::query()->findOrFail($draft)->status->value)->toBe('draft');
+});
+
+it('a PK-05 entry on receivables with no partner can still be reversed', function () {
+    $owner = Books::company();
+    [$customer] = parties();
+    // PK-05 booked lines on receivables with no partner; posting refuses one now, so the line is moved there by raw SQL.
+    $old = Books::moveLine(Books::posting()->post(Books::draft([Books::line('1106', '300.00'), Books::line('4202', '0', '300.00')])), 1, '1102');
+
+    $reversal = reverse($owner, $old->id)->assertCreated();
+    expect($reversal->json('data.lines.0.account.code'))->toBe('1102')
+        ->and($reversal->json('data.lines.0.credit'))->toBe('300.0000')
+        ->and($reversal->json('data.lines.0.partner'))->toBeNull();
+
+    // A reversal copies each line's partner.
+    $named = Books::posting()->post(Books::draft([partnerLine('1107', '80.00', '0', $customer), Books::line('4202', '0', '80.00')]));
+    $customer->forceFill(['is_active' => false])->save(); // switched off since: the reversal is never refused
+    $back = reverse($owner, $named->id)->assertCreated();
+    expect(JournalLine::query()->where('journal_entry_id', $back->json('data.id'))->orderBy('line_no')->pluck('partner_id')->all())->toBe([$customer->id, null]);
+});
+
+it('filter[partner_id] lists the entries with a line naming the party', function () {
+    Books::company('owner@other.test');
+    $theirs = Partner::factory()->create(['code' => 'C-009']);
+    $owner = Books::company();
+    [$customer, $supplier] = parties();
+    $sale = Books::posting()->post(Books::draft([partnerLine('1107', '100.00', '0', $customer), Books::line('4202', '0', '100.00')]));
+    $draft = Books::draft([partnerLine('1107', '5.00', '0', $customer), Books::line('4202', '0', '5.00')]);
+    Books::posting()->post(Books::draft([Books::line('5201', '40.00'), partnerLine('2101', '0', '40.00', $supplier)]));
+    booked();
+
+    expect(array_column(entries($owner, ['filter' => ['partner_id' => $customer->id]])->assertOk()->json('data'), 'id'))->toBe([$sale->id, $draft->id])
+        ->and(array_column(entries($owner, ['filter' => ['partner_id' => $customer->id, 'status' => 'posted']])->json('data'), 'id'))->toBe([$sale->id])
+        ->and(entries($owner, ['filter' => ['partner_id' => '']])->json('meta.total'))->toBe(4);
+    refusedOn(entries($owner, ['filter' => ['partner_id' => $theirs->id]]), 'validation_failed', 'filter.partner_id');
+    // The export takes the same filter.
+    actingAs($owner)->getJson('/api/v1/journal-entries/export?'.http_build_query(['format' => 'xlsx', 'filter' => ['partner_id' => $theirs->id]]))
+        ->assertUnprocessable()->assertJsonValidationErrors('filter.partner_id');
 });

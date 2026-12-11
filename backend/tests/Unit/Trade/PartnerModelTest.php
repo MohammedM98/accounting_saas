@@ -205,17 +205,17 @@ it('trade:partnerless-lines lists a PK-05 line on receivables with no partner', 
     $owner = Books::company();
     $tenant = (int) $owner->tenant_id;
     $posting = Books::posting();
-    // Booked in PK-05: 1102 receivables and 2101 payables with no partner.
-    $sale = $posting->post(Books::draft([Books::line('1102', '1000.00'), Books::line('4101', '0', '1000.00')]));
-    $buy = $posting->post(Books::draft([Books::line('5101', '250.00'), Books::line('2101', '0', '250.00')], ['entry_date' => '2026-03-12']));
+    // Booked in PK-05: 1102 receivables and 2101 payables with no partner (posting refuses them since V-15, so moved there by raw SQL).
+    $sale = Books::moveLine($posting->post(Books::draft([Books::line('1106', '1000.00'), Books::line('4101', '0', '1000.00')])), 1, '1102');
+    $buy = Books::moveLine($posting->post(Books::draft([Books::line('5101', '250.00'), Books::line('1106', '0', '250.00')], ['entry_date' => '2026-03-12'])), 2, '2101');
     // Not listed: a draft, a line on another account, an entry already reversed and its reversal.
-    Books::draft([Books::line('1102', '70.00'), Books::line('4101', '0', '70.00')]);
-    $wrong = $posting->post(Books::draft([Books::line('1102', '30.00'), Books::line('4101', '0', '30.00')]));
+    Books::moveLine(Books::draft([Books::line('1106', '70.00'), Books::line('4101', '0', '70.00')]), 1, '1102');
+    $wrong = Books::moveLine($posting->post(Books::draft([Books::line('1106', '30.00'), Books::line('4101', '0', '30.00')])), 1, '1102');
     $posting->reverse($wrong, '2026-03-15', 'عكس');
     app(TenantContext::class)->clear();
     // Another company with a partnerless line of its own.
     $other = Books::company('other@amal.test');
-    Books::posting()->post(Books::draft([Books::line('1102', '40.00'), Books::line('4101', '0', '40.00')]));
+    Books::moveLine(Books::posting()->post(Books::draft([Books::line('1106', '40.00'), Books::line('4101', '0', '40.00')])), 1, '1102');
     app(TenantContext::class)->clear();
 
     expect(Artisan::call('trade:partnerless-lines', ['--tenant' => $tenant]))->toBe(0)

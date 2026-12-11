@@ -14,7 +14,6 @@ use App\Modules\Trade\Services\PartnerService;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,8 +26,7 @@ use function Pest\Laravel\actingAs;
 | PUT, deactivate, activate and DELETE through PartnerService. V-17: a code unique in the company
 | (partner_code_taken), one kind at least (partner_kind_required), a control account that changes
 | neither once booked lines name the party under it (partner_has_postings). The company of section 2
-| (Books). Until PK-06-P3-06 posting writes no partner_id, so a booked line naming a party is a
-| posted line given its partner by raw SQL (book()).
+| (Books). A booked line names its party through PostingService (book(), V-15).
 */
 
 uses(RefreshDatabase::class);
@@ -72,17 +70,13 @@ function refusedOnFields(TestResponse $response, string $code, array $fields): v
 
 /**
  * A posted manual entry of 10/03/2026: $account debited $amount against 4202, its line naming $partner
- * (null: no partner). PK-06-P3-06 makes posting write partner_id itself; until then it is set here.
+ * (null: no partner), posted through PostingService with its partner (V-15).
  */
 function book(string $account, string $amount, ?Partner $partner = null): JournalLine
 {
-    $entry = Books::posting()->post(Books::draft([Books::line($account, $amount), Books::line('4202', '0', $amount)]));
-    $line = JournalLine::query()->where('journal_entry_id', $entry->id)->where('line_no', 1)->sole();
-    if ($partner !== null) {
-        DB::table('journal_lines')->where('id', $line->id)->update(['partner_id' => $partner->id]);
-    }
+    $entry = Books::posting()->post(Books::draft([Books::line($account, $amount, '0', ['partner_id' => $partner?->id]), Books::line('4202', '0', $amount)]));
 
-    return $line;
+    return JournalLine::query()->where('journal_entry_id', $entry->id)->where('line_no', 1)->sole();
 }
 
 function partner(string $code): Partner
@@ -215,7 +209,7 @@ it('refuses a control account whose booked lines name no partner', function () {
     expect(app(ControlAccounts::class)->isControl(Books::acc('1106')->id))->toBeFalse();
     // A draft's line does not count, and the system account is a control account already whatever PK-05 booked on it.
     Books::draft([Books::line('1107', '50'), Books::line('4202', '0', '50')]);
-    book('1102', '70');
+    Books::moveLine(Books::posting()->post(Books::draft([Books::line('1106', '70'), Books::line('4202', '0', '70')])), 1, '1102'); // PK-05's, no partner
     call($owner, 'POST', '/api/v1/partners', form(['receivable_account_id' => Books::acc('1107')->id]))->assertCreated();
     call($owner, 'POST', '/api/v1/partners', form(['code' => 'C-002']))->assertCreated()->assertJsonPath('data.receivable_account.code', '1102');
     // An account another party names already is a control account: its lines name their party.

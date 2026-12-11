@@ -27,8 +27,8 @@ use function Pest\Laravel\travelTo;
 | The parties list of S3-01 with its balances, one party with its balances (S3-02), and the list's
 | Excel file (docs/packages/PK-06.md section 1, PK-06-P3-04). A balance is in base currency from the
 | booked lines (posted, reversed) that name the party on its own control account. The company of
-| section 2 (Books). Until PK-06-P3-06 posting writes no partner_id, so a line naming a party is a
-| saved line given its partner by raw SQL (book()).
+| section 2 (Books). A line names its party through PostingService (book(), V-15); a line V-15 refuses
+| stands for one written before it, and is given its account and party by raw SQL (book(raw: true)).
 */
 
 uses(RefreshDatabase::class);
@@ -60,21 +60,22 @@ function partners(User $user, array $query = []): TestResponse
 
 /**
  * A manual entry of 10/03/2026, posted unless $draft: $account debited $debit and credited $credit
- * against 3101, its first line naming $partner. PK-06-P3-06 makes posting write partner_id itself.
+ * against 3101, its first line naming $partner through PostingService. $raw: a line V-15 refuses (no partner on a
+ * control account, or a party on another account), written on 1106 and given its account and party by raw SQL.
  *
  * @param  array<string, mixed>  $with  more columns of the first line (a USD line)
  */
-function book(string $account, string $debit, string $credit, ?Partner $partner, bool $draft = false, array $with = [], string $date = '2026-03-10'): JournalLine
+function book(string $account, string $debit, string $credit, ?Partner $partner, bool $draft = false, array $with = [], string $date = '2026-03-10', bool $raw = false): JournalLine
 {
-    $line = Books::line($account, $debit, $credit, $with);
+    $line = Books::line($raw ? '1106' : $account, $debit, $credit, [...$with, 'partner_id' => $raw ? null : $partner?->id]);
     $base = fn (string $amount) => isset($with['exchange_rate']) ? Money::mul($amount, $with['exchange_rate'], 2) : $amount;
     $entry = Books::draft([$line, Books::line('3101', $base($credit), $base($debit))], ['entry_date' => $date]);
     if (! $draft) {
         $entry = Books::posting()->post($entry);
     }
     $first = JournalLine::query()->where('journal_entry_id', $entry->id)->where('line_no', 1)->sole();
-    if ($partner !== null) {
-        DB::table('journal_lines')->where('id', $first->id)->update(['partner_id' => $partner->id]);
+    if ($raw) {
+        DB::table('journal_lines')->where('id', $first->id)->update(['account_id' => Books::acc($account)->id, 'partner_id' => $partner?->id]);
     }
 
     return $first;
@@ -206,7 +207,7 @@ it('a customer\'s balance is base debit less base credit of its lines on its own
     book('1102', '0', '300', $customer);
     book('1102', '100', '0', $customer, with: ['currency_id' => Books::cur('USD')->id, 'exchange_rate' => '3.7']); // 370.00 in base
     // A line naming the party on another account is not its receivable balance.
-    book('1106', '50', '0', $customer);
+    book('1106', '50', '0', $customer, raw: true);
     book('1102', '0', '40', $credit);
     // A supplier's balance is credit less debit on its payable account.
     $supplier = party('S-001', ['is_customer' => false, 'is_supplier' => true, 'receivable_account_id' => null,
@@ -249,7 +250,7 @@ it('a draft and another party\'s line never count', function () {
     $other = party('C-002');
     book('1102', '500', '0', $customer, draft: true);
     book('1102', '800', '0', $other);
-    book('1102', '25', '0', null);
+    book('1102', '25', '0', null, raw: true);
 
     $list = partners($owner)->assertOk();
 
