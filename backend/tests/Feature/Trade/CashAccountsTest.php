@@ -10,6 +10,7 @@ use App\Modules\Core\Queries\AuditLogQuery;
 use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Services\CashAccountService;
+use App\Support\Money;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -68,7 +69,11 @@ function form(string $ledger = '1101', array $with = []): array
         'account_id' => Books::acc($ledger)->id];
 }
 
-/** A cash account saved through the API; its id. */
+/**
+ * A cash account saved through the API; its id.
+ *
+ * @param  array<string, mixed>  $with
+ */
 function saved(User $owner, string $ledger = '1101', array $with = []): int
 {
     return (int) call($owner, 'POST', '/api/v1/cash-accounts', form($ledger, $with))->assertCreated()->json('data.id');
@@ -81,7 +86,7 @@ function saved(User $owner, string $ledger = '1101', array $with = []): int
 function book(string $account, string $debit, string $credit, string $date = '2026-03-10', bool $draft = false): JournalEntry
 {
     $line = $account === '1111' ? Books::usd($account, $debit, $credit, '3.7') : Books::line($account, $debit, $credit);
-    $base = fn (string $amount) => $account === '1111' ? bcmul($amount, '3.7', 2) : $amount;
+    $base = fn (string $amount) => $account === '1111' ? Money::mul($amount, '3.7', 2) : $amount;
     $entry = Books::draft([$line, Books::line('3101', $base($credit), $base($debit))], ['entry_date' => $date]);
 
     return $draft ? $entry : Books::posting()->post($entry);

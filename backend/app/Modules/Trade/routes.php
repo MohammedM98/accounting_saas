@@ -1,12 +1,13 @@
 <?php
 
+use App\Modules\Trade\Http\Controllers\CashAccountController;
 use App\Modules\Trade\Http\Controllers\PartnerController;
 use App\Modules\Trade\Http\Controllers\PartnerExportController;
 use Illuminate\Support\Facades\Route;
 
 /*
 | The Trade module's /api/v1 routes, loaded inside the group of routes/api.php (PK-06). A {partner} is
-| read inside the company (the binding is in AppServiceProvider).
+| read inside the company, and so is a {cashAccount} (the bindings are in AppServiceProvider).
 */
 
 // The parties of S3-01 and S3-02: the list, one party and the list's file on partners.view (PK-06-P3-04),
@@ -19,3 +20,11 @@ Route::put('partners/{partner}', [PartnerController::class, 'update'])->whereNum
 Route::post('partners/{partner}/deactivate', [PartnerController::class, 'deactivate'])->whereNumber('partner');
 Route::post('partners/{partner}/activate', [PartnerController::class, 'activate'])->whereNumber('partner');
 Route::delete('partners/{partner}', [PartnerController::class, 'destroy'])->whereNumber('partner');
+
+// The cash boxes and banks of S3-04 (PK-06-P3-05): the list for cash-accounts.manage and the voucher and cheque pickers, the writes on cash-accounts.manage.
+Route::get('cash-accounts', [CashAccountController::class, 'index']);
+Route::post('cash-accounts', [CashAccountController::class, 'store']);
+Route::put('cash-accounts/{cashAccount}', [CashAccountController::class, 'update'])->whereNumber('cashAccount');
+Route::post('cash-accounts/{cashAccount}/deactivate', [CashAccountController::class, 'deactivate'])->whereNumber('cashAccount');
+Route::post('cash-accounts/{cashAccount}/activate', [CashAccountController::class, 'activate'])->whereNumber('cashAccount');
+Route::delete('cash-accounts/{cashAccount}', [CashAccountController::class, 'destroy'])->whereNumber('cashAccount');

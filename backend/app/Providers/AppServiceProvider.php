@@ -22,6 +22,7 @@ use App\Modules\Platform\Console\CreatePlatformOwner;
 use App\Modules\Platform\Models\Plan;
 use App\Modules\Platform\Services\CurrentSubscription;
 use App\Modules\Trade\Console\PartnerlessLines;
+use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Support\Console\SequenceProbe;
 use App\Support\TenantContext;
@@ -79,11 +80,11 @@ class AppServiceProvider extends ServiceProvider
         // The reports under /api/v1/reports/ have no model to guess a policy from: 'reports' asks ReportPolicy (PK-05-P3-10).
         Gate::define('reports', [ReportPolicy::class, 'view']);
 
-        // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear}, {period}, {journalEntry}, {costCenter}, {tax} or {partner} of a path is read inside the company. The platform owner has
+        // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear}, {period}, {journalEntry}, {costCenter}, {tax}, {partner} or {cashAccount} of a path is read inside the company. The platform owner has
         // none and holds no company ability: 403, before the read would run without a company
         // (MissingTenant, a 500). Here, not in a routes file: a cached route list (route:cache, as on
         // staging) runs no routes file, and Laravel would fall back to the unguarded implicit binding.
-        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class, 'currency' => Currency::class, 'exchangeRate' => ExchangeRate::class, 'fiscalYear' => FiscalYear::class, 'period' => Period::class, 'journalEntry' => JournalEntry::class, 'costCenter' => CostCenter::class, 'tax' => Tax::class, 'partner' => Partner::class] as $name => $model) {
+        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class, 'currency' => Currency::class, 'exchangeRate' => ExchangeRate::class, 'fiscalYear' => FiscalYear::class, 'period' => Period::class, 'journalEntry' => JournalEntry::class, 'costCenter' => CostCenter::class, 'tax' => Tax::class, 'partner' => Partner::class, 'cashAccount' => CashAccount::class] as $name => $model) {
             Route::bind($name, fn (string $id) => app(TenantContext::class)->has()
                 ? $model::query()->findOrFail($id)
                 : throw new AuthorizationException);

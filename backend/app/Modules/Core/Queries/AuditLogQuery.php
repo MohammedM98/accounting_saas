@@ -19,6 +19,7 @@ use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
 use App\Modules\Platform\Models\Subscription;
+use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use BackedEnum;
@@ -58,6 +59,7 @@ final class AuditLogQuery
         'cost_centers' => [CostCenter::class, ['code', 'name']],
         'taxes' => [Tax::class, ['code', 'name']],
         'partners' => [Partner::class, ['code', 'name']],
+        'cash_accounts' => [CashAccount::class, ['name']],
         // A posted entry by its number; a draft has none, so its label is empty and falls back to its id below.
         'journal_entries' => [JournalEntry::class, ['number']],
         // A subscription row by its plan's code and its status, with no link (PK-10, lookahead Q-X-03).

@@ -141,4 +141,7 @@ return [
     'control_account_kept' => 'الحساب حساب ذمم لعميل أو مورد، فلا يتغير نوعه ولا يصير رئيسياً',
     'control_account_invalid' => 'اختر حساباً فرعياً نشطاً من النوع الصحيح، ليس حساب شيكات ولا حساب صندوق أو بنك، وليس عليه حركات بلا طرف',
     'tax_account_kept' => 'الحساب حساب ضريبة، فلا يتغير نوعه ولا يصير رئيسياً',
+
+    // Not a code: the field message of validation_failed on the type, currency or ledger of a used cash account (screens S3-04, PK-06-P3-05).
+    'cash_account_in_use' => 'على الصندوق أو البنك حركات، فلا يتغير نوعه ولا عملته ولا حسابه في الشجرة',
 ];
