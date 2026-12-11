@@ -10,6 +10,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Queries\AuditLogQuery;
 use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
+use App\Modules\Trade\Services\PartnerService;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -337,4 +338,28 @@ it('another company\'s party answers 404', function () {
     refusedOnFields(call($other, 'POST', '/api/v1/partners', form(['receivable_account_id' => $theirs])), 'validation_failed', ['receivable_account_id']);
     call($other, 'POST', '/api/v1/partners', form())->assertCreated();
     expect(Partner::withoutGlobalScopes()->whereKey($id)->value('name'))->not->toBe('شركة النور');
+});
+
+it('a party whose control account was switched off since is still edited on that account', function () {
+    $owner = Books::company();
+    $id = call($owner, 'POST', '/api/v1/partners', form(['receivable_account_id' => Books::acc('1106')->id]))->assertCreated()->json('data.id');
+    Books::acc('1106')->forceFill(['is_active' => false])->save();
+
+    // V-17 keeps the account; it is not judged again while it stays. A new party cannot take it.
+    call($owner, 'PUT', "/api/v1/partners/{$id}", form(['receivable_account_id' => Books::acc('1106')->id, 'phone' => '0599']))->assertOk()
+        ->assertJsonPath('data.phone', '0599')->assertJsonPath('data.receivable_account.code', '1106');
+    refusedOnFields(call($owner, 'POST', '/api/v1/partners', form(['code' => 'C-002', 'receivable_account_id' => Books::acc('1106')->id])),
+        'validation_failed', ['receivable_account_id']);
+});
+
+it('PartnerService empties the fields of a kind that is off when called directly', function () {
+    Books::company();
+
+    $partner = app(PartnerService::class)->create(['code' => 'C-001', 'name' => 'شركة النور', 'is_customer' => true, 'is_supplier' => false,
+        'payable_account_id' => Books::acc('4101')->id]);
+    $supplier = app(PartnerService::class)->create(['code' => 'S-001', 'name' => 'مورد', 'is_customer' => false, 'is_supplier' => true,
+        'receivable_account_id' => Books::acc('4101')->id, 'credit_limit' => '500.0000']);
+
+    expect($partner->payable_account_id)->toBeNull()->and($supplier->receivable_account_id)->toBeNull()->and($supplier->credit_limit)->toBeNull()
+        ->and(app(ControlAccounts::class)->isControl(Books::acc('4101')->id))->toBeFalse();
 });
