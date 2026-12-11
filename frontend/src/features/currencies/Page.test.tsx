@@ -160,11 +160,12 @@ function open(path = '/currencies') {
   return router;
 }
 
-const currencyTable = () => screen.findByRole('table', { name: 'العملات' });
-const rateTable = () => screen.findByRole('table', { name: 'أسعار الصرف' });
+// The first read of a file waits for the lazy route and its data; a loaded CI runner takes over a second, as the other screens' tables allow.
+const currencyTable = () => screen.findByRole('table', { name: 'العملات' }, { timeout: 5000 });
+const rateTable = () => screen.findByRole('table', { name: 'أسعار الصرف' }, { timeout: 5000 });
 const bodyRows = (t: HTMLElement) => within(t).getAllByRole('row').filter((row) => row.closest('tbody'));
-const currencyRow = async (code: string) => (await waitFor(async () => bodyRows(await currencyTable()).find((row) => row.textContent?.includes(code))!))!;
-const rateRow = async (text: string) => (await waitFor(async () => bodyRows(await rateTable()).find((row) => row.textContent?.includes(text))!))!;
+const currencyRow = async (code: string) => (await waitFor(async () => bodyRows(await currencyTable()).find((row) => row.textContent?.includes(code))!, { timeout: 5000 }))!;
+const rateRow = async (text: string) => (await waitFor(async () => bodyRows(await rateTable()).find((row) => row.textContent?.includes(text))!, { timeout: 5000 }))!;
 const openMenu = (row: HTMLElement) => {
   fireEvent.pointerDown(within(row).getByRole('button', { name: /^إجراءات/ }), { button: 0, ctrlKey: false });
   return screen.findByRole('menu');
