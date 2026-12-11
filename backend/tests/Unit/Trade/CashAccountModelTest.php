@@ -167,6 +167,12 @@ it('type is a backed enum', function () {
             ->and($bank->account->currency_id)->toBe($bank->currency_id)
             ->and($box->account->type->value)->toBe('asset')
             ->and($box->account->is_group)->toBeFalse()
+            ->and($bank->name)->toStartWith('بنك ')
             ->and(fn () => CashAccount::factory()->create(['type' => 'safe']))->toThrow(\ValueError::class);
+
+        // Given only a ledger, the factory takes the ledger's currency, never the base one.
+        $usd = Currency::factory()->create();
+        $ledger = Account::factory()->create(['currency_id' => $usd->id]);
+        expect(CashAccount::factory()->create(['account_id' => $ledger->id])->currency_id)->toBe($usd->id);
     });
 });
