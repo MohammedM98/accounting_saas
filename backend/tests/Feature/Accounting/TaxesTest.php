@@ -3,6 +3,7 @@
 namespace Tests\Feature\Accounting\Taxes;
 
 use App\Modules\Accounting\Models\Tax;
+use App\Modules\Accounting\Services\TaxService;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
+use Tests\Support\Locks;
 
 use function Pest\Laravel\actingAs;
 
@@ -293,4 +295,25 @@ it('the list takes the same number of queries for 1 tax and for 11', function ()
     }
 
     expect($count())->toBe($one);
+});
+
+it('every tax write takes the company row FOR SHARE first (decision 94, PK-06-FX-01)', function () {
+    Books::company();
+    $taxes = app(TaxService::class);
+    $vat0 = $taxes->create(taxForm());
+
+    $writes = [
+        'create' => fn () => $taxes->create(taxForm(['code' => 'VAT1'])),
+        'update' => fn () => $taxes->update($vat0, taxForm(['name' => 'صفرية'])),
+        'deactivate' => fn () => $taxes->deactivate($vat0),
+        'activate' => fn () => $taxes->activate($vat0),
+        'delete' => fn () => $taxes->delete($vat0),
+    ];
+    foreach ($writes as $write => $fn) {
+        $locks = Locks::during($fn);
+        expect($locks[0] ?? '')->toStartWith('select `id` from `tenants`', $write)->toEndWith('lock in share mode');
+        if ($write !== 'create') {
+            Locks::assertCompanyFirst($locks, 'taxes');
+        }
+    }
 });

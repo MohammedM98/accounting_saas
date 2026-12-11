@@ -18,9 +18,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The writes of the taxes of S3-03 (docs/packages/PK-06.md section 1). V-18 is the Form Request's.
- * deactivate and delete take the company's tenants row FOR SHARE (a settings save holds it FOR
- * UPDATE, so the two run one after the other) and refuse a default tax of S1-12 with validation_failed
- * on is_default before ReferenceGuard, which cannot see a value inside tenant_settings (decision 103).
+ * deactivate and delete refuse a default tax of S1-12 with validation_failed on is_default before
+ * ReferenceGuard, which cannot see a value inside tenant_settings (decision 103).
  * update changes no rate an approved invoice line copied. A switch on or off is audited as updated
  * with is_active; one that changes nothing writes nothing.
  */
@@ -100,10 +99,9 @@ final class TaxService
         }
     }
 
-    /** The tax locked, under the company's row FOR SHARE, refused while a setting of S1-12 names it. */
+    /** The tax locked (under write()'s company row), refused while a setting of S1-12 names it. */
     private function lockNotDefault(Tax $tax): Tax
     {
-        Tenant::query()->sharedLock()->findOrFail($this->context->id());
         $tax = Tax::query()->lockForUpdate()->findOrFail($tax->id);
         $named = TenantSetting::query()->whereIn('key', SettingKeys::TAX_KEYS)->pluck('value')
             ->contains(fn (mixed $id): bool => $id === $tax->id);
@@ -115,15 +113,23 @@ final class TaxService
     }
 
     /**
-     * Runs $write in one transaction. The form's unique check has passed for two saves of one code at
-     * once; the unique key answers the second as the form would.
+     * Runs $write in one transaction, after the company's tenants row FOR SHARE (decision 94, as
+     * PartnerService): AccountService takes it FOR UPDATE before an account, and every write here needs
+     * it shared (the tax's and the audit row's foreign key), so a save that first read an account or
+     * locked a tax could deadlock with an account edit. A settings save holds it FOR UPDATE too, so a
+     * deactivate or delete and a change of the default taxes run one after the other. The form's unique
+     * check has passed for two saves of one code at once; the unique key answers the second as the form would.
      *
      * @param  Closure(): Tax  $write
      */
     private function write(Closure $write): Tax
     {
         try {
-            return DB::transaction($write);
+            return DB::transaction(function () use ($write): Tax {
+                Tenant::query()->sharedLock()->findOrFail($this->context->id(), ['id']);
+
+                return $write();
+            });
         } catch (UniqueConstraintViolationException $e) {
             if (! str_contains($e->getMessage(), 'taxes_tenant_id_code_unique')) {
                 throw $e;
