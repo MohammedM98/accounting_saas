@@ -9,6 +9,7 @@ use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
@@ -282,6 +283,14 @@ final class IsolationMap
             'POST /api/v1/cost-centers/{costCenter}/deactivate' => fn (TwoCompanies $c) => self::notFound(['costCenter' => self::centerOfA($c)]),
             'POST /api/v1/cost-centers/{costCenter}/activate' => fn (TwoCompanies $c) => self::notFound(['costCenter' => self::centerOfA($c)]),
             'DELETE /api/v1/cost-centers/{costCenter}' => fn (TwoCompanies $c) => self::notFound(['costCenter' => self::centerOfA($c)]),
+            // PK-06-P3-02: the taxes of S3-03. B's list holds B's own VAT16 only; A's accounts are no accounts of B; A's tax is not found.
+            'GET /api/v1/taxes' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => array_column((array) $r->json('data'), 'code') === ['VAT16']
+                && array_column((array) $r->json('data'), 'id') !== [self::taxOfA($c)]),
+            'POST /api/v1/taxes' => fn (TwoCompanies $c) => self::refused('sales_account_id', AbilityMap::taxForm($c->a, 'VAT0')),
+            'PUT /api/v1/taxes/{tax}' => fn (TwoCompanies $c) => self::notFound(['tax' => self::taxOfA($c)], AbilityMap::taxForm($c->b, 'VAT16')),
+            'POST /api/v1/taxes/{tax}/deactivate' => fn (TwoCompanies $c) => self::notFound(['tax' => self::taxOfA($c)]),
+            'POST /api/v1/taxes/{tax}/activate' => fn (TwoCompanies $c) => self::notFound(['tax' => self::taxOfA($c)]),
+            'DELETE /api/v1/taxes/{tax}' => fn (TwoCompanies $c) => self::notFound(['tax' => self::taxOfA($c)]),
             // PK-10: the subscription page takes no id. A pays, so A has an earlier row and an active one; B sees its own trial and no history.
             'GET /api/v1/subscription' => function (TwoCompanies $c) {
                 Subscriptions::onPlan($c->a, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
@@ -362,6 +371,12 @@ final class IsolationMap
 
         return $c->inA(fn () => JournalEntry::factory()->hasLines(1, ['account_id' => self::accountOfA($c, '1101'), 'currency_id' => self::currencyOfA($c, 'ILS')])
             ->create(['created_by' => $c->a->id])->id);
+    }
+
+    /** Company A's seeded VAT16; its id. */
+    private static function taxOfA(TwoCompanies $c): int
+    {
+        return (int) $c->inA(fn () => Tax::query()->where('code', 'VAT16')->value('id'));
     }
 
     /** Company A's group center 10 with its final child 11, made once; the group's id. */

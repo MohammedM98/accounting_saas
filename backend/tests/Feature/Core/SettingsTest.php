@@ -344,3 +344,42 @@ it('Given a data-entry user, when they call GET /api/v1/settings, then the answe
         actingAs(member($owner, $role), 'web')->getJson('/api/v1/settings')->assertForbidden()->assertJsonPath('code', 'forbidden');
     }
 });
+
+it('the default taxes take an active tax of the company or null', function () {
+    $owner = nour();
+    $vat16 = inCompanyOf($owner, fn () => Tax::query()->where('code', 'VAT16')->sole());
+    [$vat0, $off] = inCompanyOf($owner, function () use ($vat16): array {
+        $vat0 = Tax::create(['code' => 'VAT0', 'name' => 'معفاة', 'rate' => '0', 'sales_account_id' => $vat16->sales_account_id,
+            'purchase_account_id' => $vat16->purchase_account_id]);
+        $off = Tax::create(['code' => 'OLD', 'name' => 'قديمة', 'rate' => '15', 'sales_account_id' => $vat16->sales_account_id,
+            'purchase_account_id' => $vat16->purchase_account_id]);
+        $off->forceFill(['is_active' => false])->save();
+
+        return [$vat0->id, $off->id];
+    });
+
+    // Another tax of the company, and null (no tax proposed), are saved and audited.
+    $before = lastLogId();
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => ['default_sales_tax_id' => $vat0, 'default_purchase_tax_id' => null]])
+        ->assertOk()->assertJsonPath('data.settings.default_sales_tax_id', $vat0)->assertJsonPath('data.settings.default_purchase_tax_id', null);
+    expect(array_intersect_key(stored($owner), array_flip(['default_purchase_tax_id', 'default_sales_tax_id'])))
+        ->toBe(['default_purchase_tax_id' => null, 'default_sales_tax_id' => $vat0])
+        ->and(array_column(logsAfter($before), 'new_values'))->toBe([['value' => $vat0], ['value' => null]]);
+
+    // A switched-off tax, an id that is no tax, and a value that is no id are refused on their key, and nothing is saved.
+    $settings = stored($owner);
+    $before = lastLogId();
+    foreach (['default_sales_tax_id', 'default_purchase_tax_id'] as $key) {
+        foreach ([$off, 999999, 'VAT16', '1.5'] as $value) {
+            Auth::forgetGuards();
+            actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => [$key => $value]])
+                ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(["settings.{$key}"]);
+        }
+    }
+    expect(stored($owner))->toBe($settings)->and(lastLogId())->toBe($before);
+
+    // An id sent as digits is stored as the number GET answers.
+    actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => ['default_purchase_tax_id' => (string) $vat16->id]])
+        ->assertOk()->assertJsonPath('data.settings.default_purchase_tax_id', $vat16->id);
+    expect(stored($owner)['default_purchase_tax_id'])->toBe($vat16->id);
+});
