@@ -2,9 +2,15 @@
 
 namespace Tests\Feature\Accounting\BooksCheck;
 
+use App\Modules\Accounting\Enums\JournalEntryType;
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Posting\Checks\CashBoxNotNegative;
+use App\Modules\Accounting\Posting\EntryData;
 use App\Modules\Accounting\Services\FiscalYearService;
+use App\Modules\Trade\Models\CashAccount;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +19,7 @@ use PHPUnit\Framework\AssertionFailedError;
 use Tests\Support\Books;
 
 /*
-| books:check (rules section 5, docs/tests.md section 6, PK-05-P3-12): invariants 1, 2, 9 and 10, one
+| books:check (rules section 5, docs/tests.md section 6, PK-05-P3-12, PK-06-P3-08): invariants 1, 2, 3, 7, 9 and 10, one
 | SQL query each, for every company or one (--tenant). Each fixture posts real entries through
 | PostingService, then breaks one invariant with raw SQL as only a fault outside the application could,
 | and the command must find it. Those tests are in the group books-unchecked, so the hook of
@@ -189,4 +195,151 @@ it('the hook after every test fails a test that leaves a broken row', function (
     DB::update('UPDATE journal_entries SET total_debit = 200, total_credit = 200 WHERE id = ?', [$entry->id]);
 
     expect(fn () => assertBooksClean())->toThrow(AssertionFailedError::class, "invariant 1: tenant_id={$entry->tenant_id}, id={$entry->id}");
+})->group('books-unchecked');
+
+/** A document of $table with $id, standing in for PK-07 and PK-08's models. */
+function document(string $table, int $id): Model
+{
+    $model = new class extends Model {};
+    $model->setTable($table)->forceFill(['id' => $id]);
+    $model->exists = true;
+
+    return $model;
+}
+
+/**
+ * An entry of $type with $lines dated 2026-03-10, its source $source, posted through PostingService::postNew.
+ *
+ * @param  list<array<string, mixed>>  $lines
+ */
+function postedNew(JournalEntryType $type, array $lines, ?Model $source): JournalEntry
+{
+    return Books::posting()->postNew(new EntryData($type, '2026-03-10', 'قيد', $lines, source: $source));
+}
+
+/**
+ * The cash box on 1101 and the bank on 1111 of the company, each limited to its ledger's currency.
+ *
+ * @return array{CashAccount, CashAccount}
+ */
+function moneyAccounts(): array
+{
+    $ils = Books::cur('ILS')->id;
+    Books::acc('1101')->forceFill(['currency_id' => $ils])->save();
+
+    return [CashAccount::create(['type' => 'cash', 'name' => 'الصندوق الرئيسي', 'account_id' => Books::acc('1101')->id, 'currency_id' => $ils]),
+        CashAccount::create(['type' => 'bank', 'name' => 'بنك فلسطين', 'account_id' => Books::acc('1111')->id, 'currency_id' => Books::cur('USD')->id])];
+}
+
+it('query 3 runs with no invoice, voucher or cheque table', function () {
+    $owner = Books::company();
+    $customer = Partner::factory()->customer()->create();
+    $supplier = Partner::factory()->supplier()->create();
+
+    foreach (['invoices', 'vouchers', 'cheques'] as $table) {
+        expect(Schema::hasTable($table))->toBeFalse();
+    }
+    expect(config('invariant_parts.03-partner-receivables'))->toBe([])
+        ->and(config('invariant_parts.03-partner-payables'))->toBe([]);
+    [$code, $output] = check();
+    expect($code)->toBe(0)->and(trim($output))->toBe('');
+
+    // A document's lines on each control account with no document part to answer them: the journal part alone runs and finds them.
+    postedNew(JournalEntryType::SalesInvoice, [Books::line('1102', '100.00', '0', ['partner_id' => $customer->id]), Books::line('4101', '0', '100.00')],
+        document('invoices', 7));
+    postedNew(JournalEntryType::PurchaseInvoice, [Books::line('5101', '40.00'), Books::line('2101', '0', '40.00', ['partner_id' => $supplier->id])],
+        document('invoices', 8));
+    $ils = Books::cur('ILS')->id;
+
+    [$code, $output] = check();
+    expect($code)->toBe(1)
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 3: side=receivable, tenant_id={$owner->tenant_id}, partner_id={$customer->id}, currency_id={$ils}, difference=100.0000")
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 3: side=payable, tenant_id={$owner->tenant_id}, partner_id={$supplier->id}, currency_id={$ils}, difference=40.0000")
+        ->and(substr_count($output, 'invariant 3:'))->toBe(2);
+})->group('books-unchecked');
+
+it('query 3 leaves manual lines out', function () {
+    Books::company();
+    $customer = Partner::factory()->customer()->create();
+    $supplier = Partner::factory()->supplier()->create();
+
+    // A manual entry, an opening entry (no source) and a reversed manual entry name both parties on their control accounts.
+    $manual = Books::posting()->post(Books::draft([Books::line('1102', '100.00', '0', ['partner_id' => $customer->id]),
+        Books::line('2101', '0', '100.00', ['partner_id' => $supplier->id])]));
+    postedNew(JournalEntryType::Opening, [Books::line('1102', '30.00', '0', ['partner_id' => $customer->id]), Books::line('3101', '0', '30.00')], null);
+    Books::posting()->reverse(Books::posting()->post(Books::draft([Books::line('1102', '25.00', '0', ['partner_id' => $customer->id]),
+        Books::line('4101', '0', '25.00')])), '2026-03-20', 'عكس');
+    expect($manual->source_type)->toBeNull();
+
+    [$code, $output] = check();
+    expect($code)->toBe(0)->and(trim($output))->toBe('');
+});
+
+it('query 7 finds a cash box below zero at the end of a day', function () {
+    $owner = Books::company();
+    [$box] = moneyAccounts();
+    posted('100.00', '2026-03-10'); // 100.00 into the box on 1101
+    // Out of the box and back in on one day: the day ends at 100.00, so a dip inside the day is no finding.
+    Books::posting()->post(Books::draft([Books::line('3101', '80.00'), Books::line('1101', '0', '80.00')], ['entry_date' => '2026-03-11']));
+    posted('80.00', '2026-03-11');
+    // The bank below zero is no finding (only a cash box is checked).
+    Books::posting()->post(Books::draft([Books::line('3101', '370.00'), Books::usd('1111', '0', '100.00', '3.70')], ['entry_date' => '2026-03-11']));
+    [$code] = check();
+    expect($code)->toBe(0);
+
+    // A raw line takes 150.00 out of the box on 2026-03-12: the day ends at -50.00; later days come back above zero.
+    $out = Books::posting()->post(Books::draft([Books::line('3101', '150.00'), Books::line('1107', '0', '150.00')], ['entry_date' => '2026-03-12']));
+    Books::moveLine($out, 2, '1101');
+    posted('500.00', '2026-03-20');
+
+    [$code, $output] = check();
+    expect($code)->toBe(1)
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 7: tenant_id={$owner->tenant_id}, cash_account_id={$box->id}")
+        ->and(substr_count($output, 'invariant 7:'))->toBe(1)
+        // The same reading of a day as the posting check of V-29.
+        ->and(CashBoxNotNegative::lowestDay((int) $box->account_id))->toBe('-50.0000');
+})->group('books-unchecked');
+
+it('query 7 runs with no voucher or cheque table', function () {
+    $owner = Books::company();
+    [$box] = moneyAccounts();
+
+    foreach (['vouchers', 'cheques', 'cheque_events'] as $table) {
+        expect(Schema::hasTable($table))->toBeFalse();
+    }
+    expect(config('invariant_parts.07-cash-accounts'))->toBe([]);
+    posted('100.00', '2026-03-10');
+    [$code, $output] = check();
+    expect($code)->toBe(0)->and(trim($output))->toBe('');
+
+    // A voucher's line on the box's ledger with no voucher part to answer it: the journal part alone runs and finds it.
+    postedNew(JournalEntryType::Receipt, [Books::line('1101', '60.00'), Books::line('4101', '0', '60.00')], document('vouchers', 9));
+
+    [$code, $output] = check();
+    expect($code)->toBe(1)
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 7: tenant_id={$owner->tenant_id}, cash_account_id={$box->id}, difference=60.0000")
+        ->and(substr_count($output, 'invariant 7:'))->toBe(1);
+})->group('books-unchecked');
+
+it('query 7 joins the document parts listed for it, comments and all', function () {
+    Books::company();
+    [$box] = moneyAccounts();
+    postedNew(JournalEntryType::Receipt, [Books::line('1101', '60.00'), Books::line('4101', '0', '60.00')], document('vouchers', 9));
+    expect(check()[0])->toBe(1);
+
+    // A stand-in for PK-08's voucher part, a comment line first: the box's 60.00 now has its document, so nothing is found.
+    $dir = base_path('app/Modules/Accounting/Invariants/parts');
+    $made = ! is_dir($dir) && mkdir($dir);
+    $file = "{$dir}/07-test-stand-in.sql";
+    file_put_contents($file, "-- A stand-in voucher part.\nSELECT tenant_id, id AS cash_account_id, -60.0000 AS amt FROM cash_accounts WHERE id = {$box->id};\n");
+    try {
+        config(['invariant_parts.07-cash-accounts' => ['07-test-stand-in']]);
+        [$code, $output] = check();
+        expect($code)->toBe(0)->and(trim($output))->toBe('');
+    } finally {
+        unlink($file);
+        if ($made) {
+            rmdir($dir);
+        }
+    }
 })->group('books-unchecked');

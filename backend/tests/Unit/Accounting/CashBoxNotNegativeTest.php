@@ -154,6 +154,8 @@ it('a reversal that credits the box is checked', function () {
     // A reversal that debits the box (undoing a payment) is never refused.
     $payment = JournalEntry::query()->where('entry_date', '2026-04-02')->firstOrFail();
     expect(Books::posting()->reverse($payment, '2026-04-03', 'عكس')->status)->toBe(JournalEntryStatus::Posted);
+    // With the 150.00 back, the box holds 200.00 and the document's receipt is undone (its pair cancels in invariant 7).
+    expect(Books::posting()->reverseForDocument($doc, '2026-04-04', 'عكس', source('vouchers', 2))->status)->toBe(JournalEntryStatus::Posted);
 });
 
 it('a refused post gives no number and leaves the guard closed', function () {
