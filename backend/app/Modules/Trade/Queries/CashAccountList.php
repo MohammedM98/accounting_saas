@@ -39,7 +39,7 @@ final class CashAccountList
         $query = self::filtered($filters)->select('cash_accounts.*')->with(['account:id,code,name_ar', 'currency:id,code,decimal_places', 'branch:id,name']);
         match (ltrim($sort, '-')) {
             'name' => $query->orderBy('cash_accounts.name', $direction),
-            'balance' => $query->leftJoinSub(self::nets((string) $filters['date']), 'nets', fn (JoinClause $join) => $join
+            'balance' => $query->leftJoinSub(self::nets((string) $filters['date'])->whereIn('journal_lines.account_id', self::ledgers()), 'nets', fn (JoinClause $join) => $join
                 ->on('nets.account_id', '=', 'cash_accounts.account_id')->on('nets.tenant_id', '=', 'cash_accounts.tenant_id'))
                 ->orderByRaw("coalesce(nets.balance, 0) {$direction}"),
             default => $query->orderByRaw("case when cash_accounts.type = 'cash' then 0 else 1 end {$direction}"), // type
@@ -94,7 +94,7 @@ final class CashAccountList
     {
         $date = (string) $filters['date'];
         $row = self::filtered(Arr::except($filters, ['is_active']))
-            ->leftJoinSub(self::nets($date), 'nets', fn (JoinClause $join) => $join->on('nets.account_id', '=', 'cash_accounts.account_id')
+            ->leftJoinSub(self::nets($date)->whereIn('journal_lines.account_id', self::ledgers()), 'nets', fn (JoinClause $join) => $join->on('nets.account_id', '=', 'cash_accounts.account_id')
                 ->on('nets.tenant_id', '=', 'cash_accounts.tenant_id'))
             ->selectRaw("sum(case when cash_accounts.type = 'cash' then nets.base_balance end) as cash_total, "
                 ."sum(case when cash_accounts.type = 'bank' then nets.base_balance end) as bank_total")
@@ -110,6 +110,12 @@ final class CashAccountList
     public function currencyCode(): string
     {
         return (string) Currency::query()->where('is_base', true)->value('code');
+    }
+
+    /** @return Builder<CashAccount> the ledgers of the company's cash accounts, so a join of nets() sums no other account */
+    private static function ledgers(): Builder
+    {
+        return CashAccount::query()->select('account_id');
     }
 
     /**

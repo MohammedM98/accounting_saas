@@ -56,12 +56,13 @@ final class CashAccountService
     /** @param  array<string, mixed>  $data  as create; a missing type, currency or ledger keeps the stored one */
     public function update(CashAccount $box, array $data): CashAccount
     {
-        return $this->write(function () use ($box, $data): CashAccount {
+        // Moved by another save between the read and the locks: nothing is written, and the update runs again on
+        // a fresh read, so the ledger is still locked before the cash account (decision 94).
+        return $this->write(function () use ($box, $data): ?CashAccount {
             $ledger = Account::query()->whereKey($data['account_id'] ?? $box->account_id)->lockForUpdate()->firstOrFail();
             $box = CashAccount::query()->lockForUpdate()->findOrFail($box->id);
             if (! isset($data['account_id']) && $ledger->id !== $box->account_id) {
-                // Moved by another save between the read and the lock: the check reads the ledger it holds now.
-                $ledger = Account::query()->whereKey($box->account_id)->lockForUpdate()->firstOrFail();
+                return null;
             }
             $data = self::withBankFields($data + ['type' => $box->type->value, 'currency_id' => $box->currency_id, 'account_id' => $box->account_id,
                 'branch_id' => null]);
@@ -80,7 +81,7 @@ final class CashAccountService
             $box->update($data);
 
             return $box;
-        });
+        }) ?? $this->update(CashAccount::query()->findOrFail($box->id), $data);
     }
 
     public function deactivate(CashAccount $box): CashAccount
@@ -134,7 +135,7 @@ final class CashAccountService
     {
         $refuse = fn (string $code) => throw new ApiException($code, 422, ['account_id' => [__("errors.{$code}", [], 'ar')]]);
         if (! $ledger instanceof Account || $ledger->is_group || ! $ledger->is_active || $ledger->type !== AccountType::Asset
-            || $ledger->currency_id !== $currencyId || in_array($ledger->system_key, [...AccountTree::RESERVED, ...ControlAccounts::SYSTEM_KEYS], true)
+            || (int) $ledger->currency_id !== $currencyId || in_array($ledger->system_key, [...AccountTree::RESERVED, ...ControlAccounts::SYSTEM_KEYS], true)
             || Partner::query()->sharedLock()->where(fn ($named) => $named->where('receivable_account_id', $ledger->id)
                 ->orWhere('payable_account_id', $ledger->id))->exists()) {
             $refuse('cash_ledger_invalid');
@@ -182,12 +183,15 @@ final class CashAccountService
      * PartnerService::write). Two saves on one ledger at once both pass the check; the unique key
      * answers the second as the check would.
      *
-     * @param  Closure(): CashAccount  $write
+     * @template T of CashAccount|null
+     *
+     * @param  Closure(): T  $write
+     * @return T
      */
-    private function write(Closure $write): CashAccount
+    private function write(Closure $write): ?CashAccount
     {
         try {
-            return DB::transaction(function () use ($write): CashAccount {
+            return DB::transaction(function () use ($write): ?CashAccount {
                 Tenant::query()->sharedLock()->findOrFail($this->context->id(), ['id']);
 
                 return $write();
