@@ -21,6 +21,7 @@ use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
 use App\Modules\Platform\Models\Plan;
 use App\Modules\Trade\Models\CashAccount;
+use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Closure;
@@ -261,6 +262,13 @@ final class AbilityMap
             'GET /api/v1/partners/{partner}' => fn (User $caller) => self::needs(['partners.view'], ['partner' => self::partnerOf($caller, true)],
                 sees: fn (TestResponse $r) => $r->json('data.receivable_balance') === '0.0000'),
             'GET /api/v1/partners/export' => fn () => self::needs(['partners.view'], body: ['format' => 'xlsx']),
+            // PK-07-P3-03: one invoice of S3-06 to S3-11 on invoices.view; the drafts and the preview on invoices.create, each write on a new draft of the caller's.
+            'GET /api/v1/invoices/{invoice}' => fn (User $caller) => self::needs(['invoices.view'], ['invoice' => self::invoiceOf($caller)]),
+            'POST /api/v1/invoices' => fn (User $caller) => self::needs(['invoices.create'], body: self::invoiceForm($caller)),
+            'PUT /api/v1/invoices/{invoice}' => fn (User $caller) => self::needs(['invoices.create'], ['invoice' => self::invoiceOf($caller)], self::invoiceForm($caller)),
+            'DELETE /api/v1/invoices/{invoice}' => fn (User $caller) => self::needs(['invoices.create'], ['invoice' => self::invoiceOf($caller)]),
+            'POST /api/v1/invoices/preview' => fn (User $caller) => self::needs(['invoices.create'], body: self::invoiceForm($caller),
+                sees: fn (TestResponse $r) => $r->json('data.total') === '100.0000'),
             // PK-06-P3-05: the cash boxes and banks of S3-04, listed by cash-accounts.manage and the voucher and cheque pickers and
             // filters (screens S3-04 part 5), the balance and strip for cash-accounts.manage only; written on cash-accounts.manage,
             // each write on a new cash account of the caller's on a new ledger that nothing points at.
@@ -521,6 +529,33 @@ final class AbilityMap
             return ['entry_date' => '2026-03-10', 'branch_id' => null, 'description' => 'قيد يدوي', 'reference' => null,
                 'lines' => [$line('1101', '100.00', '0'), $line('3101', '0', '100.00')]];
         });
+    }
+
+    /**
+     * The body of the sales invoice form of S3-06 in $user's company, dated 10/03/2026 in its year 2026 (made once): customer
+     * C-MAP (made once), one line 1 × 100.00 on 4101 with no tax, in the base currency.
+     *
+     * @return array<string, mixed>
+     */
+    public static function invoiceForm(User $user): array
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, function (): array {
+            if (! FiscalYear::query()->where('name', '2026')->exists()) {
+                app(FiscalYearService::class)->create(['name' => '2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+            }
+            $customer = Partner::query()->where('code', 'C-MAP')->value('id') ?? Partner::factory()->customer()->create(['code' => 'C-MAP'])->id;
+
+            return ['type' => 'sales', 'partner_id' => $customer, 'invoice_date' => '2026-03-10', 'due_date' => null,
+                'currency_id' => (int) Currency::query()->where('is_base', true)->value('id'), 'exchange_rate' => null, 'prices_include_tax' => false,
+                'branch_id' => null, 'reference' => null, 'notes' => null, 'items' => [['description' => 'بند', 'account_id' => (int) Account::query()
+                    ->where('code', '4101')->value('id'), 'cost_center_id' => null, 'quantity' => '1', 'unit_price' => '100.00', 'discount_amount' => null, 'tax_id' => null]]];
+        });
+    }
+
+    /** A new sales draft of $user's company with no line, written by $user; its id. */
+    private static function invoiceOf(User $user): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, fn () => Invoice::factory()->create(['created_by' => $user->id])->id);
     }
 
     /** A new draft of $user's company with no line, written by $user; its id. */

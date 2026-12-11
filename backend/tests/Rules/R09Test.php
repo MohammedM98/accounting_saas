@@ -5,8 +5,11 @@ namespace Tests\Rules\R09;
 use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Core\Models\User;
 use App\Modules\Trade\Models\CashAccount;
+use App\Modules\Trade\Models\Invoice;
+use App\Modules\Trade\Models\InvoiceItem;
 use App\Modules\Trade\Models\Partner;
 use App\Support\PublicRoutes;
 use App\Support\Rules\Amount;
@@ -57,11 +60,11 @@ afterEach(function () {
     StarterPlan::restore(); // every database has the registration plan (decision 96)
 });
 
-/** A money field: a decimal(18,4) amount, by its name in any answer (database section 1, rules R-09). */
-const MONEY_KEY = '/^(debit|credit|base_debit|base_credit|total_debit|total_credit|difference|balance|opening_balance|closing_balance|page_opening_balance|period_debit|period_credit|trial_balance_difference|net_result|price_monthly|price_yearly|amount|receivable_balance|payable_balance|credit_limit|receivables_total|payables_total|cash_total|bank_total|cheques_in_hand_total)$/';
+/** A money field: a decimal(18,4) amount, by its name in any answer (database section 1, rules R-09); an invoice's quantity is decimal(18,4) too (decision 148 (1)). */
+const MONEY_KEY = '/^(debit|credit|base_debit|base_credit|total_debit|total_credit|difference|balance|opening_balance|closing_balance|page_opening_balance|period_debit|period_credit|trial_balance_difference|net_result|price_monthly|price_yearly|amount|receivable_balance|payable_balance|credit_limit|receivables_total|payables_total|cash_total|bank_total|cheques_in_hand_total|subtotal|discount_total|tax_total|total|base_total|paid_amount|returned_total|open_balance|unit_price|discount_amount|line_subtotal|tax_amount|line_total|quantity|returned_quantity|returnable_quantity|partner_balance)$/';
 
-/** The fields that are no amount but hold a decimal string: the rates (decimal(18,8)) and a percentage of the platform's dashboard. */
-const DECIMAL_NOT_MONEY = ['exchange_rate', 'latest_rate', 'rate', 'change'];
+/** The fields that are no amount but hold a decimal string: the rates (decimal(18,8)), a tax rate (percent) and a percentage of the platform's dashboard. */
+const DECIMAL_NOT_MONEY = ['exchange_rate', 'latest_rate', 'rate', 'change', 'tax_rate'];
 
 /**
  * What is wrong with the money of $json, by its path: a float anywhere, a money field that is not a
@@ -91,6 +94,9 @@ function moneyProblems(mixed $json, string $path, array &$seen): array
                 continue;
             }
             if (! is_array($value) && preg_match(MONEY_KEY, (string) $key) === 1) {
+                if ($key === 'total' && str_contains($path, '.meta') && is_int($value)) {
+                    continue; // a count under meta (a page's rows, a platform strip), not an invoice's total
+                }
                 if ($value !== null) {
                     $seen[] = (string) $key;
                 }
@@ -196,6 +202,14 @@ it('R-09 every money field of every resource is a four-decimal string', function
     foreach ([['1102', '1000.5', '0'], ['2101', '0', '250.25']] as [$code, $debit, $credit]) {
         Books::posting()->post(Books::draft([Books::line($code, $debit, $credit, ['partner_id' => $partner->id]), Books::line('3101', $credit, $debit)]));
     }
+    // An approved sales invoice of B-001 (made by the factory until PK-07-P3-04 approves) with one line, a part of it on an approved return.
+    $invoice = Invoice::factory()->approved()->create(['partner_id' => $partner->id, 'created_by' => $owner->id]);
+    $invoice->forceFill(['subtotal' => '99.9900', 'discount_total' => '1.0000', 'tax_total' => '16.0000', 'total' => '115.9900',
+        'base_total' => '115.9900', 'paid_amount' => '10.5000', 'returned_total' => '38.6600'])->save();
+    $sold = InvoiceItem::factory()->for($invoice)->create(['account_id' => Books::acc('4101')->id, 'quantity' => '3', 'unit_price' => '33.6633',
+        'discount_amount' => '1.0000', 'tax_rate' => '16.0000', 'line_subtotal' => '99.9900', 'tax_amount' => '16.0000', 'line_total' => '115.9900']);
+    $return = Invoice::factory()->salesReturn($invoice)->approved()->create(['created_by' => $owner->id]);
+    InvoiceItem::factory()->for($return)->create(['account_id' => Books::acc('4101')->id, 'original_item_id' => $sold->id, 'quantity' => '1']);
     // A bank on 1111, so the cash accounts list gives a balance and its strip.
     CashAccount::factory()->bank()->create(['account_id' => Books::acc('1111')->id]);
     [$usd, $bank] = [Books::cur('USD')->id, Books::acc('1111')->id];
@@ -211,7 +225,7 @@ it('R-09 every money field of every resource is a four-decimal string', function
     // How each GET route of the API is called: its path ids and its query. The exports and the logo answer files, no JSON;
     // the e-mail link is public. A new GET route fails here until it has its line.
     $ids = ['account' => $bank, 'costCenter' => $center, 'journalEntry' => $entry->id, 'fiscalYear' => $year,
-        'user' => $owner->id, 'id' => $owner->tenant_id, 'partner' => $partner->id];
+        'user' => $owner->id, 'id' => $owner->tenant_id, 'partner' => $partner->id, 'invoice' => $invoice->id];
     $march = ['date_from' => '2026-03-01', 'date_to' => '2026-03-31'];
     $queries = [
         'api/v1/accounts' => ['include' => 'balance', 'balance_date' => '2026-12-31'],
@@ -248,13 +262,20 @@ it('R-09 every money field of every resource is a four-decimal string', function
     // The preview's answer is the one resource of PK-05 no GET route gives.
     $preview = callAs($owner, 'POST', '/api/v1/journal-entries/preview', $previewForm)->assertOk();
     array_push($problems, ...moneyProblems($preview->json(), 'POST /api/v1/journal-entries/preview', $seen));
+    // And the invoice preview's (PK-07-P3-03): B-001 is a customer with a credit limit, so its balance is given.
+    $invoicePreview = callAs($owner, 'POST', '/api/v1/invoices/preview', ['type' => 'sales', 'partner_id' => $partner->id,
+        'invoice_date' => '2026-03-10', 'currency_id' => Books::cur('USD')->id, 'exchange_rate' => '3.7055', 'items' => [['quantity' => '3',
+            'unit_price' => '33.33', 'discount_amount' => '1.00', 'tax_id' => Tax::query()->where('code', 'VAT16')->value('id')]]])->assertOk();
+    array_push($problems, ...moneyProblems($invoicePreview->json(), 'POST /api/v1/invoices/preview', $seen));
 
     expect($problems)->toBe([])
         ->and($called)->toBeGreaterThanOrEqual(27)
         ->and(array_values(array_diff(['debit', 'credit', 'base_debit', 'base_credit', 'total_debit', 'total_credit', 'difference', 'balance',
             'opening_balance', 'closing_balance', 'page_opening_balance', 'period_debit', 'period_credit', 'trial_balance_difference',
             'net_result', 'price_monthly', 'price_yearly', 'amount', 'receivable_balance', 'payable_balance', 'credit_limit',
-            'receivables_total', 'payables_total', 'cash_total', 'bank_total', 'cheques_in_hand_total'], $seen)))->toBe([])
+            'receivables_total', 'payables_total', 'cash_total', 'bank_total', 'cheques_in_hand_total', 'subtotal', 'discount_total', 'tax_total',
+            'total', 'base_total', 'paid_amount', 'returned_total', 'open_balance', 'unit_price', 'discount_amount', 'line_subtotal', 'tax_amount',
+            'line_total', 'quantity', 'returned_quantity', 'returnable_quantity', 'partner_balance'], $seen)))->toBe([])
         ->and($preview->json('data.rounding_line.base_credit'))->toBe('0.0100');
 });
 

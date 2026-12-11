@@ -335,16 +335,19 @@ it('the preview writes nothing', function () {
 });
 
 it('another company\'s invoice answers 404', function () {
-    $mine = save(body())->assertCreated()->json('data.id');
+    $form = body(); // read in this company: each call below sets the context of the user who calls
+    $tenant = (int) owner()->tenant_id;
+    $mine = save($form)->assertCreated()->json('data.id');
     $other = app(RegistrationService::class)->register(['name' => 'شركة أخرى', 'base_currency_code' => 'ILS'],
         ['name' => 'رامي', 'email' => 'owner@other.test', 'password' => 'other2026pass']);
     app(TenantContext::class)->set((int) owner()->tenant_id);
 
     show($mine, $other)->assertNotFound();
-    save(body(), $mine, $other)->assertNotFound();
+    save($form, $mine, $other)->assertNotFound();
     Auth::forgetGuards();
     actingAs($other)->deleteJson("/api/v1/invoices/{$mine}")->assertNotFound();
-    expect(Invoice::query()->whereKey($mine)->exists())->toBeTrue();
+    app(TenantContext::class)->set($tenant);
+    expect(Invoice::query()->whereKey($mine)->sole()->status->value)->toBe('draft');
 });
 
 it('drafts_count counts a draft invoice dated in March', function () {

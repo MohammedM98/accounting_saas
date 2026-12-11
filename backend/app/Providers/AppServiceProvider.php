@@ -90,7 +90,7 @@ class AppServiceProvider extends ServiceProvider
         // none and holds no company ability: 403, before the read would run without a company
         // (MissingTenant, a 500). Here, not in a routes file: a cached route list (route:cache, as on
         // staging) runs no routes file, and Laravel would fall back to the unguarded implicit binding.
-        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class, 'currency' => Currency::class, 'exchangeRate' => ExchangeRate::class, 'fiscalYear' => FiscalYear::class, 'period' => Period::class, 'journalEntry' => JournalEntry::class, 'costCenter' => CostCenter::class, 'tax' => Tax::class, 'partner' => Partner::class, 'cashAccount' => CashAccount::class] as $name => $model) {
+        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class, 'currency' => Currency::class, 'exchangeRate' => ExchangeRate::class, 'fiscalYear' => FiscalYear::class, 'period' => Period::class, 'journalEntry' => JournalEntry::class, 'costCenter' => CostCenter::class, 'tax' => Tax::class, 'partner' => Partner::class, 'cashAccount' => CashAccount::class, 'invoice' => Invoice::class] as $name => $model) {
             Route::bind($name, fn (string $id) => app(TenantContext::class)->has()
                 ? $model::query()->findOrFail($id)
                 : throw new AuthorizationException);

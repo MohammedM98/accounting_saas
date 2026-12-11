@@ -144,6 +144,13 @@ final class AccountTree
         if (($filter['exclude_cash'] ?? null) === '1') {
             $accounts->whereNotIn('id', CashAccount::query()->select('account_id')); // V-19: the ledgers of cash boxes and banks
         }
+        if (($filter['exclude_system'] ?? null) === '1') {
+            $accounts->whereNull('system_key'); // the invoice line pickers: no account of conventions C7 (screens S2-01)
+        }
+        if (isset($filter['usable_currency_id'])) {
+            // V-14 (decision 104): an account open to any currency, or limited to this one.
+            $accounts->where(fn (Builder $open) => $open->whereNull('currency_id')->orWhere('currency_id', (int) $filter['usable_currency_id']));
+        }
         if ($search !== null) {
             $like = '%'.addcslashes($search, '\\%_').'%';
             $accounts->where(fn (Builder $match) => $match->where('code', 'like', $like)

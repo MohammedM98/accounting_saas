@@ -5,11 +5,13 @@ namespace App\Modules\Trade\Models;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\User;
 use App\Modules\Trade\Enums\InvoiceStatus;
 use App\Modules\Trade\Enums\InvoiceType;
 use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use App\Support\Casts\MoneyCast;
+use App\Support\Money;
 use Database\Factories\InvoiceFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -56,6 +58,8 @@ use Illuminate\Support\Carbon;
  * @property-read Branch|null $branch
  * @property-read Invoice|null $originalInvoice
  * @property-read JournalEntry|null $journalEntry
+ * @property-read User $creator
+ * @property-read User|null $approver
  */
 #[UseFactory(InvoiceFactory::class)]
 class Invoice extends Model
@@ -133,5 +137,42 @@ class Invoice extends Model
     public function journalEntry(): BelongsTo
     {
         return $this->belongsTo(JournalEntry::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /**
+     * What is left to settle, in the invoice's currency: total − paid_amount − returned_total (rules, "Open balance of an
+     * invoice"); below zero is a credit owed to the party. Null on a draft and on a return, which is never paid (rules 4.4).
+     */
+    public function openBalance(): ?string
+    {
+        if ($this->status === InvoiceStatus::Draft || ! in_array($this->type, [InvoiceType::Sales, InvoiceType::Purchase], true)) {
+            return null;
+        }
+
+        return Money::sub(Money::sub($this->total, $this->paid_amount), $this->returned_total);
+    }
+
+    /**
+     * Overdue is calculated, never a state (screens S3 point 9): an approved or partly paid sales or purchase invoice with an
+     * open balance above zero whose due date (else its date) is before $today, the company's today.
+     */
+    public function isOverdue(string $today): bool
+    {
+        $open = $this->openBalance();
+
+        return in_array($this->status, [InvoiceStatus::Approved, InvoiceStatus::PartiallyPaid], true) && $open !== null
+            && Money::compare($open, '0') > 0 && ($this->due_date ?? $this->invoice_date)->toDateString() < $today;
     }
 }
