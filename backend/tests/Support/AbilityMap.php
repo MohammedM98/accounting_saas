@@ -20,6 +20,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
 use App\Modules\Platform\Models\Plan;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Support\Arr;
@@ -242,6 +243,14 @@ final class AbilityMap
             'POST /api/v1/taxes/{tax}/deactivate' => fn (User $caller) => self::needs(['taxes.manage'], ['tax' => self::taxOf($caller, true)]),
             'POST /api/v1/taxes/{tax}/activate' => fn (User $caller) => self::needs(['taxes.manage'], ['tax' => self::taxOf($caller, false)]),
             'DELETE /api/v1/taxes/{tax}' => fn (User $caller) => self::needs(['taxes.manage'], ['tax' => self::taxOf($caller, true)]),
+            // PK-06-P3-03: the parties of S3-01 and S3-02, written on partners.manage; each write acts on a new party of the
+            // caller's that nothing points at.
+            'POST /api/v1/partners' => fn (User $caller) => self::needs(['partners.manage'], body: self::partnerForm("N{$caller->id}")),
+            'PUT /api/v1/partners/{partner}' => fn (User $caller) => self::needs(['partners.manage'], ['partner' => self::partnerOf($caller, true)],
+                self::partnerForm("E{$caller->id}")),
+            'POST /api/v1/partners/{partner}/deactivate' => fn (User $caller) => self::needs(['partners.manage'], ['partner' => self::partnerOf($caller, true)]),
+            'POST /api/v1/partners/{partner}/activate' => fn (User $caller) => self::needs(['partners.manage'], ['partner' => self::partnerOf($caller, false)]),
+            'DELETE /api/v1/partners/{partner}' => fn (User $caller) => self::needs(['partners.manage'], ['partner' => self::partnerOf($caller, true)]),
             // PK-10: the company's subscription page and its renewal request (S5-01) are the owner's.
             'GET /api/v1/subscription' => fn () => self::needs(['subscription.manage']),
             'POST /api/v1/subscription/renewal-request' => fn () => self::needs(['subscription.manage'],
@@ -363,6 +372,28 @@ final class AbilityMap
         return app(TenantContext::class)->run((int) $user->tenant_id, fn (): array => ['code' => $code, 'name' => 'ضريبة '.$code, 'rate' => '0',
             'sales_account_id' => Account::query()->where('system_key', 'vat_output')->value('id'),
             'purchase_account_id' => Account::query()->where('system_key', 'vat_input')->value('id')]);
+    }
+
+    /** A new customer of $user's company on its receivables account, named by nothing, switched on or off; its id. */
+    private static function partnerOf(User $user, bool $active): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, function () use ($active): int {
+            $partner = Partner::factory()->create();
+            $partner->forceFill(['is_active' => $active])->save();
+
+            return $partner->id;
+        });
+    }
+
+    /**
+     * The body of S3-02: a customer on the receivables account (an empty one is filled by the server).
+     *
+     * @param  array<string, mixed>  $with
+     * @return array<string, mixed>
+     */
+    public static function partnerForm(string $code, array $with = []): array
+    {
+        return $with + ['code' => $code, 'name' => 'طرف '.$code, 'is_customer' => true, 'is_supplier' => false];
     }
 
     /** A new foreign currency of $user's company, switched on or off; its id. */
