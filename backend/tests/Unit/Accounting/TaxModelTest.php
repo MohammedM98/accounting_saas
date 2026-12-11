@@ -67,12 +67,13 @@ it('R-08 is scoped to the company', function () {
     $theirs = asCompany($b, fn () => Tax::factory()->create(['code' => 'VAT16']));
 
     asCompany($a, function () use ($a, $tax, $output, $input, $theirs) {
-        expect(Tax::pluck('id')->all())->toBe([$tax->id])
+        expect(Tax::orderBy('id')->pluck('id')->all())->toBe([$tax->id])
             ->and(Tax::find($theirs->id))->toBeNull()
             ->and($tax->salesAccount->is($output))->toBeTrue()
             ->and($tax->purchaseAccount->is($input))->toBeTrue()
             // tenant_id comes from the company, never from input.
-            ->and(Tax::factory()->create(['tenant_id' => 999])->tenant_id)->toBe($a->id);
+            ->and(Tax::create(['code' => 'VAT0', 'name' => 'معفى', 'rate' => '0', 'sales_account_id' => $output->id,
+                'purchase_account_id' => $input->id, 'tenant_id' => 999])->tenant_id)->toBe($a->id);
 
         // The rate is a four-place string, never a float, and a new model reads the database's default.
         $fresh = $tax->refresh();
@@ -106,7 +107,7 @@ it('the database refuses a rate of 100.0001', function () {
         ->and(insertTax($a->id, 'T3', ['rate' => '100.0000']))->toBeInt()
         ->and(insertTax($a->id, 'T4', ['rate' => '0.0000']))->toBeInt()
         ->and(DB::table('taxes')->orderBy('code')->pluck('rate')->all())->toBe(['100.0000', '0.0000'])
-        ->and(collect(Schema::getColumns('taxes'))->firstWhere('name', 'rate')['type'])->toBe('decimal(7,4)');
+        ->and(collect(Schema::getColumns('taxes'))->pluck('type', 'name')->get('rate'))->toBe('decimal(7,4)');
 });
 
 it('an account of another company is refused by the composite key', function () {
@@ -152,9 +153,9 @@ function seedDefaultTaxes(): void
 function taxesOf(int $tenantId): array
 {
     return app(TenantContext::class)->run($tenantId, fn () => [
-        'taxes' => Tax::orderBy('id')->get()->map(fn (Tax $t) => [$t->code, $t->name, $t->rate, $t->salesAccount->system_key,
-            $t->purchaseAccount->system_key, $t->is_active])->all(),
-        'settings' => array_intersect_key(TenantSetting::values(), array_flip(['default_sales_tax_id', 'default_purchase_tax_id'])),
+        'taxes' => Tax::orderBy('id')->get()->map(fn (Tax $t) => [$t->code, $t->name, $t->rate, $t->salesAccount?->system_key,
+            $t->purchaseAccount?->system_key, $t->is_active])->all(),
+        'settings' => TenantSetting::whereIn('key', ['default_sales_tax_id', 'default_purchase_tax_id'])->orderBy('key')->pluck('value', 'key')->all(),
     ]);
 }
 
@@ -162,10 +163,10 @@ it('the data migration seeds VAT16 for a company without a tax and leaves a comp
     $plain = registerBeforeTaxes('plain@alamal.test');
     $taxed = registerBeforeTaxes('taxed@alamal.test');
     // A company that already keeps a tax of its own, and one whose sales default is already set (to its own VAT0).
-    $vat10 = app(TenantContext::class)->run($taxed->tenant_id, fn () => Tax::create(['code' => 'VAT10', 'name' => 'ضريبة 10%', 'rate' => '10',
+    $vat10 = app(TenantContext::class)->run((int) $taxed->tenant_id, fn () => Tax::create(['code' => 'VAT10', 'name' => 'ضريبة 10%', 'rate' => '10',
         'sales_account_id' => Account::where('system_key', 'vat_output')->value('id'), 'purchase_account_id' => Account::where('system_key', 'vat_input')->value('id')]));
     $preset = registerBeforeTaxes('preset@alamal.test');
-    app(TenantContext::class)->run($preset->tenant_id, fn () => TenantSetting::create(['key' => 'default_sales_tax_id', 'value' => null]));
+    app(TenantContext::class)->run((int) $preset->tenant_id, fn () => TenantSetting::create(['key' => 'default_sales_tax_id', 'value' => null]));
     // A company with no chart (no vat_output, no vat_input), and one with no owner: each skipped and named, never a stop.
     $bare = Tenant::factory()->create(['name' => 'شركة بلا دليل']);
     asCompany($bare, fn () => User::factory()->create()->forceFill(['is_owner' => true])->save());
@@ -173,18 +174,18 @@ it('the data migration seeds VAT16 for a company without a tax and leaves a comp
     DB::table('users')->where('id', $ownerless->id)->update(['is_owner' => false]);
     $before = (int) DB::table('audit_logs')->max('id');
 
-    Log::spy();
+    $log = Log::spy();
     seedDefaultTaxes();
 
     $vat16 = [['VAT16', 'ضريبة القيمة المضافة 16%', '16.0000', 'vat_output', 'vat_input', true]];
-    $plainTaxes = taxesOf($plain->tenant_id);
-    $vat16Of = fn (User $owner) => app(TenantContext::class)->run($owner->tenant_id, fn () => Tax::where('code', 'VAT16')->value('id'));
-    $defaults = fn (int $id) => ['default_sales_tax_id' => $id, 'default_purchase_tax_id' => $id];
+    $plainTaxes = taxesOf((int) $plain->tenant_id);
+    $vat16Of = fn (User $owner) => app(TenantContext::class)->run((int) (int) $owner->tenant_id, fn () => Tax::where('code', 'VAT16')->value('id'));
+    $defaults = fn (int $id) => ['default_purchase_tax_id' => $id, 'default_sales_tax_id' => $id];
     expect($plainTaxes)->toBe(['taxes' => $vat16, 'settings' => $defaults($vat16Of($plain))])
         // A default stored as null is filled.
-        ->and(taxesOf($preset->tenant_id))->toEqual(['taxes' => $vat16, 'settings' => $defaults($vat16Of($preset))])
+        ->and(taxesOf((int) $preset->tenant_id))->toBe(['taxes' => $vat16, 'settings' => $defaults($vat16Of($preset))])
         // A company with a tax is left alone: no VAT16, no default written.
-        ->and(taxesOf($taxed->tenant_id))->toBe(['taxes' => [['VAT10', 'ضريبة 10%', '10.0000', 'vat_output', 'vat_input', true]], 'settings' => []])
+        ->and(taxesOf((int) $taxed->tenant_id))->toBe(['taxes' => [['VAT10', 'ضريبة 10%', '10.0000', 'vat_output', 'vat_input', true]], 'settings' => []])
         ->and($vat10->exists)->toBeTrue()
         // The skipped companies have no tax.
         ->and(DB::table('taxes')->whereIn('tenant_id', [$bare->id, $ownerless->tenant_id])->count())->toBe(0);
@@ -196,9 +197,9 @@ it('the data migration seeds VAT16 for a company without a tax and leaves a comp
         ->and($logs)->toHaveCount(6)
         ->and($logs->pluck('user_id')->unique()->all())->toBe([null]);
 
-    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []) => str_contains($message, 'vat_output')
+    $log->shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []) => str_contains($message, 'vat_output')
         && ($context['tenant_id'] ?? null) === $bare->id)->once();
-    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []) => str_contains($message, 'owner')
+    $log->shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []) => str_contains($message, 'owner')
         && ($context['tenant_id'] ?? null) === $ownerless->tenant_id)->once();
 
     // Run again: nothing more.

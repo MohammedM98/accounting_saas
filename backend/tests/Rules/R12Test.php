@@ -51,7 +51,7 @@ afterEach(function () {
     Schema::dropIfExists('r12_global_probes');
     DB::table('accounts')->update(['parent_id' => null]); // InnoDB checks the tree's key row by row
     DB::table('cost_centers')->update(['parent_id' => null]);
-    foreach (['journal_lines', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
+    foreach (['journal_lines', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
 });

@@ -100,13 +100,13 @@ it('registration seeds VAT16 on vat_output and vat_input as both defaults', func
     postJson('/api/v1/register', form())->assertCreated();
     $owner = User::forSignIn()->where('email', 'owner@alamal.ps')->sole();
 
-    app(TenantContext::class)->run($owner->tenant_id, function () {
+    app(TenantContext::class)->run((int) $owner->tenant_id, function () {
         $tax = Tax::query()->sole();
         expect($tax->only('code', 'name', 'rate', 'is_active'))->toBe(['code' => 'VAT16', 'name' => 'ضريبة القيمة المضافة 16%', 'rate' => '16.0000', 'is_active' => true])
-            ->and([$tax->salesAccount->code, $tax->salesAccount->system_key, $tax->purchaseAccount->code, $tax->purchaseAccount->system_key])
+            ->and([$tax->salesAccount?->code, $tax->salesAccount?->system_key, $tax->purchaseAccount?->code, $tax->purchaseAccount?->system_key])
             ->toBe(['2103', 'vat_output', '1105', 'vat_input'])
-            ->and(array_intersect_key(TenantSetting::values(), array_flip(['default_sales_tax_id', 'default_purchase_tax_id'])))
-            ->toEqual(['default_sales_tax_id' => $tax->id, 'default_purchase_tax_id' => $tax->id]);
+            ->and(TenantSetting::whereIn('key', ['default_sales_tax_id', 'default_purchase_tax_id'])->orderBy('key')->pluck('value', 'key')->all())
+            ->toBe(['default_purchase_tax_id' => $tax->id, 'default_sales_tax_id' => $tax->id]);
     });
 });
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Core\Settings;
 
 use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
@@ -80,26 +81,29 @@ function lastLogId(): int
     return (int) DB::table('audit_logs')->max('id');
 }
 
-it('a new company has its three default settings', function () {
+it('a new company has its five default settings, the two tax defaults naming its VAT16', function () {
     postJson('/api/v1/register', ['company' => ['name' => 'شركة الأمل للتجارة', 'base_currency_code' => 'ILS'],
         'user' => ['name' => 'سامي', 'email' => 'owner@alamal.ps', 'password' => 'amal2026pass', 'password_confirmation' => 'amal2026pass']])
         ->assertCreated();
     $owner = User::forSignIn()->where('email', 'owner@alamal.ps')->sole();
     $default = inCompanyOf($owner, fn () => Branch::query()->where('is_default', true)->sole());
+    $vat16 = inCompanyOf($owner, fn () => Tax::query()->where('code', 'VAT16')->sole()->id);
 
-    expect(stored($owner))->toBe(['default_branch_id' => $default->id, 'fiscal_year_start_month' => 1, 'require_two_factor' => false])
+    expect(stored($owner))->toBe(['default_branch_id' => $default->id, 'default_purchase_tax_id' => $vat16, 'default_sales_tax_id' => $vat16,
+        'fiscal_year_start_month' => 1, 'require_two_factor' => false])
         ->and($owner->branch_id)->toBe($default->id);
 });
 
 it('answers the company, every setting of S1-12 and base_currency_locked', function () {
     $owner = nour();
     $branchId = $owner->branch_id;
+    $vat16 = inCompanyOf($owner, fn () => Tax::query()->where('code', 'VAT16')->sole()->id); // seeded by registration (PK-06)
 
     actingAs($owner, 'web')->getJson('/api/v1/settings')->assertOk()->assertExactJson(['data' => [
         'company' => ['name' => 'شركة النور للتجارة', 'legal_name' => 'شركة النور للتجارة م.خ.م', 'tax_number' => '562345678',
             'country_code' => 'PS', 'base_currency_code' => 'ILS', 'timezone' => 'Asia/Hebron', 'locale' => 'ar'],
         'settings' => ['company_address' => null, 'company_phone' => null, 'company_email' => null, 'logo_url' => null,
-            'invoice_footer' => null, 'default_sales_tax_id' => null, 'default_purchase_tax_id' => null,
+            'invoice_footer' => null, 'default_sales_tax_id' => $vat16, 'default_purchase_tax_id' => $vat16,
             'default_branch_id' => $branchId, 'fiscal_year_start_month' => 1, 'require_two_factor' => false],
         'base_currency_locked' => false,
     ]]);
@@ -209,13 +213,14 @@ it('refuses a base currency the company does not have, or has switched off, and 
 it('Given default_sales_tax_id set to a tax id of another company, when the settings are saved, then it is refused with 422 validation_failed on that key', function () {
     $owner = nour();
     $other = nour('owner@other.test');
+    $settings = stored($owner); // its own VAT16 in both defaults, seeded by registration (PK-06)
     $before = lastLogId();
 
     foreach (['default_sales_tax_id', 'default_purchase_tax_id'] as $key) {
         actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => [$key => $other->tenant_id]])
             ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(["settings.{$key}"]);
     }
-    expect(stored($owner))->not->toHaveKeys(['default_sales_tax_id', 'default_purchase_tax_id'])->and(lastLogId())->toBe($before);
+    expect(stored($owner))->toBe($settings)->and(lastLogId())->toBe($before);
 });
 
 it('an unknown key is refused', function () {

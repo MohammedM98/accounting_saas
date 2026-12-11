@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Accounting\Services\ChartOfAccounts;
+use App\Modules\Accounting\Services\DefaultTaxes;
 use App\Modules\Core\Settings\DefaultSettings;
 use App\Modules\Platform\Registration\StartTrial;
 
@@ -17,6 +18,7 @@ return [
     'parts' => [
         DefaultSettings::class, // PK-03: fiscal_year_start_month, require_two_factor, default_branch_id
         ChartOfAccounts::class, // PK-04: the 52 accounts of the seeded chart
+        DefaultTaxes::class, // PK-06: VAT16 on vat_output and vat_input, the default of sales and purchases
         StartTrial::class, // PK-10: the trial on the registration plan (config/platform.php default_plan)
     ],
 ];

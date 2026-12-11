@@ -31,5 +31,5 @@ it('answers 500 on /up when MySQL is down', function () {
 it('runs migrate:fresh on an empty database', function () {
     expect(Artisan::call('migrate:fresh'))->toBe(0)
         ->and(DB::connection()->getDriverName())->toBe('mysql')
-        ->and(Schema::getTableListing(DB::connection()->getDatabaseName(), false))->toBe(['accounts', 'audit_logs', 'branches', 'cost_centers', 'currencies', 'document_sequences', 'exchange_rates', 'fiscal_years', 'journal_entries', 'journal_lines', 'migrations', 'password_reset_tokens', 'periods', 'permissions', 'plans', 'roles', 'sessions', 'subscriptions', 'tenant_settings', 'tenants', 'users']);
+        ->and(Schema::getTableListing(DB::connection()->getDatabaseName(), false))->toBe(['accounts', 'audit_logs', 'branches', 'cost_centers', 'currencies', 'document_sequences', 'exchange_rates', 'fiscal_years', 'journal_entries', 'journal_lines', 'migrations', 'password_reset_tokens', 'periods', 'permissions', 'plans', 'roles', 'sessions', 'subscriptions', 'taxes', 'tenant_settings', 'tenants', 'users']);
 });
