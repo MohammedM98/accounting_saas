@@ -7,6 +7,8 @@ use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Queries\AccountTree;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
+use App\Modules\Trade\Models\CashAccount;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -191,6 +193,64 @@ it('filter[type] takes a comma list, and exclude_control leaves out receivables 
     expect(codes(call($owner, '/api/v1/accounts?filter[type]=revenue&filter[is_group]=1')))->toBe(['4', '41', '42']);
 });
 
+// PK-06-P3-01: the control accounts (ControlAccounts) and the cash ledgers.
+
+/** Customer C-001 on 1106 and supplier S-001 on 2105, as a party's own control accounts. */
+function parties(User $owner): void
+{
+    inCompanyOf($owner, function () use ($owner) {
+        Partner::factory()->customer()->create(['code' => 'C-001', 'receivable_account_id' => account($owner, '1106')->id]);
+        Partner::factory()->supplier()->create(['code' => 'S-001', 'payable_account_id' => account($owner, '2105')->id]);
+    });
+}
+
+it('exclude_control leaves out partner accounts', function () {
+    $owner = nour();
+    parties($owner);
+
+    $kept = codes(call($owner, '/api/v1/accounts?filter[postable]=1&filter[exclude_control]=1&per_page=100'));
+    expect(array_intersect($kept, ['1102', '2101', '1106', '2105']))->toBe([])
+        ->and($kept)->toContain('1101', '1107', '2104');
+    // Without the filter they are listed, and another company's parties change nothing here.
+    expect(codes(call($owner, '/api/v1/accounts?filter[postable]=1&per_page=100')))->toContain('1102', '2101', '1106', '2105');
+    $other = nour('owner@other.test');
+    expect(codes(call($other, '/api/v1/accounts?filter[postable]=1&filter[exclude_control]=1&per_page=100')))->toContain('1106', '2105');
+});
+
+it('exclude_cash leaves out cash ledgers', function () {
+    $owner = nour();
+    $shop = inCompanyOf($owner, function () use ($owner) {
+        $ils = Currency::query()->where('code', 'ILS')->sole();
+        $usd = Currency::query()->where('code', 'USD')->sole();
+        $shop = Account::factory()->create(['parent_id' => account($owner, '11')->id, 'code' => '1108', 'name_ar' => 'صندوق المحل',
+            'level' => 3, 'currency_id' => $ils->id]);
+        $bank = Account::factory()->create(['parent_id' => account($owner, '1110')->id, 'code' => '1111', 'name_ar' => 'بنك فلسطين',
+            'level' => 4, 'currency_id' => $usd->id]);
+        CashAccount::factory()->create(['name' => 'صندوق المحل', 'account_id' => $shop->id]);
+        CashAccount::factory()->bank()->create(['name' => 'بنك فلسطين', 'account_id' => $bank->id]);
+
+        return $shop;
+    });
+
+    $kept = codes(call($owner, '/api/v1/accounts?filter[type]=asset&filter[postable]=1&filter[exclude_cash]=1'));
+    expect(array_intersect($kept, ['1108', '1111']))->toBe([])
+        ->and($kept)->toContain('1101', '1106');
+    expect(codes(call($owner, '/api/v1/accounts?filter[type]=asset&filter[postable]=1')))->toContain('1108', '1111');
+    // A ledger is not a control account.
+    call($owner, "/api/v1/accounts/{$shop->id}")->assertOk()->assertJsonPath('data.is_control', false);
+});
+
+it('is_control is true for a partner\'s account', function () {
+    $owner = nour();
+    parties($owner);
+
+    foreach (['1106' => true, '2105' => true, '1102' => true, '2101' => true, '1101' => false, '1107' => false] as $code => $control) {
+        call($owner, '/api/v1/accounts/'.account($owner, (string) $code)->id)->assertOk()->assertJsonPath('data.is_control', $control);
+    }
+    $rows = collect((array) call($owner, '/api/v1/accounts?filter[parent_id]='.account($owner, '11')->id)->assertOk()->json('data'));
+    expect($rows->where('is_control', true)->pluck('code')->sort()->values()->all())->toBe(['1102', '1106']);
+});
+
 it('filters by status and currency, and sorts by name', function () {
     $owner = nour();
     $usd = inCompanyOf($owner, fn () => Currency::query()->where('code', 'USD')->sole());
@@ -221,6 +281,7 @@ it('refuses an unknown filter, type or sort with validation_failed', function (s
     'parent id past 18 digits' => ['filter[parent_id]=9999999999999999999', 'filter.parent_id'],
     'postable 0' => ['filter[postable]=0', 'filter.postable'],
     'exclude_control 0' => ['filter[exclude_control]=0', 'filter.exclude_control'],
+    'exclude_cash 0' => ['filter[exclude_cash]=0', 'filter.exclude_cash'],
     'page of 101' => ['per_page=101', 'per_page'],
 ]);
 

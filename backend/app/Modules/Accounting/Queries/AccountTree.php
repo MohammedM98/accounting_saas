@@ -4,6 +4,8 @@ namespace App\Modules\Accounting\Queries;
 
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\CostCenter;
+use App\Modules\Accounting\Support\ControlAccounts;
+use App\Modules\Trade\Models\CashAccount;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -18,10 +20,7 @@ use Illuminate\Support\Arr;
  */
 final class AccountTree
 {
-    public function __construct(private readonly AccountPostings $postings) {}
-
-    /** The system accounts the control-account filters leave out (V-15); PK-06 adds the partners' accounts. */
-    public const CONTROL = ['receivables', 'payables'];
+    public function __construct(private readonly AccountPostings $postings, private readonly ControlAccounts $control) {}
 
     /** The three cheque accounts no manual or opening line takes (V-13). */
     public const RESERVED = ['notes_receivable', 'cheques_under_collection', 'notes_payable'];
@@ -140,7 +139,10 @@ final class AccountTree
             $this->withoutKeys($accounts, self::RESERVED);
         }
         if (($filter['exclude_control'] ?? null) === '1') {
-            $this->withoutKeys($accounts, self::CONTROL);
+            $accounts->whereNotIn('id', $this->control->ids()); // V-15: receivables, payables and the partners' accounts
+        }
+        if (($filter['exclude_cash'] ?? null) === '1') {
+            $accounts->whereNotIn('id', CashAccount::query()->select('account_id')); // V-19: the ledgers of cash boxes and banks
         }
         if ($search !== null) {
             $like = '%'.addcslashes($search, '\\%_').'%';

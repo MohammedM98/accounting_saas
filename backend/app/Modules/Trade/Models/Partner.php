@@ -4,6 +4,7 @@ namespace App\Modules\Trade\Models;
 
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Support\ControlAccounts;
 use App\Support\Audited;
 use App\Support\BelongsToTenant;
 use App\Support\Casts\MoneyCast;
@@ -53,6 +54,14 @@ class Partner extends Model
 
     /** The database's defaults, so a new model reads the same before and after it is saved. */
     protected $attributes = ['is_customer' => false, 'is_supplier' => false, 'is_active' => true];
+
+    /** A saved or deleted party may change which accounts are control accounts (ControlAccounts). */
+    protected static function booted(): void
+    {
+        $forget = fn (self $partner) => app(ControlAccounts::class)->forget($partner->tenant_id);
+        static::saved($forget);
+        static::deleted($forget);
+    }
 
     protected function casts(): array
     {
