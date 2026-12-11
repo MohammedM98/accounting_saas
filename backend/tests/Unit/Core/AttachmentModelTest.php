@@ -57,7 +57,7 @@ it('R-08 is scoped to the company', function () {
         $attachment->save();
         $onEntry = Attachment::factory()->for($entry, 'attachable')->create();
 
-        expect(Attachment::pluck('id')->all())->toBe([$attachment->id, $onEntry->id])
+        expect(Attachment::orderBy('id')->pluck('id')->all())->toBe([$attachment->id, $onEntry->id])
             ->and(Attachment::find($theirs->id))->toBeNull()
             ->and($attachment->tenant_id)->toBe($a->id)
             // The database's default disk, read before and after the save.
@@ -75,7 +75,9 @@ it('R-08 is scoped to the company', function () {
 
         // Audited.
         expect(AuditLog::where('auditable_type', 'attachments')->where('auditable_id', $attachment->id)->sole()->new_values)
-            ->toMatchArray(['attachable_type' => 'invoices', 'attachable_id' => $invoice->id, 'original_name' => 'فاتورة المورد.pdf', 'size' => 2048]);
+            ->toMatchArray(['attachable_type' => 'invoices', 'attachable_id' => $invoice->id, 'original_name' => 'فاتورة المورد.pdf', 'size' => 2048])
+            // The storage path is never in a response, the audit log's included.
+            ->not->toHaveKey('path');
     });
 
     expect(fn () => Attachment::count())->toThrow(MissingTenant::class);
@@ -129,6 +131,6 @@ it('the private disk has no public URL', function () {
         expect(fn () => Storage::disk('private')->temporaryUrl($path, now()->addMinute()))->toThrow(RuntimeException::class);
         get('/storage/'.$path)->assertNotFound();
     } finally {
-        Storage::disk('private')->delete($path);
+        Storage::disk('private')->deleteDirectory('tenants/0');
     }
 });

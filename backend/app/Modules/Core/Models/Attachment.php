@@ -42,6 +42,9 @@ class Attachment extends Model
     // disk keeps the database's default; uploaded_by is set by the service, never filled.
     protected $fillable = ['attachable_type', 'attachable_id', 'path', 'original_name', 'mime_type', 'size'];
 
+    /** The storage path is never in a response (PK-07 contract), the audit log's included (AuditLogResource returns the values as stored). */
+    protected array $auditExcept = ['path'];
+
     /** The database's default, so a new model reads the same before and after it is saved. */
     protected $attributes = ['disk' => 'private'];
 
