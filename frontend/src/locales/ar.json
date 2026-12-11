@@ -1590,7 +1590,8 @@
   },
   "foundations": {
     "strip": {
-      "comparison": "عن الفترة السابقة"
+      "comparison": "عن الفترة السابقة",
+      "show": "عرض الإحصاءات"
     },
     "bulk": {
       "label": "إجراءات على الصفوف المحددة"
@@ -1699,6 +1700,13 @@
     "center_kind": {
       "group": "مركز رئيسي",
       "final": "مركز فرعي"
+    },
+    "partner_kind": {
+      "customer": "عميل",
+      "supplier": "مورد"
+    },
+    "credit": {
+      "over_limit": "تجاوز الحد"
     }
   },
   "confirm": {
@@ -2741,6 +2749,78 @@
         "credit": "حركة الدائن",
         "closing": "الرصيد الختامي"
       }
+    }
+  },
+  "partners": {
+    "list": {
+      "title": {
+        "all": "العملاء والموردون",
+        "customer": "العملاء",
+        "supplier": "الموردون"
+      },
+      "new": {
+        "all": "جديد",
+        "customer": "عميل جديد",
+        "supplier": "مورد جديد"
+      },
+      "empty": {
+        "all": "لا يوجد عملاء أو موردون بعد. أضف أول طرف لتصدر له فاتورة",
+        "customer": "لا يوجد عملاء بعد. أضف أول عميل لتصدر له فاتورة",
+        "supplier": "لا يوجد موردون بعد. أضف أول مورد لتسجّل فاتورة مشترياته"
+      },
+      "noMatch": "لا نتائج بهذا البحث",
+      "export": "تصدير",
+      "exportFailed": "تعذّر تصدير العملاء والموردين",
+      "search": "بحث بالرمز أو الاسم أو الهاتف أو الرقم الضريبي",
+      "kind": "النوع",
+      "kinds": {
+        "customer": "العملاء",
+        "supplier": "الموردون"
+      },
+      "status": "الحالة",
+      "currency": "العملة",
+      "overLimitFilter": "تجاوز حد الائتمان",
+      "stats": "إحصاءات القائمة",
+      "activeCount": {
+        "all": "عدد الأطراف النشطة",
+        "customer": "عدد العملاء النشطين",
+        "supplier": "عدد الموردين النشطين"
+      },
+      "receivables": "ذمم العملاء",
+      "payables": "ذمم الموردين",
+      "overLimitCount": "تجاوزوا حد الائتمان",
+      "asOfToday": "حتى اليوم",
+      "code": "الرمز",
+      "name": "الاسم",
+      "phone": "الهاتف",
+      "taxNumber": "الرقم الضريبي",
+      "proposedCurrency": "العملة المقترحة",
+      "baseCurrency": "عملة الأساس",
+      "receivable": "رصيد العميل",
+      "receivableSide": "جهة رصيد العميل",
+      "payable": "رصيد المورد",
+      "payableSide": "جهة رصيد المورد",
+      "creditLimit": "حد الائتمان",
+      "noLimit": "بلا حد",
+      "overLimit": "تجاوز الحد",
+      "actions": "إجراءات",
+      "side": {
+        "debit": "مدين",
+        "credit": "دائن"
+      },
+      "edit": "تعديل",
+      "deactivate": "تعطيل",
+      "activate": "تفعيل",
+      "delete": "حذف",
+      "deactivateTitle": "تعطيل {{name}}؟",
+      "deactivateBody": "لن يظهر في الفواتير والسندات الجديدة، ويبقى رصيده وحركاته.",
+      "deactivateBalance": "لا يمكن تسجيل قبض أو صرف له حتى يُفعَّل.",
+      "deleteTitle": "حذف {{name}}؟",
+      "deleteBody": "يُحذف نهائياً. لا يُحذف طرف له قيد أو فاتورة أو سند أو شيك.",
+      "deactivated": "عُطِّل {{name}}",
+      "activated": "فُعِّل {{name}}",
+      "deleted": "حُذف {{name}}",
+      "failed": "تعذّر تنفيذ الإجراء. أعد المحاولة"
     }
   }
 }

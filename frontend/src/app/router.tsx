@@ -23,6 +23,7 @@ import { FiscalYearsPage } from '@/features/fiscal-years/Page';
 import { JournalFormPage } from '@/features/journal/form/Page';
 import { JournalListPage } from '@/features/journal/list/Page';
 import { JournalViewPage } from '@/features/journal/view/Page';
+import { PartnersListPage } from '@/features/partners/list/Page';
 import { JournalPrintPage } from '@/features/journal/view/Print';
 import { RolesPage } from '@/features/roles/Page';
 import { SettingsScreen } from '@/features/settings/Page';
@@ -127,7 +128,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/cost-centers': <CostCentersPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/journal-entries': <JournalListPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage />, '/reports/general-ledger': <GeneralLedgerPage />, '/subscription': <SubscriptionPage /> };
+const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/cost-centers': <CostCentersPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/journal-entries': <JournalListPage />, '/partners': <PartnersListPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage />, '/reports/general-ledger': <GeneralLedgerPage />, '/subscription': <SubscriptionPage /> };
 // A screen whose tabs are routes of their own (S1-12).
 const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 
@@ -167,6 +168,9 @@ export function createRoutes(): RouteObject[] {
                 ['/journal-entries/new', 'journal.create', <JournalFormPage />],
                 ['/journal-entries/:id/edit', 'journal.create', <JournalFormPage />],
                 ['/sales-invoices/new', 'invoices.create', null],
+                // S3-02 (PK-06-P4-02); S3-01's "جديد", its rows and menu open it.
+                ['/partners/new', 'partners.manage', null],
+                ['/partners/:id/edit', 'partners.manage', null],
                 // S1-09; S1-08's rows and "مستخدم جديد" open it.
                 ['/users/new', 'users.manage', <UserFormPage />],
                 ['/users/:id/edit', 'users.manage', <UserFormPage />],
