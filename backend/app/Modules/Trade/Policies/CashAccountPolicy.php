@@ -9,7 +9,7 @@ use App\Modules\Trade\Models\CashAccount;
 /**
  * The cash boxes and banks of S3-04: listed on cash-accounts.manage and by the voucher and cheque
  * pickers and filters (vouchers.create, cheques.manage, vouchers.view, cheques.view; screens S3-04
- * part 5), whose users get no balance; the balances and every write on cash-accounts.manage.
+ * part 5), whose users get no balance; the balances (manage) and every write on cash-accounts.manage.
  */
 final class CashAccountPolicy extends Policy
 {
@@ -24,11 +24,6 @@ final class CashAccountPolicy extends Policy
         }
 
         return false;
-    }
-
-    public function viewBalance(User $user): bool
-    {
-        return $this->allows($user, 'cash-accounts.manage');
     }
 
     public function manage(User $user, ?CashAccount $cashAccount = null): bool

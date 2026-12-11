@@ -254,13 +254,19 @@ it('a cash account with a booked line on its ledger is in use and cannot be dele
     // Its type and its ledger stay; its name and branch change.
     call($owner, 'PUT', "/api/v1/cash-accounts/{$used}", form('1101', ['type' => 'bank']))
         ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonStructure(['errors' => ['type']]);
-    call($owner, 'PUT', "/api/v1/cash-accounts/{$used}", form('1101', ['account_id' => Books::acc('1108')->id]))->assertStatus(422);
+    call($owner, 'PUT', "/api/v1/cash-accounts/{$used}", form('1101', ['account_id' => Books::acc('1108')->id]))->assertStatus(422)
+        ->assertJsonPath('code', 'validation_failed')->assertJsonStructure(['errors' => ['account_id']]);
+    // A used bank does not become a box either, whatever its ledger holds.
+    $bank = saved($owner, '1111', ['type' => 'bank', 'name' => 'بنك فلسطين']);
+    book('1111', '0', '10');
+    call($owner, 'PUT', "/api/v1/cash-accounts/{$bank}", ['type' => 'cash', 'name' => 'بنك فلسطين'])->assertStatus(422)
+        ->assertJsonPath('code', 'validation_failed')->assertJsonPath('errors.type.0', __('errors.cash_account_in_use', [], 'ar'));
     call($owner, 'PUT', "/api/v1/cash-accounts/{$used}", ['name' => 'الصندوق'])->assertOk()
         ->assertJsonPath('data.name', 'الصندوق')->assertJsonPath('data.account.code', '1101')->assertJsonPath('data.type', 'cash');
 
     // The unused one is deleted; its ledger account stays in the chart.
     call($owner, 'DELETE', "/api/v1/cash-accounts/{$unused}")->assertOk();
-    expect(CashAccount::query()->pluck('id')->all())->toBe([$used])
+    expect(CashAccount::query()->orderBy('id')->pluck('id')->all())->toBe([$used, $bank])
         ->and(Account::query()->where('code', '1108')->exists())->toBeTrue();
 });
 
@@ -317,10 +323,17 @@ it('the pickers get no balance', function () {
     // Without include, no balance for anyone.
     expect(row(call($owner, 'GET', '/api/v1/cash-accounts')->assertOk(), 'بنك فلسطين'))->not->toHaveKey('balance');
 
-    // Each picker ability reads the list, none the balance or the strip.
+    // Each picker ability reads the list, none the balance, the strip or the order by balance (boxes first instead).
+    $bigBank = saved($owner, '1108', ['type' => 'bank', 'name' => 'بنك المحل']);
+    book('1108', '9000', '0');
+    $clerk = User::factory()->role('data_entry')->create();
+    expect(array_column((array) call($clerk, 'GET', '/api/v1/cash-accounts', ['sort' => '-balance'])->assertOk()->json('data'), 'name'))
+        ->toBe(['الصندوق الرئيسي', 'بنك المحل', 'بنك فلسطين'])
+        ->and(array_column((array) call($owner, 'GET', '/api/v1/cash-accounts', ['sort' => '-balance'])->assertOk()->json('data'), 'id')[0])->toBe($bigBank);
+
     foreach (['data_entry', 'viewer'] as $role) {
         $picker = call(User::factory()->role($role)->create(), 'GET', '/api/v1/cash-accounts', ['include' => 'balance'])->assertOk();
-        expect($picker->json('data'))->toHaveCount(2)
+        expect($picker->json('data'))->toHaveCount(3)
             ->and(array_filter((array) $picker->json('data'), fn (array $row) => array_key_exists('balance', $row)))->toBe([])
             ->and($picker->json('meta'))->not->toHaveKey('stats');
     }

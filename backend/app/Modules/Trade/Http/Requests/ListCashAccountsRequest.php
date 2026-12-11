@@ -14,7 +14,7 @@ use Illuminate\Validation\Rule;
  * The list parameters of S3-04 and the cash-account pickers (GET /api/v1/cash-accounts): boxes first,
  * then by name, 25 a page. The currency and branch filters are the company's rows by id, so another
  * company's id is validation_failed on its field (gate G3); an empty filter is no filter. include=balance
- * gives the balances and the strip to cash-accounts.manage only; the pickers' users get neither.
+ * gives the balances and the strip to cash-accounts.manage only; the pickers' users get neither, nor the order by balance.
  */
 final class ListCashAccountsRequest extends FormRequest
 {
@@ -54,10 +54,14 @@ final class ListCashAccountsRequest extends FormRequest
         $text = fn (string $key): ?string => filled($value = $this->validated($key)) ? (string) $value : null;
         $id = fn (string $key): ?int => filled($value = $this->validated($key)) ? (int) $value : null;
         $active = $text('filter.is_active');
+        $balances = $this->user()?->can('manage', CashAccount::class) ?? false;
+        // A picker's user gets no balance, so no order by it either: the default order instead.
+        $sort = $text('sort') ?? 'type';
+        $sort = ! $balances && ltrim($sort, '-') === 'balance' ? 'type' : $sort;
 
-        return ['date' => CarbonImmutable::now((string) $this->user()?->tenant?->timezone)->format('Y-m-d'), 'sort' => $text('sort') ?? 'type',
+        return ['date' => CarbonImmutable::now((string) $this->user()?->tenant?->timezone)->format('Y-m-d'), 'sort' => $sort,
             'page' => $id('page') ?? 1, 'per_page' => $id('per_page') ?? 25,
-            'include_balance' => $text('include') === 'balance' && ($this->user()?->can('viewBalance', CashAccount::class) ?? false),
+            'include_balance' => $text('include') === 'balance' && $balances,
             'search' => $text('search'), 'type' => $text('filter.type'), 'currency_id' => $id('filter.currency_id'),
             'branch_id' => $id('filter.branch_id'), 'is_active' => $active === null ? null : $active === '1'];
     }

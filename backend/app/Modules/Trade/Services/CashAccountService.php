@@ -59,6 +59,10 @@ final class CashAccountService
         return $this->write(function () use ($box, $data): CashAccount {
             $ledger = Account::query()->whereKey($data['account_id'] ?? $box->account_id)->lockForUpdate()->firstOrFail();
             $box = CashAccount::query()->lockForUpdate()->findOrFail($box->id);
+            if (! isset($data['account_id']) && $ledger->id !== $box->account_id) {
+                // Moved by another save between the read and the lock: the check reads the ledger it holds now.
+                $ledger = Account::query()->whereKey($box->account_id)->lockForUpdate()->firstOrFail();
+            }
             $data = self::withBankFields($data + ['type' => $box->type->value, 'currency_id' => $box->currency_id, 'account_id' => $box->account_id,
                 'branch_id' => null]);
             $changed = array_values(array_filter(self::KEPT_WHEN_USED,
