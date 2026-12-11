@@ -40,6 +40,17 @@ return [
             'report' => false,
         ],
 
+        // The documents' attachments (PK-07, SB-09): the same private root as local, no url, no /storage route;
+        // a file is streamed only by AttachmentService after its document's ability is checked.
+        'private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => false,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
