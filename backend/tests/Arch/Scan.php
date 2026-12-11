@@ -219,6 +219,68 @@ final class Scan
         return $names;
     }
 
+    /** The attributes a pure calculator or entry builder may read on an object: plain columns, never a relation. */
+    public const PURE_ATTRIBUTES = ['id', 'decimal_places'];
+
+    /**
+     * V-23: in a calculator (`*Calculator.php`) or an entry builder (`*EntryBuilder.php`)
+     * under $root, anything that can run a query: an import of Illuminate\Database or of a facade,
+     * a method call on an object but `$this`, a static call but on Money, self, static or parent
+     * (and `::of(` of an exception), app( or resolve(, and an attribute read on an object but
+     * `$this` other than PURE_ATTRIBUTES, which would load a relation lazily.
+     *
+     * @return list<string>
+     */
+    public static function impure(string $root): array
+    {
+        return self::scan($root, function (array $t, int $i, string $path): ?string {
+            if (! self::isPure($path)) {
+                return null;
+            }
+            $token = $t[$i];
+            $next = $t[$i + 1] ?? null;
+            if ($token->is(T_USE) && $next?->is([T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])
+                && preg_match('/^\\\\?Illuminate\\\\(Database|Support\\\\Facades)\\\\/', $next->text) === 1) {
+                return "use {$next->text}";
+            }
+            if (self::isFunctionCall($t, $i, ['app', 'resolve'])) {
+                return self::last($token->text).'(';
+            }
+            if ($token->is(T_DOUBLE_COLON) && ($next?->is(T_STRING) ?? false) && self::isCall($t, $i + 1)
+                && ! self::isName($t[$i - 1] ?? null, ['Money', 'self', 'static', 'parent']) && $next->text !== 'of') {
+                return "{$t[$i - 1]->text}::{$next->text}(";
+            }
+            if ($token->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR]) && ($next?->is(T_STRING) ?? false)
+                && ($t[$i - 1] ?? null)?->text !== '$this') {
+                if (self::isCall($t, $i + 1)) {
+                    return "->{$next->text}(";
+                }
+                if (! in_array($next->text, self::PURE_ATTRIBUTES, true)) {
+                    return "->{$next->text}";
+                }
+            }
+
+            return null;
+        });
+    }
+
+    /**
+     * The files under $root that impure() scans, relative to backend/.
+     *
+     * @return list<string>
+     */
+    public static function pureFiles(string $root): array
+    {
+        $found = self::scan($root, fn (array $t, int $i, string $path): ?string => $i === 0 && self::isPure($path) ? 'pure' : null);
+
+        return array_map(fn (string $line): string => explode(':', $line)[0], $found);
+    }
+
+    private static function isPure(string $path): bool
+    {
+        return str_ends_with($path, 'Calculator.php') || str_ends_with($path, 'EntryBuilder.php');
+    }
+
     public static function backend(): string
     {
         return dirname(__DIR__, 2);

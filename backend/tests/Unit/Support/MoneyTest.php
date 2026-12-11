@@ -86,3 +86,15 @@ it('formats with four decimals', function () {
         ->and(Money::format('-0.0000'))->toBe('0.0000')
         ->and(Money::format('99999999999999.9999'))->toBe('99999999999999.9999');
 });
+
+it('takes an amount times a fraction in one rounding', function () {
+    // 100 × 16 / 116 = 13.7931…; 0.01 × 100 / 200 is exactly half a cent, half up away from zero.
+    expect(Money::share('100', '16', '116', 2))->toBe('13.7900')
+        ->and(Money::share('0.01', '100', '200', 2))->toBe('0.0100')
+        ->and(Money::share('-0.01', '100', '200', 2))->toBe('-0.0100')
+        ->and(Money::share('1.6', '1', '3', 4))->toBe('0.5333')
+        // 0.5 × 0.9999 / 100 = 0.0049995 → 0.00; mul to four places first (0.5000) then / 100 would give 0.01.
+        ->and(Money::share('0.5', '0.9999', '100', 2))->toBe('0.0000')
+        ->and(fn () => Money::share('1', '1', '0', 2))->toThrow(InvalidAmount::class)
+        ->and(fn () => Money::share('1', 1, '3', 2))->toThrow(InvalidAmount::class);
+});
