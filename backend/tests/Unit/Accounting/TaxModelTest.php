@@ -163,7 +163,7 @@ it('the data migration seeds VAT16 for a company without a tax and leaves a comp
     $plain = registerBeforeTaxes('plain@alamal.test');
     $taxed = registerBeforeTaxes('taxed@alamal.test');
     // A company that already keeps a tax of its own, and one whose sales default is already set (to its own VAT0).
-    $vat10 = app(TenantContext::class)->run((int) $taxed->tenant_id, fn () => Tax::create(['code' => 'VAT10', 'name' => 'ضريبة 10%', 'rate' => '10',
+    app(TenantContext::class)->run((int) $taxed->tenant_id, fn () => Tax::create(['code' => 'VAT10', 'name' => 'ضريبة 10%', 'rate' => '10',
         'sales_account_id' => Account::where('system_key', 'vat_output')->value('id'), 'purchase_account_id' => Account::where('system_key', 'vat_input')->value('id')]));
     $preset = registerBeforeTaxes('preset@alamal.test');
     app(TenantContext::class)->run((int) $preset->tenant_id, fn () => TenantSetting::create(['key' => 'default_sales_tax_id', 'value' => null]));
@@ -179,14 +179,13 @@ it('the data migration seeds VAT16 for a company without a tax and leaves a comp
 
     $vat16 = [['VAT16', 'ضريبة القيمة المضافة 16%', '16.0000', 'vat_output', 'vat_input', true]];
     $plainTaxes = taxesOf((int) $plain->tenant_id);
-    $vat16Of = fn (User $owner) => app(TenantContext::class)->run((int) (int) $owner->tenant_id, fn () => Tax::where('code', 'VAT16')->value('id'));
+    $vat16Of = fn (User $owner) => app(TenantContext::class)->run((int) $owner->tenant_id, fn () => Tax::where('code', 'VAT16')->value('id'));
     $defaults = fn (int $id) => ['default_purchase_tax_id' => $id, 'default_sales_tax_id' => $id];
     expect($plainTaxes)->toBe(['taxes' => $vat16, 'settings' => $defaults($vat16Of($plain))])
         // A default stored as null is filled.
         ->and(taxesOf((int) $preset->tenant_id))->toBe(['taxes' => $vat16, 'settings' => $defaults($vat16Of($preset))])
         // A company with a tax is left alone: no VAT16, no default written.
         ->and(taxesOf((int) $taxed->tenant_id))->toBe(['taxes' => [['VAT10', 'ضريبة 10%', '10.0000', 'vat_output', 'vat_input', true]], 'settings' => []])
-        ->and($vat10->exists)->toBeTrue()
         // The skipped companies have no tax.
         ->and(DB::table('taxes')->whereIn('tenant_id', [$bare->id, $ownerless->tenant_id])->count())->toBe(0);
 

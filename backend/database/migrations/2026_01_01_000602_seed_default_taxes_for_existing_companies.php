@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\Log;
 /*
 | PK-06-P2-01: every company that existed before PK-06 and has no tax gets what registration now
 | seeds, by running DefaultTaxes as that company with its owner, one transaction per company. A
-| company with a tax is left alone; a default already set is never overwritten. A company without a
-| final vat_output and vat_input, or without an owner, is skipped and named in the log, never a
-| stopped migration. On a fresh database there is no company yet, so it does nothing.
+| company with a tax is left alone; a default already set is never overwritten. A company without
+| vat_output and vat_input (a system account is always final, accounts_system_key_check), or without
+| an owner, is skipped and named in the log, never a stopped migration. On a fresh database there is
+| no company yet, so it does nothing.
 */
 return new class extends Migration
 {
@@ -23,10 +24,9 @@ return new class extends Migration
             ->orderBy('id')->pluck('id');
 
         foreach ($tenants as $tenantId) {
-            $accounts = DB::table('accounts')->where('tenant_id', $tenantId)->whereIn('system_key', ['vat_output', 'vat_input'])
-                ->where('is_group', false)->count();
+            $accounts = DB::table('accounts')->where('tenant_id', $tenantId)->whereIn('system_key', ['vat_output', 'vat_input'])->count();
             if ($accounts !== 2) {
-                Log::warning('PK-06 default taxes: skipped a company without a final vat_output and vat_input account.', ['tenant_id' => $tenantId]);
+                Log::warning('PK-06 default taxes: skipped a company without its vat_output and vat_input accounts.', ['tenant_id' => $tenantId]);
 
                 continue;
             }
