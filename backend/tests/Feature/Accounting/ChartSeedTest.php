@@ -4,6 +4,7 @@ namespace Tests\Feature\Accounting\ChartSeed;
 
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Services\ChartOfAccounts;
+use App\Modules\Accounting\Services\DefaultTaxes;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
@@ -116,17 +117,18 @@ it('no seeded account is limited to a currency', function () {
     expect(chartOf(register())->pluck('currency_id')->unique()->all())->toBe([null]);
 });
 
-it('registration writes 140 audit rows', function () {
-    // The chart right after the settings; a later package appends its own parts (PK-06 the tax).
-    expect(array_slice(config('registration.parts'), 0, 2))->toBe([DefaultSettings::class, ChartOfAccounts::class]);
+it('registration writes 143 audit rows', function () {
+    // The chart right after the settings, and the tax right after the chart (it needs vat_output and vat_input).
+    expect(array_slice(config('registration.parts'), 0, 3))->toBe([DefaultSettings::class, ChartOfAccounts::class, DefaultTaxes::class]);
 
     $owner = register();
     $logs = DB::table('audit_logs')->where('tenant_id', $owner->tenant_id)->get();
     $accounts = $logs->where('auditable_type', 'accounts');
 
-    // PK-03's 87 rows, one created row per account and the trial of PK-10, written by nobody.
-    expect($logs)->toHaveCount(140)
+    // PK-03's 87 rows, one created row per account, the tax and its two settings (PK-06) and the trial of PK-10, written by nobody.
+    expect($logs)->toHaveCount(143)
         ->and($logs->where('auditable_type', 'subscriptions'))->toHaveCount(1)
+        ->and($logs->where('auditable_type', 'taxes'))->toHaveCount(1)
         ->and($accounts)->toHaveCount(52)
         ->and($accounts->pluck('event')->unique()->all())->toBe(['created'])
         ->and($accounts->pluck('user_id')->unique()->all())->toBe([null])
