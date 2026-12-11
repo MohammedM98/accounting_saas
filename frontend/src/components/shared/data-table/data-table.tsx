@@ -904,8 +904,11 @@ export function DataTable<Row extends { id: number | string }>({
               </span>
             ))}
             {amount && (
-              <span className='ms-auto shrink-0 text-text-strong-950'>
+              <span className='ms-auto flex shrink-0 items-baseline gap-1.5 text-text-strong-950'>
                 <CellValue column={amount} row={original} base={base} inLink={opens} />
+                {beside.map((column) => (
+                  <CellValue key={column.key} column={column} row={original} base={base} inLink={opens} />
+                ))}
               </span>
             )}
           </span>

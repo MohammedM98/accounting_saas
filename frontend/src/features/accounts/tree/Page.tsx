@@ -12,7 +12,8 @@ import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
 import * as LinkButton from '@/components/ui/link-button';
 import { api, ApiError } from '@/lib/api';
-import { useCan } from '@/lib/permissions';
+import { lastDays } from '@/lib/date';
+import { useCan, useMe } from '@/lib/permissions';
 import { accountsQueryKey, useAccountAction, type Account, type Reveal } from './api';
 import { accountColumns } from './columns';
 
@@ -22,9 +23,10 @@ import { accountColumns } from './columns';
 // a search. The row menu follows the abilities and the row (no "تعطيل" or "حذف" on a system
 // account); a refusal says its message in the dialog, or in a toast for "تفعيل". Enter on a row
 // opens "تعديل" for accounts.manage, else the ledger. A return from S2-02 opens the saved account's
-// parents and marks it. The balances and their date join with PK-05.
+// parents and marks it. Each row has its balance and side from the API (`include=balance`) as of the
+// balances date of the FilterBar, today in the company's time zone until one is chosen (S2-01 part 2).
 
-const SOURCE = { queryKey: accountsQueryKey, endpoint: '/api/v1/accounts' };
+const BALANCE_DATE = 'balance_date';
 const STATUS = 'filter[is_active]';
 const TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense'] as const;
 
@@ -73,6 +75,12 @@ export function AccountsTreePage() {
     );
   }, [hasStatus, setAddress]);
 
+  // The balances' date: the one chosen, else today where the company is (the server's own default).
+  const timeZone = useMe().data?.company?.timezone;
+  const today = timeZone ? lastDays(1, timeZone).to : undefined;
+  const balanceDate = address.get(BALANCE_DATE) || today;
+  const source = { queryKey: accountsQueryKey, endpoint: '/api/v1/accounts', params: { include: 'balance', ...(balanceDate && { [BALANCE_DATE]: balanceDate }) } };
+
   const manage = can('accounts.manage');
   const ledger = can('reports.view');
   const searching = Boolean(address.get('search'));
@@ -115,13 +123,14 @@ export function AccountsTreePage() {
         { value: '0', label: 'status.record.inactive' },
       ],
     },
+    { kind: 'date', param: BALANCE_DATE, label: 'accounts.tree.balanceDate', fallback: today },
   ];
 
   const clear = () =>
     setAddress(
       (current) => {
         const next = new URLSearchParams(current);
-        for (const name of [...next.keys()]) if (isFilterParam(name)) next.delete(name);
+        for (const name of [...next.keys()]) if (isFilterParam(name) || name === BALANCE_DATE) next.delete(name);
         return next;
       },
       { replace: true },
@@ -162,7 +171,7 @@ export function AccountsTreePage() {
             <DataTable<Account>
               caption='accounts.tree.caption'
               columns={columns}
-              source={SOURCE}
+              source={source}
               defaultSort='code'
               urlFilters
               tree={{ param: 'filter[parent_id]', isGroup: (account) => account.is_group, onTotal: setTotal, ...reveal }}

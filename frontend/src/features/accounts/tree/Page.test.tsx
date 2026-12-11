@@ -295,7 +295,7 @@ describe('S2-01 Chart of accounts', () => {
     await rowOf('الأصول');
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'الحالة' }), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('option', { name: 'الكل' }));
-    await waitFor(() => expect(reads.at(-1)).toBe('page=1&per_page=100&sort=code&filter[parent_id]=null'));
+    await waitFor(() => expect(reads.at(-1)).toBe(`page=1&per_page=100&sort=code&include=balance&balance_date=${today()}&filter[parent_id]=null`));
     expect(decodeURIComponent(router.state.location.search)).toBe('?filter[is_active]=');
 
     // Back from another screen: the same address, the same list.

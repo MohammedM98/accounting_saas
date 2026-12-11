@@ -326,7 +326,7 @@ describe('S2-04 Fiscal years and periods', () => {
     expect(sent).toEqual(['preview 3', 'close 3']);
     const strip = await pane();
     await waitFor(() => expect(within(strip).getByRole('link', { name: 'JV-2026-00042' })).toHaveAttribute('href', '/journal-entries/42'));
-    expect(within(strip).getByText('مقفلة')).toBeInTheDocument();
+    expect(within(await yearRow('2026')).getByText('مقفلة')).toBeInTheDocument();
     // A closed year offers no close, no delete and no unlock.
     expect(within(strip).queryByRole('button', { name: 'إقفال السنة' })).toBeNull();
     expect(within(strip).queryByRole('button', { name: 'حذف السنة' })).toBeNull();
@@ -356,8 +356,11 @@ describe('S2-04 Fiscal years and periods', () => {
     state.refuseClose = true;
     fireEvent.click(closeButton(dialog));
     expect(await within(dialog).findByText(BLOCKED)).toBeInTheDocument();
-    expect(sent).toEqual(['preview 3', 'close 3']);
-    expect(within(await pane()).getByText('مفتوحة')).toBeInTheDocument();
+    // The preview is read again, so the checks show what the server holds now.
+    await waitFor(() => expect(sent).toEqual(['preview 3', 'close 3', 'preview 3']));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(within(await yearRow('2026')).getByText('مفتوحة')).toBeInTheDocument();
   });
 
   it('Given a year from 01/06/2026 while 2026 exists, when it is saved, then it is refused with `fiscal_year_overlap`', async () => {

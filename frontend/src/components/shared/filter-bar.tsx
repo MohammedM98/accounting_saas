@@ -36,7 +36,12 @@ export type FilterField =
   /** `filter[name]` with the picked record's id (a customer, a branch): an EntityPicker on the list endpoint. */
   | { kind: 'picker'; name: string; label: string; endpoint: string; params?: Record<string, string>; display: { code: string; name: string } }
   /** `filter[name]=1` while on. */
-  | { kind: 'toggle'; name: string; label: string };
+  | { kind: 'toggle'; name: string; label: string }
+  /**
+   * One date, `YYYY-MM-DD`, in the address parameter `param` itself (not a `filter[…]`: the screen hands it to
+   * the server as the API names it, S2-01's `balance_date`). `fallback` shows while none is chosen.
+   */
+  | { kind: 'date'; param: string; label: string; fallback?: string };
 
 const ALL = '__all';
 const SEARCH_WAIT = 300;
@@ -45,6 +50,7 @@ const SEARCH_WAIT = 300;
 function paramsOf(field: FilterField): string[] {
   if (field.kind === 'search') return ['search'];
   if (field.kind === 'dateRange') return [`filter[${field.name}_from]`, `filter[${field.name}_to]`];
+  if (field.kind === 'date') return [field.param];
   return [`filter[${field.name}]`];
 }
 
@@ -154,6 +160,16 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
           onChange={(entity) => write({ [param]: entity ? String(entity.id) : '' })}
           className='w-56 max-md:w-full'
         />
+      );
+    }
+    if (field.kind === 'date') {
+      return (
+        <Label.Root key={field.param} className='flex items-center gap-2 whitespace-nowrap max-md:w-full'>
+          <span className='text-text-soft-400'>{t(field.label)}:</span>
+          <span className='w-32 max-md:flex-1'>
+            <DateInput size='xsmall' aria-label={t(field.label)} value={address.get(field.param) || (field.fallback ?? '')} onChange={(value) => write({ [field.param]: value })} />
+          </span>
+        </Label.Root>
       );
     }
     if (field.kind === 'toggle') {

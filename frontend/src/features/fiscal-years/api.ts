@@ -70,6 +70,38 @@ export function useDeleteYear() {
   });
 }
 
+/** `GET /api/v1/fiscal-years/{id}/close-preview` (V-07, decision 127): the checks, the result and `can_close`; writes nothing. */
+export type ClosePreview = {
+  all_periods_locked: boolean;
+  open_periods: string[];
+  earlier_open_year: { id: number; name: string } | null;
+  trial_balance_difference: string;
+  net_result: string;
+  lines_count: number;
+  can_close: boolean;
+};
+
+/** The preview, read afresh each time the dialog opens: the books may have moved. */
+export function useClosePreview(year: FiscalYear, enabled: boolean) {
+  return useQuery({
+    queryKey: ['close-preview', year.id],
+    queryFn: () => api.get<{ data: ClosePreview }>(`/api/v1/fiscal-years/${year.id}/close-preview`).then((answer) => answer.data),
+    enabled,
+    gcTime: 0,
+  });
+}
+
+/** `POST /api/v1/fiscal-years/{id}/close`: the year with its closing entry, or 409 `year_close_blocked`. */
+export function useCloseYear() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (year: FiscalYear) => api.post<{ data: FiscalYear }>(`/api/v1/fiscal-years/${year.id}/close`),
+    // A refusal means the preview was behind the server: it is read again, so the dialog names what failed.
+    onError: () => queryClient.invalidateQueries({ queryKey: ['close-preview'] }),
+    onSettled: () => refresh(queryClient),
+  });
+}
+
 /** `POST /api/v1/periods/{id}/lock` or `/unlock`; `period_lock_order` out of order (V-06). */
 export function usePeriodLock() {
   const queryClient = useQueryClient();
