@@ -21,6 +21,7 @@ use App\Modules\Core\Services\LogoService;
 use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
 use App\Modules\Platform\Models\Plan;
+use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Closure;
@@ -305,6 +306,15 @@ final class IsolationMap
             'GET /api/v1/partners/{partner}' => fn (TwoCompanies $c) => self::notFound(['partner' => self::partnerOfA($c)]),
             'GET /api/v1/partners/export' => fn (TwoCompanies $c) => self::refused('filter.control_account_id', [],
                 ['format' => 'xlsx', 'filter' => ['control_account_id' => self::accountOfA($c, '1102')]]),
+            // PK-06-P3-05: the cash accounts of S3-04. A's currency is no filter of B and A's ledger no account of B; A's cash account is not found.
+            'GET /api/v1/cash-accounts' => fn (TwoCompanies $c) => self::refused('filter.currency_id', [],
+                ['include' => 'balance', 'filter' => ['currency_id' => self::currencyOfA($c, 'USD')]]),
+            'POST /api/v1/cash-accounts' => fn (TwoCompanies $c) => self::refused('account_id',
+                ['account_id' => self::accountOfA($c, '1101')] + AbilityMap::cashAccountForm($c->b)),
+            'PUT /api/v1/cash-accounts/{cashAccount}' => fn (TwoCompanies $c) => self::notFound(['cashAccount' => self::cashAccountOfA($c)], ['name' => 'صندوق']),
+            'POST /api/v1/cash-accounts/{cashAccount}/deactivate' => fn (TwoCompanies $c) => self::notFound(['cashAccount' => self::cashAccountOfA($c)]),
+            'POST /api/v1/cash-accounts/{cashAccount}/activate' => fn (TwoCompanies $c) => self::notFound(['cashAccount' => self::cashAccountOfA($c)]),
+            'DELETE /api/v1/cash-accounts/{cashAccount}' => fn (TwoCompanies $c) => self::notFound(['cashAccount' => self::cashAccountOfA($c)]),
             // PK-10: the subscription page takes no id. A pays, so A has an earlier row and an active one; B sees its own trial and no history.
             'GET /api/v1/subscription' => function (TwoCompanies $c) {
                 Subscriptions::onPlan($c->a, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
@@ -391,6 +401,12 @@ final class IsolationMap
     private static function partnerOfA(TwoCompanies $c): int
     {
         return $c->inA(fn (): int => Partner::query()->where('code', 'C-001')->value('id') ?? Partner::factory()->create(['code' => 'C-001'])->id);
+    }
+
+    /** Company A's first cash account, made on a new ledger when it has none; its id. */
+    private static function cashAccountOfA(TwoCompanies $c): int
+    {
+        return $c->inA(fn (): int => CashAccount::query()->value('id') ?? CashAccount::factory()->create()->id);
     }
 
     /** Company A's seeded VAT16; its id. */
