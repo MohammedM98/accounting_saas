@@ -1,10 +1,25 @@
 <?php
 
+use App\Modules\Accounting\Models\CostCenter;
+use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Core\Models\User;
+use App\Support\PublicRoutes;
 use App\Support\Rules\Amount;
+use App\Support\TenantContext;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Books;
 use Tests\Support\RuleCodes;
+use Tests\Support\StarterPlan;
 use Tests\Support\TestRoutes;
 
+use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
 use function Pest\Laravel\postJson;
 
@@ -13,10 +28,88 @@ use function Pest\Laravel\postJson;
 | refuses an exponent, a fifth decimal and a fifteenth digit with 422 invalid_amount, and a Resource
 | gives a decimal(18,4) column as a four-decimal string. PK-05 adds the line total ("0.1" three times)
 | and the scan of every resource, once lines exist.
+|
+| The probe table is made with DDL, which MySQL commits at once, so this file truncates instead of
+| using RefreshDatabase's transaction, and empties the tables again after each test (as R03Test).
 */
 
-beforeEach(fn () => TestRoutes::amounts());
-afterEach(fn () => TestRoutes::drop());
+uses(DatabaseTruncation::class);
+
+beforeEach(function () {
+    StarterPlan::restore(); // DatabaseTruncation emptied plans too (decision 96)
+    TestRoutes::amounts();
+});
+
+afterEach(function () {
+    TestRoutes::drop();
+    app(TenantContext::class)->clear();
+    Schema::withoutForeignKeyConstraints(function () {
+        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+            if ($table !== 'migrations') {
+                DB::table($table)->truncate();
+            }
+        }
+    });
+    StarterPlan::restore(); // every database has the registration plan (decision 96)
+});
+
+/** A money field: a decimal(18,4) amount, by its name in any answer (database section 1, rules R-09). */
+const MONEY_KEY = '/^(debit|credit|base_debit|base_credit|total_debit|total_credit|difference|balance|opening_balance|closing_balance|page_opening_balance|period_debit|period_credit|trial_balance_difference|net_result|price_monthly|price_yearly|amount)$/';
+
+/** The fields that are no amount but hold a decimal string: the rates (decimal(18,8)) and a percentage of the platform's dashboard. */
+const DECIMAL_NOT_MONEY = ['exchange_rate', 'latest_rate', 'rate', 'change'];
+
+/**
+ * What is wrong with the money of $json, by its path: a float anywhere, a money field that is not a
+ * four-decimal string (or null), a decimal string in a field that is no money field. $seen collects
+ * the money fields met with a value.
+ *
+ * @param  list<string>  $seen
+ * @return list<string>
+ */
+function moneyProblems(mixed $json, string $path, array &$seen): array
+{
+    if (is_array($json)) {
+        $problems = [];
+        foreach ($json as $key => $value) {
+            if (! is_array($value) && preg_match(MONEY_KEY, (string) $key) === 1) {
+                if ($value !== null) {
+                    $seen[] = (string) $key;
+                }
+                if ($value !== null && (! is_string($value) || preg_match('/^-?\d{1,14}\.\d{4}$/D', $value) !== 1)) {
+                    $problems[] = "{$path}.{$key} is ".var_export($value, true).', not a four-decimal string';
+                }
+
+                continue;
+            }
+            array_push($problems, ...moneyProblems($value, "{$path}.{$key}", $seen));
+        }
+
+        return $problems;
+    }
+    $key = substr($path, (int) strrpos($path, '.') + 1);
+    if (is_float($json)) {
+        return ["{$path} is the float {$json}"];
+    }
+    if (is_string($json) && preg_match('/^-?\d+\.\d+$/D', $json) === 1 && ! in_array($key, DECIMAL_NOT_MONEY, true)) {
+        return ["{$path} is the decimal '{$json}' in a field that is no money field"];
+    }
+
+    return [];
+}
+
+/**
+ * Calls $uri as $user and answers its status and decoded JSON.
+ *
+ * @param  array<string, mixed>  $body
+ * @return TestResponse<Response>
+ */
+function callAs(User $user, string $method, string $uri, array $body = []): TestResponse
+{
+    Auth::forgetGuards();
+
+    return actingAs(User::forSignIn()->findOrFail($user->id), 'web')->json($method, $uri, $body);
+}
 
 it('R-09 refuses 1e3 and 10.12345 with invalid_amount', function (mixed $amount) {
     $message = 'المبلغ غير صالح: أرقام فقط وبحد أقصى أربع خانات عشرية، ولا أكثر من خانات عملته';
@@ -48,6 +141,90 @@ it('R-09 a resource gives money as a four-decimal string', function (string $sen
     ['-0.0001', '-0.0001'],
     ['99999999999999.9999', '99999999999999.9999'],
 ]);
+
+it('R-09 "0.1" three times on a line totals "0.3000"', function () {
+    $owner = Books::company();
+    $form = ['entry_date' => '2026-03-10', 'branch_id' => null, 'description' => 'عشر ثلاث مرات', 'reference' => null,
+        'lines' => [Books::line('1101', '0.1'), Books::line('1101', '0.1'), Books::line('1101', '0.1'), Books::line('3101', '0', '0.3')]];
+
+    $preview = callAs($owner, 'POST', '/api/v1/journal-entries/preview', $form)->assertOk();
+    expect($preview->json('data'))->toMatchArray(['total_debit' => '0.3000', 'total_credit' => '0.3000', 'difference' => '0.0000',
+        'rounding_line' => null, 'balanced' => true]);
+
+    $id = callAs($owner, 'POST', '/api/v1/journal-entries', $form)->assertCreated()->json('data.id');
+    $posted = callAs($owner, 'POST', "/api/v1/journal-entries/{$id}/post")->assertOk();
+
+    expect($posted->json('data.total_debit'))->toBe('0.3000')->and($posted->json('data.total_credit'))->toBe('0.3000')
+        ->and($posted->getContent())->toContain('"total_debit":"0.3000","total_credit":"0.3000"')
+        ->and(array_column((array) $posted->json('data.lines'), 'base_debit'))->toBe(['0.1000', '0.1000', '0.1000', '0.0000'])
+        ->and(DB::table('journal_entries')->where('id', $id)->first(['total_debit', 'total_credit']))
+        ->toEqual((object) ['total_debit' => '0.3000', 'total_credit' => '0.3000']);
+});
+
+it('R-09 every money field of every resource is a four-decimal string', function () {
+    // A company with booked money in two currencies, a reversal, a draft, a rate, and its subscription paid monthly.
+    $owner = Books::company();
+    $center = (int) CostCenter::query()->where('code', '11')->value('id');
+    $entry = Books::posting()->post(Books::draft([Books::usd('1111', '33.33', '0', '3.7'), Books::line('3101', '0', '123.32', ['cost_center_id' => $center])]));
+    Books::posting()->reverse(Books::posting()->post(Books::draft([Books::line('1101', '0.1'), Books::line('3101', '0', '0.1')])), '2026-03-11', 'عكس');
+    Books::draft([Books::line('1101', '12.5')]);
+    ExchangeRate::factory()->create(['currency_id' => Books::cur('USD')->id, 'rate_date' => '2026-03-01', 'created_by' => $owner->id]);
+    $year = (int) FiscalYear::query()->value('id');
+    [$usd, $bank] = [Books::cur('USD')->id, Books::acc('1111')->id];
+    // Three credits at 3.7055 against one debit give a rounding line of 0.01.
+    $previewForm = ['entry_date' => '2026-03-10', 'branch_id' => null, 'description' => null, 'reference' => null, 'lines' => [
+        Books::usd('1111', '100.00', '0', '3.7055'), Books::usd('1111', '0', '33.33', '3.7055'), Books::usd('1111', '0', '33.33', '3.7055'),
+        Books::usd('1111', '0', '33.34', '3.7055')]];
+    app(TenantContext::class)->clear();
+    DB::table('subscriptions')->update(['status' => 'active', 'billing_cycle' => 'monthly', 'current_period_ends_at' => now()->addMonth()]);
+    $platform = User::forSignIn()->findOrFail(DB::table('users')->insertGetId(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner',
+        'email' => 'owner@platform.test', 'password' => bcrypt('password'), 'created_at' => now(), 'updated_at' => now()]));
+
+    // How each GET route of the API is called: its path ids and its query. The exports and the logo answer files, no JSON;
+    // the e-mail link is public. A new GET route fails here until it has its line.
+    $ids = ['account' => $bank, 'costCenter' => $center, 'journalEntry' => $entry->id, 'fiscalYear' => $year,
+        'user' => $owner->id, 'id' => $owner->tenant_id];
+    $march = ['date_from' => '2026-03-01', 'date_to' => '2026-03-31'];
+    $queries = [
+        'api/v1/accounts' => ['include' => 'balance', 'balance_date' => '2026-12-31'],
+        'api/v1/audit-logs' => ['filter' => ['date_from' => now()->toDateString(), 'date_to' => now()->toDateString()]],
+        'api/v1/exchange-rates' => ['filter' => ['currency_id' => $usd]],
+        'api/v1/exchange-rates/latest' => ['currency_id' => $usd, 'date' => '2026-03-10'],
+        'api/v1/periods' => ['filter' => ['fiscal_year_id' => $year]],
+        'api/v1/reports/general-ledger' => ['filter' => ['account_id' => $bank] + $march],
+    ];
+    $files = '#^api/v1/(.+/export|settings/logo)$#';
+
+    $problems = $seen = [];
+    $called = 0;
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        $uri = $route->uri();
+        if (! in_array('GET', $route->methods(), true) || ! str_starts_with($uri, 'api/v1/') || str_starts_with($uri, 'api/v1/test/')
+            || in_array("GET /{$uri}", PublicRoutes::LIST, true) || preg_match($files, $uri) === 1) {
+            continue;
+        }
+        $path = preg_replace_callback('/\{(\w+)\}/', fn (array $m) => (string) ($ids[$m[1]] ?? "missing-{$m[1]}"), $uri);
+        $query = isset($queries[$uri]) ? '?'.http_build_query($queries[$uri]) : '';
+        $response = callAs(str_starts_with($uri, 'api/v1/platform') ? $platform : $owner, 'GET', "/{$path}{$query}");
+        $called++;
+        if (! $response->isSuccessful()) {
+            $problems[] = "GET /{$uri} answered {$response->getStatusCode()}: give it its ids and query here";
+
+            continue;
+        }
+        array_push($problems, ...moneyProblems($response->json(), "GET /{$uri}", $seen));
+    }
+    // The preview's answer is the one resource of PK-05 no GET route gives.
+    $preview = callAs($owner, 'POST', '/api/v1/journal-entries/preview', $previewForm)->assertOk();
+    array_push($problems, ...moneyProblems($preview->json(), 'POST /api/v1/journal-entries/preview', $seen));
+
+    expect($problems)->toBe([])
+        ->and($called)->toBeGreaterThanOrEqual(27)
+        ->and(array_values(array_diff(['debit', 'credit', 'base_debit', 'base_credit', 'total_debit', 'total_credit', 'difference', 'balance',
+            'opening_balance', 'closing_balance', 'page_opening_balance', 'period_debit', 'period_credit', 'trial_balance_difference',
+            'net_result', 'price_monthly', 'price_yearly', 'amount'], $seen)))->toBe([])
+        ->and($preview->json('data.rounding_line.base_credit'))->toBe('0.0100');
+});
 
 it('R-09 the rule tests of PK-00 carry their rule code in their names', function () {
     // Every test of these files proves its rule, so its name starts with the rule's code (tests.md section 1).
