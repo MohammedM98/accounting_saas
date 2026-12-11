@@ -6,6 +6,8 @@ use App\Modules\Accounting\Enums\AccountType;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Core\Models\Tenant;
+use App\Modules\Trade\Models\CashAccount;
+use App\Modules\Trade\Models\Partner;
 use App\Support\Exceptions\ApiException;
 use App\Support\ReferenceGuard;
 use App\Support\TenantContext;
@@ -24,6 +26,8 @@ use Illuminate\Support\Facades\DB;
  * currency kept by a new type other than asset or liability is refused (V-03).
  * An account with a booked line keeps its type, normal balance, group flag and currency (V-03, 409
  * account_has_postings); a post holds the same company row, so no line is booked between the check and the save.
+ * Then a cash account's ledger keeps its currency (V-19) and an account a partner names keeps its type
+ * (V-17), each validation_failed on its field (PK-06-P3-01).
  */
 final class AccountService
 {
@@ -54,6 +58,7 @@ final class AccountService
             if ($account->isDirty(['type', 'normal_balance', 'is_group', 'currency_id']) && $this->postings->has($account)) {
                 throw new ApiException('account_has_postings', 409);
             }
+            $this->assertLedgerKept($account);
             // V-03: a currency left in place by a new type is refused as the form refuses a new one.
             if ($account->currency_id !== null && ! in_array($account->type, [AccountType::Asset, AccountType::Liability], true)) {
                 throw new ApiException('account_currency_not_allowed', 422, ['currency_id' => [__('errors.account_currency_not_allowed', [], 'ar')]]);
@@ -184,6 +189,21 @@ final class AccountService
         if ($changed !== []) {
             $message = __($account->system_key !== null ? 'errors.system_account' : 'errors.account_has_children', [], 'ar');
             throw new ApiException('validation_failed', 422, array_fill_keys($changed, [$message]));
+        }
+    }
+
+    /**
+     * V-19 and V-17 stay true after the choice: a cash account's ledger keeps its currency, and an
+     * account a partner names keeps its type. Read under the company lock this write holds.
+     */
+    private function assertLedgerKept(Account $account): void
+    {
+        if ($account->isDirty('currency_id') && CashAccount::query()->where('account_id', $account->id)->exists()) {
+            throw new ApiException('validation_failed', 422, ['currency_id' => [__('errors.cash_ledger_currency', [], 'ar')]]);
+        }
+        if ($account->isDirty('type') && Partner::query()->where(fn ($named) => $named->where('receivable_account_id', $account->id)
+            ->orWhere('payable_account_id', $account->id))->exists()) {
+            throw new ApiException('validation_failed', 422, ['type' => [__('errors.control_account_type', [], 'ar')]]);
         }
     }
 

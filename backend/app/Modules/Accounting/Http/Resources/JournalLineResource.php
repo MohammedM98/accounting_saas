@@ -3,7 +3,7 @@
 namespace App\Modules\Accounting\Http\Resources;
 
 use App\Modules\Accounting\Models\JournalLine;
-use App\Modules\Accounting\Queries\AccountTree;
+use App\Modules\Accounting\Support\ControlAccounts;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -27,7 +27,7 @@ final class JournalLineResource extends JsonResource
         return [
             'line_no' => $this->line_no,
             'account' => ['id' => $this->account->id, 'code' => $this->account->code, 'name_ar' => $this->account->name_ar,
-                'is_control' => in_array($this->account->system_key, AccountTree::CONTROL, true)],
+                'is_control' => in_array($this->account->system_key, ControlAccounts::SYSTEM_KEYS, true)],
             'cost_center' => $this->costCenter ? ['id' => $this->costCenter->id, 'code' => $this->costCenter->code, 'name' => $this->costCenter->name] : null,
             'description' => $this->description,
             'currency' => ['id' => $this->currency->id, 'code' => $this->currency->code, 'decimal_places' => $this->currency->decimal_places],
