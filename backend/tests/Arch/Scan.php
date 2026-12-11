@@ -401,7 +401,7 @@ final class Scan
      * Every concrete model under $root whose table is journal_entries or journal_lines (R-10): the
      * scans above find a journal write by the names JournalEntry and JournalLine only.
      *
-     * @return array<class-string<Eloquent\Model>, string>  class => table
+     * @return array<class-string<Eloquent\Model>, string> class => table
      */
     public static function journalModels(string $root): array
     {
