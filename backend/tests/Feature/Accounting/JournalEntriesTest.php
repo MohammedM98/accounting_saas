@@ -18,12 +18,17 @@ use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
+use Tests\Support\StarterPlan;
 
 use function Pest\Laravel\actingAs;
 
@@ -33,12 +38,29 @@ use function Pest\Laravel\actingAs;
 | PostingService only. The Form Request checks the shape (the Amount rule, the company-scoped exists
 | rules); the line rules of LineRules and the date checks answer from the service, on lines.n.field
 | and entry_date. A posted entry answers entry_not_draft (R-02). The company of section 2 (Books).
+| The parallel reversal of V-16 (PK-05-P6-04) runs real PHP processes (accounting:probe) that must see
+| committed rows, so this file truncates instead of using RefreshDatabase's transaction, and empties
+| the tables again after each test, as R03Test does.
 */
 
-uses(RefreshDatabase::class);
+uses(DatabaseTruncation::class);
 
-beforeEach(fn () => Notification::fake());
-afterEach(fn () => app(TenantContext::class)->clear());
+beforeEach(function () {
+    Notification::fake();
+    StarterPlan::restore(); // DatabaseTruncation emptied plans too (decision 96)
+});
+
+afterEach(function () {
+    app(TenantContext::class)->clear();
+    Schema::withoutForeignKeyConstraints(function () {
+        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+            if ($table !== 'migrations') {
+                DB::table($table)->truncate();
+            }
+        }
+    });
+    StarterPlan::restore(); // every database has the registration plan (decision 96)
+});
 
 /**
  * A request body of S2-06: the head of Books::head() and $lines (a null one for the preview's left-out case).
@@ -397,6 +419,43 @@ it('V-16 reverses once and never a document\'s entry', function () {
         reverse(User::factory()->role($role)->create(), $march->id, '2026-04-02')->assertForbidden()->assertJsonPath('code', 'forbidden');
     }
     expect($march->refresh()->status->value)->toBe('posted')->and(JournalEntry::query()->where('type', 'reversal')->count())->toBe(1);
+});
+
+it('V-16 two reversals at once make one', function () {
+    $owner = Books::company();
+    $entry = booked('250.00');
+
+    // Two processes reverse the same entry at the same moment; each keeps its transaction 1,000 ms after its write.
+    $startAt = (int) (microtime(true) * 1000) + 5000;
+    $database = DB::connection()->getDatabaseName();
+    $results = Process::pool(function (Pool $pool) use ($owner, $entry, $startAt, $database) {
+        foreach ([1, 2] as $_) {
+            $pool->path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])->command([
+                PHP_BINARY, 'artisan', 'accounting:probe', 'reverse', (string) $owner->tenant_id, (string) $entry->id, '2026-03-20',
+                '--hold=1000', "--start-at={$startAt}",
+            ]);
+        }
+    })->start()->wait();
+    $outcomes = array_map(function ($result) {
+        if (! $result->successful() || preg_match('/^(reversed|refused) (\S+) (\d+)$/m', $result->output(), $line) !== 1) {
+            throw new RuntimeException('accounting:probe failed: '.$result->errorOutput().$result->output());
+        }
+
+        return [$line[1].' '.$line[2], (int) $line[3]];
+    }, array_values($results->collect()->all()));
+    $waited = array_column($outcomes, 1, 0);
+    ksort($waited);
+
+    // One reverses; the other waits for it (at least half its hold, so the two overlapped), then reads the entry reversed.
+    expect(array_keys($waited))->toBe(['refused already_reversed', 'reversed JV-2026-00002'])
+        ->and($waited['refused already_reversed'])->toBeGreaterThanOrEqual(500);
+    $reversals = JournalEntry::query()->where('type', 'reversal')->get();
+    expect($reversals)->toHaveCount(1)
+        ->and($entry->refresh()->status->value)->toBe('reversed')
+        ->and($entry->reversed_by_id)->toBe($reversals->sole()->id)
+        ->and(JournalLine::query()->where('journal_entry_id', $reversals->sole()->id)->count())->toBe(2)
+        ->and(AuditLog::query()->where('auditable_type', 'journal_entries')->where('event', 'reversed')->count())->toBe(1)
+        ->and(DB::table('document_sequences')->where('document_type', 'journal_entry')->where('series', '2026')->value('next_number'))->toBe(3);
 });
 
 it('the status filter shows only drafts', function () {
