@@ -81,8 +81,9 @@ final class InvoiceResource extends JsonResource
     }
 
     /**
-     * The quantity of each line on approved returns (a draft return is never counted, as ReturnLines::returnable of
-     * PK-07-P3-06 will count it), by line id; null unless this is a booked sales or purchase invoice.
+     * The quantity of each line on approved returns, by line id: every return past draft (approved, then settled
+     * as partially_paid or paid; cancelled marks a fully returned original, never a return), as ReturnLines::returnable
+     * of PK-07-P3-06 will count it; null unless this is a sales or purchase invoice past draft.
      *
      * @return array<int, string>|null
      */

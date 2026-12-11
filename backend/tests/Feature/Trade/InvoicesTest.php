@@ -334,6 +334,9 @@ it('the preview writes nothing', function () {
         ->and($rows())->toBe($before);
     // A foreign currency without a usable rate reads no line; a body that is no invoice still answers.
     expect(preview(body(['currency_id' => Books::cur('USD')->id]))->assertOk()->json('data'))->toMatchArray(['items' => [], 'total' => '0.0000']);
+    // Lines that fit one by one but whose base total passes decimal(18,4) are left out too, as the user types.
+    expect(preview(body(['currency_id' => Books::cur('USD')->id, 'exchange_rate' => '3.7055'], [line('4101', '1', '50000000000000.00', ['tax_id' => null])]))
+        ->assertOk()->json('data'))->toMatchArray(['items' => [], 'total' => '0.0000', 'base_total' => '0.0000']);
     preview(['items' => 'لا'])->assertStatus(422)->assertJsonPath('code', 'validation_failed');
     expect(preview(['items' => []])->assertOk()->json('data.total'))->toBe('0.0000');
 });

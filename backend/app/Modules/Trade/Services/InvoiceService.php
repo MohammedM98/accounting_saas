@@ -108,8 +108,8 @@ final class InvoiceService
         try {
             return $this->calculator->calculate($input['currency'] === null ? [] : $input['items'], $input['prices_include_tax'], $currency,
                 $input['exchange_rate'], $base);
-        } catch (InvalidAmount) {
-            throw self::refused('items', 'invalid_amount'); // totals past decimal(18,4)
+        } catch (InvalidAmount) { // totals past decimal(18,4): no line is read, as the preview never refuses while the user types
+            return $this->calculator->calculate([], $input['prices_include_tax'], $currency, $input['exchange_rate'], $base);
         }
     }
 

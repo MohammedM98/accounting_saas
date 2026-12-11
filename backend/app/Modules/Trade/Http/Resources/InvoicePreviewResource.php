@@ -20,7 +20,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 final class InvoicePreviewResource extends JsonResource
 {
-    /** @param  array<int, string>  $rates  the tax rate of each read line, by line_no, in the order of $totals->lines */
+    /** @param  array<int, string>  $rates  the tax rate of each read line, by line_no, in the order of $totals->lines, or of none */
     public function __construct(
         InvoiceTotals $totals,
         private readonly array $rates,
@@ -45,10 +45,11 @@ final class InvoicePreviewResource extends JsonResource
             $limit = $this->partner->credit_limit;
         }
         $terms = $this->partner?->payment_terms_days;
+        $rates = $totals->lines === [] ? [] : $this->rates; // no line read when the totals overflowed (InvoiceService::preview)
 
         return [
             'items' => array_map(fn (int $no, string $rate, array $line) => ['line_no' => $no, 'tax_rate' => Money::format($rate), ...$line],
-                array_keys($this->rates), array_values($this->rates), $totals->lines),
+                array_keys($rates), array_values($rates), $totals->lines),
             'subtotal' => $totals->subtotal,
             'discount_total' => $totals->discountTotal,
             'tax_total' => $totals->taxTotal,
