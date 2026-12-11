@@ -169,10 +169,10 @@ Package: PK-05
 
 ### V-05 Fiscal years and their periods
 
-Statement: Fiscal years of a company do not overlap; a year starts on the first day of a month, ends on the last day of a month and lasts 1 to 12 months; its periods are made by the server, one per month, and cover it with no gap and no overlap.
-Enforced in: Form Request (start on day 1, end on a month end, at most 12 months); the fiscal-year service (refuses an overlap under a lock on the company's years; creates the periods and the seven `document_sequences` rows in the same transaction); there is no endpoint that creates or changes a period's dates.
-Error: 422 `fiscal_year_overlap`, field start_date; 422 `fiscal_year_invalid_range`, field end_date.
-Test: `backend/tests/Feature/Accounting/FiscalYearsTest.php` › `V-05 refuses overlapping years and makes gap-free periods`: creates 2026, then a year from 1 June 2026 (refused), one of 13 months (refused), one starting on the 15th (refused); checks 2026 has 12 periods whose dates join day to day.
+Statement: Fiscal years of a company do not overlap, and a new year does not start before the end of a closed year of the company (a closed year's closing entry has already carried the balances before it, and a closed year never reopens, decision 136); a year starts on the first day of a month, ends on the last day of a month and lasts 1 to 12 months; its periods are made by the server, one per month, and cover it with no gap and no overlap.
+Enforced in: Form Request (start on day 1, end on a month end, at most 12 months); the fiscal-year service (refuses an overlap, then a start on or before the end of a closed year, under the lock on the company's row that the year close also takes first (decision 94), so a create and a close run one after the other; creates the periods and the seven `document_sequences` rows in the same transaction); there is no endpoint that creates or changes a period's dates.
+Error: 422 `fiscal_year_overlap`, field start_date; 422 `fiscal_year_before_closed`, field start_date; 422 `fiscal_year_invalid_range`, field end_date.
+Test: `backend/tests/Feature/Accounting/FiscalYearsTest.php` › `V-05 refuses overlapping years and makes gap-free periods`: creates 2026, then a year from 1 June 2026 (refused), one of 13 months (refused), one starting on the 15th (refused); checks 2026 has 12 periods whose dates join day to day; `V-05 refuses a year before a closed year`: closes 2026, then a year 2025 is refused with nothing written (no year, no period, no numbering row) and 2027 is created.
 Package: PK-04
 
 ### V-06 Periods lock in order
@@ -917,6 +917,7 @@ Every `code` the API returns with 409, 422 or 423, the rule behind it, and the A
 | `account_currency_not_allowed` | 422 | V-03 | تحديد العملة متاح لحسابات الأصول والخصوم فقط |
 | `account_inactive` | 422 | V-04 | الحساب معطَّل ولا يقبل حركات جديدة |
 | `fiscal_year_overlap` | 422 | V-05 | السنة المالية تتداخل مع سنة موجودة |
+| `fiscal_year_before_closed` | 422 | V-05 | لا تبدأ سنة مالية جديدة قبل نهاية سنة مُقفلة |
 | `fiscal_year_invalid_range` | 422 | V-05 | السنة المالية تبدأ أول الشهر وتنتهي آخره ولا تزيد على 12 شهراً |
 | `period_lock_order` | 409 | V-06 | تُقفل الفترات بالترتيب، ولا يُفتح إلا آخر فترة مقفلة |
 | `year_close_blocked` | 409 | V-07 | لا يمكن إقفال السنة: يجب إقفال كل فتراتها وتوازن ميزان المراجعة، وإقفال السنوات التي قبلها |
