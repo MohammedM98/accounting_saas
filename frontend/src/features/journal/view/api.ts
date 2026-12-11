@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { accountsQueryKey } from '@/features/accounts/tree/api';
 import type { Money } from '@/lib/money';
 import type { JournalEntry } from '../form/api';
 import { journalEntriesQueryKey } from '../list/api';
@@ -31,7 +32,7 @@ export function useReverseEntry(id: number) {
   return useMutation({
     mutationFn: (body: ReverseBody) => api.post<{ data: EntryView }>(`/api/v1/journal-entries/${id}/reverse`, body),
     // The original is now reversed: the list and this entry read again.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: journalEntriesQueryKey }),
+    onSuccess: () => Promise.all([journalEntriesQueryKey, accountsQueryKey].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
 }
 

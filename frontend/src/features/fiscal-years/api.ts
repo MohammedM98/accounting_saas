@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { accountsQueryKey } from '@/features/accounts/tree/api';
+import { journalEntriesQueryKey } from '@/features/journal/list/api';
 
 // The calls of S2-04 part 5. The years are few: one read of all of them, newest first, serves the
 // shell's year switch, the numbering tab's select, the chosen year of the end pane and `meta.next_year`
@@ -82,11 +84,10 @@ export type ClosePreview = {
 };
 
 /** The preview, read afresh each time the dialog opens: the books may have moved. */
-export function useClosePreview(year: FiscalYear, enabled: boolean) {
+export function useClosePreview(year: FiscalYear) {
   return useQuery({
     queryKey: ['close-preview', year.id],
     queryFn: () => api.get<{ data: ClosePreview }>(`/api/v1/fiscal-years/${year.id}/close-preview`).then((answer) => answer.data),
-    enabled,
     gcTime: 0,
   });
 }
@@ -98,6 +99,8 @@ export function useCloseYear() {
     mutationFn: (year: FiscalYear) => api.post<{ data: FiscalYear }>(`/api/v1/fiscal-years/${year.id}/close`),
     // A refusal means the preview was behind the server: it is read again, so the dialog names what failed.
     onError: () => queryClient.invalidateQueries({ queryKey: ['close-preview'] }),
+    // The closing entry is in the journal and moves the balances.
+    onSuccess: () => Promise.all([journalEntriesQueryKey, accountsQueryKey].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
     onSettled: () => refresh(queryClient),
   });
 }

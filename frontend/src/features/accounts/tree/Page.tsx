@@ -75,10 +75,11 @@ export function AccountsTreePage() {
     );
   }, [hasStatus, setAddress]);
 
-  // The balances' date: the one chosen, else today where the company is (the server's own default).
+  // The balances' date: the one chosen; none means today where the company is, the server's own default,
+  // which the filter bar shows.
   const timeZone = useMe().data?.company?.timezone;
   const today = timeZone ? lastDays(1, timeZone).to : undefined;
-  const balanceDate = address.get(BALANCE_DATE) || today;
+  const balanceDate = address.get(BALANCE_DATE);
   const source = { queryKey: accountsQueryKey, endpoint: '/api/v1/accounts', params: { include: 'balance', ...(balanceDate && { [BALANCE_DATE]: balanceDate }) } };
 
   const manage = can('accounts.manage');

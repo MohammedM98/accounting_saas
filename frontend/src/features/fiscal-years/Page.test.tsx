@@ -333,12 +333,19 @@ describe('S2-04 Fiscal years and periods', () => {
     expect(actionsOf(await periodRow('كانون الأول 2026'))).toBeNull();
   });
 
-  it('a loss is said as a loss, and a year with no revenue or expense balance closes with no entry', async () => {
+  it('a loss is said as a loss, revenue and expense that cancel out close with no result, and a year with no revenue or expense balance closes with no entry', async () => {
     const y2026 = year(3, '2026', 2026);
     const { state } = api({ me: 'accountant', years: [y2026], periods: periodsOf(y2026, 12), preview: { ...READY, net_result: '-300.2500' } });
     open('/fiscal-years/3');
     let dialog = await openClose();
     expect(dialog).toHaveTextContent('خسارة قدرها 300.25 بعملة الأساس');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    state.preview = { ...READY, net_result: '0.0000', lines_count: 2 };
+    dialog = await openClose();
+    await waitFor(() => expect(dialog).toHaveTextContent('سيُرحَّل قيد إقفال بتاريخ 31/12/2026، آخر يوم في السنة، يصفّر أرصدة الإيرادات والمصروفات، ولا ربح ولا خسارة. لا تُفتح السنة بعد إقفالها.'));
+    expect(dialog).not.toHaveTextContent('ربح قدره');
     fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 

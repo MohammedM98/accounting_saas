@@ -160,14 +160,14 @@ describe('S2-01 Chart of accounts', () => {
     open();
     const t = await table();
     await within(t).findByText('الأصول');
-    expect(reads).toEqual([`page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&balance_date=${today()}&filter[parent_id]=null`]);
+    expect(reads).toEqual([`page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&filter[parent_id]=null`]);
     expect(bodyRows(t).map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual(['1', '2', '3', '4', '5']);
     // The count line under the tree, from the API's total.
     expect(screen.getByText('5 حسابات رئيسية')).toBeInTheDocument();
 
     await expand('الأصول');
     expect(await within(t).findByText('الأصول المتداولة')).toBeInTheDocument();
-    expect(reads.slice(1)).toEqual([`page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&balance_date=${today()}&filter[parent_id]=1`]);
+    expect(reads.slice(1)).toEqual([`page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&filter[parent_id]=1`]);
     expect(bodyRows(t)).toHaveLength(7);
   });
 
@@ -220,7 +220,7 @@ describe('S2-01 Chart of accounts', () => {
     const row = await rowOf('الصندوق الرئيسي');
     expect(within(row).getByText('الأصول › الأصول المتداولة')).toBeInTheDocument();
     expect(within(await rowOf('شيكات في الصندوق')).getByText('الأصول › الأصول المتداولة')).toBeInTheDocument();
-    expect(reads).toEqual([`page=1&per_page=25&sort=code&search=صندوق&filter[is_active]=1&include=balance&balance_date=${today()}`]);
+    expect(reads).toEqual([`page=1&per_page=25&sort=code&search=صندوق&filter[is_active]=1&include=balance`]);
     expect(screen.getByRole('navigation', { name: 'التنقّل بين الصفحات' })).toBeInTheDocument();
     // A flat list: no chevrons, no count of top-level accounts.
     expect(within(await table()).queryByRole('button', { name: /^فتح/ })).toBeNull();
@@ -238,8 +238,8 @@ describe('S2-01 Chart of accounts', () => {
     };
     open('/accounts?search=%D8%B5%D9%86%D8%AF%D9%88%D9%82');
     expect(await cardOf('الصندوق الرئيسي')).toEqual({ first: '1101الصندوق الرئيسي650.00مدين', under: ['الأصول › الأصول المتداولة'] });
-    // A zero balance shows no side.
-    expect(await cardOf('شيكات في الصندوق')).toEqual({ first: '1103شيكات في الصندوقحساب نظام0.00', under: ['الأصول › الأصول المتداولة'] });
+    // A zero balance has no side: «—» (PK-05 section 1).
+    expect(await cardOf('شيكات في الصندوق')).toEqual({ first: '1103شيكات في الصندوقحساب نظام0.00—', under: ['الأصول › الأصول المتداولة'] });
     cleanup();
 
     api();
@@ -295,7 +295,7 @@ describe('S2-01 Chart of accounts', () => {
     await rowOf('الأصول');
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'الحالة' }), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('option', { name: 'الكل' }));
-    await waitFor(() => expect(reads.at(-1)).toBe(`page=1&per_page=100&sort=code&include=balance&balance_date=${today()}&filter[parent_id]=null`));
+    await waitFor(() => expect(reads.at(-1)).toBe(`page=1&per_page=100&sort=code&include=balance&filter[parent_id]=null`));
     expect(decodeURIComponent(router.state.location.search)).toBe('?filter[is_active]=');
 
     // Back from another screen: the same address, the same list.
@@ -312,7 +312,7 @@ describe('S2-01 Chart of accounts', () => {
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'الحالة' })).toHaveTextContent('نشط'));
   });
 
-  it('the balance and its side show as the API gives them, as of today; a zero balance shows no side', async () => {
+  it('the balance and its side show as the API gives them, as of today; a zero balance shows «—» for its side', async () => {
     api();
     open();
     const t = await table();
@@ -324,21 +324,32 @@ describe('S2-01 Chart of accounts', () => {
     expect(liabilities).toEqual(expect.arrayContaining(['0.00']));
     expect(liabilities).not.toContain('مدين');
     expect(liabilities).not.toContain('دائن');
+    expect(liabilities).toContain('—');
     // The balances date opens on today in the company's time zone.
     expect(screen.getByLabelText('تاريخ الأرصدة')).toHaveValue(today().split('-').reverse().join('/'));
   });
 
-  it('a balances date chosen in the filter bar asks the server again with balance_date, and stays in the address', async () => {
+  it('a balances date chosen in the filter bar asks the server again with balance_date, stays in the address, and keeps the open groups open', async () => {
     const { reads } = api();
     const router = open();
     await rowOf('الأصول');
+    await expand('الأصول');
+    await rowOf('الأصول المتداولة');
     fireEvent.change(screen.getByLabelText('تاريخ الأرصدة'), { target: { value: '31/03/2026' } });
     await waitFor(async () => expect(cells(await rowOf('الأصول'))).toEqual(expect.arrayContaining(['120.50', 'مدين'])));
-    expect(reads.at(-1)).toBe('page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&balance_date=2026-03-31&filter[parent_id]=null');
     expect(router.state.location.search).toContain('balance_date=2026-03-31');
-    // An opened group reads its children as of the same date.
-    await expand('الأصول');
-    await waitFor(() => expect(reads.at(-1)).toBe('page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&balance_date=2026-03-31&filter[parent_id]=1'));
+    // A date half retyped keeps its text, and the address keeps the last whole date.
+    fireEvent.change(screen.getByLabelText('تاريخ الأرصدة'), { target: { value: '3' } });
+    expect(screen.getByLabelText('تاريخ الأرصدة')).toHaveValue('3');
+    expect(router.state.location.search).toContain('balance_date=2026-03-31');
+    // The date changes the numbers, not the rows: the open group stays open and reads its children as of the same date.
+    await waitFor(async () => expect(cells(await rowOf('الأصول المتداولة'))).toEqual(expect.arrayContaining(['120.50', 'مدين'])));
+    expect(reads).toEqual(
+      expect.arrayContaining([
+        'page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&balance_date=2026-03-31&filter[parent_id]=null',
+        'page=1&per_page=100&sort=code&filter[is_active]=1&include=balance&balance_date=2026-03-31&filter[parent_id]=1',
+      ]),
+    );
   });
 
   it('exports the chart with the current filters', async () => {

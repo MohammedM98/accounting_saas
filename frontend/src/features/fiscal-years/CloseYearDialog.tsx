@@ -21,7 +21,7 @@ type Check = { ok: boolean; text: string };
 
 export function CloseYearDialog({ year, onClose }: { year: FiscalYear; onClose: () => void }) {
   const { t } = useTranslation();
-  const preview = useClosePreview(year, true);
+  const preview = useClosePreview(year);
   const close = useCloseYear();
   const code = useMe().data?.company?.base_currency_code ?? '';
   const money = (amount: string) => formatMoney(amount, BASE_PLACES[code] ?? 4);
@@ -40,11 +40,13 @@ export function CloseYearDialog({ year, onClose }: { year: FiscalYear; onClose: 
 
   const p = preview.data;
   const loss = p?.net_result.startsWith('-') ?? false;
+  // Revenue and expense that cancel out still have closing lines, with no result (decision 127).
+  const even = p !== undefined && !/[1-9]/.test(p.net_result);
   const body = !p
     ? t('fiscalYears.close.reading')
     : p.lines_count === 0
       ? t('fiscalYears.close.noEntry')
-      : t(loss ? 'fiscalYears.close.bodyLoss' : 'fiscalYears.close.bodyProfit', { date: formatDate(year.end_date), amount: money(p.net_result.replace(/^-/, '')) });
+      : t(even ? 'fiscalYears.close.bodyEven' : loss ? 'fiscalYears.close.bodyLoss' : 'fiscalYears.close.bodyProfit', { date: formatDate(year.end_date), amount: money(p.net_result.replace(/^-/, '')) });
 
   return (
     <ConfirmDialog

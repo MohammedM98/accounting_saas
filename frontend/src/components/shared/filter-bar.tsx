@@ -163,11 +163,12 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
       );
     }
     if (field.kind === 'date') {
+      // A date half typed writes nothing: the address keeps the last whole date, so the fallback does not replace the typing.
       return (
         <Label.Root key={field.param} className='flex items-center gap-2 whitespace-nowrap max-md:w-full'>
           <span className='text-text-soft-400'>{t(field.label)}:</span>
           <span className='w-32 max-md:flex-1'>
-            <DateInput size='xsmall' aria-label={t(field.label)} value={address.get(field.param) || (field.fallback ?? '')} onChange={(value) => write({ [field.param]: value })} />
+            <DateInput size='xsmall' aria-label={t(field.label)} value={address.get(field.param) || (field.fallback ?? '')} onChange={(value) => value && write({ [field.param]: value })} />
           </span>
         </Label.Root>
       );

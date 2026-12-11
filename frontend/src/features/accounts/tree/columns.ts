@@ -27,7 +27,7 @@ export function accountColumns(menu: AccountMenu, searching: boolean): Column<Ac
     { key: 'currency.code', header: 'accounts.tree.currency', type: 'code', fallback: 'accounts.tree.anyCurrency' },
     { key: 'system_key', header: 'accounts.tree.systemKey', type: 'text', named: 'accounts.systemKeys' },
     { key: 'balance', header: 'accounts.tree.balance', type: 'money', card: 'amount' },
-    { key: 'balance_side', header: 'accounts.tree.side', type: 'text', named: 'reports.sides', blankZero: true, card: 'beside' },
+    { key: 'balance_side', header: 'accounts.tree.side', type: 'text', named: 'reports.sides', card: 'beside' },
     { key: 'is_active', header: 'accounts.tree.status', type: 'status', status: 'record' },
   ];
   const actions = (account: Account) => {
