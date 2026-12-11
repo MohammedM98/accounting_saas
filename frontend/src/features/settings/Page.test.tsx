@@ -61,9 +61,9 @@ function api({ locked = false, who = 'owner' as MeAnswer, twoFactor = true, sequ
     http.put('*/api/v1/settings', async ({ request }) => {
       const body = (await request.json()) as Body;
       sent.push({ method: 'PUT', url: request.url, body });
-      // V-09: the base currency does not move after the first booked entry.
+      // V-09: the base currency does not move once an entry exists, a draft included (decision 123).
       if (state.locked && body.company?.base_currency_code && body.company.base_currency_code !== state.answer.company.base_currency_code) {
-        return HttpResponse.json({ message: 'لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد', code: 'base_currency_locked' }, { status: 409 });
+        return HttpResponse.json({ message: 'لا يمكن تغيير عملة الأساس بعد تسجيل أول قيد', code: 'base_currency_locked' }, { status: 409 });
       }
       // Decision 70: no turning it on without two-factor of one's own.
       if (body.settings?.require_two_factor && !state.answer.settings.require_two_factor && !state.twoFactor) {
@@ -125,7 +125,7 @@ describe('S1-12 Company settings', () => {
     await choose(await screen.findByRole('combobox', { name: /^عملة الأساس/ }), /USD/);
     state.locked = true;
     save();
-    expect(await screen.findByText('لا يمكن تغيير عملة الأساس بعد ترحيل أول قيد')).toBeInTheDocument();
+    expect(await screen.findByText('لا يمكن تغيير عملة الأساس بعد تسجيل أول قيد')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('combobox', { name: /^عملة الأساس/ })).toBeDisabled());
     expect(state.answer.company.base_currency_code).toBe('ILS');
     expect(puts()).toHaveLength(1);
@@ -135,7 +135,7 @@ describe('S1-12 Company settings', () => {
     api({ locked: true });
     open('/settings/company');
     expect(await screen.findByRole('combobox', { name: /^عملة الأساس/ })).toBeDisabled();
-    expect(screen.getByText('لا تتغير بعد ترحيل أول قيد')).toBeInTheDocument();
+    expect(screen.getByText('لا تتغير بعد تسجيل أول قيد')).toBeInTheDocument();
   });
 
   it('Given a logo of 6 MB, when it is uploaded, then it is refused with file_invalid', async () => {
