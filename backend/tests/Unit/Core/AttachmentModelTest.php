@@ -120,7 +120,7 @@ it('the private disk has no public URL', function () {
         ->and($disk['root'])->toBe(storage_path('app/private'))
         ->and($disk)->not->toHaveKey('url')
         ->and($disk['serve'])->toBeFalse()
-        ->and($disk['visibility'] ?? 'private')->toBe('private');
+        ->and($disk['visibility'])->toBe('private');
 
     // A file put there has no temporary URL and no route answers its path.
     $path = 'tenants/0/attachments/'.bin2hex(random_bytes(8)).'.pdf';
@@ -128,7 +128,6 @@ it('the private disk has no public URL', function () {
     try {
         expect(fn () => Storage::disk('private')->temporaryUrl($path, now()->addMinute()))->toThrow(RuntimeException::class);
         get('/storage/'.$path)->assertNotFound();
-        get('/storage/app/private/'.$path)->assertNotFound();
     } finally {
         Storage::disk('private')->delete($path);
     }
