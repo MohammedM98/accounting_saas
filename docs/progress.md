@@ -1100,6 +1100,14 @@ Entry format:
 - Open: decision 135 under the delegation, point 38 of `docs/ar/packages-PK-05.md`: the entry's and the ledger's PDF print four decimals (noted, for `PK-05-P6-07`); the tree's export without balances (owner point 28) is not a security item; the finding `PK-05-P3-11` handed here, a year created before a closed year (`FiscalYearService::create` checks only overlap), is not fixed: it changes V-05, so it needs a step that changes the rule first. Not checked: CI until the pull request runs.
 - Next: PK-05-P6-01
 
+### PK-05-FX-01 — The general ledger's export test waits for the PDF button
+- Date: 11/12/2026 · Branch: PK-05-FX-01-ledger-export-test · PR: see the pull request of this branch
+- Built: `frontend/src/features/reports/general-ledger/Page.test.tsx` › `Excel and PDF download every line of the shown report from the export route` now waits for the PDF button to be enabled before clicking it. The screen keeps every file button off while one download runs (`busy`, one file at a time), and the mock records the Excel request as soon as it arrives, before the download ends. On a loaded CI runner the PDF click landed while the button was still off and was dropped, so the test saw one export, not two. This failed `checks` twice on PR #166 (PK-06-P2-02), whose diff has no frontend file. No assertion changed; the screen is unchanged.
+- Test: reproduced first by delaying the mock's export answer by 300 ms: the old test failed («expected 1 to have length 2»); with the wait it passed with the delay, and 3 of 3 runs without it. `./scripts/check.sh` ALL CHECKS PASSED.
+- Review: a two-line test change; the wait asserts the screen's own one-file-at-a-time rule instead of racing it. No timeout raised, nothing skipped.
+- Open: none.
+- Next: unchanged (PK-05-P5-01 and PK-06-P2-02 running).
+
 ### PK-05-FX-02 — A fiscal year may not start before a closed year (V-05)
 - Date: 11/12/2026 · Branch: PK-05-FX-02-year-before-closed · PR: (opened after this entry)
 - Built: plan first in its own commit: V-05 in `docs/rules.md` (statement, enforced-in, error, test) refuses a new year that starts on or before the end of a closed year of the company; the new code `fiscal_year_before_closed` (422, field `start_date`, «لا تبدأ سنة مالية جديدة قبل نهاية سنة مُقفلة») in rules section 6, `docs/packages/PK-04.md`'s POST row and S2-04's save row; decision 136; point 39 of `docs/ar/packages-PK-05.md`. Code: `FiscalYearService::create` checks the company's closed years with a locking read after the overlap check, under the company-row lock it already takes (the year close takes it first too, decision 94); the Arabic line in `lang/ar/errors.php`; `accounting:probe` gained a test-only `close {year name}` action. The S2-04 form shows server errors by field, not by code, so the refusal shows under the start date with no frontend change and no frontend test.
