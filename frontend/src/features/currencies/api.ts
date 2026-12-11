@@ -38,11 +38,11 @@ export type CurrencyOption = Pick<Currency, 'id' | 'code' | 'name_ar'>;
 export const currenciesQueryKey = ['currencies'] as const;
 export const ratesQueryKey = ['exchange-rates'] as const;
 
-/** The company's active currencies, a few, in one call. */
+/** The company's active currencies, a few, in one call, whole rows (places and the base flag too). */
 export function useActiveCurrencies() {
   return useQuery({
     queryKey: [...currenciesQueryKey, 'active'],
-    queryFn: () => api.get<{ data: CurrencyOption[] }>('/api/v1/currencies?filter[is_active]=1&per_page=100'),
+    queryFn: () => api.get<{ data: Currency[] }>('/api/v1/currencies?filter[is_active]=1&per_page=100'),
     select: (answer) => answer.data,
   });
 }

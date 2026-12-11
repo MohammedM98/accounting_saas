@@ -23,6 +23,7 @@ import { FiscalYearsPage } from '@/features/fiscal-years/Page';
 import { JournalFormPage } from '@/features/journal/form/Page';
 import { JournalListPage } from '@/features/journal/list/Page';
 import { JournalViewPage } from '@/features/journal/view/Page';
+import { PartnerFormPage } from '@/features/partners/form/Page';
 import { PartnersListPage } from '@/features/partners/list/Page';
 import { JournalPrintPage } from '@/features/journal/view/Print';
 import { RolesPage } from '@/features/roles/Page';
@@ -169,8 +170,8 @@ export function createRoutes(): RouteObject[] {
                 ['/journal-entries/:id/edit', 'journal.create', <JournalFormPage />],
                 ['/sales-invoices/new', 'invoices.create', null],
                 // S3-02 (PK-06-P4-02); S3-01's "جديد", its rows and menu open it.
-                ['/partners/new', 'partners.manage', null],
-                ['/partners/:id/edit', 'partners.manage', null],
+                ['/partners/new', 'partners.manage', <PartnerFormPage />],
+                ['/partners/:id/edit', 'partners.manage', <PartnerFormPage />],
                 // S1-09; S1-08's rows and "مستخدم جديد" open it.
                 ['/users/new', 'users.manage', <UserFormPage />],
                 ['/users/:id/edit', 'users.manage', <UserFormPage />],
