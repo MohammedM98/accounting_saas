@@ -66,13 +66,14 @@ export function GeneralLedgerPage() {
   const choices = { ...start, ...changes };
   const change = (next: Partial<LedgerChoices>) => {
     setEdits({ key: addressKey, values: { ...changes, ...next } });
-    setMissing({});
+    setMissing({ key: addressKey, names: {} });
   };
 
   // What "عرض" found missing before asking, and what the server refused of the shown report.
-  const [missing, setMissing] = useState<Partial<Record<keyof LedgerChoices, string>>>({});
+  const [missing, setMissing] = useState<{ key: string; names: Partial<Record<keyof LedgerChoices, string>> }>({ key: addressKey, names: {} });
   const [refused, setRefused] = useState<Record<string, string[]> | null>(null);
-  const errors: Partial<Record<keyof LedgerChoices, string>> = { ...missing };
+  // Kept until the address changes, as the edits are.
+  const errors: Partial<Record<keyof LedgerChoices, string>> = missing.key === addressKey ? { ...missing.names } : {};
   for (const name of CHOICES) {
     const message = refused?.[`filter.${name}`]?.[0];
     if (message && !(name in changes)) errors[name] = message;
@@ -81,8 +82,11 @@ export function GeneralLedgerPage() {
   const apply = () => {
     if (!choices.account_id || !choices.date_from || !choices.date_to) {
       setMissing({
-        account_id: choices.account_id ? undefined : t('reports.ledger.accountRequired'),
-        date_to: choices.date_from && choices.date_to ? undefined : t('reports.ledger.rangeRequired'),
+        key: addressKey,
+        names: {
+          account_id: choices.account_id ? undefined : t('reports.ledger.accountRequired'),
+          date_to: choices.date_from && choices.date_to ? undefined : t('reports.ledger.rangeRequired'),
+        },
       });
       return;
     }
@@ -130,7 +134,7 @@ export function GeneralLedgerPage() {
   useEffect(() => {
     if (!printable) return;
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || (event.code !== 'KeyP' && event.key.toLowerCase() !== 'p')) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || (event.code !== 'KeyP' && event.key.toLowerCase() !== 'p')) return;
       event.preventDefault();
       void printKey.current();
     };
@@ -171,12 +175,12 @@ export function GeneralLedgerPage() {
               before: (meta, first) => {
                 const m = meta as ReportMeta & LedgerMeta;
                 return first
-                  ? { description: t('reports.ledger.opening'), balance: m.opening_balance, balance_side: m.opening_side }
-                  : { description: t('reports.ledger.pageOpening'), balance: m.page_opening_balance, balance_side: m.page_opening_side };
+                  ? { label: t('reports.ledger.opening'), values: { balance: m.opening_balance, balance_side: m.opening_side } }
+                  : { label: t('reports.ledger.pageOpening'), values: { balance: m.page_opening_balance, balance_side: m.page_opening_side } };
               },
               after: (meta) => {
                 const m = meta as ReportMeta & LedgerMeta;
-                return { description: t('reports.ledger.closing'), balance: m.closing_balance, balance_side: m.closing_side };
+                return { label: t('reports.ledger.closing'), values: { balance: m.closing_balance, balance_side: m.closing_side } };
               },
               onMeta: (meta, loading) => setAnswer({ meta: meta as (ReportMeta & LedgerMeta) | null, loading }),
             }}

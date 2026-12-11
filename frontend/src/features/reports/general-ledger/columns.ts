@@ -15,5 +15,5 @@ export const ledgerColumns = (openEntry: boolean): Column<LedgerLine>[] => [
   { key: 'base_debit', header: 'reports.ledger.col.debit', type: 'money', blankZero: true, card: 'labelled' },
   { key: 'base_credit', header: 'reports.ledger.col.credit', type: 'money', blankZero: true, card: 'labelled' },
   { key: 'balance', header: 'reports.ledger.col.balance', type: 'money', card: 'amount' },
-  { key: 'balance_side', header: 'reports.ledger.col.side', type: 'text', named: 'reports.sides', card: 'beside' },
+  { key: 'balance_side', header: 'reports.ledger.col.side', type: 'text', named: 'reports.sides', blankZero: true, card: 'beside' },
 ];

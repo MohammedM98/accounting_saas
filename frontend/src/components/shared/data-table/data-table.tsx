@@ -95,10 +95,11 @@ export type DataTableProps<Row extends { id: number | string }> = {
 export type ReportMeta = ListAnswer<unknown>['meta'] & Record<string, unknown>;
 
 /**
- * A row the server worked out, drawn around the lines and never opened: its values by column key, as
- * the API gives them in `meta` ("رصيد افتتاحي" in the description, the balance and its side).
+ * A row the server worked out, drawn around the lines and never opened: its label ("رصيد افتتاحي"), which
+ * spans the columns before its first value so no hidden column takes it, and its values by column key, as
+ * the API gives them in `meta` (the balance and its side).
  */
-export type EdgeRow = Record<string, unknown>;
+export type EdgeRow = { label: string; values: Record<string, unknown> };
 
 export type ReportSpec<Row> = {
   /** A report line has no id of its own: one from its fields (the entry and the line number). */
@@ -241,7 +242,11 @@ function Amount({ value, currency, withCode }: { value: Money; currency: Currenc
   );
 }
 
+/** A money string with no digit other than 0 ("0.0000", "-0.00"). */
+const isZero = (value: unknown) => !/[1-9]/.test(String(value ?? ''));
+
 /** `inLink`: the cell sits inside the row's own link (a phone card), so its link shows as text. */
+
 function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<Row>; row: Row; base: Currency; inLink?: boolean }) {
   const { t } = useTranslation();
   const value = valueAt(row, column.key);
@@ -250,9 +255,10 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   const states: readonly string[] | null = column.type === 'status' && column.status !== undefined ? STATUS_STATES[column.status] : null;
   const yesNo = states !== null && typeof value === 'boolean';
   if (yesNo && value === false && states.length === 1) return null;
+  if ((value === null || value === '') && column.blankZero) return null;
   if ((value === null || value === '') && column.fallback) return <bdi className='text-text-strong-950'>{t(column.fallback)}</bdi>;
   if (value === null || value === '') return <span className='text-text-soft-400'>—</span>;
-  if (column.type === 'money' && column.blankZero && !/[1-9]/.test(String(value))) return null;
+  if (column.type === 'money' && column.blankZero && isZero(value)) return null;
   if (column.type === 'money') {
     const perRow = typeof column.currency === 'function' ? column.currency(row) : null;
     return <Amount value={value as Money} currency={perRow ?? base} withCode={perRow !== null} />;
@@ -510,7 +516,11 @@ export function DataTable<Row extends { id: number | string }>({
     tellRefused.current?.(refused ? refused.errors : null);
   }, [refused]);
   // A report's meta goes to its page (the figure strip), and none while the report has no answer to show.
-  const reportMeta = report && !list.isError && list.data?.meta ? (list.data.meta as ReportMeta) : null;
+  // Another page keeps the strip; other filters clear it until their answer comes.
+  const [answeredFilters, setAnsweredFilters] = useState(filterKey);
+  if (list.data && !list.isPlaceholderData && answeredFilters !== filterKey) setAnsweredFilters(filterKey);
+  const reportMeta =
+    report && !list.isError && list.data?.meta && (!list.isPlaceholderData || answeredFilters === filterKey) ? (list.data.meta as ReportMeta) : null;
   const reportLoading = Boolean(report) && list.isFetching;
   const tellMeta = useRef(report?.onMeta);
   useEffect(() => {
@@ -598,11 +608,12 @@ export function DataTable<Row extends { id: number | string }>({
   if (meta!.total === 0) return <StateBlock state='empty' text={t(empty.text)} action={empty.action} />;
 
   const rows = table.getRowModel().rows;
-  // A report's rows around the lines: above every page's, and under the last page's.
+  // A report's rows around the lines: above every page's, and under the last page's, by the page of the
+  // answer shown (the one before while the next loads).
   const reportAnswer = report ? (meta as ReportMeta) : null;
   const edges = {
-    before: reportAnswer && report!.before?.(reportAnswer, page === 1),
-    after: reportAnswer && page >= last ? report!.after?.(reportAnswer) : undefined,
+    before: reportAnswer && report!.before?.(reportAnswer, reportAnswer.page === 1),
+    after: reportAnswer && reportAnswer.page >= last ? report!.after?.(reportAnswer) : undefined,
   };
   const header = (column: Column<Row>) => (
     <>
@@ -809,11 +820,16 @@ export function DataTable<Row extends { id: number | string }>({
   }
 
   /** A report's row of the server's figures: shaded, never opened, a cell only where it has a value. */
-  function edgeRow(values: EdgeRow, key: string): ReactNode {
+  function edgeRow({ label, values }: EdgeRow, key: string): ReactNode {
+    const first = visible.findIndex((column) => column.key in values);
+    const span = first < 1 ? (first === -1 ? visible.length : 1) : first;
     return (
       <Table.Row key={key} data-edge={key}>
         {selectable && <Table.Cell className={cn(cellClass, 'bg-bg-weak-50')} />}
-        {visible.map((column) => (
+        <Table.Cell colSpan={span} className={cn(cellClass, 'bg-bg-weak-50 text-label-sm')}>
+          {label}
+        </Table.Cell>
+        {visible.slice(span).map((column) => (
           <Table.Cell key={column.key} data-type={column.type} className={cn(cellClass, 'bg-bg-weak-50 text-label-sm')}>
             {column.key in values && <CellValue column={column} row={values as Row} base={base} />}
           </Table.Cell>
@@ -823,13 +839,12 @@ export function DataTable<Row extends { id: number | string }>({
   }
 
   /** The same row as a phone card: its text first, its figures after it. */
-  function edgeItem(values: EdgeRow, key: string): ReactNode {
-    const [lead, ...rest] = shown.filter((column) => column.key in values);
+  function edgeItem({ label, values }: EdgeRow, key: string): ReactNode {
     return (
       <li key={key} data-edge={key} className='flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-xl bg-bg-weak-50 p-3 text-label-sm ring-1 ring-stroke-soft-200 ring-inset'>
-        {lead && <CellValue column={lead} row={values as Row} base={base} />}
+        <span>{label}</span>
         <span className='flex items-baseline gap-1.5'>
-          {rest.map((column) => (
+          {shown.filter((column) => column.key in values).map((column) => (
             <CellValue key={column.key} column={column} row={values as Row} base={base} />
           ))}
         </span>
@@ -870,7 +885,7 @@ export function DataTable<Row extends { id: number | string }>({
               </span>
             ))}
             {labelled
-              .filter((column) => column.type !== 'money' || /[1-9]/.test(String(valueAt(original, column.key) ?? '')))
+              .filter((column) => !(column.type === 'money' && column.blankZero && isZero(valueAt(original, column.key))))
               .map((column) => (
                 <span key={column.key} className='flex items-baseline gap-1'>
                   {header(column)}

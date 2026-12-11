@@ -95,7 +95,7 @@ function api({ me = 'accountant', lines = MARCH.lines, figures = MARCH.figures }
     http.get('*/api/v1/cost-centers', () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 25, total: 0 } })),
     http.get('*/api/v1/reports/general-ledger/export', ({ request }) => {
       exports.push(new URL(request.url).searchParams);
-      return new HttpResponse(new Blob(['%PDF']), { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="ledger.pdf"' } });
+      return new HttpResponse('%PDF', { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="ledger.pdf"' } });
     }),
     http.get('*/api/v1/reports/general-ledger', ({ request }) => {
       const q = new URL(request.url).searchParams;
@@ -297,5 +297,21 @@ describe('S2-09 General ledger', () => {
       expect(q.get('filter[date_to]')).toBe('2026-03-31');
       expect(q.has('page')).toBe(false);
     }
+  });
+
+  it('Ctrl+P prints the shown report as the export PDF, and Ctrl+Shift+P is left to the browser', async () => {
+    URL.createObjectURL ??= () => 'blob:ledger';
+    URL.revokeObjectURL ??= () => {};
+    const { exports } = api();
+    open(MARCH_PATH);
+    await table();
+    // fireEvent answers false when the page called preventDefault.
+    expect(fireEvent.keyDown(document, { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(document, { key: 'p', code: 'KeyP', ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(document.querySelector('iframe[data-print-frame]')).not.toBeNull());
+    expect(exports).toHaveLength(1);
+    expect(exports[0]!.get('format')).toBe('pdf');
+    expect(exports[0]!.get('filter[account_id]')).toBe('1101');
+    expect(exports[0]!.has('page')).toBe(false);
   });
 });
