@@ -25,13 +25,14 @@ const PICKER = {
   'filter[exclude_cash]': '1',
 };
 
-export function AccountSection({ partner, currencies, base, busy }: { partner: PartnerRecord | undefined; currencies: Currency[]; base: Currency; busy: boolean }) {
+export function AccountSection({ partner, currencies, base, busy }: { partner: PartnerRecord | undefined; currencies: Currency[]; base: { code: string; decimal_places: number }; busy: boolean }) {
   const { t } = useTranslation();
   const form = useFormContext<PartnerForm>();
   const [customer, supplier] = useWatch({
     control: form.control,
     name: ['is_customer', 'is_supplier'],
   });
+  // A kind the saved party already has keeps its account once booked lines name the party (V-17); a kind turned on now picks freely.
   const locked = partner?.has_postings === true;
 
   // The active currencies, and the party's own one when it was switched off since (decision 103).
@@ -43,7 +44,7 @@ export function AccountSection({ partner, currencies, base, busy }: { partner: P
   ];
 
   return (
-    <FormSection title={t('partners.form.accountSection')} line={locked ? t('partners.form.postingsLocked') : undefined}>
+    <FormSection title={t('partners.form.accountSection')} line={locked && (partner.is_customer || partner.is_supplier) ? t('partners.form.postingsLocked') : undefined}>
       <FormField name='currency_id' label={t('partners.form.currency_id')} hint={t('partners.form.currencyHint')}>
         {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => (
           <Controller
@@ -66,8 +67,8 @@ export function AccountSection({ partner, currencies, base, busy }: { partner: P
           />
         )}
       </FormField>
-      {customer && <AccountPicker name='receivable_account_id' type='asset' own={partner?.receivable_account ?? null} disabled={locked || busy} />}
-      {supplier && <AccountPicker name='payable_account_id' type='liability' own={partner?.payable_account ?? null} disabled={locked || busy} />}
+      {customer && <AccountPicker name='receivable_account_id' type='asset' own={partner?.receivable_account ?? null} disabled={(locked && partner.is_customer) || busy} />}
+      {supplier && <AccountPicker name='payable_account_id' type='liability' own={partner?.payable_account ?? null} disabled={(locked && partner.is_supplier) || busy} />}
       {customer && (
         <FormField name='credit_limit' label={t('partners.form.credit_limit', { code: base.code })} hint={t('partners.form.creditHint')}>
           {(props) => (

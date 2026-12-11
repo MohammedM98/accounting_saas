@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { z } from 'zod';
+import { westernDigits } from '@/lib/digits';
 
 // The fields of S3-02 part 2, as `SavePartnerRequest` checks them: the code up to 20, the name up to
 // 150, the phone up to 30, the email up to 191, the address up to 500, the tax number up to 30, the
@@ -35,12 +36,14 @@ export function partnerSchema(t: TFunction) {
       receivable_account_id: z.string(),
       payable_account_id: z.string(),
       credit_limit: z.string(),
-      payment_terms_days: z
-        .string()
-        .trim()
-        .regex(/^\d{0,3}$/, m('termsRange'))
-        .refine((days) => days === '' || Number(days) <= 365, m('termsRange')),
+      // Arabic-Indic digits are read as 0–9, as every number field of the app.
+      payment_terms_days: z.string().trim().transform(westernDigits),
       notes: text(2000, m('tooLong')),
+    })
+    .superRefine((values, context) => {
+      // The terms are checked only while a kind is on: hidden, they are sent as null and never block the save.
+      const days = values.payment_terms_days;
+      if ((values.is_customer || values.is_supplier) && !(/^\d{0,3}$/.test(days) && (days === '' || Number(days) <= 365))) context.addIssue({ code: 'custom', path: ['payment_terms_days'], message: m('termsRange') });
     })
     .transform(({ currency_id, receivable_account_id, payable_account_id, credit_limit, payment_terms_days, ...values }) => ({
       ...values,

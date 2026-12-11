@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { Controller, FormProvider, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { FormField } from '@/components/shared/form-field';
 import { FormFacts, FormPage, FormSection, type FormFact } from '@/components/shared/layout/form-page';
 import { PageHeader } from '@/components/shared/page-header';
@@ -15,19 +15,19 @@ import * as Textarea from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api';
 import { formatMoney, type Money } from '@/lib/money';
 import { ErrorPage } from '@/app/errors/ErrorPage';
-import type { Currency } from '@/features/currencies/api';
+import { useActiveCurrencies, type Currency } from '@/features/currencies/api';
 import { FailureAlert } from '@/features/auth/failure';
 import type { Side } from '../list/api';
 import { AccountSection } from './AccountSection';
-import { usePartner, usePartnerCurrencies, useSavePartner, type PartnerRecord } from './api';
+import { usePartner, useSavePartner, type PartnerRecord } from './api';
 import { BASE_CURRENCY, partnerSchema, type PartnerForm, type PartnerValues } from './schema';
 
 // S3-02 Party form (docs/screens/S3.md) on FormPage, after S1-09's pattern: the four sections, the
 // message area (a 409 `partner_has_postings`, or the summary of a 422 that moves the focus to the first
 // field in error), "حفظ" in the bottom bar on a phone. The two kind switches show and hide the account
 // section's fields (AccountSection). On edit, the balances strip comes from the API as it is, and a party
-// with booked lines keeps its two accounts (V-17). A save goes back to S3-01 on the kind's list, or, when
-// the address carries a `returnTo` (a document form's "عميل جديد", PK-07 on), back there with the party in
+// with booked lines keeps the accounts of its kinds (V-17). An edit goes back to the page that opened it; a
+// new party to S3-01 on the kind's list, or, when the address carries a `returnTo` (a document form's "عميل جديد", PK-07 on), back there with the party in
 // the history state (`{ partner: { id, code, name } }`) for its picker; "حفظ وإضافة آخر" empties the
 // form and keeps the kinds. Ctrl+S saves, Enter in a text field saves, Escape is "إلغاء", which asks
 // first when a field changed. "كشف حساب" joins with S3-18 (decision 148).
@@ -58,7 +58,7 @@ export function PartnerFormPage() {
   const { t } = useTranslation();
   const { id } = useParams();
   const partner = usePartner(id);
-  const currencies = usePartnerCurrencies();
+  const currencies = useActiveCurrencies();
   const failed = partner.error ?? currencies.error;
   // An edit waits for a fresh read, so a cached copy is never saved back over another user's change.
   const ready = currencies.data && (id === undefined || (partner.data && partner.isFetchedAfterMount));
@@ -103,7 +103,8 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
       phone: partner?.phone ?? '',
       email: partner?.email ?? '',
       address: partner?.address ?? '',
-      currency_id: partner?.currency ? String(partner.currency.id) : BASE_CURRENCY,
+      // The base currency's own id reads as «عملة الأساس», the option that stands for it.
+      currency_id: partner?.currency && !currencies.some((c) => c.is_base && c.id === partner.currency?.id) ? String(partner.currency.id) : BASE_CURRENCY,
       receivable_account_id: partner?.receivable_account ? String(partner.receivable_account.id) : '',
       payable_account_id: partner?.payable_account ? String(partner.payable_account.id) : '',
       credit_limit: partner?.credit_limit ?? '',
@@ -113,10 +114,10 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
   });
   // A save stays busy until the form has left, so a second Ctrl+S sends nothing.
   // The move waits for the render that takes the leave guard away, so a saved form never asks.
-  const [leaving, setLeaving] = useState<{ to: string; state?: unknown } | null>(null);
+  const [leaving, setLeaving] = useState<{ to: string | -1; state?: unknown } | null>(null);
   const busy = save.isPending || leaving !== null;
   useEffect(() => {
-    if (leaving) void navigate(leaving.to, { state: leaving.state });
+    if (leaving) void (leaving.to === -1 ? navigate(-1) : navigate(leaving.to, { state: leaving.state }));
   }, [leaving, navigate]);
 
   // An empty form opens on the code (part 4); a refused field takes the focus once the fieldset is enabled again.
@@ -130,6 +131,11 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
     const back: Kind | null = kind ?? (saved && saved.is_customer !== saved.is_supplier ? (saved.is_customer ? 'customer' : 'supplier') : null);
     return back ? `/partners?kind=${back}` : '/partners';
   };
+
+  // An edit goes back to the page that opened it (S3-01 with its kind and filters, the audit log), or,
+  // opened by its address, to the list of its kind.
+  const opened = useLocation().key !== 'default';
+  const back: { to: string | -1 } = { to: opened ? -1 : listOf(partner) };
 
   // "حفظ" leaves; "حفظ وإضافة آخر" (`stay`) keeps the form for the next party.
   const submit = (stay: boolean) =>
@@ -150,7 +156,7 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
             setFocusNext('code');
             return;
           }
-          setLeaving(returnTo && !partner ? { to: returnTo, state: { partner: { id: saved.id, code: saved.code, name: saved.name } } } : { to: listOf(saved) });
+          setLeaving(partner ? back : returnTo ? { to: returnTo, state: { partner: { id: saved.id, code: saved.code, name: saved.name } } } : { to: listOf(saved) });
         },
         onError: (error) => {
           if (!(error instanceof ApiError && error.status === 422)) return;
@@ -166,7 +172,7 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
     });
 
   // A changed form asks first: FormPage's guard (decision 93).
-  const leave = () => void navigate(returnTo ?? listOf(partner));
+  const leave = () => void (partner ? (back.to === -1 ? navigate(-1) : navigate(back.to)) : navigate(returnTo ?? listOf(undefined)));
 
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     // An open select's list and the dialogs sit outside the form in the page, and a picker takes its
@@ -275,7 +281,7 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
             {area('address', t('partners.form.printedHint'))}
             {text('tax_number', { ltr: true })}
           </FormSection>
-          <AccountSection partner={partner} currencies={currencies} base={base as Currency} busy={busy} />
+          <AccountSection partner={partner} currencies={currencies} base={base} busy={busy} />
           <FormSection title={t('partners.form.notesSection')}>{area('notes')}</FormSection>
         </fieldset>
       </FormProvider>

@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { currenciesQueryKey, type Currency } from '@/features/currencies/api';
 import { partnersQueryKey, type PartnerRow } from '../list/api';
 import type { PartnerValues } from './schema';
 
@@ -23,15 +22,6 @@ export function usePartner(id: string | undefined) {
     queryFn: () => api.get<{ data: PartnerRecord }>(`/api/v1/partners/${id}`),
     select: (answer) => answer.data,
     enabled: id !== undefined,
-  });
-}
-
-/** The active currencies with their places: the select, and the base currency of the credit limit and the strip. */
-export function usePartnerCurrencies() {
-  return useQuery({
-    queryKey: [...currenciesQueryKey, 'active'],
-    queryFn: () => api.get<{ data: Currency[] }>('/api/v1/currencies?filter[is_active]=1&per_page=100'),
-    select: (answer) => answer.data,
   });
 }
 
