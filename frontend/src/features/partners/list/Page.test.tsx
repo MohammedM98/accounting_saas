@@ -301,6 +301,7 @@ describe('S3-01 Parties list', () => {
 
   it('a row opens S3-02 for partners.manage, and its menu edits it', async () => {
     api([customer(1)]);
+    server.use(http.get('*/api/v1/partners/1', () => HttpResponse.json({ data: { ...customer(1), address: null, notes: null, has_postings: false } })));
     const router = open();
     const menu = await openMenu(await rowOf('عميل رقم 1'));
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['تعديل', 'تعطيل', 'حذف']);

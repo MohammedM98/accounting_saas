@@ -27,7 +27,7 @@ use LogicException;
 /**
  * Invoices and returns (docs/packages/PK-07.md section 1). Each write runs in one transaction and takes
  * its locks in decision 94's order: a save the company's row FOR SHARE, the draft FOR UPDATE (V-24), the
- * year and the period of the date; a delete the draft alone, as PostingService::deleteDraft (decision 151 (6)).
+ * year and the period of the date; a delete the draft alone, as PostingService::deleteDraft (decision 152 (6)).
  * A draft writes nothing to the books; only PostingService does, at approval.
  * Built so far: drafts of sales and purchase invoices (PK-07-P3-02); returns come with PK-07-P3-06.
  */

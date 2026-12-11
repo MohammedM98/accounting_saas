@@ -31,7 +31,7 @@ final class ItemRules
 {
     /**
      * The items of one invoice: its entry has a line per item, at most one per tax account, the control line and
-     * a rounding line, so 249 items always fit the 500 lines LineRules lets an entry have (decision 151 (2)).
+     * a rounding line, so 249 items always fit the 500 lines LineRules lets an entry have (decision 152 (2)).
      */
     public const MAX_LINES = (LineRules::MAX_LINES - 2) / 2;
 
