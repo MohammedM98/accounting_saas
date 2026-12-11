@@ -422,6 +422,40 @@ describe('S3-01 Parties list', () => {
     await waitFor(() => expect(bodyRows(screen.getByRole('table', { name: 'العملاء' }))).toHaveLength(1));
   });
 
+  it('the credit-limit filter does not follow to the suppliers, where it has no field', async () => {
+    const { calls, sent } = api([customer(1, { over_limit: true, is_supplier: true, payable_account: PAYABLES, payable_balance: '0.0000' }), supplier(2)]);
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = () => {};
+    URL.createObjectURL ??= () => 'blob:partners';
+    URL.revokeObjectURL ??= () => {};
+    try {
+      const router = open('/partners?kind=customer&filter[is_active]=1&filter[over_limit]=1');
+      await table();
+      fireEvent.click(screen.getAllByRole('combobox', { name: 'النوع' })[0]!);
+      fireEvent.click(await screen.findByRole('option', { name: 'الموردون' }));
+      await waitFor(() => expect(bodyRows(screen.getByRole('table', { name: 'الموردون' }))).toHaveLength(2));
+      expect(decodeURIComponent(router.state.location.search)).toBe('?kind=supplier&filter[is_active]=1');
+      expect(calls.at(-1)).not.toContain('over_limit');
+      fireEvent.click(screen.getByRole('button', { name: 'تصدير' }));
+      await waitFor(() => expect(sent).toEqual(['export ?format=xlsx&filter[is_active]=1&filter[kind]=supplier']));
+    } finally {
+      HTMLAnchorElement.prototype.click = click;
+    }
+  });
+
+  it('the kind names the page: "مسح التصفية" keeps it, and it is not counted as a filter', async () => {
+    api([customer(1)]);
+    const router = open('/partners?kind=customer&filter[is_active]=1');
+    await table();
+    // The phone's filter button counts the status only, never the kind.
+    expect(screen.getByRole('button', { name: 'تصفية (1)' })).toBeInTheDocument();
+    await router.navigate('/partners?kind=customer&filter[is_active]=1&filter[over_limit]=1');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'مسح التصفية' }))[0]!);
+    await waitFor(() => expect(router.state.location.search).toContain('kind=customer'));
+    expect(router.state.location.search).not.toContain('over_limit');
+    expect(await table()).toBeInTheDocument();
+  });
+
   it('an empty list offers the first customer for partners.manage', async () => {
     api([], { stats: { ...STATS, active_count: figure(0), receivables_total: figure('0.0000') } });
     open();

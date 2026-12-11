@@ -27,6 +27,7 @@ export type FilterField =
    * `filter[name]`; "الكل" leaves it out. An option's `label` is a translation key; `text` is shown as it is (a user's name).
    * `keepAll`: "الكل" writes the parameter empty instead, for a screen whose own default is not "الكل" (S2-01's "نشط").
    * `param`: the address parameter in place of `filter[name]`, one the screen reads itself (S3-01's `kind`, which the sidebar's links set).
+   * It names the page rather than narrowing it: not counted as a filter set, and kept by "مسح التصفية".
    */
   | { kind: 'select'; name: string; label: string; options: ({ value: string; label: string } | { value: string; text: string })[]; keepAll?: boolean; param?: string }
   /**
@@ -79,9 +80,11 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
 
   const search = fields.find((field) => field.kind === 'search');
   const others = fields.filter((field) => field.kind !== 'search');
-  const isSet = (field: FilterField) => paramsOf(field).some((name) => address.get(name));
+  // A select on its own address parameter names the page (S3-01's kind): it is neither counted nor cleared.
+  const narrows = (field: FilterField) => !(field.kind === 'select' && field.param);
+  const isSet = (field: FilterField) => narrows(field) && paramsOf(field).some((name) => address.get(name));
   const setCount = others.filter(isSet).length;
-  const clear = () => write(Object.fromEntries(fields.flatMap(paramsOf).map((name) => [name, ''])));
+  const clear = () => write(Object.fromEntries(fields.filter(narrows).flatMap(paramsOf).map((name) => [name, ''])));
   const clearButton = fields.some(isSet) && (
     <Button.Root variant='neutral' mode='ghost' size='xsmall' onClick={clear}>
       {t('filters.clear')}

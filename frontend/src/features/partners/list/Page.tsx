@@ -59,26 +59,30 @@ export function PartnersListPage() {
 
   // The status opens on "نشط" (part 6) when the address names none; the table waits for it, so its first
   // call carries it. "الكل" stays in the address as an empty value, so a return keeps it.
+  // The suppliers' page has no credit-limit filter (decision 146): one left from another kind goes, or it
+  // would narrow the list and its file unseen.
   const hasStatus = address.has(STATUS);
+  const staleLimit = kind === 'supplier' && address.has(OVER_LIMIT);
   useEffect(() => {
-    if (hasStatus) return;
+    if (hasStatus && !staleLimit) return;
     setAddress(
       (current) => {
         const next = new URLSearchParams(current);
-        next.set(STATUS, '1');
+        if (!next.has(STATUS)) next.set(STATUS, '1');
+        if (next.get('kind') === 'supplier') next.delete(OVER_LIMIT);
         return next;
       },
       { replace: true },
     );
-  }, [hasStatus, setAddress]);
+  }, [hasStatus, staleLimit, setAddress]);
 
   // `n` opens the kind's "جديد" when the focus is not in a field, a dialog or a menu (part 7).
   useEffect(() => {
     if (!manage) return;
     const onKey = (event: KeyboardEvent) => {
       // The key itself, so the Arabic layout (ى) and Caps Lock open it too.
-      if ((event.code !== 'KeyN' && event.key.toLowerCase() !== 'n') || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
+      if ((event.code !== 'KeyN' && event.key.toLowerCase() !== 'n') || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]')) return;
       event.preventDefault();
       void navigate(newHref);
     };
@@ -215,7 +219,7 @@ export function PartnersListPage() {
       }
       strip={strip}
       table={
-        hasStatus && (
+        hasStatus && !staleLimit && (
           <>
             <DataTable<PartnerRow>
               // Keyed by kind: its columns and figures differ, and the hidden-columns choice is per list.

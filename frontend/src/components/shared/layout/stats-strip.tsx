@@ -137,7 +137,8 @@ export function useStatsSwitch(list: string): [boolean, ReactNode] {
   const [changed, setChanged] = useState<{ key: string; on: boolean } | null>(null);
   let on = true;
   if (changed?.key === key) on = changed.on;
-  else {
+  // Until /me answers there is no user to read the choice for: on, and a change is kept for this visit only.
+  else if (user !== undefined) {
     try {
       on = localStorage.getItem(key) !== 'off';
     } catch {
@@ -146,6 +147,7 @@ export function useStatsSwitch(list: string): [boolean, ReactNode] {
   }
   const toggle = (next: boolean) => {
     setChanged({ key, on: next });
+    if (user === undefined) return;
     try {
       if (next) localStorage.removeItem(key);
       else localStorage.setItem(key, 'off');
