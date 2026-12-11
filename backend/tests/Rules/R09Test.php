@@ -6,6 +6,7 @@ use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Support\PublicRoutes;
 use App\Support\Rules\Amount;
@@ -57,7 +58,7 @@ afterEach(function () {
 });
 
 /** A money field: a decimal(18,4) amount, by its name in any answer (database section 1, rules R-09). */
-const MONEY_KEY = '/^(debit|credit|base_debit|base_credit|total_debit|total_credit|difference|balance|opening_balance|closing_balance|page_opening_balance|period_debit|period_credit|trial_balance_difference|net_result|price_monthly|price_yearly|amount|receivable_balance|payable_balance|credit_limit|receivables_total|payables_total)$/';
+const MONEY_KEY = '/^(debit|credit|base_debit|base_credit|total_debit|total_credit|difference|balance|opening_balance|closing_balance|page_opening_balance|period_debit|period_credit|trial_balance_difference|net_result|price_monthly|price_yearly|amount|receivable_balance|payable_balance|credit_limit|receivables_total|payables_total|cash_total|bank_total|cheques_in_hand_total)$/';
 
 /** The fields that are no amount but hold a decimal string: the rates (decimal(18,8)) and a percentage of the platform's dashboard. */
 const DECIMAL_NOT_MONEY = ['exchange_rate', 'latest_rate', 'rate', 'change'];
@@ -196,6 +197,8 @@ it('R-09 every money field of every resource is a four-decimal string', function
         $booked = Books::posting()->post(Books::draft([Books::line($code, $debit, $credit), Books::line('3101', $credit, $debit)]));
         DB::table('journal_lines')->where('journal_entry_id', $booked->id)->where('line_no', 1)->update(['partner_id' => $partner->id]);
     }
+    // A bank on 1111, so the cash accounts list gives a balance and its strip.
+    CashAccount::factory()->bank()->create(['account_id' => Books::acc('1111')->id]);
     [$usd, $bank] = [Books::cur('USD')->id, Books::acc('1111')->id];
     // Three credits at 3.7055 against one debit give a rounding line of 0.01.
     $previewForm = ['entry_date' => '2026-03-10', 'branch_id' => null, 'description' => null, 'reference' => null, 'lines' => [
@@ -219,6 +222,7 @@ it('R-09 every money field of every resource is a four-decimal string', function
         'api/v1/exchange-rates/latest' => ['currency_id' => $usd, 'date' => '2026-03-10'],
         'api/v1/periods' => ['filter' => ['fiscal_year_id' => $year]],
         'api/v1/partners' => ['include' => 'balance'],
+        'api/v1/cash-accounts' => ['include' => 'balance'],
         'api/v1/reports/general-ledger' => ['filter' => ['account_id' => $bank] + $march],
     ];
     $files = '#^api/v1/(.+/export|settings/logo)$#';
@@ -251,7 +255,7 @@ it('R-09 every money field of every resource is a four-decimal string', function
         ->and(array_values(array_diff(['debit', 'credit', 'base_debit', 'base_credit', 'total_debit', 'total_credit', 'difference', 'balance',
             'opening_balance', 'closing_balance', 'page_opening_balance', 'period_debit', 'period_credit', 'trial_balance_difference',
             'net_result', 'price_monthly', 'price_yearly', 'amount', 'receivable_balance', 'payable_balance', 'credit_limit',
-            'receivables_total', 'payables_total'], $seen)))->toBe([])
+            'receivables_total', 'payables_total', 'cash_total', 'bank_total', 'cheques_in_hand_total'], $seen)))->toBe([])
         ->and($preview->json('data.rounding_line.base_credit'))->toBe('0.0100');
 });
 

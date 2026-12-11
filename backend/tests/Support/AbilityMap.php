@@ -20,6 +20,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\SessionTerminator;
 use App\Modules\Core\Services\TwoFactorService;
 use App\Modules\Platform\Models\Plan;
+use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Closure;
@@ -50,6 +51,9 @@ final class AbilityMap
 
     /** The abilities, besides taxes.manage, of the screens whose pickers and filters read taxes (screens S3, point 1). */
     private const TAX_PICKERS = ['invoices.create', 'settings.manage', 'reports.view'];
+
+    /** The abilities, besides cash-accounts.manage, of the voucher and cheque pickers and filters that list cash accounts (screens S3-04 part 5). */
+    private const CASH_PICKERS = ['vouchers.create', 'cheques.manage', 'vouchers.view', 'cheques.view'];
 
     /** The abilities of a route that needs only a session. */
     public const SIGNED_IN = [];
@@ -257,6 +261,22 @@ final class AbilityMap
             'GET /api/v1/partners/{partner}' => fn (User $caller) => self::needs(['partners.view'], ['partner' => self::partnerOf($caller, true)],
                 sees: fn (TestResponse $r) => $r->json('data.receivable_balance') === '0.0000'),
             'GET /api/v1/partners/export' => fn () => self::needs(['partners.view'], body: ['format' => 'xlsx']),
+            // PK-06-P3-05: the cash boxes and banks of S3-04, listed by cash-accounts.manage and the voucher and cheque pickers and
+            // filters (screens S3-04 part 5), the balance and strip for cash-accounts.manage only; written on cash-accounts.manage,
+            // each write on a new cash account of the caller's on a new ledger that nothing points at.
+            'GET /api/v1/cash-accounts' => function (User $caller) {
+                self::cashAccountOf($caller, true);
+                $manages = $caller->hasAbility('cash-accounts.manage');
+
+                return self::needs(['cash-accounts.manage', ...self::CASH_PICKERS], body: ['include' => 'balance'],
+                    sees: fn (TestResponse $r) => is_array($r->json('meta.stats.cash_total')) === $manages && is_string($r->json('data.0.balance')) === $manages);
+            },
+            'POST /api/v1/cash-accounts' => fn (User $caller) => self::needs(['cash-accounts.manage'], body: self::cashAccountForm($caller)),
+            'PUT /api/v1/cash-accounts/{cashAccount}' => fn (User $caller) => self::needs(['cash-accounts.manage'], ['cashAccount' => self::cashAccountOf($caller, true)],
+                ['name' => 'صندوق معدَّل']),
+            'POST /api/v1/cash-accounts/{cashAccount}/deactivate' => fn (User $caller) => self::needs(['cash-accounts.manage'], ['cashAccount' => self::cashAccountOf($caller, true)]),
+            'POST /api/v1/cash-accounts/{cashAccount}/activate' => fn (User $caller) => self::needs(['cash-accounts.manage'], ['cashAccount' => self::cashAccountOf($caller, false)]),
+            'DELETE /api/v1/cash-accounts/{cashAccount}' => fn (User $caller) => self::needs(['cash-accounts.manage'], ['cashAccount' => self::cashAccountOf($caller, true)]),
             // PK-10: the company's subscription page and its renewal request (S5-01) are the owner's.
             'GET /api/v1/subscription' => fn () => self::needs(['subscription.manage']),
             'POST /api/v1/subscription/renewal-request' => fn () => self::needs(['subscription.manage'],
@@ -400,6 +420,32 @@ final class AbilityMap
     public static function partnerForm(string $code, array $with = []): array
     {
         return $with + ['code' => $code, 'name' => 'طرف '.$code, 'is_customer' => true, 'is_supplier' => false];
+    }
+
+    /** A new cash box of $user's company on a new ledger in its base currency, named by nothing, switched on or off; its id. */
+    private static function cashAccountOf(User $user, bool $active): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, function () use ($active): int {
+            $box = CashAccount::factory()->create();
+            $box->forceFill(['is_active' => $active])->save();
+
+            return $box->id;
+        });
+    }
+
+    /**
+     * The body of the dialog of S3-04 in $user's company: a cash box on a new final asset account in its base currency.
+     *
+     * @return array<string, mixed>
+     */
+    public static function cashAccountForm(User $user): array
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, function (): array {
+            $currency = (int) Currency::query()->where('is_base', true)->value('id');
+
+            return ['type' => 'cash', 'name' => 'صندوق جديد', 'currency_id' => $currency,
+                'account_id' => Account::factory()->create(['currency_id' => $currency])->id];
+        });
     }
 
     /** A new foreign currency of $user's company, switched on or off; its id. */
