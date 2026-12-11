@@ -325,8 +325,10 @@ it('deleting a draft deletes its lines', function () {
             ['tenant_id,cost_center_id', 'cost_centers', 'tenant_id,id', 'restrict'],
             ['tenant_id,currency_id', 'currencies', 'tenant_id,id', 'restrict'],
             ['tenant_id,journal_entry_id', 'journal_entries', 'tenant_id,id', 'cascade'],
+            // PK-06-P2-02 adds the line's partner.
+            ['tenant_id,partner_id', 'partners', 'tenant_id,id', 'restrict'],
         ])
-        ->and(Schema::hasColumn('journal_lines', 'partner_id'))->toBeFalse();
+        ->and(Schema::hasColumn('journal_lines', 'partner_id'))->toBeTrue();
 });
 
 it('R-08 lines are scoped to the company', function () {
