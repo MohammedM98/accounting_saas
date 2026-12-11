@@ -19,13 +19,16 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
- * Test-only (registered in the testing environment, as sequence:probe): runs an accounting write in
- * its own PHP process and MySQL connection, so FiscalYearsTest and PeriodsTest can race real parallel transactions.
+ * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
+ * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test and
+ * JournalEntriesTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
  * takes it), lock {year name} {period number} ("locked <number>", by the company's first user), post {entry id}
- * ("posted <number>", PostingService::post as the company's first user), close {year name} ("closed <name>", YearCloseService::close as
+ * ("posted <number>", PostingService::post as the company's first user), post-each {entry id …} (post for each
+ * entry, one transaction each, one line each), reverse {entry id} {date} ("reversed <number>", PostingService::reverse
+ * as the company's first user), close {year name} ("closed <name>", YearCloseService::close as
  * the company's first user); a refusal prints "refused <code>".
  */
 final class AccountingProbe extends Command
@@ -45,32 +48,55 @@ final class AccountingProbe extends Command
         /** @var list<string> $args */
         $args = (array) $this->argument('args');
 
-        $context->run((int) $this->argument('tenant'), function () use ($years, $sequence, $locks, $posting, $args) {
-            $asked = hrtime(true);
-            [$first, $second, $third] = $args + ['', '', ''];
-            try {
-                $line = DB::transaction(function () use ($years, $sequence, $locks, $posting, $first, $second, $third) {
-                    $line = match ($this->argument('action')) {
-                        'create-year' => 'created '.$years->create(['name' => $first, 'start_date' => $second, 'end_date' => $third])->id,
-                        'delete-year' => $this->deleted($years, $first),
-                        'next-number' => 'numbered '.$sequence->next($first, $second),
-                        'lock' => 'locked '.$locks->lock(Period::query()->where('number', (int) $second)
-                            ->whereHas('fiscalYear', fn ($y) => $y->where('name', $first))->firstOrFail(), User::query()->orderBy('id')->firstOrFail())->number,
-                        'post' => 'posted '.$this->post($posting, (int) $first),
-                        'close' => 'closed '.$this->close($first),
-                        default => throw new InvalidArgumentException('Unknown action.'),
-                    };
-                    usleep((int) $this->option('hold') * 1000);
+        // post-each {entry id …} posts each entry in its own transaction, one after the other; any other action runs once.
+        $action = $this->argument('action');
+        $action = is_string($action) ? $action : throw new InvalidArgumentException('Unknown action.');
+        $jobs = $action === 'post-each' ? array_map(fn (string $id) => ['post', $id], $args) : [[$action, ...$args]];
 
-                    return $line;
-                });
-            } catch (ApiException $e) {
-                $line = "refused {$e->errorCode}";
+        $context->run((int) $this->argument('tenant'), function () use ($years, $sequence, $locks, $posting, $jobs) {
+            foreach ($jobs as $job) {
+                [$action, $first, $second, $third] = $job + ['', '', '', ''];
+                $this->line($this->once($years, $sequence, $locks, $posting, $action, $first, $second, $third));
             }
-            $this->line($line.' '.intdiv(hrtime(true) - $asked, 1_000_000));
         });
 
         return self::SUCCESS;
+    }
+
+    /** One action in one transaction: its outcome and the milliseconds the call took. */
+    private function once(FiscalYearService $years, Sequence $sequence, PeriodLockService $locks, PostingService $posting,
+        string $action, string $first, string $second, string $third): string
+    {
+        $asked = hrtime(true);
+        try {
+            $line = DB::transaction(function () use ($years, $sequence, $locks, $posting, $action, $first, $second, $third) {
+                $line = match ($action) {
+                    'create-year' => 'created '.$years->create(['name' => $first, 'start_date' => $second, 'end_date' => $third])->id,
+                    'delete-year' => $this->deleted($years, $first),
+                    'next-number' => 'numbered '.$sequence->next($first, $second),
+                    'lock' => 'locked '.$locks->lock(Period::query()->where('number', (int) $second)
+                        ->whereHas('fiscalYear', fn ($y) => $y->where('name', $first))->firstOrFail(), User::query()->orderBy('id')->firstOrFail())->number,
+                    'post' => 'posted '.$this->post($posting, (int) $first),
+                    'reverse' => 'reversed '.$this->reverse($posting, (int) $first, $second),
+                    'close' => 'closed '.$this->close($first),
+                    default => throw new InvalidArgumentException('Unknown action.'),
+                };
+                usleep((int) $this->option('hold') * 1000);
+
+                return $line;
+            });
+        } catch (ApiException $e) {
+            $line = "refused {$e->errorCode}";
+        }
+
+        return $line.' '.intdiv(hrtime(true) - $asked, 1_000_000);
+    }
+
+    private function reverse(PostingService $posting, int $entry, string $date): ?string
+    {
+        Auth::setUser(User::query()->orderBy('id')->firstOrFail());
+
+        return $posting->reverse(JournalEntry::query()->findOrFail($entry), $date, 'عكس القيد')->number;
     }
 
     private function post(PostingService $posting, int $entry): ?string
