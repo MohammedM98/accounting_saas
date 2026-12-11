@@ -23,7 +23,7 @@ import { partnerColumns, type Kind } from './columns';
 // address), the switch "عرض الإحصاءات", the statistics strip from `meta.stats`, and DataTable (name
 // first, server sort and pages, the row menu, the bulk bar with "تصدير" only). The kind comes from the
 // address's `kind`, which the sidebar's "العملاء" and "الموردون" set: it names the page, its main
-// button and the columns and figures it hides (decision 146). A row opens S3-02 for partners.manage,
+// button and the columns and figures it hides (decision 147). A row opens S3-02 for partners.manage,
 // and nothing for anyone else until S3-18 exists (PK-08). The screen calculates nothing: every
 // balance, side, count and total is the API's.
 
@@ -59,7 +59,7 @@ export function PartnersListPage() {
 
   // The status opens on "نشط" (part 6) when the address names none; the table waits for it, so its first
   // call carries it. "الكل" stays in the address as an empty value, so a return keeps it.
-  // The suppliers' page has no credit-limit filter (decision 146): one left from another kind goes, or it
+  // The suppliers' page has no credit-limit filter (decision 147): one left from another kind goes, or it
   // would narrow the list and its file unseen.
   const hasStatus = address.has(STATUS);
   const staleLimit = kind === 'supplier' && address.has(OVER_LIMIT);
@@ -125,7 +125,7 @@ export function PartnersListPage() {
       ],
     },
     { kind: 'select', name: 'currency_id', label: 'partners.list.currency', options: (currencies.data ?? []).map((currency) => ({ value: String(currency.id), text: currency.code })) },
-    // The credit limit is a customer's (decision 146).
+    // The credit limit is a customer's (decision 147).
     ...(kind === 'supplier' ? [] : [{ kind: 'toggle', name: 'over_limit', label: 'partners.list.overLimitFilter' } as FilterField]),
   ];
 

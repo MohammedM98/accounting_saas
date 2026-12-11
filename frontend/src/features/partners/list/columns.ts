@@ -3,7 +3,7 @@ import type { Column, RowAction } from '@/components/shared/data-table/data-tabl
 import type { PartnerRow } from './api';
 
 // The columns of S3-01 part 2, in its order. With `kind=customer` the supplier's balance and side are
-// left out, with `kind=supplier` the customer's balance, side, credit limit and its badge (decision 146).
+// left out, with `kind=supplier` the customer's balance, side, credit limit and its badge (decision 147).
 // The phone's card: the code, the name and the kinds, the phone with its label, and the kind's balance
 // with its side; on the list of both kinds the supplier's balance and side follow with their labels.
 // `menu`: the row menu for partners.manage, none otherwise or in a read-only company. "كشف حساب" and the
