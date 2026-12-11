@@ -176,6 +176,14 @@ function open(path: string, { from = '/partners?kind=customer' } = {}) {
   return router;
 }
 
+// Every address the router goes to from now on. S3-01 adds its own status filter once it opens, so the
+// address the form itself went to is the first list address after the save.
+function track(router: ReturnType<typeof open>) {
+  const visited: string[] = [];
+  router.subscribe((state) => visited.push(state.location.pathname + state.location.search));
+  return visited;
+}
+const firstList = (visited: string[]) => visited.find((to) => to === '/partners' || to.startsWith('/partners?'));
 const label = (name: string) => new RegExp(`^${name.replace(/[()]/g, '\\$&')}`);
 const input = (name: string) => screen.findByLabelText(label(name), { selector: 'input' });
 const toggle = (name: string) => screen.findByRole('switch', { name: label(name) });
@@ -263,12 +271,13 @@ describe('S3-02 Party form', () => {
     expect(await input(RECEIVABLE)).toHaveAttribute('placeholder', 'حساب الذمم الافتراضي');
     await type('الرمز', 'C-002');
     await type('الاسم', 'شركة الشروق');
+    const visited = track(router);
     save();
     expect(await screen.findByText('أُضيف «شركة الشروق»')).toBeInTheDocument();
     expect(sent[0]!.body).toMatchObject({ receivable_account_id: null });
     // Back to the list of customers.
     await waitFor(() => expect(router.state.location.pathname).toBe('/partners'));
-    expect(router.state.location.search).toBe('?kind=customer');
+    expect(firstList(visited)).toBe('/partners?kind=customer');
 
     const saved = state.partners.find((p) => p.code === 'C-002')!;
     await router.navigate(`/partners/${saved.id}/edit`);
@@ -402,11 +411,12 @@ describe('S3-02 Party form', () => {
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'إلغاء' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    const visited = track(router);
     fireEvent.keyDown(await input('الاسم'), { key: 's', ctrlKey: true });
     expect(await screen.findByText('حُفظ «شركة الأمل الجديدة»')).toBeInTheDocument();
     expect(sent[0]).toMatchObject({ method: 'PUT', body: { name: 'شركة الأمل الجديدة', is_customer: true, receivable_account_id: 11 } });
     await waitFor(() => expect(router.state.location.pathname).toBe('/partners'));
-    expect(router.state.location.search).toBe('?kind=customer');
+    expect(firstList(visited)).toBe('/partners?kind=customer');
   });
 
   it('another company\'s party answers 404: the error page in place of the form', async () => {
@@ -446,9 +456,10 @@ describe('S3-02 Party form', () => {
     const router = open('/partners/2/edit', { from: '/partners?kind=supplier' });
     await heading('C-002 شركة الأمل');
     await type('الاسم', 'شركة الأمل للتجارة');
+    const visited = track(router);
     save();
     await waitFor(() => expect(router.state.location.pathname).toBe('/partners'));
-    expect(router.state.location.search).toBe('?kind=supplier');
+    expect(firstList(visited)).toBe('/partners?kind=supplier');
   });
 
   it('a party whose proposed currency is the base currency shows "عملة الأساس"', async () => {
