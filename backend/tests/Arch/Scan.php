@@ -376,6 +376,67 @@ final class Scan
     }
 
     /**
+     * Every use of PostingService's $method under $root (R-10, section 5): a call by any route
+     * ($posting->m(, PostingService::m(, a first-class callable m(...)) and the name as a whole string
+     * (call_user_func, [$posting, 'm']). Its own declaration does not count.
+     *
+     * @return list<string>
+     */
+    public static function callers(string $root, string $method): array
+    {
+        return self::scan($root, function (array $t, int $i) use ($method): ?string {
+            $token = $t[$i];
+            $before = ($t[$i - 1] ?? null)?->text === '&' ? ($t[$i - 2] ?? null) : ($t[$i - 1] ?? null);
+            if ($token->is(T_STRING) && $token->text === $method && ! $before?->is(T_FUNCTION)) {
+                return $method;
+            }
+            if ($token->is(T_CONSTANT_ENCAPSED_STRING) && preg_match('/^[\'"](.*@)?'.$method.'[\'"]$/', $token->text) === 1) {
+                return "'{$method}'";
+            }
+
+            return null;
+        });
+    }
+
+    /**
+     * R-10: JournalWriteGuard opened anywhere under $root but PostingService. Any use of the class
+     * but its isOpen() counts (::run(, ::class in a callable); the factories, under database/, are not scanned.
+     *
+     * @return list<string>
+     */
+    public static function guardOpeners(string $root): array
+    {
+        return self::scan($root, function (array $t, int $i, string $path): ?string {
+            if ($path === 'Modules/Accounting/Services/PostingService.php' || ! self::isName($t[$i], ['JournalWriteGuard'])
+                || ! ($t[$i + 1] ?? null)?->is(T_DOUBLE_COLON) || self::isName($t[$i + 2] ?? null, ['isOpen'])) {
+                return null;
+            }
+
+            return 'JournalWriteGuard::'.($t[$i + 2] ?? null)?->text;
+        });
+    }
+
+    /**
+     * Every concrete model under $root whose table is journal_entries or journal_lines (R-10): the
+     * scans above find a journal write by the names JournalEntry and JournalLine only.
+     *
+     * @return array<class-string<Eloquent\Model>, string> class => table
+     */
+    public static function journalModels(string $root): array
+    {
+        $found = [];
+        foreach (self::classesIn($root) as $class) {
+            if (is_subclass_of($class, Eloquent\Model::class) && ! (new ReflectionClass($class))->isAbstract()
+                && preg_match('/^journal_(entries|lines)$/', $table = (new ReflectionClass($class))->newInstanceWithoutConstructor()->getTable()) === 1) {
+                $found[$class] = $table;
+            }
+        }
+        ksort($found);
+
+        return $found;
+    }
+
+    /**
      * Conventions C3: a controller does not query and does not calculate.
      *
      * @return list<string>
