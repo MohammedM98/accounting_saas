@@ -299,6 +299,10 @@ it('the preview proposes the due date from the payment terms', function () {
     expect(preview(buying())->assertOk()->json('data'))->toMatchArray(['proposed_due_date' => null])
         ->and(preview(body(['invoice_date' => '2030-01-01']))->json('data'))->toMatchArray(['proposed_due_date' => '2030-01-31', 'period' => null])
         ->and(preview(body(['invoice_date' => 'غداً']))->assertOk()->json('data'))->toMatchArray(['proposed_due_date' => null, 'period' => null]);
+
+    // A supplier with terms proposes one too (S3-08 fills the purchase form's due date from it).
+    party('S-001')->update(['payment_terms_days' => 15]);
+    expect(preview(buying())->json('data'))->toMatchArray(['proposed_due_date' => '2026-03-25']);
 });
 
 it('the preview warns over the credit limit and blocks nothing', function () {

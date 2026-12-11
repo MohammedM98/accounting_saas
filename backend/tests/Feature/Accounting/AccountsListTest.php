@@ -273,9 +273,13 @@ it('usable_currency_id keeps the accounts of no currency and of that currency', 
     $inUsd = codes(call($owner, "/api/v1/accounts?filter[type]=asset&filter[postable]=1&filter[usable_currency_id]={$usd}&per_page=100"));
     $inJod = codes(call($owner, "/api/v1/accounts?filter[type]=asset&filter[postable]=1&filter[usable_currency_id]={$jod}&per_page=100"));
 
-    expect($inIls)->toContain('1201', '1205')->not->toContain('1204')
-        ->and($inUsd)->toContain('1201', '1204')->not->toContain('1205')
-        ->and($inJod)->toContain('1201')->not->toContain('1204')->not->toContain('1205');
+    expect($inIls)->toContain('1201', '1205')
+        ->and($inIls)->not->toContain('1204')
+        ->and($inUsd)->toContain('1201', '1204')
+        ->and($inUsd)->not->toContain('1205')
+        ->and($inJod)->toContain('1201')
+        ->and($inJod)->not->toContain('1204')
+        ->and($inJod)->not->toContain('1205');
     call($owner, '/api/v1/accounts?filter[usable_currency_id]=x')->assertStatus(422)->assertJsonPath('code', 'validation_failed');
 });
 
