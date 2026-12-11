@@ -251,6 +251,12 @@ final class AbilityMap
             'POST /api/v1/partners/{partner}/deactivate' => fn (User $caller) => self::needs(['partners.manage'], ['partner' => self::partnerOf($caller, true)]),
             'POST /api/v1/partners/{partner}/activate' => fn (User $caller) => self::needs(['partners.manage'], ['partner' => self::partnerOf($caller, false)]),
             'DELETE /api/v1/partners/{partner}' => fn (User $caller) => self::needs(['partners.manage'], ['partner' => self::partnerOf($caller, true)]),
+            // PK-06-P3-04: the list with its balances, one party and the list's file on partners.view (the pickers of every role, screens S3, point 1).
+            'GET /api/v1/partners' => fn () => self::needs(['partners.view'], body: ['include' => 'balance'],
+                sees: fn (TestResponse $r) => is_array($r->json('meta.stats.receivables_total'))),
+            'GET /api/v1/partners/{partner}' => fn (User $caller) => self::needs(['partners.view'], ['partner' => self::partnerOf($caller, true)],
+                sees: fn (TestResponse $r) => $r->json('data.receivable_balance') === '0.0000'),
+            'GET /api/v1/partners/export' => fn () => self::needs(['partners.view'], body: ['format' => 'xlsx']),
             // PK-10: the company's subscription page and its renewal request (S5-01) are the owner's.
             'GET /api/v1/subscription' => fn () => self::needs(['subscription.manage']),
             'POST /api/v1/subscription/renewal-request' => fn () => self::needs(['subscription.manage'],

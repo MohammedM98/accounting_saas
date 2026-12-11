@@ -6,6 +6,7 @@ use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\Partner;
 use App\Support\PublicRoutes;
 use App\Support\Rules\Amount;
 use App\Support\TenantContext;
@@ -56,7 +57,7 @@ afterEach(function () {
 });
 
 /** A money field: a decimal(18,4) amount, by its name in any answer (database section 1, rules R-09). */
-const MONEY_KEY = '/^(debit|credit|base_debit|base_credit|total_debit|total_credit|difference|balance|opening_balance|closing_balance|page_opening_balance|period_debit|period_credit|trial_balance_difference|net_result|price_monthly|price_yearly|amount)$/';
+const MONEY_KEY = '/^(debit|credit|base_debit|base_credit|total_debit|total_credit|difference|balance|opening_balance|closing_balance|page_opening_balance|period_debit|period_credit|trial_balance_difference|net_result|price_monthly|price_yearly|amount|receivable_balance|payable_balance|credit_limit|receivables_total|payables_total)$/';
 
 /** The fields that are no amount but hold a decimal string: the rates (decimal(18,8)) and a percentage of the platform's dashboard. */
 const DECIMAL_NOT_MONEY = ['exchange_rate', 'latest_rate', 'rate', 'change'];
@@ -74,6 +75,20 @@ function moneyProblems(mixed $json, string $path, array &$seen): array
     if (is_array($json)) {
         $problems = [];
         foreach ($json as $key => $value) {
+            // A figure of a statistics strip (screens S3 1.1) named like money: its value and previous are amounts, its change a percentage.
+            if (is_array($value) && preg_match(MONEY_KEY, (string) $key) === 1) {
+                if (array_keys($value) !== ['value', 'previous', 'change']) {
+                    $problems[] = "{$path}.{$key} is an array that is no figure {value, previous, change}";
+
+                    continue;
+                }
+                // Each part checked as a field of its own: value and previous under the money name, change as a decimal.
+                array_push($problems, ...moneyProblems([$key => $value['value']], "{$path}.value", $seen),
+                    ...moneyProblems([$key => $value['previous']], "{$path}.previous", $seen),
+                    ...moneyProblems(['change' => $value['change']], "{$path}.{$key}", $seen));
+
+                continue;
+            }
             if (! is_array($value) && preg_match(MONEY_KEY, (string) $key) === 1) {
                 if ($value !== null) {
                     $seen[] = (string) $key;
@@ -175,6 +190,12 @@ it('R-09 every money field of every resource is a four-decimal string', function
     Books::draft([Books::line('1101', '12.5')]);
     ExchangeRate::factory()->create(['currency_id' => Books::cur('USD')->id, 'rate_date' => '2026-03-01', 'created_by' => $owner->id]);
     $year = (int) FiscalYear::query()->value('id');
+    // A customer and supplier with a credit limit, named by a booked line on each of its accounts (raw until PK-06-P3-06 posts partner_id).
+    $partner = Partner::factory()->both()->create(['code' => 'B-001', 'credit_limit' => '800']);
+    foreach ([['1102', '1000.5', '0'], ['2101', '0', '250.25']] as [$code, $debit, $credit]) {
+        $booked = Books::posting()->post(Books::draft([Books::line($code, $debit, $credit), Books::line('3101', $credit, $debit)]));
+        DB::table('journal_lines')->where('journal_entry_id', $booked->id)->where('line_no', 1)->update(['partner_id' => $partner->id]);
+    }
     [$usd, $bank] = [Books::cur('USD')->id, Books::acc('1111')->id];
     // Three credits at 3.7055 against one debit give a rounding line of 0.01.
     $previewForm = ['entry_date' => '2026-03-10', 'branch_id' => null, 'description' => null, 'reference' => null, 'lines' => [
@@ -188,7 +209,7 @@ it('R-09 every money field of every resource is a four-decimal string', function
     // How each GET route of the API is called: its path ids and its query. The exports and the logo answer files, no JSON;
     // the e-mail link is public. A new GET route fails here until it has its line.
     $ids = ['account' => $bank, 'costCenter' => $center, 'journalEntry' => $entry->id, 'fiscalYear' => $year,
-        'user' => $owner->id, 'id' => $owner->tenant_id];
+        'user' => $owner->id, 'id' => $owner->tenant_id, 'partner' => $partner->id];
     $march = ['date_from' => '2026-03-01', 'date_to' => '2026-03-31'];
     $queries = [
         'api/v1/accounts' => ['include' => 'balance', 'balance_date' => '2026-12-31'],
@@ -197,6 +218,7 @@ it('R-09 every money field of every resource is a four-decimal string', function
         'api/v1/exchange-rates' => ['filter' => ['currency_id' => $usd]],
         'api/v1/exchange-rates/latest' => ['currency_id' => $usd, 'date' => '2026-03-10'],
         'api/v1/periods' => ['filter' => ['fiscal_year_id' => $year]],
+        'api/v1/partners' => ['include' => 'balance'],
         'api/v1/reports/general-ledger' => ['filter' => ['account_id' => $bank] + $march],
     ];
     $files = '#^api/v1/(.+/export|settings/logo)$#';
@@ -228,7 +250,8 @@ it('R-09 every money field of every resource is a four-decimal string', function
         ->and($called)->toBeGreaterThanOrEqual(27)
         ->and(array_values(array_diff(['debit', 'credit', 'base_debit', 'base_credit', 'total_debit', 'total_credit', 'difference', 'balance',
             'opening_balance', 'closing_balance', 'page_opening_balance', 'period_debit', 'period_credit', 'trial_balance_difference',
-            'net_result', 'price_monthly', 'price_yearly', 'amount'], $seen)))->toBe([])
+            'net_result', 'price_monthly', 'price_yearly', 'amount', 'receivable_balance', 'payable_balance', 'credit_limit',
+            'receivables_total', 'payables_total'], $seen)))->toBe([])
         ->and($preview->json('data.rounding_line.base_credit'))->toBe('0.0100');
 });
 
