@@ -93,7 +93,10 @@ it('Chromium runs no script while it prints a page (decision 80)', function () {
     }
 });
 
-/** @return TestResponse<Response> */
+/**
+ * @param  array<string, mixed>  $query
+ * @return TestResponse<Response>
+ */
 function getFile(User $user, string $path, array $query): TestResponse
 {
     Auth::forgetGuards();

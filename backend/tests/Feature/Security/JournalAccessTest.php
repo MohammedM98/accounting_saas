@@ -30,7 +30,11 @@ uses(RefreshDatabase::class);
 beforeEach(fn () => Notification::fake());
 afterEach(fn () => app(TenantContext::class)->clear());
 
-/** A user of the company in context whose own role holds only $abilities. */
+/**
+ * A user of the company in context whose own role holds only $abilities.
+ *
+ * @param  list<string>  $abilities
+ */
 function holding(string $key, array $abilities): User
 {
     $role = Role::factory()->create(['key' => $key]);
