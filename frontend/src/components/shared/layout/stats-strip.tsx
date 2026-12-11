@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Badge from '@/components/ui/badge';
 import { cn } from '@/utils/cn';
@@ -30,12 +31,24 @@ const BADGE_COLOR = { good: 'green', bad: 'red', neutral: 'gray' } as const;
 const tray = 'grid grid-cols-2 gap-1.5 lg:grid-cols-4 rounded-2xl bg-bg-weak-50 p-1.5 ring-1 ring-stroke-soft-200 ring-inset';
 const tile = 'flex min-w-0 flex-col gap-1 rounded-xl bg-bg-white-0 px-4 py-3.5 shadow-regular-xs ring-1 ring-stroke-soft-200 ring-inset';
 
-export function StatsStrip({ label, figures, className }: { label: string; figures: StatFigure[]; className?: string }) {
+/** What the figures are of, above the tray (a report's account: its code and name, and its type softer). */
+export type StripTitle = { main: ReactNode; note?: string };
+
+function Title({ title }: { title: StripTitle }) {
+  return (
+    <p className='flex flex-wrap items-baseline gap-x-2 text-label-md text-text-strong-950'>
+      {title.main}
+      {title.note && <span className='text-paragraph-sm text-text-sub-600'>{title.note}</span>}
+    </p>
+  );
+}
+
+export function StatsStrip({ label, figures, title, className }: { label: string; figures: StatFigure[]; title?: StripTitle; className?: string }) {
   const { t } = useTranslation();
   // A fifth figure is a mistake of the screen: loud in development, the first four in production.
   if (figures.length > 4 && import.meta.env.DEV) throw new Error('StatsStrip shows at most four figures');
   if (figures.length === 0) return null;
-  return (
+  const strip = (
     <dl role='group' aria-label={label} className={cn(tray, className)}>
       {figures.slice(0, 4).map((figure) => (
         <div key={figure.key} className={tile}>
@@ -66,12 +79,19 @@ export function StatsStrip({ label, figures, className }: { label: string; figur
       ))}
     </dl>
   );
+  if (!title) return strip;
+  return (
+    <div className='flex flex-col gap-2'>
+      <Title title={title} />
+      {strip}
+    </div>
+  );
 }
 
 /** The strip's shape while its figures load: the same tray and tiles, empty. */
-export function StatsStripSkeleton({ count = 4, className }: { count?: 1 | 2 | 3 | 4; className?: string }) {
+export function StatsStripSkeleton({ count = 4, title = false, className }: { count?: 1 | 2 | 3 | 4; title?: boolean; className?: string }) {
   const { t } = useTranslation();
-  return (
+  const strip = (
     <div data-testid='stats-strip-skeleton' aria-busy='true' className={cn(tray, className)}>
       <span className='sr-only'>{t('state.loading')}</span>
       {Array.from({ length: count }, (_, index) => (
@@ -81,6 +101,13 @@ export function StatsStripSkeleton({ count = 4, className }: { count?: 1 | 2 | 3
           <div className='h-3 w-24 rounded-md bg-bg-soft-200' />
         </div>
       ))}
+    </div>
+  );
+  if (!title) return strip;
+  return (
+    <div className='flex flex-col gap-2'>
+      <div aria-hidden className='h-5 w-56 rounded-md bg-bg-soft-200' />
+      {strip}
     </div>
   );
 }
