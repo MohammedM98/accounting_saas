@@ -299,6 +299,12 @@ final class IsolationMap
             'POST /api/v1/partners/{partner}/deactivate' => fn (TwoCompanies $c) => self::notFound(['partner' => self::partnerOfA($c)]),
             'POST /api/v1/partners/{partner}/activate' => fn (TwoCompanies $c) => self::notFound(['partner' => self::partnerOfA($c)]),
             'DELETE /api/v1/partners/{partner}' => fn (TwoCompanies $c) => self::notFound(['partner' => self::partnerOfA($c)]),
+            // PK-06-P3-04: A's account is no control account filter of B, on the screen and in the file; A's party is not found.
+            'GET /api/v1/partners' => fn (TwoCompanies $c) => self::refused('filter.control_account_id', [],
+                ['include' => 'balance', 'filter' => ['control_account_id' => self::accountOfA($c, '1102')]]),
+            'GET /api/v1/partners/{partner}' => fn (TwoCompanies $c) => self::notFound(['partner' => self::partnerOfA($c)]),
+            'GET /api/v1/partners/export' => fn (TwoCompanies $c) => self::refused('filter.control_account_id', [],
+                ['format' => 'xlsx', 'filter' => ['control_account_id' => self::accountOfA($c, '1102')]]),
             // PK-10: the subscription page takes no id. A pays, so A has an earlier row and an active one; B sees its own trial and no history.
             'GET /api/v1/subscription' => function (TwoCompanies $c) {
                 Subscriptions::onPlan($c->a, Plan::factory()->create(['max_users' => null, 'max_branches' => null]));
