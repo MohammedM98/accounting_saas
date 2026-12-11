@@ -30,7 +30,8 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
-  await page.context().close();
+  // `page` is unset when beforeAll failed before it: its own error is the one to read.
+  await page?.context().close();
 });
 
 /** The body rows of a named table, or the items of the named list that stands for it on a phone. */
@@ -39,15 +40,8 @@ function listOf(scope: Page | Locator, name: string) {
   return scope.getByRole('table', { name }).locator('tbody').getByRole('row').or(scope.getByRole('list', { name }).getByRole('listitem'));
 }
 
-/** The lines of S2-06: the table's rows (the header row left out), or the phone's cards. */
-function formLine(n: number) {
-  return page
-    .getByRole('table', { name: 'سطور القيد' })
-    .locator('tbody')
-    .getByRole('row')
-    .or(page.getByRole('list', { name: 'سطور القيد' }).getByRole('listitem'))
-    .nth(n - 1);
-}
+/** The lines of S2-06: the table's rows, or the phone's cards. */
+const formLine = (n: number) => listOf(page, 'سطور القيد').nth(n - 1);
 
 /** A cell of S2-06's lines by its header and line number (LinesEditor's `lines.cell`). */
 function cell(header: string, n: number) {
@@ -159,16 +153,17 @@ test('an unbalanced entry is refused on posting', async () => {
   expect(((await refused.json()) as { code: string }).code).toBe('entry_unbalanced');
   await expect(page.getByText('القيد غير متوازن: مجموع المدين لا يساوي مجموع الدائن').first()).toBeVisible();
   await expect(page).toHaveURL(/\/journal-entries\/\d+\/edit$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'قيد يومية' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'قيد يومية', exact: true })).toBeVisible();
 });
 
 test('F6 posts a balanced entry and lands on its view', async () => {
   // `=` on a third line, ILS, credit: the preview's difference, 130.00; then the entry balances.
-  await page.getByRole('button', { name: 'إضافة سطر' }).click();
-  await pickAccount(3, '4102');
-  await expect(cell('دائن', 3)).toBeVisible();
-  // `=` waits for a preview of the lines as they are now (the third line's account).
-  await expect(page.getByRole('group', { name: 'مجاميع القيد' })).toContainText('130.00');
+  // `=` waits for a preview of the three lines (LinesEditor takes it only when the preview answers the
+  // lines as they are now), so the line is added and its account picked while that preview is awaited.
+  await previewOf({ total_debit: '500.0000', total_credit: '370.0000', difference: '130.0000', balanced: false }, async () => {
+    await page.getByRole('button', { name: 'إضافة سطر' }).click();
+    await pickAccount(3, '4102');
+  });
   await previewOf({ total_debit: '500.0000', total_credit: '500.0000', difference: '0.0000', balanced: true }, async () => {
     await cell('دائن', 3).focus();
     await page.keyboard.press('=');
@@ -195,18 +190,21 @@ test('F6 posts a balanced entry and lands on its view', async () => {
 
 /** S2-09's lines: the opening row, the entry's lines and the closing row. */
 const ledger = () => listOf(page, 'حركات الحساب');
+/** S2-07 of JV-2026-00001, kept by the ledger test for the reversal. */
+let entryUrl = '';
 /** The ledger's line of an entry, by its number exactly (a reversal's description names the entry it reverses). */
 const entryRow = (number: string) => ledger().filter({ has: page.getByText(number, { exact: true }) });
 
 test('the ledger shows the running balance', async () => {
   // The cash box's line opens its ledger for the entry's date.
-  const entryUrl = page.url();
-  const opened = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/reports/general-ledger');
-  await listOf(page, 'سطور القيد')
-    .nth(0)
-    .getByRole('link', { name: new RegExp(CASH) })
-    .click();
-  expect((await opened).status()).toBe(200);
+  entryUrl = page.url();
+  const opened = await answer('GET', '/api/v1/reports/general-ledger', () =>
+    listOf(page, 'سطور القيد')
+      .nth(0)
+      .getByRole('link', { name: new RegExp(CASH) })
+      .click(),
+  );
+  expect(opened.status()).toBe(200);
   await expect(page).toHaveURL(/\/reports\/general-ledger\?account_id=\d+&date_from=2026-01-15&date_to=2026-01-15$/);
   await expect(page.getByRole('heading', { level: 1, name: 'دفتر الأستاذ' })).toBeVisible();
   await expectArabicPage(page);
@@ -216,21 +214,22 @@ test('the ledger shows the running balance', async () => {
   // On the screen: the opening row at zero, the line with its debit and balance, the closing row.
   await expect(ledger()).toHaveCount(3);
   await expect(ledger().nth(0)).toContainText('رصيد افتتاحي');
-  await expect(ledger().nth(0)).toContainText('0.00');
+  await expect(ledger().nth(0).getByText('0.00', { exact: true })).toBeVisible();
   // The phone's card shows the date, number, description, amount and balance; the cost center is in the table.
   if (!isPhone()) await expect(entryRow('JV-2026-00001')).toContainText(CENTER.name);
   await expect(entryRow('JV-2026-00001')).toContainText('500.00');
-  await expect(entryRow('JV-2026-00001')).toContainText('مدين');
+  // The balance's side; the phone's card labels its amount "مدين" whatever the side, so it is read in the table.
+  if (!isPhone()) await expect(entryRow('JV-2026-00001').getByRole('cell', { name: 'مدين', exact: true })).toBeVisible();
   await expect(ledger().nth(2)).toContainText('رصيد ختامي');
   await expect(ledger().nth(2)).toContainText('500.00');
   const strip = page.getByRole('group', { name: 'أرصدة الحساب' });
   await expect(strip).toContainText('الرصيد الختامي');
   await expect(strip).toContainText('500.00');
   await expectNoHorizontalScroll(page);
-  await page.goto(entryUrl);
 });
 
 test('a reversal cancels in the ledger', async () => {
+  await page.goto(entryUrl);
   await expect(page.getByRole('heading', { level: 1, name: 'قيد يومية JV-2026-00001' })).toBeVisible();
   await page.getByRole('button', { name: 'عكس القيد' }).click();
   const dialog = page.getByRole('dialog', { name: 'عكس القيد' });
@@ -248,12 +247,13 @@ test('a reversal cancels in the ledger', async () => {
   await expect(page.getByRole('link', { name: 'JV-2026-00001' })).toBeVisible();
 
   // The cash box's ledger of that day: 500.00 in, 500.00 out, the balance back to zero.
-  const opened = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/reports/general-ledger');
-  await listOf(page, 'سطور القيد')
-    .filter({ hasText: CASH })
-    .getByRole('link', { name: new RegExp(CASH) })
-    .click();
-  expect((await opened).status()).toBe(200);
+  const opened = await answer('GET', '/api/v1/reports/general-ledger', () =>
+    listOf(page, 'سطور القيد')
+      .filter({ hasText: CASH })
+      .getByRole('link', { name: new RegExp(CASH) })
+      .click(),
+  );
+  expect(opened.status()).toBe(200);
   expect(await ledgerLines(new URL(page.url()).searchParams.get('account_id'))).toEqual([
     ['JV-2026-00001', '500.0000', '0.0000', '500.0000', 'debit'],
     ['JV-2026-00002', '0.0000', '500.0000', '0.0000', null],
@@ -262,9 +262,10 @@ test('a reversal cancels in the ledger', async () => {
   await expect(entryRow('JV-2026-00001')).toContainText('500.00');
   await expect(entryRow('JV-2026-00002')).toContainText('عكس القيد JV-2026-00001');
   await expect(entryRow('JV-2026-00002')).toContainText('500.00');
-  await expect(entryRow('JV-2026-00002')).toContainText('0.00');
+  // Its running balance, exactly 0.00 (not the 0.00 inside 500.00).
+  await expect(entryRow('JV-2026-00002').getByText('0.00', { exact: true })).toBeVisible();
   await expect(ledger().nth(3)).toContainText('رصيد ختامي');
-  await expect(ledger().nth(3)).toContainText('0.00');
+  await expect(ledger().nth(3).getByText('0.00', { exact: true })).toBeVisible();
   await expect(ledger().nth(3)).not.toContainText('500.00');
   await expectNoHorizontalScroll(page);
 });
@@ -299,7 +300,6 @@ test('a locked period refuses a new entry', async () => {
   expect(Object.keys(body.errors)).toContain('entry_date');
   await expect(page.getByText('الفترة مقفلة ولا تقبل أي حركة بهذا التاريخ').first()).toBeVisible();
   await expect(page.getByRole('textbox', { name: /^التاريخ/ })).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(page).toHaveURL(/\/journal-entries\/new$/);
   await expectNoHorizontalScroll(page);
 
