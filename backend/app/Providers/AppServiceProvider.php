@@ -23,12 +23,14 @@ use App\Modules\Platform\Models\Plan;
 use App\Modules\Platform\Services\CurrentSubscription;
 use App\Modules\Trade\Console\PartnerlessLines;
 use App\Modules\Trade\Models\CashAccount;
+use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\Partner;
 use App\Support\Console\SequenceProbe;
 use App\Support\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +81,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('platform', fn (User $user): bool => $user->is_platform_owner);
         // The reports under /api/v1/reports/ have no model to guess a policy from: 'reports' asks ReportPolicy (PK-05-P3-10).
         Gate::define('reports', [ReportPolicy::class, 'view']);
+
+        // The morph map names a polymorphic source by its table, as source_type and auditable_type have always been written
+        // (getTable()), so no stored value changes; not enforced, so an unmapped model keeps its class name (decision 146 (1)).
+        Relation::morphMap(['invoices' => Invoice::class, 'journal_entries' => JournalEntry::class]);
 
         // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear}, {period}, {journalEntry}, {costCenter}, {tax}, {partner} or {cashAccount} of a path is read inside the company. The platform owner has
         // none and holds no company ability: 403, before the read would run without a company

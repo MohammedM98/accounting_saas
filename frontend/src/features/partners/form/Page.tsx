@@ -30,7 +30,7 @@ import { BASE_CURRENCY, partnerSchema, type PartnerForm, type PartnerValues } fr
 // new party to S3-01 on the kind's list, or, when the address carries a `returnTo` (a document form's "عميل جديد", PK-07 on), back there with the party in
 // the history state (`{ partner: { id, code, name } }`) for its picker; "حفظ وإضافة آخر" empties the
 // form and keeps the kinds. Ctrl+S saves, Enter in a text field saves, Escape is "إلغاء", which asks
-// first when a field changed. "كشف حساب" joins with S3-18 (decision 148).
+// first when a field changed. "كشف حساب" joins with S3-18 (decision 149).
 
 const FIELDS = [
   'code',
