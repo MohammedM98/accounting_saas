@@ -18,6 +18,7 @@ use App\Modules\Trade\Invoices\ItemRules;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
 use App\Support\Exceptions\ApiException;
+use App\Support\InvalidAmount;
 use App\Support\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
@@ -29,7 +30,7 @@ use LogicException;
  * its locks in decision 94's order: a save the company's row FOR SHARE, the draft FOR UPDATE (V-24), the
  * year and the period of the date; a delete the draft alone, as PostingService::deleteDraft (decision 152 (6)).
  * A draft writes nothing to the books; only PostingService does, at approval.
- * Built so far: drafts of sales and purchase invoices (PK-07-P3-02); returns come with PK-07-P3-06.
+ * Built so far: drafts of sales and purchase invoices (PK-07-P3-02) and the preview (PK-07-P3-03); returns come with PK-07-P3-06.
  */
 final class InvoiceService
 {
@@ -92,6 +93,24 @@ final class InvoiceService
 
             return $invoice;
         }, PostingService::ATTEMPTS);
+    }
+
+    /**
+     * The totals of the lines a preview can read (POST /api/v1/invoices/preview): InvoiceCalculator on them,
+     * in the base currency when none was readable. Writes nothing and takes no lock.
+     *
+     * @param  array{currency: ?Currency, exchange_rate: string, prices_include_tax: bool, items: list<array<string, mixed>>}  $input  each item with its tax_rate
+     */
+    public function preview(array $input): InvoiceTotals
+    {
+        $base = Currency::query()->where('is_base', true)->firstOrFail();
+        $currency = $input['currency'] ?? $base;
+        try {
+            return $this->calculator->calculate($input['currency'] === null ? [] : $input['items'], $input['prices_include_tax'], $currency,
+                $input['exchange_rate'], $base);
+        } catch (InvalidAmount) { // totals past decimal(18,4): no line is read, as the preview never refuses while the user types
+            return $this->calculator->calculate([], $input['prices_include_tax'], $currency, $input['exchange_rate'], $base);
+        }
     }
 
     /** Deletes a draft, its items first through their models (decision 148 (7)), then its head; attachments come with PK-07-P3-07. */

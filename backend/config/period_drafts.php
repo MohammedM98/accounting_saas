@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Trade\Models\Invoice;
 
 /*
 | The draft sources PeriodDrafts counts for a period's drafts_count (S2-04): each a model of a document
@@ -10,4 +11,5 @@ use App\Modules\Accounting\Models\JournalEntry;
 
 return [
     [JournalEntry::class, 'entry_date'],
+    [Invoice::class, 'invoice_date'],
 ];
