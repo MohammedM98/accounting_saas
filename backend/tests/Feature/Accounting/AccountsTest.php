@@ -213,9 +213,17 @@ it('refuses the currency change of a cash ledger and the type change of a contro
     }
     refusedWith(send($owner, 'PUT', "/api/v1/accounts/{$advances->id}", $body($advances, ['type' => 'liability', 'normal_balance' => 'credit',
         'parent_id' => Books::acc('21')->id])), 'validation_failed', ['type']);
+    // Nor does either become a liability ledger or a group: V-19 and V-17 want a final account of its type.
+    refusedWith(send($owner, 'PUT', "/api/v1/accounts/{$shop->id}", $body($shop, ['type' => 'liability', 'normal_balance' => 'credit',
+        'parent_id' => Books::acc('21')->id])), 'validation_failed', ['type']);
+    foreach ([$shop, $advances] as $account) {
+        refusedWith(send($owner, 'PUT', "/api/v1/accounts/{$account->id}", $body($account, ['is_group' => true])), 'validation_failed', ['is_group']);
+    }
     expect(auditRows($owner))->toBe($audit)
         ->and(Books::acc('1108')->currency_id)->toBe(Books::cur('ILS')->id)
-        ->and(Books::acc('1106')->type->value)->toBe('asset');
+        ->and(Books::acc('1106')->type->value)->toBe('asset')
+        ->and(Books::acc('1108')->type->value)->toBe('asset')
+        ->and([Books::acc('1106')->is_group, Books::acc('1108')->is_group])->toBe([false, false]);
 
     // Their names still change; a ledger of a cash account is no control account.
     send($owner, 'PUT', "/api/v1/accounts/{$shop->id}", $body($shop, ['name_ar' => 'صندوق المحل الجديد']))->assertOk()

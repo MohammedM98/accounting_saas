@@ -136,6 +136,6 @@ return [
     'plan_used' => 'لا يتغيّر بعد أن اشتركت شركة في الباقة',
 
     // Not codes: the field messages of validation_failed on the ledger of a cash account and on a partner's control account (V-19, V-17, PK-06-P3-01).
-    'cash_ledger_currency' => 'الحساب مربوط بصندوق أو بنك، فلا تتغير عملته',
-    'control_account_type' => 'الحساب حساب ذمم لعميل أو مورد، فلا يتغير نوعه',
+    'cash_ledger_kept' => 'الحساب مربوط بصندوق أو بنك، فلا تتغير عملته ولا نوعه ولا يصير رئيسياً',
+    'control_account_kept' => 'الحساب حساب ذمم لعميل أو مورد، فلا يتغير نوعه ولا يصير رئيسياً',
 ];

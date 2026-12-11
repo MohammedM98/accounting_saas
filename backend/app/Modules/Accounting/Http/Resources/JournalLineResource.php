@@ -27,6 +27,7 @@ final class JournalLineResource extends JsonResource
         return [
             'line_no' => $this->line_no,
             'account' => ['id' => $this->account->id, 'code' => $this->account->code, 'name_ar' => $this->account->name_ar,
+                // The system keys only until PK-06-P3-06 reads ControlAccounts here, with the line's partner.
                 'is_control' => in_array($this->account->system_key, ControlAccounts::SYSTEM_KEYS, true)],
             'cost_center' => $this->costCenter ? ['id' => $this->costCenter->id, 'code' => $this->costCenter->code, 'name' => $this->costCenter->name] : null,
             'description' => $this->description,

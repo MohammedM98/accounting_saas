@@ -26,8 +26,8 @@ use Illuminate\Support\Facades\DB;
  * currency kept by a new type other than asset or liability is refused (V-03).
  * An account with a booked line keeps its type, normal balance, group flag and currency (V-03, 409
  * account_has_postings); a post holds the same company row, so no line is booked between the check and the save.
- * Then a cash account's ledger keeps its currency (V-19) and an account a partner names keeps its type
- * (V-17), each validation_failed on its field (PK-06-P3-01).
+ * Then a cash account's ledger keeps its currency, type and final flag (V-19) and an account a partner
+ * names keeps its type and final flag (V-17), validation_failed on each changed field (PK-06-P3-01).
  */
 final class AccountService
 {
@@ -53,6 +53,7 @@ final class AccountService
     public function update(Account $account, array $data): Account
     {
         return $this->write(function () use ($account, $data): Account {
+            Account::query()->whereKey($account->id)->lockForUpdate()->firstOrFail(['id']); // V-17, V-19: see assertLedgerKept
             $account->refresh()->fill($data);
             $this->assertNatureKept($account);
             if ($account->isDirty(['type', 'normal_balance', 'is_group', 'currency_id']) && $this->postings->has($account)) {
@@ -193,17 +194,25 @@ final class AccountService
     }
 
     /**
-     * V-19 and V-17 stay true after the choice: a cash account's ledger keeps its currency, and an
-     * account a partner names keeps its type. Read under the company lock this write holds.
+     * V-19 and V-17 stay true after the choice: a cash account's ledger keeps its currency, type and
+     * final flag, and an account a partner names keeps its type and final flag. update holds the
+     * account row FOR UPDATE, which a cash account or partner insert naming it waits on (its foreign
+     * key takes a shared lock on the row), and these reads lock too, so they see such a row committed
+     * before the lock.
      */
     private function assertLedgerKept(Account $account): void
     {
-        if ($account->isDirty('currency_id') && CashAccount::query()->where('account_id', $account->id)->exists()) {
-            throw new ApiException('validation_failed', 422, ['currency_id' => [__('errors.cash_ledger_currency', [], 'ar')]]);
+        $fields = fn (array $kept) => array_values(array_filter($kept, fn (string $field) => $account->isDirty($field)));
+        $refuse = fn (array $changed, string $message) => throw new ApiException('validation_failed', 422,
+            array_fill_keys($changed, [__($message, [], 'ar')]));
+
+        if (($changed = $fields(['currency_id', 'type', 'is_group'])) !== []
+            && CashAccount::query()->where('account_id', $account->id)->sharedLock()->exists()) {
+            $refuse($changed, 'errors.cash_ledger_kept');
         }
-        if ($account->isDirty('type') && Partner::query()->where(fn ($named) => $named->where('receivable_account_id', $account->id)
-            ->orWhere('payable_account_id', $account->id))->exists()) {
-            throw new ApiException('validation_failed', 422, ['type' => [__('errors.control_account_type', [], 'ar')]]);
+        if (($changed = $fields(['type', 'is_group'])) !== [] && Partner::query()->sharedLock()
+            ->where(fn ($named) => $named->where('receivable_account_id', $account->id)->orWhere('payable_account_id', $account->id))->exists()) {
+            $refuse($changed, 'errors.control_account_kept');
         }
     }
 
