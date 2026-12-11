@@ -47,7 +47,7 @@ class InvoiceFactory extends Factory
         return $this->returnOf('purchase_return', $original ?? fn () => Invoice::factory()->purchase()->approved()->create());
     }
 
-    /** Approved with a number, as InvoiceService::approve leaves it (no entry). */
+    /** Approved with a number but no entry and zero totals: an original for return tests only, never for a books:check test (invariant 3 would miss its entry). */
     public function approved(): static
     {
         return $this->state(fn (array $attributes) => ['status' => 'approved',

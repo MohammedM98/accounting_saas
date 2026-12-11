@@ -20,9 +20,10 @@ use Illuminate\Support\Carbon;
 
 /**
  * One sales or purchase invoice, or a return of one (database section 5). InvoiceService writes it
- * (PK-07-P3): the totals are the server's, the number, status and entry are set at approval, and a
- * draft's items go with it (cascade). After approval only the voucher, return and cheque services
- * change its status.
+ * (PK-07-P3): the totals are the server's (set with forceFill from InvoiceCalculator, never filled),
+ * the number, status and entry are set at approval. The database cascade removes a deleted draft's
+ * items with no audit row each, so InvoiceService::deleteDraft deletes them through their models first (R-11), as
+ * PostingService::deleteDraft does a draft's lines. After approval only the voucher, return and cheque services change its status.
  *
  * @property int $id
  * @property int $tenant_id
@@ -65,9 +66,9 @@ class Invoice extends Model
     /** @use HasFactory<InvoiceFactory> */
     use HasFactory;
 
-    /** What a draft's save fills; the number, status, paid, returned, base total and approval are set by the services. */
+    /** What a draft's input fills; every total, the number, status, entry and approval are set by the services (V-23). */
     protected $fillable = ['branch_id', 'type', 'partner_id', 'invoice_date', 'due_date', 'currency_id', 'exchange_rate', 'prices_include_tax',
-        'original_invoice_id', 'reference', 'notes', 'subtotal', 'discount_total', 'tax_total', 'total'];
+        'original_invoice_id', 'reference', 'notes'];
 
     /** The database's defaults, so a new model reads the same before and after it is saved. */
     protected $attributes = ['status' => 'draft', 'exchange_rate' => '1.00000000', 'prices_include_tax' => false, 'subtotal' => '0.0000',
