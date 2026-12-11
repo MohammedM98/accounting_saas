@@ -1,4 +1,4 @@
-import { RiDeleteBinLine, RiLockLine, RiLockUnlockLine } from '@remixicon/react';
+import { RiDeleteBinLine, RiLock2Line, RiLockLine, RiLockUnlockLine } from '@remixicon/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,15 +15,16 @@ import * as LinkButton from '@/components/ui/link-button';
 import { ApiError } from '@/lib/api';
 import { formatDate } from '@/lib/date';
 import { periodsQueryKey, useDeleteYear, usePeriodLock, type FiscalYear, type Period } from './api';
+import { CloseYearDialog } from './CloseYearDialog';
 
 // The end pane of S2-04: the chosen year's strip (its name, dates, status, the closing entry when
 // closed, "حذف السنة" at its end), then its periods in order, each with its status and at most one
 // action (V-06): "إقفال" on the first open period, "فتح" on the last locked one, each after a
 // ConfirmDialog that names the dates and the drafts dated in the period, from the server's row. A closed
-// year offers none of them. On a phone the pane is the page of `/fiscal-years/:id`, with a back arrow.
-// "إقفال السنة" comes with PK-05-P4-07.
+// year offers none of them. "إقفال السنة" (`periods.lock`, an open year) opens CloseYearDialog on the
+// server's preview. On a phone the pane is the page of `/fiscal-years/:id`, with a back arrow.
 
-type Asking = { kind: 'lock' | 'unlock'; period: Period } | { kind: 'delete' };
+type Asking = { kind: 'lock' | 'unlock'; period: Period } | { kind: 'delete' } | { kind: 'close' };
 
 export function PeriodsPane({
   year,
@@ -147,7 +148,7 @@ export function PeriodsPane({
     to: formatDate(row.end_date),
   });
   const refusal = (error: unknown) => (error instanceof ApiError && error.status !== 0 ? error.message : undefined);
-  const period = asking && asking.kind !== 'delete' ? asking.period : null;
+  const period = asking && (asking.kind === 'lock' || asking.kind === 'unlock') ? asking.period : null;
   const closeAsking = () => {
     setAsking(null);
     periodLock.reset();
@@ -161,12 +162,22 @@ export function PeriodsPane({
         title={t('fiscalYears.pane.title', { name: year.name })}
         back={back}
         action={
-          manage &&
-          open && (
-            <Button.Root variant='error' mode='stroke' size='small' onClick={() => !remove.isPending && setAsking({ kind: 'delete' })}>
-              <Button.Icon as={RiDeleteBinLine} />
-              {t('fiscalYears.pane.delete')}
-            </Button.Root>
+          open &&
+          (lock || manage) && (
+            <div className='flex flex-wrap items-center gap-2'>
+              {lock && (
+                <Button.Root variant='neutral' mode='stroke' size='small' onClick={() => setAsking({ kind: 'close' })}>
+                  <Button.Icon as={RiLock2Line} />
+                  {t('fiscalYears.pane.close')}
+                </Button.Root>
+              )}
+              {manage && (
+                <Button.Root variant='error' mode='stroke' size='small' onClick={() => !remove.isPending && setAsking({ kind: 'delete' })}>
+                  <Button.Icon as={RiDeleteBinLine} />
+                  {t('fiscalYears.pane.delete')}
+                </Button.Root>
+              )}
+            </div>
           )
         }
         details={
@@ -231,6 +242,7 @@ export function PeriodsPane({
         returnFocus={() => document.querySelector<HTMLElement>(`table[aria-label="${caption}"] tr[data-row-id="${period?.id ?? ''}"]`)}
         error={refusal(periodLock.error)}
       />
+      {asking?.kind === 'close' && <CloseYearDialog year={year} onClose={() => setAsking(null)} />}
       <ConfirmDialog
         open={asking?.kind === 'delete'}
         onOpenChange={(next) => !next && closeAsking()}

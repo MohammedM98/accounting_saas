@@ -12,7 +12,9 @@ import { server } from '@/test/setup';
 // account, or 422 with `account_code_taken`, `invalid_parent` or `account_currency_not_allowed` on
 // their fields; `GET /api/v1/currencies` the company's currencies (decision 88). The server halves
 // (a code of another company is no clash, the refusals themselves) are
-// backend/tests/Feature/Accounting/AccountsTest.php. The fields locked by a posted line come with PK-05.
+// backend/tests/Feature/Accounting/AccountsTest.php. An account with a booked line answers `has_postings`
+// true, and a PUT that changes its type, group flag, nature or currency 409 `account_has_postings`
+// (V-03, PK-05-P3-09); the server half is in AccountsTest.php too.
 
 beforeAll(() => {
   Element.prototype.hasPointerCapture ??= () => false;
@@ -33,6 +35,7 @@ type Account = {
   currency: { id: number; code: string } | null;
   system_key: string | null;
   is_active: boolean;
+  has_postings: boolean;
 };
 
 const acc = (id: number, parent_id: number | null, code: string, name_ar: string, type: string, is_group: boolean, extra: Partial<Account> = {}): Account => ({
@@ -48,6 +51,7 @@ const acc = (id: number, parent_id: number | null, code: string, name_ar: string
   currency: null,
   system_key: null,
   is_active: true,
+  has_postings: false,
   ...extra,
 });
 
@@ -56,7 +60,7 @@ const acc = (id: number, parent_id: number | null, code: string, name_ar: string
 const CHART: Account[] = [
   acc(1, null, '1', 'الأصول', 'asset', true),
   acc(2, 1, '11', 'الأصول المتداولة', 'asset', true),
-  acc(3, 2, '1101', 'الصندوق الرئيسي', 'asset', false),
+  acc(3, 2, '1101', 'الصندوق الرئيسي', 'asset', false, { has_postings: true }),
   acc(4, 2, '1102', 'ذمم العملاء', 'asset', false, { system_key: 'receivables' }),
   acc(5, 2, '1110', 'البنوك', 'asset', true),
   acc(6, 2, '1100', 'نقدية', 'asset', false),
@@ -72,6 +76,8 @@ const CURRENCIES = [
   { id: 2, code: 'USD', name_ar: 'دولار أمريكي', is_base: false, is_active: true },
   { id: 3, code: 'JOD', name_ar: 'دينار أردني', is_base: false, is_active: true },
 ];
+
+const POSTINGS = 'للحساب حركات مرحَّلة، فلا يمكن تغيير نوعه أو عملته أو جعله رئيسياً';
 
 const refused = (code: string, field: string, message: string) => HttpResponse.json({ message, code, errors: { [field]: [message] } }, { status: 422 });
 
@@ -137,6 +143,9 @@ function api({ me = 'accountant' as MeAnswer } = {}) {
       const body = (await request.json()) as Record<string, unknown>;
       sent.push({ method: 'PUT', path: `/api/v1/accounts/${String(params.id)}`, body });
       const row = find(params.id)!;
+      // V-03: a booked line fixes the nature.
+      const nature = body.type !== row.type || body.is_group !== row.is_group || body.normal_balance !== row.normal_balance || body.currency_id !== (row.currency?.id ?? null);
+      if (row.has_postings && nature) return HttpResponse.json({ message: POSTINGS, code: 'account_has_postings' }, { status: 409 });
       return check(body, row.id) ?? HttpResponse.json({ data: withParent(write(row, body)) });
     }),
   );
@@ -225,7 +234,40 @@ describe('S2-02 Account form', () => {
     expect(sent[0]!.body).toMatchObject({ parent_id: 9, type: 'revenue', normal_balance: 'credit', currency_id: null });
   });
 
-  it.todo('PK-05: Given an account with a posted line, when the form opens, then type, group, normal balance and currency are disabled, and a PUT that changes type is refused with account_has_postings');
+  it('Given an account with a posted line, when the form opens, then type, group, normal balance and currency are disabled, and a PUT that changes type is refused with account_has_postings', async () => {
+    // The direct PUT that changes `type` is the server's half (AccountsTest, V-03); the screen cannot send one.
+    const { sent } = api();
+    open('/accounts/3/edit');
+    expect(await heading('1101 الصندوق الرئيسي')).toBeInTheDocument();
+    expect(screen.getByText('للحساب حركات مرحَّلة، فلا تتغير طبيعته')).toBeInTheDocument();
+    expect(await select('النوع')).toBeDisabled();
+    expect(await select('الطبيعة')).toBeDisabled();
+    expect(await select('العملة')).toBeDisabled();
+    expect(screen.getByRole('switch', { name: label('حساب رئيسي') })).toBeDisabled();
+    // The parent picker offers only groups of its type, so a new parent never changes the type.
+    expect(await input('الحساب الأب')).toBeEnabled();
+    // The code and names stay open, and a save sends the nature as it is.
+    expect(await input('رمز الحساب')).toBeEnabled();
+    await type('اسم الحساب', 'الصندوق العام');
+    save();
+    expect(await screen.findByText(/حُفظ الحساب .الصندوق العام/)).toBeInTheDocument();
+    expect(sent[0]).toMatchObject({ method: 'PUT', path: '/api/v1/accounts/3', body: { type: 'asset', is_group: false, normal_balance: 'debit', currency_id: null, name_ar: 'الصندوق العام' } });
+  });
+
+  it('a line posted after the form opened: a changed nature is refused with account_has_postings, said at the top, and the form keeps what was typed', async () => {
+    const { state, sent } = api();
+    open('/accounts/6/edit');
+    expect(await heading('1100 نقدية')).toBeInTheDocument();
+    expect(screen.queryByText('للحساب حركات مرحَّلة، فلا تتغير طبيعته')).toBeNull();
+    // Another user posts on the account meanwhile.
+    state.accounts.find((a) => a.id === 6)!.has_postings = true;
+    await choose('العملة', 'USD — دولار أمريكي');
+    save();
+    expect(await screen.findByText(POSTINGS)).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toMatchObject({ currency_id: 2 });
+    expect(await select('العملة')).toHaveTextContent('USD');
+  });
 
   it('Given a revenue account limited to USD, when it is saved, then it is refused with account_currency_not_allowed', async () => {
     const { sent } = api();

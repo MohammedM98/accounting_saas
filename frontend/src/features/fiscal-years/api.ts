@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { accountsQueryKey } from '@/features/accounts/tree/api';
+import { journalEntriesQueryKey } from '@/features/journal/list/api';
 
 // The calls of S2-04 part 5. The years are few: one read of all of them, newest first, serves the
 // shell's year switch, the numbering tab's select, the chosen year of the end pane and `meta.next_year`
@@ -67,6 +69,39 @@ export function useDeleteYear() {
   return useMutation({
     mutationFn: (year: FiscalYear) => api.delete(`/api/v1/fiscal-years/${year.id}`),
     onSuccess: () => refresh(queryClient),
+  });
+}
+
+/** `GET /api/v1/fiscal-years/{id}/close-preview` (V-07, decision 127): the checks, the result and `can_close`; writes nothing. */
+export type ClosePreview = {
+  all_periods_locked: boolean;
+  open_periods: string[];
+  earlier_open_year: { id: number; name: string } | null;
+  trial_balance_difference: string;
+  net_result: string;
+  lines_count: number;
+  can_close: boolean;
+};
+
+/** The preview, read afresh each time the dialog opens: the books may have moved. */
+export function useClosePreview(year: FiscalYear) {
+  return useQuery({
+    queryKey: ['close-preview', year.id],
+    queryFn: () => api.get<{ data: ClosePreview }>(`/api/v1/fiscal-years/${year.id}/close-preview`).then((answer) => answer.data),
+    gcTime: 0,
+  });
+}
+
+/** `POST /api/v1/fiscal-years/{id}/close`: the year with its closing entry, or 409 `year_close_blocked`. */
+export function useCloseYear() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (year: FiscalYear) => api.post<{ data: FiscalYear }>(`/api/v1/fiscal-years/${year.id}/close`),
+    // A refusal means the preview was behind the server: it is read again, so the dialog names what failed.
+    onError: () => queryClient.invalidateQueries({ queryKey: ['close-preview'] }),
+    // The closing entry is in the journal and moves the balances.
+    onSuccess: () => Promise.all([journalEntriesQueryKey, accountsQueryKey].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+    onSettled: () => refresh(queryClient),
   });
 }
 

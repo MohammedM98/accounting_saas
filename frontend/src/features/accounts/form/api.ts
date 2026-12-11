@@ -3,10 +3,10 @@ import { api } from '@/lib/api';
 import { accountsQueryKey, type Account } from '../tree/api';
 import type { AccountValues } from './schema';
 
-// The calls of S2-02 part 5. `GET /api/v1/accounts/{id}` is the list's row plus `parent`; `has_postings`
-// joins with PK-05. A save marks every level of the tree stale, so S2-01 reads what the server holds.
+// The calls of S2-02 part 5. `GET /api/v1/accounts/{id}` is the list's row plus `parent` and
+// `has_postings` (a booked line, V-03). A save marks every level of the tree stale, so S2-01 reads what the server holds.
 
-export type AccountRecord = Omit<Account, 'path'> & { parent: { id: number; code: string; name_ar: string } | null };
+export type AccountRecord = Omit<Account, 'path' | 'balance' | 'balance_side'> & { parent: { id: number; code: string; name_ar: string } | null; has_postings: boolean };
 
 const accountQueryKey = (id: string) => [...accountsQueryKey, 'one', id] as const;
 

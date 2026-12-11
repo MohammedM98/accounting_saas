@@ -2,7 +2,8 @@ import { RiBook2Line, RiCheckboxCircleLine, RiDeleteBinLine, RiEditLine, RiForbi
 import type { Column, RowAction } from '@/components/shared/data-table/data-table';
 import type { Account } from './api';
 
-// The columns of S2-01 part 2, in its order; the balance and its side join with PK-05 (PK-05-P4-07).
+// The columns of S2-01 part 2, in its order: the balance and its side as the API gives them (a zero
+// balance has no side), beside the code and name on a phone's card.
 // A system account says so beside its name ("حساب نظام"), and its column names the key in Arabic.
 // A search adds each match's path after its name. `menu` holds the actions the user may take: a
 // system account is never switched off or deleted, and only a group takes a child.
@@ -25,6 +26,8 @@ export function accountColumns(menu: AccountMenu, searching: boolean): Column<Ac
     { key: 'is_group', header: 'accounts.tree.kind', type: 'status', status: 'account_kind' },
     { key: 'currency.code', header: 'accounts.tree.currency', type: 'code', fallback: 'accounts.tree.anyCurrency' },
     { key: 'system_key', header: 'accounts.tree.systemKey', type: 'text', named: 'accounts.systemKeys' },
+    { key: 'balance', header: 'accounts.tree.balance', type: 'money', card: 'amount' },
+    { key: 'balance_side', header: 'accounts.tree.side', type: 'text', named: 'reports.sides', card: 'beside' },
     { key: 'is_active', header: 'accounts.tree.status', type: 'status', status: 'record' },
   ];
   const actions = (account: Account) => {

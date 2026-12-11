@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 // with `filter[parent_id]`, or a flat page of matches with `path` on a search); every write marks
 // every level stale, so the tree shows what the server holds.
 
-/** A row of `GET /api/v1/accounts`. `balance` and `balance_side` join with PK-05. */
+/** A row of `GET /api/v1/accounts`, with `include=balance` (S2-01 part 2). */
 export type Account = {
   id: number;
   parent_id: number | null;
@@ -24,6 +24,9 @@ export type Account = {
   children_count?: number;
   /** The names of its parents, on a search's matches only. */
   path: string | null;
+  /** The base balance of the account and its descendants as of `balance_date`, without sign; `0.0000` with no side. */
+  balance: string;
+  balance_side: 'debit' | 'credit' | null;
 };
 
 export const accountsQueryKey = ['accounts'] as const;

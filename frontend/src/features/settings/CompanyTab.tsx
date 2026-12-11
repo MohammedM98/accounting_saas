@@ -19,7 +19,7 @@ import { companyForm, companySchema, type CompanyForm, type CompanyValues } from
 // The company data tab of S1-12 (part 1, item 4): "الهوية", "التواصل" and "الطباعة", and "حفظ" at the end.
 // The country and the time zone are text. The base currency is a select of the company's active
 // currencies (decision 75), each by its code and Arabic name as in S2-02's select (decision 88),
-// disabled with its line once `base_currency_locked` (V-09).
+// disabled with its line once the server answers `base_currency_locked`: any entry, a draft included (V-09, decision 123).
 // A refused field shows beside it, anything else at the top. A read-only company sees every field
 // locked and no "حفظ", "رفع" or "إزالة" (part 4).
 
