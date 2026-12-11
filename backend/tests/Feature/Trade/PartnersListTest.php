@@ -8,6 +8,7 @@ use App\Modules\Trade\Http\Resources\PartnerListResource;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Queries\PartnerBalances;
 use App\Modules\Trade\Queries\PartnerList;
+use App\Support\Money;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -65,7 +66,7 @@ function partners(User $user, array $query = []): TestResponse
 function book(string $account, string $debit, string $credit, ?Partner $partner, bool $draft = false, array $with = []): JournalLine
 {
     $line = Books::line($account, $debit, $credit, $with);
-    $base = fn (string $amount) => isset($with['exchange_rate']) ? bcmul($amount, (string) $with['exchange_rate'], 2) : $amount;
+    $base = fn (string $amount) => isset($with['exchange_rate']) ? Money::mul($amount, $with['exchange_rate'], 2) : $amount;
     $entry = Books::draft([$line, Books::line('3101', $base($credit), $base($debit))]);
     if (! $draft) {
         $entry = Books::posting()->post($entry);
@@ -85,10 +86,13 @@ function book(string $account, string $debit, string $credit, ?Partner $partner,
  */
 function party(string $code, array $with = []): Partner
 {
-    return Partner::factory()->create(['code' => $code, 'name' => "طرف {$code}"] + $with);
+    return Partner::factory()->create($with + ['code' => $code, 'name' => "طرف {$code}"]);
 }
 
-/** @return array<string, mixed> one row of the list by its code */
+/**
+ * @param  TestResponse<Response>  $response
+ * @return array<string, mixed> one row of the list by its code
+ */
 function row(TestResponse $response, string $code): array
 {
     $rows = array_values(array_filter((array) $response->json('data'), fn (array $row) => $row['code'] === $code));
@@ -117,7 +121,7 @@ function sheetRows(string $xlsx): array
     $rows = [];
     foreach ($reader->getSheetIterator() as $sheet) {
         foreach ($sheet->getRowIterator() as $row) {
-            $rows[] = array_map(fn (Cell $cell) => $cell->getValue(), $row->getCells());
+            $rows[] = array_map(fn (Cell $cell) => $cell->getValue(), array_values($row->cells));
         }
         break;
     }
@@ -231,7 +235,7 @@ it('a customer\'s balance is base debit less base credit of its lines on its own
 
     // Up to a date: nothing was booked before 10/03/2026.
     app(TenantContext::class)->set((int) $owner->tenant_id);
-    expect(app(PartnerBalances::class)->forPartner($customer->fresh(), '2026-03-09'))->toMatchArray(['receivable_balance' => '0.0000',
+    expect(app(PartnerBalances::class)->forPartner($customer->refresh(), '2026-03-09'))->toMatchArray(['receivable_balance' => '0.0000',
         'receivable_side' => null, 'over_limit' => false]);
 });
 
@@ -348,13 +352,13 @@ it('a page of 25 parties with balances takes at most 3 queries', function () {
     foreach (range(1, 30) as $n) {
         book('1102', (string) $n, '0', party(sprintf('C-%03d', $n), ['credit_limit' => '10', 'currency_id' => Books::cur('USD')->id]));
     }
-    party('B-001', ['is_supplier' => true, 'payable_account_id' => Books::acc('2101')->id]);
+    party('B-001', ['is_supplier' => true, 'payable_account_id' => Books::acc('2101')->id, 'currency_id' => Books::cur('USD')->id]);
 
     foreach (['name', '-receivable_balance', 'payable_balance'] as $sort) {
         DB::flushQueryLog();
         DB::enableQueryLog();
         $page = app(PartnerList::class)->page(['sort' => $sort, 'page' => 1, 'per_page' => 25, 'include_balance' => true]);
-        $rows = PartnerListResource::collection($page->items())->resolve();
+        $rows = $bySort[$sort] = PartnerListResource::collection($page->items())->resolve();
         $queries = DB::getQueryLog();
         DB::disableQueryLog();
 
@@ -362,8 +366,9 @@ it('a page of 25 parties with balances takes at most 3 queries', function () {
             ->and($rows)->toHaveCount(25)
             ->and(array_filter($rows, fn (array $row) => $row['receivable_account']['code'] !== '1102' || $row['currency'] === null))->toBe([]);
     }
-    expect(array_column($rows, 'code'))->toContain('B-001')
-        ->and(collect($rows)->firstWhere('code', 'C-030'))->toMatchArray(['receivable_balance' => '30.0000', 'over_limit' => true]);
+    // By name B-001 leads; by the receivable balance, highest first, C-030 does.
+    expect($bySort['name'][0]['code'])->toBe('B-001')
+        ->and($bySort['-receivable_balance'][0])->toMatchArray(['code' => 'C-030', 'receivable_balance' => '30.0000', 'over_limit' => true]);
 });
 
 it('exports the filtered list with the balances', function () {

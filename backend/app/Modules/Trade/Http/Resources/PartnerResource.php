@@ -5,13 +5,14 @@ namespace App\Modules\Trade\Http\Resources;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Trade\Models\Partner;
+use App\Modules\Trade\Queries\PartnerBalances;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A party of S3-02 (docs/packages/PK-06.md section 1) with its currency and control accounts.
- * has_postings: a booked line names the party, which disables its two accounts in the form (V-17).
- * The balances join with PK-06-P3-04.
+ * A party of S3-02 (docs/packages/PK-06.md section 1) with its currency, control accounts and base
+ * balances as of today (PartnerBalances). has_postings: a booked line names the party, which disables
+ * its two accounts in the form (V-17).
  *
  * @mixin Partner
  */
@@ -42,6 +43,7 @@ final class PartnerResource extends JsonResource
             'payment_terms_days' => $this->payment_terms_days,
             'notes' => $this->notes,
             'is_active' => $this->is_active,
+            ...app(PartnerBalances::class)->forPartner($this->resource),
             'has_postings' => AccountPostings::booked()->where('journal_lines.partner_id', $this->id)->exists(),
         ];
     }
