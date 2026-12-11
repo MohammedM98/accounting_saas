@@ -89,6 +89,8 @@ export type DataTableProps<Row extends { id: number | string }> = {
   tree?: TreeSpec<Row>;
   /** A report's lines (S2-09): ids from the lines' own fields, the server's rows around them, and the answer's meta for the page. */
   report?: ReportSpec<Row>;
+  /** A list's own figures (S3's statistics strip from `meta.stats`): told the answer's meta as a report's `onMeta` is. */
+  onMeta?: ReportSpec<Row>['onMeta'];
 };
 
 /** The answer's meta of a report: the list's, and the report's own figures (S2-09's balances). */
@@ -251,6 +253,15 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   const { t } = useTranslation();
   const value = valueAt(row, column.key);
   if (column.type === 'actions') return null; // The row menu: PK-00-P4-16.
+  if (column.type === 'status' && column.status && column.states) {
+    return (
+      <span className='inline-flex flex-wrap gap-1'>
+        {column.states(row).map((state) => (
+          <StatusBadge key={state} kind={column.status!} state={state as never} />
+        ))}
+      </span>
+    );
+  }
   // A yes/no status: the kind's first word when true; when false its second ("معطَّل"), or nothing for a one-word kind (`is_current`).
   const states: readonly string[] | null = column.type === 'status' && column.status !== undefined ? STATUS_STATES[column.status] : null;
   const yesNo = states !== null && typeof value === 'boolean';
@@ -420,6 +431,7 @@ export function DataTable<Row extends { id: number | string }>({
   empty,
   tree,
   report,
+  onMeta,
 }: DataTableProps<Row>) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -520,12 +532,13 @@ export function DataTable<Row extends { id: number | string }>({
   // Another page keeps the strip; other filters clear it until their answer comes.
   const [answeredFilters, setAnsweredFilters] = useState(filterKey);
   if (list.data && !list.isPlaceholderData && answeredFilters !== filterKey) setAnsweredFilters(filterKey);
+  const metaWanted = report?.onMeta ?? onMeta;
   const reportMeta =
-    report && !list.isError && list.data?.meta && (!list.isPlaceholderData || answeredFilters === filterKey) ? (list.data.meta as ReportMeta) : null;
-  const reportLoading = Boolean(report) && list.isFetching;
-  const tellMeta = useRef(report?.onMeta);
+    metaWanted && !list.isError && list.data?.meta && (!list.isPlaceholderData || answeredFilters === filterKey) ? (list.data.meta as ReportMeta) : null;
+  const reportLoading = Boolean(metaWanted) && list.isFetching;
+  const tellMeta = useRef(metaWanted);
   useEffect(() => {
-    tellMeta.current = report?.onMeta;
+    tellMeta.current = metaWanted;
   });
   useEffect(() => {
     tellMeta.current?.(reportMeta, reportLoading);
@@ -683,6 +696,10 @@ export function DataTable<Row extends { id: number | string }>({
     } else if (event.key === 'Enter' || (event.key === ' ' && expand && !onRowOpen && !rowHref)) {
       event.preventDefault();
       open(row);
+    } else if (event.key === ' ' && selectable) {
+      // Space ticks the row for the bulk bar (S3-01 part 7).
+      event.preventDefault();
+      toggleRow(String(row.id));
     } else if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
       if (!menuColumn?.actions?.(row).length) return;
       event.preventDefault();

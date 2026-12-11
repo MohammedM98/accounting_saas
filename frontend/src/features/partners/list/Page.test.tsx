@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -293,7 +293,9 @@ describe('S3-01 Parties list', () => {
     fireEvent.click(screen.getAllByRole('combobox', { name: 'الحالة' })[0]!);
     fireEvent.click(await screen.findByRole('option', { name: 'الكل' }));
     await waitFor(() => expect(bodyRows(screen.getByRole('table', { name: 'العملاء' }))).toHaveLength(2));
-    expect(calls.at(-1)).toContain('filter[is_active]=&');
+    // "الكل" stays in the address as an empty value and asks the server for every status.
+    expect(decodeURIComponent(router.state.location.search)).toBe('?kind=customer&filter[is_active]=');
+    expect(calls.at(-1)).not.toContain('filter[is_active]');
     expect(await rowOf('عميل معطل')).toHaveTextContent('معطَّل');
   });
 
@@ -404,7 +406,7 @@ describe('S3-01 Parties list', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'عرض الإحصاءات' }));
     await waitFor(() => expect(screen.queryByRole('group', { name: 'إحصاءات القائمة' })).toBeNull());
     // A second visit of the same user, in the same browser.
-    document.body.innerHTML = '';
+    cleanup();
     open();
     await table();
     expect(screen.getByRole('switch', { name: 'عرض الإحصاءات' })).not.toBeChecked();

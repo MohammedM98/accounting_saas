@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Badge from '@/components/ui/badge';
+import * as Label from '@/components/ui/label';
+import * as Switch from '@/components/ui/switch';
+import { useMe } from '@/lib/permissions';
 import { cn } from '@/utils/cn';
 
 // The statistics strip (screens S3, 1.1; R1 region 3): up to four figures of a list, a report or the
@@ -24,6 +27,8 @@ export type StatFigure = {
   comparison?: { change: string | null; tone: 'good' | 'bad' | 'neutral' };
   /** In place of a comparison, for a figure "as of today" (overdue, cheques in hand). */
   note?: string;
+  /** Choosing the figure sets the list's filter it counts (S3-01's "تجاوزوا حد الائتمان"): the tile is then a button. */
+  onSelect?: () => void;
 };
 
 const BADGE_COLOR = { good: 'green', bad: 'red', neutral: 'gray' } as const;
@@ -51,8 +56,17 @@ export function StatsStrip({ label, figures, title, className }: { label: string
   const strip = (
     <dl role='group' aria-label={label} className={cn(tray, className)}>
       {figures.slice(0, 4).map((figure) => (
-        <div key={figure.key} className={tile}>
-          <dt className='truncate text-paragraph-sm text-text-sub-600'>{figure.label}</dt>
+        <div key={figure.key} className={cn(tile, figure.onSelect && 'relative hover:bg-bg-weak-50')}>
+          <dt className='truncate text-paragraph-sm text-text-sub-600'>
+            {figure.onSelect ? (
+              // The whole tile is the button's target; the label names it.
+              <button type='button' onClick={figure.onSelect} className='rounded-xl text-start after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:focus-ring'>
+                {figure.label}
+              </button>
+            ) : (
+              figure.label
+            )}
+          </dt>
           <dd className='flex flex-wrap items-baseline gap-x-1.5'>
             <span dir='ltr' className='num text-title-h6 text-text-strong-950 sm:text-title-h5'>
               {figure.value}
@@ -110,4 +124,40 @@ export function StatsStripSkeleton({ count = 4, title = false, className }: { co
       {strip}
     </div>
   );
+}
+
+/**
+ * The switch "عرض الإحصاءات" of a list (screens S3, 1.1): on until the user turns it off, kept in this
+ * browser per user and per list. Returns whether the strip shows, and the switch for the toolbar.
+ */
+export function useStatsSwitch(list: string): [boolean, ReactNode] {
+  const { t } = useTranslation();
+  const user = useMe().data?.user.id;
+  const key = `stats:${user ?? ''}:${list}`;
+  const [changed, setChanged] = useState<{ key: string; on: boolean } | null>(null);
+  let on = true;
+  if (changed?.key === key) on = changed.on;
+  else {
+    try {
+      on = localStorage.getItem(key) !== 'off';
+    } catch {
+      // Storage refused (a private window): the strip shows.
+    }
+  }
+  const toggle = (next: boolean) => {
+    setChanged({ key, on: next });
+    try {
+      if (next) localStorage.removeItem(key);
+      else localStorage.setItem(key, 'off');
+    } catch {
+      // Kept for this visit only.
+    }
+  };
+  const control = (
+    <Label.Root className='flex items-center gap-2 whitespace-nowrap text-paragraph-sm'>
+      <Switch.Root checked={on} onCheckedChange={toggle} />
+      {t('foundations.strip.show')}
+    </Label.Root>
+  );
+  return [on, control];
 }

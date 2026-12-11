@@ -26,8 +26,9 @@ export type FilterField =
   /**
    * `filter[name]`; "الكل" leaves it out. An option's `label` is a translation key; `text` is shown as it is (a user's name).
    * `keepAll`: "الكل" writes the parameter empty instead, for a screen whose own default is not "الكل" (S2-01's "نشط").
+   * `param`: the address parameter in place of `filter[name]`, one the screen reads itself (S3-01's `kind`, which the sidebar's links set).
    */
-  | { kind: 'select'; name: string; label: string; options: ({ value: string; label: string } | { value: string; text: string })[]; keepAll?: boolean }
+  | { kind: 'select'; name: string; label: string; options: ({ value: string; label: string } | { value: string; text: string })[]; keepAll?: boolean; param?: string }
   /**
    * `filter[name_from]` and `filter[name_to]`, `YYYY-MM-DD`; the quick choices are the screen's dates (the shell's period and year).
    * `error`: the server's refusal of the range, shown under it.
@@ -50,7 +51,7 @@ const SEARCH_WAIT = 300;
 function paramsOf(field: FilterField): string[] {
   if (field.kind === 'search') return ['search'];
   if (field.kind === 'dateRange') return [`filter[${field.name}_from]`, `filter[${field.name}_to]`];
-  if (field.kind === 'date') return [field.param];
+  if (field.kind === 'date' || (field.kind === 'select' && field.param)) return [field.param!];
   return [`filter[${field.name}]`];
 }
 
@@ -89,7 +90,7 @@ export function FilterBar({ fields }: { fields: FilterField[] }) {
 
   const control = (field: FilterField, place: 'bar' | 'sheet') => {
     if (field.kind === 'select') {
-      const param = `filter[${field.name}]`;
+      const param = paramsOf(field)[0]!;
       return (
         <Select.Root key={field.name} value={address.get(param) || ALL} onValueChange={(value) => write({ [param]: value === ALL ? '' : value }, field.keepAll ? [param] : [])} size='xsmall'>
           <Select.Trigger aria-label={t(field.label)} className='w-auto min-w-36 max-md:w-full'>
