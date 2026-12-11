@@ -9,7 +9,7 @@ use Tests\Arch\Scan;
 /*
 | R-10: only App\Modules\Accounting\Services\PostingService writes JournalEntry or JournalLine,
 | and no journal table name sits in DB::table( or an insert, update or delete string elsewhere.
-| PK-05-P6-02 adds the real models' names, and the callers of postClosing and reverseForDocument.
+| PK-05-P6-02 adds the real models' names, who opens JournalWriteGuard, and the callers of postClosing and reverseForDocument.
 */
 
 it('fails on its fixture', function () {
@@ -56,12 +56,21 @@ it('scans the real journal models', function () {
     }
 });
 
+it('only PostingService opens the journal guard', function () {
+    $fixture = 'tests/Arch/fixtures/callers/Modules/Reports/Services/Shortcut.php';
+    expect(Scan::guardOpeners(Scan::fixture('callers')))->toBe([
+        "{$fixture}:17  JournalWriteGuard::run",
+        "{$fixture}:18  JournalWriteGuard::class",
+    ])->and(Scan::guardOpeners(Scan::backend().'/app'))->toBe([]);
+});
+
 it('only YearCloseService calls postClosing', function () {
     $fixture = 'tests/Arch/fixtures/callers/Modules';
     expect(Scan::callers(Scan::fixture('callers'), 'postClosing'))->toBe([
         "{$fixture}/Accounting/Services/YearCloseService.php:11  postClosing",
-        "{$fixture}/Reports/Services/Shortcut.php:12  postClosing",
-        "{$fixture}/Reports/Services/Shortcut.php:14  postClosing",
+        "{$fixture}/Reports/Services/Shortcut.php:13  postClosing",
+        "{$fixture}/Reports/Services/Shortcut.php:15  postClosing",
+        "{$fixture}/Reports/Services/Shortcut.php:16  'postClosing'",
         "{$fixture}/Trade/Services/ReturnPoster.php:12  postClosing",
     ]);
 
@@ -72,10 +81,10 @@ it('only YearCloseService calls postClosing', function () {
 
 it('only document services call reverseForDocument', function () {
     $fixture = 'tests/Arch/fixtures/callers/Modules';
-    $outside = fn (array $callers) => array_values(array_filter($callers, fn (string $line) => preg_match('#^(app|tests/Arch/fixtures/callers)/Modules/Trade/#', $line) !== 1));
+    $outside = fn (array $callers) => array_values(array_filter($callers, fn (string $line) => preg_match('#^(app|tests/Arch/fixtures/callers)/Modules/Trade/Services/#', $line) !== 1));
     expect($outside(Scan::callers(Scan::fixture('callers'), 'reverseForDocument')))->toBe([
         "{$fixture}/Accounting/Services/YearCloseService.php:12  reverseForDocument",
-        "{$fixture}/Reports/Services/Shortcut.php:13  'reverseForDocument'",
+        "{$fixture}/Reports/Services/Shortcut.php:14  'reverseForDocument'",
     ]);
 
     // PK-07 and PK-08 bring the first callers; until then the list is empty, and the rule holds for every caller they add.

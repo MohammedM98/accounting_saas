@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use LogicException;
 use Tests\Support\Books;
 
@@ -133,21 +134,35 @@ it('R-02 the builder refuses every write', function () {
         'line upsert' => fn () => JournalLine::query()->upsert([$line], ['tenant_id', 'journal_entry_id', 'line_no']),
         'line increment' => fn () => JournalLine::query()->where('journal_entry_id', $entry->id)->increment('base_debit', 5),
         'line incrementEach' => fn () => JournalLine::query()->where('journal_entry_id', $entry->id)->incrementEach(['debit' => 1, 'base_debit' => 1]),
+        'line decrementEach' => fn () => JournalLine::query()->where('journal_entry_id', $entry->id)->decrementEach(['credit' => 1]),
+        'line insertGetId' => fn () => JournalLine::query()->insertGetId($line),
+        'line fillAndInsert, refused as insert' => fn () => JournalLine::query()->fillAndInsert([$line]),
         'relation update' => fn () => $entry->lines()->update(['credit' => '1.0000']),
         'relation delete' => fn () => $entry->lines()->delete(),
     ];
 
     foreach ($writes as $what => $write) {
-        $verb = explode(' ', $what)[array_key_last(explode(' ', $what))];
+        $verb = Str::afterLast($what, ' ');
         expect($write)->toThrow(LogicException::class, "{$verb} is not allowed on the journal")
             ->and(fn () => JournalWriteGuard::run($write))->toThrow(LogicException::class, "{$verb} is not allowed on the journal")
             ->and(rows($entry))->toBe($before, $what);
+    }
+    // TenantBuilder refuses these before the journal's builder sees them, on every company model.
+    $company = [
+        'updateOrInsert' => fn () => JournalLine::query()->updateOrInsert(['journal_entry_id' => $entry->id, 'line_no' => 1], ['debit' => '200.0000']),
+        'insertUsing' => fn () => JournalLine::query()->insertUsing(['line_no'], JournalLine::query()->select('line_no')),
+        'insertOrIgnoreUsing' => fn () => JournalLine::query()->insertOrIgnoreUsing(['line_no'], JournalLine::query()->select('line_no')),
+        'truncate' => fn () => JournalLine::query()->truncate(),
+    ];
+    foreach ($company as $verb => $write) {
+        expect(fn () => JournalWriteGuard::run($write))->toThrow(LogicException::class, "{$verb} is not allowed on a company model")
+            ->and(rows($entry))->toBe($before, $verb);
     }
     expect(JournalWriteGuard::isOpen())->toBeFalse();
 });
 
 it('R-02 a reversal leaves the original byte for byte', function () {
-    $entry = Books::posting()->post(Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')]));
+    $entry = posted();
     $hash = fn () => md5(json_encode(DB::table('journal_lines')->where('journal_entry_id', $entry->id)->orderBy('line_no')->get(), JSON_THROW_ON_ERROR));
     $before = $hash();
     $head = fn () => (array) DB::table('journal_entries')->where('id', $entry->id)->first();

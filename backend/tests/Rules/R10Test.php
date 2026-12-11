@@ -34,7 +34,7 @@ function head(): array
     return ['entry_date' => '2026-03-10', 'description' => 'من خارج الخدمة', 'type' => 'manual', 'status' => 'draft'];
 }
 
-/** Every create from outside PostingService, each expected to throw $message. */
+/** Every write from outside PostingService (create, the model, the builder) is refused and changes no row. */
 function assertCreatesRefused(JournalEntry $draft): void
 {
     $line = ['journal_entry_id' => $draft->id, 'line_no' => 9, 'account_id' => Books::acc('1101')->id,

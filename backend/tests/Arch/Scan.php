@@ -386,14 +386,33 @@ final class Scan
     {
         return self::scan($root, function (array $t, int $i) use ($method): ?string {
             $token = $t[$i];
-            if ($token->is(T_STRING) && $token->text === $method && ! ($t[$i - 1] ?? null)?->is(T_FUNCTION)) {
+            $before = ($t[$i - 1] ?? null)?->text === '&' ? ($t[$i - 2] ?? null) : ($t[$i - 1] ?? null);
+            if ($token->is(T_STRING) && $token->text === $method && ! $before?->is(T_FUNCTION)) {
                 return $method;
             }
-            if ($token->is(T_CONSTANT_ENCAPSED_STRING) && trim($token->text, '\'"') === $method) {
+            if ($token->is(T_CONSTANT_ENCAPSED_STRING) && preg_match('/^[\'"](.*@)?'.$method.'[\'"]$/', $token->text) === 1) {
                 return "'{$method}'";
             }
 
             return null;
+        });
+    }
+
+    /**
+     * R-10: JournalWriteGuard opened anywhere under $root but PostingService. Any use of the class
+     * but its isOpen() counts (::run(, ::class in a callable); the factories, under database/, are not scanned.
+     *
+     * @return list<string>
+     */
+    public static function guardOpeners(string $root): array
+    {
+        return self::scan($root, function (array $t, int $i, string $path): ?string {
+            if ($path === 'Modules/Accounting/Services/PostingService.php' || ! self::isName($t[$i], ['JournalWriteGuard'])
+                || ! ($t[$i + 1] ?? null)?->is(T_DOUBLE_COLON) || self::isName($t[$i + 2] ?? null, ['isOpen'])) {
+                return null;
+            }
+
+            return 'JournalWriteGuard::'.($t[$i + 2] ?? null)?->text;
         });
     }
 
@@ -408,7 +427,7 @@ final class Scan
         $found = [];
         foreach (self::classesIn($root) as $class) {
             if (is_subclass_of($class, Eloquent\Model::class) && ! (new ReflectionClass($class))->isAbstract()
-                && preg_match('/^journal_(entries|lines)$/', $table = (new $class)->getTable()) === 1) {
+                && preg_match('/^journal_(entries|lines)$/', $table = (new ReflectionClass($class))->newInstanceWithoutConstructor()->getTable()) === 1) {
                 $found[$class] = $table;
             }
         }
