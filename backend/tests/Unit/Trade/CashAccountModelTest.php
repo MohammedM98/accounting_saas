@@ -173,6 +173,7 @@ it('type is a backed enum', function () {
         // Given only a ledger, the factory takes the ledger's currency, never the base one.
         $usd = Currency::factory()->create();
         $ledger = Account::factory()->create(['currency_id' => $usd->id]);
-        expect(CashAccount::factory()->create(['account_id' => $ledger->id])->currency_id)->toBe($usd->id);
+        expect(CashAccount::factory()->create(['account_id' => $ledger->id])->currency_id)->toBe($usd->id)
+            ->and(CashAccount::factory()->create(['account_id' => Account::factory()->create(['currency_id' => $usd->id])])->currency_id)->toBe($usd->id);
     });
 });
