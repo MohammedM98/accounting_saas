@@ -33,7 +33,7 @@ final class PartnerList
     {
         $page = $this->query($filters)->paginate($filters['per_page'], ['*'], 'page', $filters['page']);
         if ($filters['include_balance'] ?? false) {
-            $balances = $this->balances->forPage($page->items());
+            $balances = $this->balances->forPage($page->items(), $filters['date'] ?? null);
             foreach ($page->items() as $partner) {
                 $partner->forceFill($balances[$partner->id]);
             }
@@ -61,7 +61,7 @@ final class PartnerList
         if ($partners->count() > self::MAX_EXPORT) {
             throw $tooMany();
         }
-        $balances = $this->balances->forPage($partners);
+        $balances = $this->balances->forPage($partners, $filters['date'] ?? null);
         $text = fn (string $key) => (string) __("export.partners.{$key}");
         $side = fn (?string $side) => $side === null ? '' : $text("sides.{$side}");
 
@@ -79,7 +79,7 @@ final class PartnerList
                 $side($balance['receivable_side']),
                 (string) $balance['payable_balance'],
                 $side($balance['payable_side']),
-                $partner->credit_limit ?? $text('no_limit'),
+                $partner->is_customer ? ($partner->credit_limit ?? $text('no_limit')) : '',
                 $balance['over_limit'] ? $text('over_limit') : '',
                 $text($partner->is_active ? 'active' : 'inactive'),
             ];
@@ -104,7 +104,7 @@ final class PartnerList
         $search = isset($filters['search']) ? '%'.addcslashes((string) $filters['search'], '\\%_').'%' : null;
         $query = Partner::query();
         if ($balances || ($filters['over_limit'] ?? false)) {
-            PartnerBalances::joinBalances($query);
+            PartnerBalances::joinBalances($query, $filters['date'] ?? null);
         }
 
         return $query

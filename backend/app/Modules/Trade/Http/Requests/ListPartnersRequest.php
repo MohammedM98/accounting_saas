@@ -5,6 +5,7 @@ namespace App\Modules\Trade\Http\Requests;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Queries\PartnerList;
 use App\Support\Rules\TenantRules;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -44,14 +45,19 @@ class ListPartnersRequest extends FormRequest
         ];
     }
 
-    /** @return array{sort: string, page: int, per_page: int, include_balance: bool, search: ?string, kind: ?string, is_active: ?bool, currency_id: ?int, over_limit: bool, control_account_id: ?int, ids: ?list<int>} */
+    /**
+     * The filters, and the date of the balances: today in the company's time zone (screens S3 1.1, as of today), read
+     * here as ListAccountsRequest reads it, so the list's own queries hold no read of the company.
+     *
+     * @return array{date: string, sort: string, page: int, per_page: int, include_balance: bool, search: ?string, kind: ?string, is_active: ?bool, currency_id: ?int, over_limit: bool, control_account_id: ?int, ids: ?list<int>}
+     */
     public function filters(): array
     {
         $text = fn (string $key): ?string => filled($value = $this->validated($key)) ? (string) $value : null;
         $id = fn (string $key): ?int => filled($value = $this->validated($key)) ? (int) $value : null;
         $ids = $this->validated('filter.ids');
 
-        return ['sort' => $text('sort') ?? 'name', 'page' => $id('page') ?? 1, 'per_page' => $id('per_page') ?? 25,
+        return ['date' => CarbonImmutable::now((string) $this->user()?->tenant?->timezone)->format('Y-m-d'), 'sort' => $text('sort') ?? 'name', 'page' => $id('page') ?? 1, 'per_page' => $id('per_page') ?? 25,
             'include_balance' => $text('include') === 'balance', 'search' => $text('search'), 'kind' => $text('filter.kind'),
             'is_active' => ($active = $text('filter.is_active')) === null ? null : $active === '1',
             'currency_id' => $id('filter.currency_id'), 'over_limit' => $text('filter.over_limit') === '1',

@@ -21,6 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\travelTo;
 
 /*
 | The parties list of S3-01 with its balances, one party with its balances (S3-02), and the list's
@@ -361,7 +362,7 @@ it('a page of 25 parties with balances takes at most 3 queries', function () {
     foreach (['name', '-receivable_balance', 'payable_balance'] as $sort) {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $page = app(PartnerList::class)->page(['sort' => $sort, 'page' => 1, 'per_page' => 25, 'include_balance' => true]);
+        $page = app(PartnerList::class)->page(['sort' => $sort, 'page' => 1, 'per_page' => 25, 'include_balance' => true, 'date' => '2026-12-31']);
         $rows = $bySort[$sort] = PartnerListResource::collection($page->items())->resolve();
         $queries = DB::getQueryLog();
         DB::disableQueryLog();
@@ -374,7 +375,7 @@ it('a page of 25 parties with balances takes at most 3 queries', function () {
     // credit of 5.00 comes after the 30 parties with none.
     expect($bySort['name'][0]['code'])->toBe('B-001')
         ->and(array_column($bySort['payable_balance'], 'code'))->not->toContain('B-001')
-        ->and(app(PartnerList::class)->page(['sort' => '-payable_balance', 'page' => 1, 'per_page' => 1, 'include_balance' => true])->items()[0]->code)->toBe('B-001')
+        ->and(app(PartnerList::class)->page(['sort' => '-payable_balance', 'page' => 1, 'per_page' => 1, 'include_balance' => true, 'date' => '2026-12-31'])->items()[0]->code)->toBe('B-001')
         ->and($bySort['-receivable_balance'][0])->toMatchArray(['code' => 'C-030', 'receivable_balance' => '30.0000', 'over_limit' => true]);
 });
 
@@ -446,7 +447,7 @@ it('a line dated after the company\'s today does not count yet', function () {
     $customer = party('C-001', ['credit_limit' => '800']);
     book('1102', '500', '0', $customer);
     // Booked today in an open period, dated at the year's end: not yet part of the balance (screens S3 1.1, as of today).
-    $this->travelTo('2026-12-11 10:00:00');
+    travelTo('2026-12-11 10:00:00');
     book('1102', '1000', '0', $customer, date: '2026-12-31');
 
     $list = partners($owner, ['sort' => '-receivable_balance'])->assertOk();
@@ -458,6 +459,6 @@ it('a line dated after the company\'s today does not count yet', function () {
     call($owner, 'GET', "/api/v1/partners/{$customer->id}")->assertOk()->assertJsonPath('data.receivable_balance', '500.0000');
 
     // On the day itself it counts.
-    $this->travelTo('2026-12-31 12:00:00');
+    travelTo('2026-12-31 12:00:00');
     expect(row(partners($owner)->assertOk(), 'C-001'))->toMatchArray(['receivable_balance' => '1500.0000', 'over_limit' => true]);
 });

@@ -27,9 +27,10 @@ final class PartnerController extends Controller
         $filters = $request->filters();
         $page = $list->page($filters);
 
+        // The strip only with the balances: the pickers ask for neither and do not pay for the company's ledger on each search.
         return PartnerListResource::collection($page->items())->additional(['meta' => ['page' => $page->currentPage(),
             'per_page' => $page->perPage(), 'total' => $page->total(), 'currency_code' => $list->currencyCode(),
-            'stats' => $balances->stats($filters)]]);
+            ...($filters['include_balance'] ? ['stats' => $balances->stats($filters)] : [])]]);
     }
 
     public function show(Partner $partner): PartnerResource

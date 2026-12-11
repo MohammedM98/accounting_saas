@@ -4,8 +4,11 @@ namespace App\Modules\Trade\Queries;
 
 use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Queries\AccountPostings;
+use App\Modules\Core\Models\Tenant;
 use App\Modules\Trade\Models\Partner;
 use App\Support\Money;
+use App\Support\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Arr;
@@ -21,8 +24,9 @@ use Illuminate\Support\Arr;
 final class PartnerBalances
 {
     /**
-     * The signed nets of each party named by a booked line, up to $date: partner_id, receivable_net
-     * (debit − credit) and payable_net (credit − debit), each on the party's own account only.
+     * The signed nets of each party named by a booked line dated up to $date (the company's today when
+     * null: a line dated later is not part of the balance yet): partner_id, receivable_net (debit −
+     * credit) and payable_net (credit − debit), each on the party's own account only.
      *
      * @return Builder<JournalLine>
      */
@@ -31,7 +35,7 @@ final class PartnerBalances
         return AccountPostings::booked()
             ->join('partners', fn (JoinClause $join) => $join->on('partners.id', '=', 'journal_lines.partner_id')
                 ->on('partners.tenant_id', '=', 'journal_lines.tenant_id'))
-            ->when($date, fn (Builder $lines, string $date) => $lines->where('journal_entries.entry_date', '<=', $date))
+            ->where('journal_entries.entry_date', '<=', $date ?? self::today())
             ->groupBy('journal_lines.partner_id')
             ->groupBy('journal_lines.tenant_id')
             ->selectRaw('journal_lines.tenant_id as tenant_id, journal_lines.partner_id as partner_id, '
@@ -39,14 +43,20 @@ final class PartnerBalances
                 .'sum(case when journal_lines.account_id = partners.payable_account_id then journal_lines.base_credit - journal_lines.base_debit else 0 end) as payable_net');
     }
 
+    /** Today in the company's time zone, as FiscalYearService reads it: the date of the balances when none is given. */
+    public static function today(): string
+    {
+        return CarbonImmutable::now(Tenant::query()->findOrFail(app(TenantContext::class)->id())->timezone)->toDateString();
+    }
+
     /**
      * Left-joins nets() to a query of partners as `balances`, for a sort, a filter or the stats.
      *
      * @param  Builder<Partner>  $partners
      */
-    public static function joinBalances(Builder $partners): void
+    public static function joinBalances(Builder $partners, ?string $date = null): void
     {
-        $partners->leftJoinSub(self::nets(), 'balances', fn (JoinClause $join) => $join->on('balances.partner_id', '=', 'partners.id')
+        $partners->leftJoinSub(self::nets($date), 'balances', fn (JoinClause $join) => $join->on('balances.partner_id', '=', 'partners.id')
             ->on('balances.tenant_id', '=', 'partners.tenant_id'));
     }
 
@@ -58,9 +68,9 @@ final class PartnerBalances
      * @param  iterable<Partner>  $partners
      * @return array<int, array{receivable_balance: ?string, receivable_side: ?string, payable_balance: ?string, payable_side: ?string, over_limit: bool}> by party id
      */
-    public function forPage(iterable $partners): array
+    public function forPage(iterable $partners, ?string $date = null): array
     {
-        return $this->of(array_values([...$partners]));
+        return $this->of(array_values([...$partners]), $date);
     }
 
     /** @return array{receivable_balance: ?string, receivable_side: ?string, payable_balance: ?string, payable_side: ?string, over_limit: bool} */
