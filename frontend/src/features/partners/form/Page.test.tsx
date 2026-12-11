@@ -415,6 +415,61 @@ describe('S3-02 Party form', () => {
     expect(await screen.findByRole('heading', { name: 'الصفحة غير موجودة' })).toBeInTheDocument();
   });
 
+  it('payment terms typed in Arabic-Indic digits are sent as a number', async () => {
+    const { sent } = api();
+    open('/partners/new?kind=customer');
+    await heading('عميل جديد');
+    await type('الرمز', 'C-005');
+    await type('الاسم', 'شركة الندى');
+    await type('مدة السداد', '٣٠');
+    save();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ payment_terms_days: 30 });
+  });
+
+  it('a hidden payment terms field never blocks the save: both kinds off is said beside "عميل"', async () => {
+    const { sent } = api();
+    open('/partners/new?kind=customer');
+    await heading('عميل جديد');
+    await type('الرمز', 'X-2');
+    await type('الاسم', 'طرف آخر');
+    await type('مدة السداد', '400');
+    fireEvent.click(await toggle('عميل'));
+    save();
+    const customer = await toggle('عميل');
+    await waitFor(() => expect(customer).toHaveAttribute('aria-invalid', 'true'));
+    expect(sent[0]!.body).toMatchObject({ is_customer: false, is_supplier: false, payment_terms_days: null });
+  });
+
+  it('an edit opened from the suppliers list goes back there, for a party of both kinds', async () => {
+    api({ partners: [party(2, { name: 'شركة الأمل', is_supplier: true, payable_account: PAYABLES, payable_balance: '0.0000' })] });
+    const router = open('/partners/2/edit', { from: '/partners?kind=supplier' });
+    await heading('C-002 شركة الأمل');
+    await type('الاسم', 'شركة الأمل للتجارة');
+    save();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/partners'));
+    expect(router.state.location.search).toBe('?kind=supplier');
+  });
+
+  it('a party whose proposed currency is the base currency shows "عملة الأساس"', async () => {
+    const { sent } = api({ partners: [party(1, { name: 'شركة الأمل', currency: { id: 1, code: 'ILS' } })] });
+    open('/partners/1/edit');
+    await heading('C-001 شركة الأمل');
+    expect(await screen.findByRole('combobox', { name: label('العملة المقترحة') })).toHaveTextContent('عملة الأساس (ILS)');
+    save();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ currency_id: null });
+  });
+
+  it('a customer with booked lines made a supplier keeps its receivable account and picks its payable one', async () => {
+    api({ partners: [party(1, { name: 'شركة الأمل', has_postings: true })] });
+    open('/partners/1/edit');
+    await heading('C-001 شركة الأمل');
+    fireEvent.click(await toggle('مورد'));
+    expect(await input(RECEIVABLE)).toBeDisabled();
+    expect(await input(PAYABLE)).toBeEnabled();
+  });
+
   it('the audit log links a party to its form for partners.manage', () => {
     const row = { auditable_type: 'partners', auditable_id: 7, label: 'C-007 شركة', event: 'updated' } as unknown as AuditRow;
     expect(recordHref(row, (ability) => ability === 'partners.manage')).toBe('/partners/7/edit');
