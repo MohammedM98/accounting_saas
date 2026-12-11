@@ -9,6 +9,7 @@ use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
@@ -54,6 +55,7 @@ final class AuditLogQuery
         'periods' => [Period::class, ['name']],
         'accounts' => [Account::class, ['code']],
         'cost_centers' => [CostCenter::class, ['code', 'name']],
+        'taxes' => [Tax::class, ['code', 'name']],
         // A posted entry by its number; a draft has none, so its label is empty and falls back to its id below.
         'journal_entries' => [JournalEntry::class, ['number']],
         // A subscription row by its plan's code and its status, with no link (PK-10, lookahead Q-X-03).

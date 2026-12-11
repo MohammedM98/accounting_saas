@@ -94,6 +94,7 @@ return [
     'two_factor_first' => 'فعّل التحقق الثنائي لحسابك أولاً',
 
     // Not codes: the field messages of validation_failed on the default branch (decision 64) and on a switched-off branch made the default (decision 72).
+    'default_tax' => 'لا تُعطَّل الضريبة الافتراضية ولا تُحذف، غيّر الضريبة الافتراضية في إعدادات الشركة أولاً',
     'default_branch' => 'لا يُعطَّل الفرع الافتراضي ولا يُحذف، اجعل فرعاً آخر افتراضياً أولاً',
     'branch_inactive' => 'فعّل الفرع قبل أن تجعله افتراضياً',
 
