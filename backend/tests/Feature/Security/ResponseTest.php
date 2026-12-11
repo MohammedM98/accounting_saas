@@ -241,7 +241,7 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     unset($lines['registration_plan'], $lines['registration_plan_trial'], $lines['plan_used']); // field messages of validation_failed on the platform owner's plan changes, not codes (PK-10-P3-08)
     unset($lines['cost_center_parent'], $lines['cost_center_used'], $lines['cost_center_has_children']); // field messages of validation_failed on a cost center, not codes (screens S2, point 4; PK-05-P3-08)
 
-    expect(rulesErrorCodes())->toHaveCount(74)
+    expect(rulesErrorCodes())->toHaveCount(75)
         ->and($lines)->toBe(rulesErrorCodes())
         ->and(__('errors.unexpected'))->toBe(UNEXPECTED);
 });
