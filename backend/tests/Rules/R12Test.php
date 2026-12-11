@@ -52,6 +52,7 @@ afterEach(function () {
     DB::table('accounts')->update(['parent_id' => null]); // InnoDB checks the tree's key row by row
     DB::table('cost_centers')->update(['parent_id' => null]);
     DB::table('journal_entries')->update(['reversal_of_id' => null, 'reversed_by_id' => null]); // an entry and its reversal point at each other
+    DB::table('fiscal_years')->update(['closing_entry_id' => null]);
     foreach (['journal_lines', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
@@ -176,6 +177,7 @@ it('R-12 a posted entry is never deleted, a draft is', function () {
     $before = $booked();
 
     // The posted entry and its reversal stay through the endpoint, and the keys between them refuse a raw delete.
+    // A raw delete of a posted entry nothing points at is refused only from PK-12 (rules R-02, the journal guard).
     foreach ([$posted, $reversal] as $entry) {
         Auth::forgetGuards();
         actingAs($owner, 'web')->deleteJson("/api/v1/journal-entries/{$entry->id}")->assertStatus(409)->assertJsonPath('code', 'entry_not_draft');
@@ -191,7 +193,7 @@ it('R-12 a posted entry is never deleted, a draft is', function () {
         ->and($booked())->toBe($before);
 });
 
-it('R-12 an account, a cost center and a user a journal line names are not deleted', function () {
+it('R-12 an account and a cost center a journal line names, and the user an entry names, are not deleted', function () {
     $owner = Books::company();
     $named = Account::factory()->create();
     $center = CostCenter::create(['code' => '12', 'name' => 'فرع نابلس']);
@@ -208,10 +210,14 @@ it('R-12 an account, a cost center and a user a journal line names are not delet
     $delete("/api/v1/accounts/{$named->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
     $delete("/api/v1/cost-centers/{$center->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
     $delete("/api/v1/accounts/{$booked->id}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
-    foreach ([['accounts', $named->id], ['cost_centers', $center->id], ['accounts', $booked->id], ['users', $owner->id]] as [$table, $id]) {
+    foreach ([['accounts', $named->id], ['cost_centers', $center->id], ['accounts', $booked->id]] as [$table, $id]) {
         expect(fn () => DB::table($table)->where('id', $id)->delete())->toThrow(QueryException::class, 'foreign key constraint')
             ->and(DB::table($table)->where('id', $id)->exists())->toBeTrue();
     }
+    // The owner wrote and posted the entries; with their audit rows out of the way (a raw test delete), the entries' keys still hold them.
+    DB::table('audit_logs')->where('user_id', $owner->id)->delete();
+    expect(fn () => DB::table('users')->where('id', $owner->id)->delete())->toThrow(QueryException::class, '`journal_entries`, CONSTRAINT')
+        ->and(DB::table('users')->where('id', $owner->id)->exists())->toBeTrue();
 
     // Once the draft is gone, nothing points at the draft's account and center.
     $delete("/api/v1/journal-entries/{$draft->id}")->assertOk();

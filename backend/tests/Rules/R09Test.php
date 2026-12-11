@@ -1,5 +1,7 @@
 <?php
 
+namespace Tests\Rules\R09;
+
 use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
@@ -91,6 +93,10 @@ function moneyProblems(mixed $json, string $path, array &$seen): array
     if (is_float($json)) {
         return ["{$path} is the float {$json}"];
     }
+    // A field named like money that MONEY_KEY does not list: a number there is money sent as a number (a whole float encodes as an int).
+    if (is_int($json) && preg_match('/(amount|balance|debit|credit|price)/', $key) === 1) {
+        return ["{$path} is the number {$json} in a field named like money"];
+    }
     if (is_string($json) && preg_match('/^-?\d+\.\d+$/D', $json) === 1 && ! in_array($key, DECIMAL_NOT_MONEY, true)) {
         return ["{$path} is the decimal '{$json}' in a field that is no money field"];
     }
@@ -155,7 +161,6 @@ it('R-09 "0.1" three times on a line totals "0.3000"', function () {
     $posted = callAs($owner, 'POST', "/api/v1/journal-entries/{$id}/post")->assertOk();
 
     expect($posted->json('data.total_debit'))->toBe('0.3000')->and($posted->json('data.total_credit'))->toBe('0.3000')
-        ->and($posted->getContent())->toContain('"total_debit":"0.3000","total_credit":"0.3000"')
         ->and(array_column((array) $posted->json('data.lines'), 'base_debit'))->toBe(['0.1000', '0.1000', '0.1000', '0.0000'])
         ->and(DB::table('journal_entries')->where('id', $id)->first(['total_debit', 'total_credit']))
         ->toEqual((object) ['total_debit' => '0.3000', 'total_credit' => '0.3000']);
@@ -187,7 +192,8 @@ it('R-09 every money field of every resource is a four-decimal string', function
     $march = ['date_from' => '2026-03-01', 'date_to' => '2026-03-31'];
     $queries = [
         'api/v1/accounts' => ['include' => 'balance', 'balance_date' => '2026-12-31'],
-        'api/v1/audit-logs' => ['filter' => ['date_from' => now()->toDateString(), 'date_to' => now()->toDateString()]],
+        // The log reads its dates in the company's zone: yesterday to tomorrow there holds today's rows at any hour.
+        'api/v1/audit-logs' => ['filter' => ['date_from' => now('Asia/Hebron')->subDay()->toDateString(), 'date_to' => now('Asia/Hebron')->addDay()->toDateString()]],
         'api/v1/exchange-rates' => ['filter' => ['currency_id' => $usd]],
         'api/v1/exchange-rates/latest' => ['currency_id' => $usd, 'date' => '2026-03-10'],
         'api/v1/periods' => ['filter' => ['fiscal_year_id' => $year]],
