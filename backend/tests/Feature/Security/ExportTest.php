@@ -46,9 +46,7 @@ function sheetXml(string $xlsx): string
 /** @return TestResponse<Response> */
 function exportAs(User $user, string $format): TestResponse
 {
-    Auth::forgetGuards();
-
-    return actingAs($user, 'web')->get("/api/v1/accounts/export?format={$format}", ['Accept' => 'application/json'])->assertOk();
+    return getFile($user, '/api/v1/accounts/export', ['format' => $format]);
 }
 
 it('an account named =1+1 is exported as text', function () {

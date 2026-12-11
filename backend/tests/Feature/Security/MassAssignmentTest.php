@@ -8,6 +8,7 @@ use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AbilityMap;
@@ -204,14 +205,15 @@ it('SB-04 ignores number, status, type, totals and base amounts on the journal r
     $owner = $companies->a;
     $b = (int) $companies->b->tenant_id;
     $theirs = AbilityMap::entryOf($companies->b, true); // B's posted entry, which a planted id points at
-    [$theirYear, $theirPeriod] = [(int) DB::table('journal_entries')->where('id', $theirs)->value('fiscal_year_id'),
-        (int) DB::table('journal_entries')->where('id', $theirs)->value('period_id')];
-    $before = DB::table('journal_entries')->where('tenant_id', $b)->get()->all();
+    Carbon::setTestNow(now()); // posted_at is read against today, so the test cannot cross midnight
+    ['fiscal_year_id' => $theirYear, 'period_id' => $theirPeriod] = (array) DB::table('journal_entries')->where('id', $theirs)->first(['fiscal_year_id', 'period_id']);
+    $theirRows = fn (): array => [DB::table('journal_entries')->where('tenant_id', $b)->get()->all(), DB::table('journal_lines')->where('tenant_id', $b)->get()->all()];
+    $before = $theirRows();
     $stamp = '2026-01-01 00:00:00';
     $head = ['id' => 999_999, 'tenant_id' => $b, 'number' => 'JV-2026-99999', 'status' => 'posted', 'type' => 'opening',
         'fiscal_year_id' => $theirYear, 'period_id' => $theirPeriod, 'total_debit' => '999.0000', 'total_credit' => '999.0000',
         'source_type' => 'fiscal_year', 'source_id' => $theirYear, 'reversal_of_id' => $theirs, 'reversed_by_id' => $theirs,
-        'created_by' => $companies->b->id, 'posted_by' => $companies->b->id, 'posted_at' => $stamp, 'created_at' => $stamp];
+        'created_by' => $companies->b->id, 'posted_by' => $companies->b->id, 'posted_at' => $stamp];
     $line = ['id' => 999_999, 'tenant_id' => $b, 'journal_entry_id' => $theirs, 'line_no' => 9, 'base_debit' => '999.0000', 'base_credit' => '999.0000'];
     $form = AbilityMap::entryForm($owner);
     $planted = fn (array $form): array => [...$form, ...$head, 'lines' => array_map(fn (array $l) => [...$l, ...$line], $form['lines'])];
@@ -257,7 +259,7 @@ it('SB-04 ignores number, status, type, totals and base amounts on the journal r
         ->and($lines($reversal))->toBe([['tenant_id' => $owner->tenant_id, 'line_no' => 1, 'base_debit' => '0.0000', 'base_credit' => '100.0000'],
             ['tenant_id' => $owner->tenant_id, 'line_no' => 2, 'base_debit' => '100.0000', 'base_credit' => '0.0000']])
         ->and($entry($id))->toBe([...$posted, 'status' => 'reversed', 'reversed_by_id' => $reversal])
-        ->and(DB::table('journal_entries')->where('tenant_id', $b)->get()->all())->toEqual($before);
+        ->and($theirRows())->toEqual($before); // B's entries and lines, planted ids and all, are untouched
 
     // Cost centers: the company and the active state are the server's (is_active has its own routes).
     $centerColumns = ['tenant_id', 'parent_id', 'code', 'is_group', 'is_active'];
