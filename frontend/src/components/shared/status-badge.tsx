@@ -23,6 +23,10 @@ export const STATUS_STATES = {
   /** A cost center's place in its tree (S2-08), with the same two words of its own. */
   center_kind: ['group', 'final'],
   session: ['current'],
+  /** A party's kinds (S3-01): one badge each, both for a party that is both. */
+  partner_kind: ['customer', 'supplier'],
+  /** A customer's balance above its credit limit (S3-01), a one-word kind: nothing while within. */
+  credit: ['over_limit'],
   two_factor: ['enabled', 'disabled'],
   /** The 14 values of `audit_logs.event` (S1-13). */
   audit_event: ['created', 'updated', 'deleted', 'posted', 'reversed', 'approved', 'locked', 'unlocked', 'closed', 'login', 'login_failed', 'logout', 'exported', 'imported'],
@@ -66,6 +70,9 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   disabled: 'quiet',
   group: 'label',
   final: 'label',
+  customer: 'label',
+  supplier: 'label',
+  over_limit: 'problem',
   // The audit events this table does not share with a document (an audit event is quiet: see below).
   created: 'quiet',
   updated: 'quiet',

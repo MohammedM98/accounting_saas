@@ -27,6 +27,8 @@ export type Column<Row> = {
    * first word and false its second ("نشط" / "معطَّل"), or nothing for a one-word kind.
    */
   status?: StatusKind;
+  /** status: several states of the row at once, a badge each (a party both customer and supplier); the column's key is then only its name. */
+  states?: (row: Row) => string[];
   /** text: the value is a key, shown as the translation `<named>.<value>` (the Arabic name of a document type). */
   named?: string;
   /** text: shown, as a translation key, when the value is empty ("النظام" for a row with no user); none, a dash. */
