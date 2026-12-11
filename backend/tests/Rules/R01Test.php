@@ -9,7 +9,6 @@ use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Posting\EntryData;
 use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\User;
-use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,6 +16,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
 
 use function Pest\Laravel\actingAs;
@@ -36,7 +36,11 @@ beforeEach(function () {
 
 afterEach(fn () => app(TenantContext::class)->clear());
 
-/** POST /api/v1/journal-entries/{id}/post as the owner; the company context set again after the request. */
+/**
+ * POST /api/v1/journal-entries/{id}/post as the owner; the company context set again after the request.
+ *
+ * @return TestResponse<Response>
+ */
 function postThroughApi(JournalEntry $draft): TestResponse
 {
     /** @var User $owner */
@@ -47,7 +51,11 @@ function postThroughApi(JournalEntry $draft): TestResponse
     return $response;
 }
 
-/** A sales invoice's entry for postNew (a document's type, its source a saved row). */
+/**
+ * A sales invoice's entry for postNew (a document's type; the source is left out, postNew does not read it).
+ *
+ * @param  array<int, array<string, mixed>>  $lines
+ */
 function invoiceEntry(array $lines): EntryData
 {
     return new EntryData(JournalEntryType::SalesInvoice, '2026-03-10', 'فاتورة مبيعات', $lines);
@@ -62,12 +70,10 @@ it('R-01 refuses 100 against 99.99 through the API and the service', function ()
 
     // The model: a line of 0.01 added to a balanced posted entry, even inside the guard, is refused (R-02's draft check).
     $entry = Books::posting()->post(Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')]));
-    $lines = JournalLine::count();
-    expect(fn () => JournalWriteGuard::run(fn () => (new JournalLine)->forceFill([
+    Books::refused(fn () => JournalWriteGuard::run(fn () => (new JournalLine)->forceFill([
         'journal_entry_id' => $entry->id, 'line_no' => 3, 'account_id' => Books::acc('3101')->id, 'currency_id' => Books::cur('ILS')->id,
         'exchange_rate' => '1', 'debit' => '0', 'credit' => '0.01', 'base_debit' => '0', 'base_credit' => '0.01',
-    ])->save()))->toThrow(fn (ApiException $e) => expect($e->errorCode)->toBe('entry_not_draft'));
-    expect(JournalLine::count())->toBe($lines)->and(JournalWriteGuard::isOpen())->toBeFalse();
+    ])->save()), 'entry_not_draft', status: 409);
 });
 
 it('R-01 refuses a one-line entry', function () {

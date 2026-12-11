@@ -8,7 +8,6 @@ use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Services\ExchangeRateService;
 use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\User;
-use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -44,7 +43,11 @@ function usdEntry(): JournalEntry
     return Books::posting()->post(Books::draft([Books::usd('1111', '100.00', '0', '3.70'), Books::line('3101', '0', '370.00')]));
 }
 
-/** The USD line's currency, rate, amount and base amounts, read from the database. */
+/**
+ * The USD line's currency, rate, amount and base amounts, read from the database.
+ *
+ * @return array{int, string, string, string, string}
+ */
 function usdLine(JournalEntry $entry): array
 {
     $line = $entry->lines()->where('line_no', 1)->firstOrFail();
@@ -55,7 +58,7 @@ function usdLine(JournalEntry $entry): array
 /**
  * The balance and side of each top-level account through GET /api/v1/accounts?include=balance, as the owner.
  *
- * @return array<string, array{string, string|null}>
+ * @return array<int|string, array{string, string|null}>
  */
 function balances(): array
 {
@@ -99,7 +102,7 @@ it('R-06 a posted line keeps 3.70 when the rate changes, is added or deleted', f
     actingAs($owner, 'web')->deleteJson("/api/v1/exchange-rates/{$rate->id}")->assertOk();
     app(TenantContext::class)->set((int) $owner->tenant_id);
     Auth::setUser($owner);
-    app(ExchangeRateService::class)->delete(ExchangeRate::query()->findOrFail($added));
+    app(ExchangeRateService::class)->delete(ExchangeRate::query()->whereKey($added)->firstOrFail());
     expect(ExchangeRate::count())->toBe(0)
         ->and(usdLine($entry))->toBe($kept)
         ->and($entry->refresh()->total_debit)->toBe('370.0000')
@@ -125,9 +128,8 @@ it('R-06 the model and the builder cannot change a posted line\'s rate or base a
 
     foreach ($changes as $change) {
         // The model, outside the guard (R-10) and inside it (R-02's draft check).
-        expect(fn () => $line()->forceFill($change)->save())->toThrow(LogicException::class)
-            ->and(fn () => JournalWriteGuard::run(fn () => $line()->forceFill($change)->save()))
-            ->toThrow(fn (ApiException $e) => expect($e->errorCode)->toBe('entry_not_draft'));
+        expect(fn () => $line()->forceFill($change)->save())->toThrow(LogicException::class);
+        Books::refused(fn () => JournalWriteGuard::run(fn () => $line()->forceFill($change)->save()), 'entry_not_draft', status: 409);
         // The builder, outside and inside the guard.
         expect(fn () => JournalLine::query()->whereKey($line()->id)->update($change))->toThrow(LogicException::class)
             ->and(fn () => JournalWriteGuard::run(fn () => JournalLine::query()->whereKey($line()->id)->update($change)))->toThrow(LogicException::class);
