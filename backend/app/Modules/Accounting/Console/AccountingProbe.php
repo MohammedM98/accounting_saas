@@ -5,9 +5,11 @@ namespace App\Modules\Accounting\Console;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Accounting\Services\PeriodLockService;
 use App\Modules\Accounting\Services\PostingService;
+use App\Modules\Accounting\Services\TaxService;
 use App\Modules\Accounting\Services\YearCloseService;
 use App\Modules\Core\Models\User;
 use App\Support\Exceptions\ApiException;
@@ -20,8 +22,8 @@ use InvalidArgumentException;
 
 /**
  * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
- * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test and
- * JournalEntriesTest can race real parallel transactions.
+ * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test,
+ * JournalEntriesTest and TaxLockOrderTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
@@ -29,7 +31,8 @@ use InvalidArgumentException;
  * ("posted <number>", PostingService::post as the company's first user), post-each {entry id …} (post for each
  * entry, one transaction each, one line each), reverse {entry id} {date} ("reversed <number>", PostingService::reverse
  * as the company's first user), close {year name} ("closed <name>", YearCloseService::close as
- * the company's first user); a refusal prints "refused <code>".
+ * the company's first user), create-tax {code} ("taxed <id>", TaxService::create on the accounts of the
+ * company's first tax); a refusal prints "refused <code>".
  */
 final class AccountingProbe extends Command
 {
@@ -79,6 +82,7 @@ final class AccountingProbe extends Command
                     'post' => 'posted '.$this->post($posting, (int) $first),
                     'reverse' => 'reversed '.$this->reverse($posting, (int) $first, $second),
                     'close' => 'closed '.$this->close($first),
+                    'create-tax' => 'taxed '.$this->createTax($first),
                     default => throw new InvalidArgumentException('Unknown action.'),
                 };
                 usleep((int) $this->option('hold') * 1000);
@@ -111,6 +115,14 @@ final class AccountingProbe extends Command
         Auth::setUser(User::query()->orderBy('id')->firstOrFail());
 
         return app(YearCloseService::class)->close(FiscalYear::query()->where('name', $name)->firstOrFail())->name;
+    }
+
+    private function createTax(string $code): int
+    {
+        $first = Tax::query()->orderBy('id')->firstOrFail();
+
+        return app(TaxService::class)->create(['code' => $code, 'name' => $code, 'rate' => '0',
+            'sales_account_id' => $first->sales_account_id, 'purchase_account_id' => $first->purchase_account_id])->id;
     }
 
     private function deleted(FiscalYearService $years, string $name): string
