@@ -7,25 +7,27 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Accounting\Queries\AccountTree;
 use App\Modules\Accounting\Support\ControlAccounts;
+use App\Modules\Core\Models\Tenant;
 use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Rules\PartnerCodeFree;
 use App\Support\Exceptions\ApiException;
 use App\Support\ReferenceGuard;
+use App\Support\TenantContext;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The writes of the parties of S3-01 and S3-02 (docs/packages/PK-06.md section 1), one transaction
- * each. The code, the kinds, the currency and the credit limit are SavePartnerRequest's. Here: an
- * empty control account of a kind that is on becomes the receivables or payables system account; a
+ * each. The code, the kinds, the currency and the credit limit are SavePartnerRequest's. Here: the
+ * fields of a kind that is off are stored empty, and an empty control account of a kind that is on becomes the receivables or payables system account; a
  * picked one is a final active account of the kind's type, not a cheque account (AccountTree::RESERVED),
  * not the ledger of a cash account, and, unless it is a control account already, with no booked line
  * that names no partner (validation_failed, section 7 points 3 and 4). update refuses with 409
  * partner_has_postings a changed account, or a kind turned off, once booked lines name the party on
- * that kind's account (V-17). The accounts are locked FOR UPDATE before the party, the order
- * AccountService::update takes them in, so the two never deadlock.
+ * that kind's account (V-17). The company row, then the accounts, then the party are locked in the
+ * order AccountService::update takes them, so the two never deadlock.
  */
 final class PartnerService
 {
@@ -35,13 +37,14 @@ final class PartnerService
         'is_supplier' => ['payable_account_id', AccountType::Liability, 'payables'],
     ];
 
-    public function __construct(private readonly ReferenceGuard $references, private readonly ControlAccounts $control) {}
+    public function __construct(private readonly ReferenceGuard $references, private readonly ControlAccounts $control,
+        private readonly TenantContext $context) {}
 
     /** @param  array<string, mixed>  $data  the fields of SavePartnerRequest */
     public function create(array $data): Partner
     {
         return $this->write(function () use ($data): Partner {
-            return Partner::create($this->withAccounts($data));
+            return Partner::create($this->withAccounts($data, null));
         });
     }
 
@@ -49,7 +52,7 @@ final class PartnerService
     public function update(Partner $partner, array $data): Partner
     {
         return $this->write(function () use ($partner, $data): Partner {
-            $data = $this->withAccounts($data);
+            $data = $this->withAccounts($data, $partner);
             $partner = Partner::query()->lockForUpdate()->findOrFail($partner->id);
             foreach (self::KINDS as $kind => [$field]) {
                 $old = $partner->{$field};
@@ -100,22 +103,30 @@ final class PartnerService
 
     /**
      * $data with each kind's account filled and checked under a lock of the account (the form's
-     * exists rule ran before the transaction). A kind that is off already holds null (the form).
+     * exists rule ran before the transaction), and the fields of a kind that is off emptied. The
+     * account $partner already names is kept unjudged (V-17 fixes it; it may have been switched off
+     * since); update refuses a change once booked lines name the party there.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function withAccounts(array $data): array
+    private function withAccounts(array $data, ?Partner $partner): array
     {
         foreach (self::KINDS as $kind => [$field, $type, $systemKey]) {
             $data[$kind] = (bool) $data[$kind];
             if (! $data[$kind]) {
+                $data[$field] = null;
+                if ($field === 'receivable_account_id') {
+                    $data['credit_limit'] = null;
+                }
+
                 continue;
             }
             $account = ($data[$field] ?? null) === null
                 ? Account::query()->where('system_key', $systemKey)->lockForUpdate()->first()
                 : Account::query()->whereKey($data[$field])->lockForUpdate()->first();
-            if (! $account instanceof Account || ! $this->accepts($account, $type)) {
+            $kept = $account instanceof Account && $partner !== null && $account->id === $partner->{$field};
+            if (! $account instanceof Account || (! $kept && ! $this->accepts($account, $type))) {
                 throw new ApiException('validation_failed', 422, [$field => [__('errors.control_account_invalid', [], 'ar')]]);
             }
             $data[$field] = $account->id;
@@ -129,21 +140,29 @@ final class PartnerService
     {
         return ! $account->is_group && $account->is_active && $account->type === $type
             && ! in_array($account->system_key, AccountTree::RESERVED, true)
-            && ! CashAccount::query()->where('account_id', $account->id)->exists()
+            // Locking reads, as AccountService::assertLedgerKept's: a plain read would see the snapshot of the first one.
+            && ! CashAccount::query()->where('account_id', $account->id)->sharedLock()->exists()
             && ($this->control->isControl($account->id)
-                || ! AccountPostings::booked()->where('journal_lines.account_id', $account->id)->whereNull('journal_lines.partner_id')->exists());
+                || ! AccountPostings::booked()->sharedLock()->where('journal_lines.account_id', $account->id)->whereNull('journal_lines.partner_id')->exists());
     }
 
     /**
-     * Runs $write in one transaction. The form's code check has passed for two saves of one code at
-     * once; the unique key answers the second as the form would.
+     * Runs $write in one transaction, after the company's tenants row FOR SHARE: AccountService takes
+     * it FOR UPDATE before an account, and every insert here (the party, its audit row) needs it shared,
+     * so taking it first keeps the order of decision 94 and no write here deadlocks with an account
+     * edit (FOR SHARE, as decision 100 found, never blocks the audit inserts). The form's code check
+     * has passed for two saves of one code at once; the unique key answers the second as the form would.
      *
      * @param  Closure(): Partner  $write
      */
     private function write(Closure $write): Partner
     {
         try {
-            return DB::transaction($write);
+            return DB::transaction(function () use ($write): Partner {
+                Tenant::query()->sharedLock()->findOrFail($this->context->id());
+
+                return $write();
+            });
         } catch (UniqueConstraintViolationException $e) {
             if (! str_contains($e->getMessage(), 'partners_tenant_id_code_unique')) {
                 throw $e;
