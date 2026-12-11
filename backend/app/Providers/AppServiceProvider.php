@@ -19,6 +19,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Platform\Console\CreatePlatformOwner;
 use App\Modules\Platform\Models\Plan;
 use App\Modules\Platform\Services\CurrentSubscription;
+use App\Modules\Trade\Console\PartnerlessLines;
 use App\Support\Console\SequenceProbe;
 use App\Support\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -57,7 +58,7 @@ class AppServiceProvider extends ServiceProvider
             $this->commands([SequenceProbe::class, AccountingProbe::class]);
         }
         // PK-10: the one way to create the platform owner (no route). PK-05: the invariants of rules section 5.
-        $this->commands([CreatePlatformOwner::class, BooksCheck::class]);
+        $this->commands([CreatePlatformOwner::class, BooksCheck::class, PartnerlessLines::class]);
 
         // The 'tenant' users provider of config/auth.php.
         Auth::provider('tenant', fn (Application $app, array $config) => new TenantUserProvider($app->make(Hasher::class), $config['model']));

@@ -93,7 +93,7 @@ it('R-08 is scoped to the company', function () {
     // A line's partner is read in its own company.
     asCompany($b, function () use ($theirs) {
         $line = JournalLine::factory()->create(['partner_id' => $theirs->id]);
-        expect($line->refresh()->partner->is($theirs))->toBeTrue()
+        expect($theirs->is($line->refresh()->partner))->toBeTrue()
             ->and(JournalLine::factory()->create()->partner)->toBeNull();
     });
 
@@ -141,11 +141,11 @@ it('the database refuses a negative credit limit', function () {
         ->and(insertPartner($a->id, 'C2', ['credit_limit' => '0']))->toBeInt()
         ->and(insertPartner($a->id, 'C3', ['credit_limit' => null]))->toBeInt()
         ->and(DB::table('partners')->orderBy('code')->pluck('credit_limit')->all())->toBe(['0.0000', null])
-        ->and(collect(Schema::getColumns('partners'))->pluck('type', 'name')->only(['code', 'name', 'tax_number', 'phone', 'email', 'address',
-            'credit_limit', 'payment_terms_days', 'notes', 'is_customer', 'is_supplier', 'is_active'])->all())->toBe([
-                'code' => 'varchar(20)', 'name' => 'varchar(150)', 'tax_number' => 'varchar(30)', 'phone' => 'varchar(30)',
-                'email' => 'varchar(191)', 'address' => 'text', 'credit_limit' => 'decimal(18,4)', 'payment_terms_days' => 'smallint unsigned',
-                'notes' => 'text', 'is_customer' => 'tinyint(1)', 'is_supplier' => 'tinyint(1)', 'is_active' => 'tinyint(1)',
+        ->and(collect(Schema::getColumns('partners'))->pluck('type', 'name')->only(['code', 'name', 'is_customer', 'is_supplier', 'tax_number',
+            'phone', 'email', 'address', 'credit_limit', 'payment_terms_days', 'notes', 'is_active'])->all())->toBe([
+                'code' => 'varchar(20)', 'name' => 'varchar(150)', 'is_customer' => 'tinyint(1)', 'is_supplier' => 'tinyint(1)',
+                'tax_number' => 'varchar(30)', 'phone' => 'varchar(30)', 'email' => 'varchar(191)', 'address' => 'text',
+                'credit_limit' => 'decimal(18,4)', 'payment_terms_days' => 'smallint unsigned', 'notes' => 'text', 'is_active' => 'tinyint(1)',
             ]);
 });
 
@@ -188,7 +188,7 @@ it('a partner\'s money fields cast to four-decimal strings', function () {
         expect($partner->credit_limit)->toBe('800.5000')
             ->and($partner->refresh()->credit_limit)->toBe('800.5000')
             ->and(Partner::factory()->create(['credit_limit' => null])->refresh()->credit_limit)->toBeNull()
-            ->and(fn () => Partner::factory()->create(['credit_limit' => 1.5]))->toThrow(InvalidArgumentException::class);
+            ->and(fn () => Partner::factory()->create(['credit_limit' => 1.5]))->toThrow(\InvalidArgumentException::class, 'Not an amount');
 
         // The three states: each kind with its own account, and the other side empty.
         $kinds = fn (Partner $p) => [$p->is_customer, $p->is_supplier, $p->receivable_account_id !== null, $p->payable_account_id !== null];

@@ -330,8 +330,8 @@ it('R-11 every row of every audited model of PK-01 to PK-03 has its created row 
 
     // The models of section 1 of docs/packages/PK-03.md and the demo company's rows of each; the
     // numbering rows come with the first fiscal year (PK-04), and the demo company stores no exchange
-    // rate and no fiscal year; its 52 accounts are the seeded chart (PK-04-P3-01), and it has no cost center or journal entry yet (PK-05); its one tax is the seeded VAT16 (PK-06). A later package adds its models here.
-    expect(array_map('count', $rows))->toBe(['accounts' => 52, 'branches' => 1, 'cost_centers' => 0, 'currencies' => 3, 'document_sequences' => 0, 'exchange_rates' => 0, 'fiscal_years' => 0, 'journal_entries' => 0, 'journal_lines' => 0, 'periods' => 0, 'permissions' => 74,
+    // rate and no fiscal year; its 52 accounts are the seeded chart (PK-04-P3-01), and it has no cost center or journal entry yet (PK-05); its one tax is the seeded VAT16 and it has no partner yet (PK-06). A later package adds its models here.
+    expect(array_map('count', $rows))->toBe(['accounts' => 52, 'branches' => 1, 'cost_centers' => 0, 'currencies' => 3, 'document_sequences' => 0, 'exchange_rates' => 0, 'fiscal_years' => 0, 'journal_entries' => 0, 'journal_lines' => 0, 'partners' => 0, 'periods' => 0, 'permissions' => 74,
         'plans' => 1, 'roles' => 4, 'subscriptions' => 2, 'taxes' => 1, 'tenant_settings' => 5, 'tenants' => 1, 'users' => 1]);
     // The one row written by a migration, not by a model: starter, with no audit row (decision 96).
     expect(DB::table('plans')->pluck('code')->all())->toBe(['starter']);
