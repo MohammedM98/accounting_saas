@@ -3,6 +3,7 @@
 namespace Tests\Unit\Trade\InvoiceServiceDraft;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalLine;
@@ -150,6 +151,14 @@ it('V-20 refuses no line, quantity 0, price −1 and a discount above the line',
     refused(fn () => svc()->saveDraft('sales', head(), [item('4101', ['quantity' => '2', 'unit_price' => '50.00', 'discount_amount' => '100.01'])]),
         'invoice_lines_invalid', 'items.0.discount_amount');
     refused(fn () => svc()->saveDraft('sales', head(), [item('4101', ['description' => ''])]), 'validation_failed', 'items.0.description');
+    // What is not an amount, or a line too large for decimal(18,4), is named on its field, never a 500.
+    refused(fn () => svc()->saveDraft('sales', head(), [item('4101', ['discount_amount' => '1.12345'])]), 'invalid_amount', 'items.0.discount_amount');
+    refused(fn () => svc()->saveDraft('sales', head(), [item('4101', ['discount_amount' => 5.0])]), 'invalid_amount', 'items.0.discount_amount');
+    refused(fn () => svc()->saveDraft('sales', head(), [item('4101', ['quantity' => 2])]), 'invalid_amount', 'items.0.quantity');
+    refused(fn () => svc()->saveDraft('sales', head(), [item('4101', ['quantity' => '1000000', 'unit_price' => '1000000000'])]), 'invalid_amount', 'items.0.quantity');
+    // 249 items always fit one entry (a line each, the tax and control lines, a rounding line); 250 are refused.
+    refused(fn () => svc()->saveDraft('sales', head(), array_fill(0, 250, item('4101'))), 'invoice_lines_invalid', 'items');
+    expect(svc()->saveDraft('sales', head(), array_fill(0, 249, item('4101')))->items()->count())->toBe(249);
 
     // The whole line as its discount and a price of zero are lines (V-20 refuses a zero total at approval only).
     $draft = svc()->saveDraft('sales', head(), [item('4101', ['discount_amount' => '100.00']), item('4101', ['unit_price' => '0'])]);
@@ -185,6 +194,10 @@ it('V-26 refuses the same supplier number twice and accepts it for another suppl
     $again = svc()->saveDraft('purchase', buying(['reference' => 'INV-77', 'notes' => 'تعديل']), [item('5101')], $first);
 
     expect($other->reference)->toBe('INV-77')->and($again->id)->toBe($first->id)->and($again->notes)->toBe('تعديل');
+
+    // No number is stored as none, so two purchases without one never meet on the unique key.
+    $blank = svc()->saveDraft('purchase', buying(['reference' => '']), [item('5101')]);
+    expect($blank->reference)->toBeNull()->and(svc()->saveDraft('purchase', buying(['reference' => '']), [item('5101')])->reference)->toBeNull();
 });
 
 it('V-23 ignores sent totals', function () {
@@ -202,6 +215,7 @@ it('V-23 ignores sent totals', function () {
 
     // Tax-inclusive: 116.00 is 100.00 and 16.00; saving again replaces the lines.
     $draft = svc()->saveDraft('sales', head(['prices_include_tax' => true]), [item('4101', ['unit_price' => '116.00'])], $draft);
+    refused(fn () => svc()->saveDraft('sales', head(['prices_include_tax' => 'false']), [item('4101')], $draft), 'validation_failed', 'prices_include_tax');
     expect($draft->subtotal)->toBe('100.0000')->and($draft->tax_total)->toBe('16.0000')->and($draft->total)->toBe('116.0000')
         ->and($draft->items()->count())->toBe(1)
         ->and(AuditLog::query()->where('auditable_type', 'invoice_items')->where('event', 'deleted')->count())->toBe(1)
@@ -258,6 +272,12 @@ it('refuses a group, a switched-off account and a switched-off cost center on a 
     refused(fn () => svc()->saveDraft('sales', head(), [item('41')]), 'account_not_postable', 'items.0.account_id');
     refused(fn () => svc()->saveDraft('sales', head(), [item('4102')]), 'account_inactive', 'items.0.account_id');
     refused(fn () => svc()->saveDraft('sales', head(), [item('4101', ['cost_center_id' => 999999])]), 'cost_center_not_postable', 'items.0.cost_center_id');
+    $group = CostCenter::factory()->create(['is_group' => true]);
+    $closed = CostCenter::factory()->create(['is_active' => false]);
+    refused(fn () => svc()->saveDraft('sales', head(), [item('4101', ['cost_center_id' => $group->id])]), 'cost_center_not_postable', 'items.0.cost_center_id');
+    refused(fn () => svc()->saveDraft('sales', head(), [item('4101', ['cost_center_id' => $closed->id])]), 'cost_center_not_postable', 'items.0.cost_center_id');
+    $center = CostCenter::factory()->create();
+    expect(svc()->saveDraft('sales', head(), [item('4101', ['cost_center_id' => $center->id])])->items()->value('cost_center_id'))->toBe($center->id);
 });
 
 it('V-14 refuses a line account, a tax account and a control account limited to another currency', function () {

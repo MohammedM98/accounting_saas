@@ -13,9 +13,8 @@ use App\Modules\Trade\Enums\InvoiceType;
 use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Support\Exceptions\ApiException;
+use App\Support\InvalidAmount;
 use App\Support\Money;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 
 /**
  * The checks of a sales or purchase invoice's partner, currency and lines that a draft save and an
@@ -30,7 +29,11 @@ use Illuminate\Support\Collection;
  */
 final class ItemRules
 {
-    public const MAX_LINES = LineRules::MAX_LINES;
+    /**
+     * The items of one invoice: its entry has a line per item, at most one per tax account, the control line and
+     * a rounding line, so 249 items always fit the 500 lines LineRules lets an entry have (decision 151 (2)).
+     */
+    public const MAX_LINES = (LineRules::MAX_LINES - 2) / 2;
 
     public function __construct(private readonly ControlAccounts $control) {}
 
@@ -47,7 +50,7 @@ final class ItemRules
         $items = array_values($items);
         $sales = $type === InvoiceType::Sales;
 
-        $currency = Currency::query()->find(self::id($head['currency_id'] ?? null));
+        $currency = Currency::query()->find(LineRules::id($head['currency_id'] ?? null));
         if ($currency === null || ! $currency->is_active) {
             $errors['currency_id'] = ['validation_failed', 'validation_failed'];
             $currency = null;
@@ -70,7 +73,7 @@ final class ItemRules
             return $code === null;
         };
 
-        $partner = Partner::query()->find(self::id($head['partner_id'] ?? null));
+        $partner = Partner::query()->find(LineRules::id($head['partner_id'] ?? null));
         if ($partner === null || ! $partner->is_active || ! ($sales ? $partner->is_customer : $partner->is_supplier)) {
             $errors['partner_id'] = ['partner_kind_mismatch', 'partner_kind_mismatch'];
         } else {
@@ -82,10 +85,10 @@ final class ItemRules
             $items = [];
         }
 
-        $accounts = self::byId(Account::query(), $items, 'account_id');
+        $accounts = LineRules::byId(Account::query(), $items, 'account_id');
         // FOR SHARE, as LineRules: a center made a group at that moment waits for this save, or this save reads it changed.
-        $centers = self::byId(CostCenter::query()->sharedLock(), $items, 'cost_center_id');
-        $taxes = self::byId(Tax::query(), $items, 'tax_id');
+        $centers = LineRules::byId(CostCenter::query()->sharedLock(), $items, 'cost_center_id');
+        $taxes = LineRules::byId(Tax::query(), $items, 'tax_id');
         $taxAccounts = Account::query()->whereKey($taxes->pluck($sales ? 'sales_account_id' : 'purchase_account_id')->all())->get()->keyBy('id');
         $ledgers = array_fill_keys(CashAccount::query()->pluck('account_id')->map(fn ($id) => (int) $id)->all(), true);
         $rates = [];
@@ -96,16 +99,26 @@ final class ItemRules
             if (! is_string($description) || trim($description) === '' || mb_strlen($description) > 255) {
                 $errors[$field.'description'] = ['validation_failed', 'validation_failed'];
             }
-            foreach (['quantity' => 1, 'unit_price' => 0] as $key => $least) {
+            foreach (['quantity' => 1, 'unit_price' => 0, 'discount_amount' => 0] as $key => $least) {
                 $value = $item[$key] ?? null;
+                if ($key === 'discount_amount' && ($value === null || $value === '')) {
+                    continue; // no discount; its limit and places are InvoiceCalculator's
+                }
                 if (! is_string($value) || preg_match(Money::AMOUNT, $value) !== 1) {
                     $errors[$field.$key] = ['invalid_amount', 'invalid_amount'];
                 } elseif (Money::compare($value, '0') < $least) {
                     $errors[$field.$key] = ['invoice_lines_invalid', 'invoice_lines_invalid'];
                 }
             }
+            if (! isset($errors[$field.'quantity']) && ! isset($errors[$field.'unit_price'])) {
+                try {
+                    Money::mul($item['unit_price'], $item['quantity']); // the line's amount fits decimal(18,4)
+                } catch (InvalidAmount) {
+                    $errors[$field.'quantity'] = ['invalid_amount', 'invalid_amount'];
+                }
+            }
 
-            $account = $accounts->get(self::id($item['account_id'] ?? null));
+            $account = $accounts->get(LineRules::id($item['account_id'] ?? null));
             if ($usable($account, $field.'account_id') && $account !== null) {
                 $kind = $sales ? $account->type === AccountType::Revenue : in_array($account->type, [AccountType::Expense, AccountType::Asset], true);
                 if (! $kind || $account->system_key !== null || isset($ledgers[$account->id]) || $this->control->isControl($account->id)) {
@@ -114,7 +127,7 @@ final class ItemRules
             }
 
             if (($item['cost_center_id'] ?? null) !== null) {
-                $center = $centers->get(self::id($item['cost_center_id']));
+                $center = $centers->get(LineRules::id($item['cost_center_id']));
                 if ($center === null || $center->is_group || ! $center->is_active) {
                     $errors[$field.'cost_center_id'] = ['cost_center_not_postable', 'cost_center_not_postable'];
                 }
@@ -122,7 +135,7 @@ final class ItemRules
 
             $rates[$n] = '0.0000';
             if (($item['tax_id'] ?? null) !== null) {
-                $tax = $taxes->get(self::id($item['tax_id']));
+                $tax = $taxes->get(LineRules::id($item['tax_id']));
                 $taxAccount = $tax === null ? null : $taxAccounts->get($sales ? $tax->sales_account_id : $tax->purchase_account_id);
                 if ($tax === null || ! $tax->is_active || ($taxAccount !== null && (isset($ledgers[$taxAccount->id]) || $this->control->isControl($taxAccount->id)))) {
                     $errors[$field.'tax_id'] = ['validation_failed', 'invoice_tax_invalid'];
@@ -140,27 +153,5 @@ final class ItemRules
         }
 
         return array_values($rates);
-    }
-
-    /**
-     * The company's rows the items name, by id, in one query.
-     *
-     * @template T of \Illuminate\Database\Eloquent\Model
-     *
-     * @param  Builder<T>  $query
-     * @param  array<int, array<string, mixed>>  $items
-     * @return Collection<int, T>
-     */
-    private static function byId(Builder $query, array $items, string $key): Collection
-    {
-        $ids = array_values(array_unique(array_filter(array_map(fn (array $item) => self::id($item[$key] ?? null), $items))));
-
-        return $ids === [] ? new Collection : $query->whereKey($ids)->get()->keyBy('id');
-    }
-
-    /** A positive integer id as sent (int or digits), else 0, which names no row. */
-    private static function id(mixed $id): int
-    {
-        return is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : 0;
     }
 }

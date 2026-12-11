@@ -7,6 +7,7 @@ use App\Modules\Accounting\Enums\PeriodStatus;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Posting\LineRules;
 use App\Modules\Accounting\Services\PostingService;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
@@ -25,8 +26,9 @@ use LogicException;
 
 /**
  * Invoices and returns (docs/packages/PK-07.md section 1). Each write runs in one transaction and takes
- * its locks in decision 94's order: the company's row FOR SHARE, the draft FOR UPDATE (V-24), the year
- * and the period of the date. A draft writes nothing to the books; only PostingService does, at approval.
+ * its locks in decision 94's order: a save the company's row FOR SHARE, the draft FOR UPDATE (V-24), the
+ * year and the period of the date; a delete the draft alone, as PostingService::deleteDraft (decision 151 (6)).
+ * A draft writes nothing to the books; only PostingService does, at approval.
  * Built so far: drafts of sales and purchase invoices (PK-07-P3-02); returns come with PK-07-P3-06.
  */
 final class InvoiceService
@@ -61,13 +63,13 @@ final class InvoiceService
             $currency = Currency::query()->whereKey($head['currency_id'])->firstOrFail(); // ItemRules has checked it
             $base = Currency::query()->where('is_base', true)->firstOrFail();
             $rate = $currency->is_base ? Currency::BASE_RATE : $head['exchange_rate'];
-            $include = (bool) ($head['prices_include_tax'] ?? false);
+            $include = self::flag($head['prices_include_tax'] ?? false);
             $totals = $this->calculator->calculate(array_map(fn (array $item, string $rate) => [...$item, 'tax_rate' => $rate], $items, $rates),
                 $include, $currency, $rate, $base);
 
             $invoice->fill(['type' => $kind, 'partner_id' => $head['partner_id'], 'invoice_date' => $head['invoice_date'],
                 'due_date' => $head['due_date'] ?? null, 'currency_id' => $currency->id, 'exchange_rate' => $rate, 'prices_include_tax' => $include,
-                'branch_id' => $head['branch_id'] ?? null, 'reference' => $kind === InvoiceType::Purchase ? ($head['reference'] ?? null) : null,
+                'branch_id' => $head['branch_id'] ?? null, 'reference' => $kind === InvoiceType::Purchase && ($head['reference'] ?? '') !== '' ? $head['reference'] : null,
                 'notes' => $head['notes'] ?? null]);
             $invoice->forceFill(['subtotal' => $totals->subtotal, 'discount_total' => $totals->discountTotal, 'tax_total' => $totals->taxTotal,
                 'total' => $totals->total, 'base_total' => $totals->baseTotal]);
@@ -111,7 +113,7 @@ final class InvoiceService
     private function checkHead(InvoiceType $type, array $head, Invoice $invoice): void
     {
         $branch = $head['branch_id'] ?? null;
-        if ($branch !== null && ! Branch::query()->whereKey(is_int($branch) || ctype_digit((string) $branch) ? (int) $branch : 0)->where('is_active', true)->exists()) {
+        if ($branch !== null && ! Branch::query()->whereKey(LineRules::id($branch))->where('is_active', true)->exists()) {
             throw self::refused('branch_id');
         }
 
@@ -175,6 +177,16 @@ final class InvoiceService
     private function lockCompany(): void
     {
         Tenant::query()->sharedLock()->findOrFail($this->context->id(), ['id']);
+    }
+
+    /** prices_include_tax as a boolean, 0 or 1 (or their strings); anything else is refused, never read as true. */
+    private static function flag(mixed $value): bool
+    {
+        return match ($value) {
+            true, 1, '1' => true,
+            false, 0, '0', null => false,
+            default => throw self::refused('prices_include_tax'),
+        };
     }
 
     private static function isDate(mixed $date): bool
