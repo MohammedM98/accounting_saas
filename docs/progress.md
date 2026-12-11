@@ -1154,6 +1154,14 @@ Entry format:
 - Review: /code-review (high; 1 important, 3 small) and /ponytail-review (1 must, 2 should, 2 nice), each in a subagent on the branch diff, told not to run Pest. Fixed: R03's truncating `afterEach` did not restore the starter plan, so every later `RefreshDatabase` file failed at registration (both reviews; restored, R03 to R05 run together); the race did not prove the two processes overlapped (now each round asserts the waiting process took at least 200 ms); the probes now start five seconds ahead, not three, for a slow runner; the closing case now also refuses a December draft saved before the lock and a reversal dated 31/12; PHPStan's four type errors (the `TestResponse<Response>` generics, an `at()` helper for the nullable times). Not taken: one shared `api()`/`race()` helper in `tests/Support/Books.php` (the parallel lanes use that file; the copies are two, file-local); deleting the P3-03 case `R-03 refuses a manual post dated in a locked March` and R05's older posting case, which the new cases overlap (an existing test is not deleted).
 - Open: no decision taken. Owner point 42 of `docs/ar/packages-PK-05.md`. Not checked: CI until the pull request runs.
 - Next: PK-05-P6-04
+### PK-04-FX-01 — The currencies screen's tests wait for the first table as the other screens do
+- Date: 11/12/2026 · Branch: PK-04-FX-01-currencies-test-wait · PR: see the pull request of this branch
+- Built: `frontend/src/features/currencies/Page.test.tsx`: the helpers `currencyTable`, `rateTable`, `currencyRow` and `rateRow` wait up to 5 s for the table, as the tables of the cost centers, the audit log and the general ledger already do. The first test of the file waits for the lazy route and the first currencies read; on a loaded CI runner that took over the 1 s default, and `Given USD, when a rate of \`0\` is saved…` timed out in `currencyRow`. This failed `checks` on PR #174 (PK-06-P3-01), whose diff has no frontend file. No assertion changed; the screen is unchanged.
+- Test: reproduced first by delaying the mock's first currencies answer by 1.1 s: the old test failed with «Timed out in waitFor» at `currencyRow`, as on CI; with the fix it passed with the delay, and the file passed 22 of 22 three times without it. `./scripts/check.sh` ALL CHECKS PASSED.
+- Review: a four-line test change on the shared helpers; only the wait for the table to appear is longer, every expectation is the same. `scripts/test-guard.sh` lists the four timeouts as added.
+- Open: none.
+- Next: unchanged (PK-05-P6-04 and PK-06-P3-01 running).
+
 
 ### PK-05-P6-04 — Numbers, one transaction and one reversal under load
 - Date: 11/12/2026 · Branch: PK-05-P6-04-numbers-under-load · PR: (opened after this entry)
