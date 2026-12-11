@@ -98,12 +98,13 @@ final class CashAccountList
                 ->on('nets.tenant_id', '=', 'cash_accounts.tenant_id'))
             ->selectRaw("sum(case when cash_accounts.type = 'cash' then nets.base_balance end) as cash_total, "
                 ."sum(case when cash_accounts.type = 'bank' then nets.base_balance end) as bank_total")
-            ->toBase()->sole();
+            ->sole();
         $cheques = self::nets($date)->whereIn('journal_lines.account_id', Account::query()->where('system_key', 'notes_receivable')->select('id'))
             ->value('base_balance');
         $figure = fn (mixed $value) => ['value' => Money::add($value ?? '0'), 'previous' => null, 'change' => null];
 
-        return ['cash_total' => $figure($row->cash_total), 'bank_total' => $figure($row->bank_total), 'cheques_in_hand_total' => $figure($cheques)];
+        return ['cash_total' => $figure($row->getAttribute('cash_total')), 'bank_total' => $figure($row->getAttribute('bank_total')),
+            'cheques_in_hand_total' => $figure($cheques)];
     }
 
     /** The base currency's code, the list's meta.currency_code. */

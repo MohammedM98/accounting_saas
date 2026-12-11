@@ -153,11 +153,11 @@ final class CashAccountService
      */
     private static function assertNeverNegative(Account $ledger): void
     {
-        $days = AccountPostings::booked()->where('journal_lines.account_id', $ledger->id)
+        // Each day's closing balance by a window over the days, the lowest first: one row read.
+        $lowest = AccountPostings::booked()->where('journal_lines.account_id', $ledger->id)
             ->groupBy('journal_entries.entry_date')
             ->selectRaw('sum(sum(journal_lines.debit) - sum(journal_lines.credit)) over (order by journal_entries.entry_date) as running')
-            ->sharedLock();
-        $lowest = DB::query()->fromSub($days, 'days')->min('running');
+            ->orderBy('running')->limit(1)->sharedLock()->value('running');
         if ($lowest !== null && Money::compare($lowest, '0') < 0) {
             throw new ApiException('cash_box_negative', 409);
         }
