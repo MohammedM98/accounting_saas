@@ -158,6 +158,23 @@ it('V-05 refuses overlapping years and makes gap-free periods', function () {
     expect(inCo($owner, fn () => FiscalYear::query()->count()))->toBe(2);
 });
 
+it('V-05 refuses a year before a closed year', function () {
+    // Decision 137: posting into a year before a closed one would change what its closing entry carried, and a closed year never reopens.
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    lockYear($owner, '2026');
+    send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk();
+    $rows = fn () => inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]);
+    $before = $rows();
+
+    createYear($owner, '2025', '2025-01-01', '2025-12-31')->assertStatus(422)
+        ->assertJsonPath('code', 'fiscal_year_before_closed')->assertJsonPath('errors.start_date.0', 'لا تبدأ سنة مالية جديدة قبل نهاية سنة مُقفلة');
+    expect($rows())->toBe($before);
+
+    createYear($owner, '2027', '2027-01-01', '2027-12-31')->assertCreated();
+    expect($rows())->toBe([$before[0] + 1, $before[1] + 12, $before[2] + 7]);
+});
+
 it('Given a new company, when the owner creates 2026 from 01/01/2026 to 31/12/2026, then it has 12 open periods joined day to day (February from 01/02/2026 to 28/02/2026) and seven sequences JV, SI, PI, SR, PR, RV, PV for series 2026, each at next_number 1', function () {
     $owner = company();
 
@@ -378,6 +395,33 @@ it('deleting a fiscal year takes the company lock first, as creating one does', 
     }
 
     expect(inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]))->toBe([1, 12, 7]);
+});
+
+it('a year saved while a later year closes waits for the close and is refused', function () {
+    $owner = company();
+    createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated();
+    lockYear($owner, '2026');
+
+    // A probe closes 2026 and keeps its transaction 1,500 ms; 2025 is saved 500 ms into that hold. The save waits on the
+    // company's row the close holds (decision 137), then sees 2026 closed and refuses: no year slips in before a year
+    // that is closing meanwhile.
+    $startAt = (int) (microtime(true) * 1000) + 3000; // milliseconds
+    $database = DB::connection()->getDatabaseName();
+    $close = Process::path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])->start([
+        PHP_BINARY, 'artisan', 'accounting:probe', 'close', (string) $owner->tenant_id, '2026', '--hold=1500', "--start-at={$startAt}",
+    ]);
+    usleep(max(0, $startAt + 500 - (int) (microtime(true) * 1000)) * 1000);
+    $asked = hrtime(true);
+    $save = createYear($owner, '2025', '2025-01-01', '2025-12-31');
+    $waited = intdiv(hrtime(true) - $asked, 1_000_000);
+    $result = $close->wait();
+
+    expect($result->successful())->toBeTrue($result->errorOutput())
+        ->and($result->output())->toStartWith('closed 2026')
+        ->and($save->status())->toBe(422)
+        ->and($save->json('code'))->toBe('fiscal_year_before_closed')
+        ->and($waited)->toBeGreaterThanOrEqual(500)
+        ->and(inCo($owner, fn () => FiscalYear::query()->pluck('status', 'name')->map->value->all()))->toBe(['2026' => 'closed']);
 });
 
 // The rest of the contract.

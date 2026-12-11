@@ -8,6 +8,7 @@ use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Accounting\Services\PeriodLockService;
 use App\Modules\Accounting\Services\PostingService;
+use App\Modules\Accounting\Services\YearCloseService;
 use App\Modules\Core\Models\User;
 use App\Support\Exceptions\ApiException;
 use App\Support\Sequence;
@@ -24,7 +25,8 @@ use InvalidArgumentException;
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
  * takes it), lock {year name} {period number} ("locked <number>", by the company's first user), post {entry id}
- * ("posted <number>", PostingService::post as the company's first user); a refusal prints "refused <code>".
+ * ("posted <number>", PostingService::post as the company's first user), close {year name} ("closed <name>", YearCloseService::close as
+ * the company's first user); a refusal prints "refused <code>".
  */
 final class AccountingProbe extends Command
 {
@@ -55,6 +57,7 @@ final class AccountingProbe extends Command
                         'lock' => 'locked '.$locks->lock(Period::query()->where('number', (int) $second)
                             ->whereHas('fiscalYear', fn ($y) => $y->where('name', $first))->firstOrFail(), User::query()->orderBy('id')->firstOrFail())->number,
                         'post' => 'posted '.$this->post($posting, (int) $first),
+                        'close' => 'closed '.$this->close($first),
                         default => throw new InvalidArgumentException('Unknown action.'),
                     };
                     usleep((int) $this->option('hold') * 1000);
@@ -75,6 +78,13 @@ final class AccountingProbe extends Command
         Auth::setUser(User::query()->orderBy('id')->firstOrFail());
 
         return $posting->post(JournalEntry::query()->findOrFail($entry))->number;
+    }
+
+    private function close(string $name): string
+    {
+        Auth::setUser(User::query()->orderBy('id')->firstOrFail());
+
+        return app(YearCloseService::class)->close(FiscalYear::query()->where('name', $name)->firstOrFail())->name;
     }
 
     private function deleted(FiscalYearService $years, string $name): string
