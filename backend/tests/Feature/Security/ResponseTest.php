@@ -244,6 +244,7 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     unset($lines['cash_account_in_use']); // the field message of validation_failed on the type, currency or ledger of a used cash account, not a code (screens S3-04, PK-06-P3-05)
     unset($lines['control_account_invalid']); // the field message of validation_failed on a partner's control account, not a code (screens S3 point 3, PK-06-P3-03)
     unset($lines['cost_center_parent'], $lines['cost_center_used'], $lines['cost_center_has_children']); // field messages of validation_failed on a cost center, not codes (screens S2, point 4; PK-05-P3-08)
+    unset($lines['invoice_account_invalid'], $lines['invoice_tax_invalid'], $lines['invoice_reference_purchase']); // field messages of validation_failed on an invoice's line account, line tax and reference, not codes (PK-07-P3-02)
 
     expect(rulesErrorCodes())->toHaveCount(75)
         ->and($lines)->toBe(rulesErrorCodes())

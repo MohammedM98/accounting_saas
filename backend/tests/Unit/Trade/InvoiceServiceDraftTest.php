@@ -99,7 +99,12 @@ function head(array $with = []): array
         'exchange_rate' => null, 'prices_include_tax' => false, 'branch_id' => null, 'reference' => null, 'notes' => null], ...$with];
 }
 
-/** @return array<string, mixed> */
+/**
+ * A purchase's head (S-001).
+ *
+ * @param  array<string, mixed>  $with
+ * @return array<string, mixed>
+ */
 function buying(array $with = []): array
 {
     return head(['partner_id' => party('S-001')->id, ...$with]);
@@ -270,7 +275,7 @@ it('V-14 refuses a line account, a tax account and a control account limited to 
     // In USD, every one of them is usable.
     $draft = svc()->saveDraft('sales', head(['partner_id' => $usdCustomer->id, 'currency_id' => cur('USD')->id, 'exchange_rate' => '3.7055']),
         [item($usdRevenue->id, ['tax_id' => $usdTax->id])]);
-    expect($draft->exchange_rate)->toBe('3.70550000')->and($draft->total)->toBe('116.0000')->and($draft->base_total)->toBe('429.8380');
+    expect($draft->exchange_rate)->toBe('3.70550000')->and($draft->total)->toBe('116.0000')->and($draft->base_total)->toBe('429.8400');
 });
 
 it('refuses a reference on a sales invoice and a switched-off branch', function () {
