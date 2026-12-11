@@ -158,6 +158,23 @@ it('V-05 refuses overlapping years and makes gap-free periods', function () {
     expect(inCo($owner, fn () => FiscalYear::query()->count()))->toBe(2);
 });
 
+it('V-05 refuses a year before a closed year', function () {
+    // Decision 136: posting into a year before a closed one would change what its closing entry carried, and a closed year never reopens.
+    $owner = company();
+    $id = createYear($owner, '2026', '2026-01-01', '2026-12-31')->assertCreated()->json('data.id');
+    lockYear($owner, '2026');
+    send($owner, 'POST', "/api/v1/fiscal-years/{$id}/close")->assertOk();
+    $rows = fn () => inCo($owner, fn () => [FiscalYear::query()->count(), Period::query()->count(), DocumentSequence::query()->count()]);
+    $before = $rows();
+
+    createYear($owner, '2025', '2025-01-01', '2025-12-31')->assertStatus(422)
+        ->assertJsonPath('code', 'fiscal_year_before_closed')->assertJsonPath('errors.start_date.0', 'لا تبدأ سنة مالية جديدة قبل نهاية سنة مُقفلة');
+    expect($rows())->toBe($before);
+
+    createYear($owner, '2027', '2027-01-01', '2027-12-31')->assertCreated();
+    expect($rows())->toBe([$before[0] + 1, $before[1] + 12, $before[2] + 7]);
+});
+
 it('Given a new company, when the owner creates 2026 from 01/01/2026 to 31/12/2026, then it has 12 open periods joined day to day (February from 01/02/2026 to 28/02/2026) and seven sequences JV, SI, PI, SR, PR, RV, PV for series 2026, each at next_number 1', function () {
     $owner = company();
 
