@@ -99,7 +99,7 @@ final class SettingsService
         foreach (SettingKeys::TAX_KEYS as $key) {
             $id = $settings[$key] ?? null;
             if ($id !== null && ! Tax::query()->whereKey($id)->where('is_active', true)->sharedLock()->exists()) {
-                throw new ApiException('validation_failed', 422, ["settings.{$key}" => [__('errors.validation_failed', [], 'ar')]]);
+                throw new ApiException('validation_failed', 422, ["settings.{$key}" => [__('validation.exists', ['attribute' => "settings.{$key}"])]]);
             }
         }
     }

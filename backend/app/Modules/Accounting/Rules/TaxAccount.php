@@ -20,9 +20,14 @@ final class TaxAccount implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        $account = Account::query()->find($value);
-        if (! $account instanceof Account || $account->is_group || ! $account->is_active || $account->type !== $this->type) {
+        if (! self::accepts(Account::query()->whereKey($value)->first(), $this->type)) {
             $fail('errors.'.self::CODE)->translate();
         }
+    }
+
+    /** A final active account of $type; TaxService asks again under a lock of the account. */
+    public static function accepts(?Account $account, AccountType $type): bool
+    {
+        return $account instanceof Account && ! $account->is_group && $account->is_active && $account->type === $type;
     }
 }

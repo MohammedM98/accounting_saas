@@ -4,7 +4,10 @@ namespace App\Modules\Accounting\Queries;
 
 use App\Modules\Accounting\Models\Tax;
 use App\Modules\Core\Models\TenantSetting;
+use App\Modules\Core\Settings\SettingKeys;
+use App\Support\ReferenceGuard;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
@@ -24,7 +27,7 @@ final class TaxList
         $search = (string) ($query['search'] ?? '');
         $active = ((array) ($query['filter'] ?? []))['is_active'] ?? null;
 
-        $page = Tax::query()->with(['salesAccount', 'purchaseAccount'])
+        $page = Tax::query()
             ->when($active !== null, fn (Builder $taxes) => $taxes->where('is_active', $active === '1'))
             ->when($search !== '', function (Builder $taxes) use ($search): void {
                 $like = '%'.addcslashes($search, '\\%_').'%';
@@ -38,15 +41,19 @@ final class TaxList
     }
 
     /**
-     * Sets is_default_sales and is_default_purchase on each tax (never saved: the resource reads them) and loads its accounts.
+     * Sets is_default_sales, is_default_purchase and in_use on each tax (never saved: the resource reads them) and loads its
+     * accounts, with one read of the settings and one reference pass for all of them.
      *
      * @param  iterable<Tax>  $taxes
      */
     public static function markDefaults(iterable $taxes): void
     {
-        $defaults = TenantSetting::query()->whereIn('key', ['default_sales_tax_id', 'default_purchase_tax_id'])->pluck('value', 'key');
+        $taxes = new Collection(array_values([...$taxes]));
+        $taxes->loadMissing(['salesAccount', 'purchaseAccount']);
+        $defaults = TenantSetting::query()->whereIn('key', SettingKeys::TAX_KEYS)->pluck('value', 'key');
+        $used = app(ReferenceGuard::class)->usedKeys($taxes->all());
         foreach ($taxes as $tax) {
-            $tax->loadMissing(['salesAccount', 'purchaseAccount']);
+            $tax->setAttribute('in_use', in_array($tax->id, $used, true));
             $tax->setAttribute('is_default_sales', $defaults->get('default_sales_tax_id') === $tax->id);
             $tax->setAttribute('is_default_purchase', $defaults->get('default_purchase_tax_id') === $tax->id);
         }

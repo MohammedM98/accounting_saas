@@ -286,6 +286,7 @@ it('the list takes the same number of queries for 1 tax and for 11', function ()
 
         return count(DB::getQueryLog());
     };
+    $count(); // the first call of the test warms what a request reads once (the user's abilities)
     $one = $count();
     foreach (range(1, 10) as $n) {
         Tax::create(taxForm(['code' => "T{$n}"]));

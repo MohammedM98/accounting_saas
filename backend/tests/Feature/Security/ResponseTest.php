@@ -240,7 +240,7 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     unset($lines['reverse_not_booked'], $lines['reverse_before_entry'], $lines['reverse_date_invalid']); // messages of validation_failed on a reversal, not codes (V-16, PK-05-P3-04)
     unset($lines['registration_plan'], $lines['registration_plan_trial'], $lines['plan_used']); // field messages of validation_failed on the platform owner's plan changes, not codes (PK-10-P3-08)
     unset($lines['cash_ledger_kept'], $lines['control_account_kept']); // field messages of validation_failed on a cash ledger and a partner's account, not codes (V-19, V-17, PK-06-P3-01)
-    unset($lines['default_tax']); // the field message of validation_failed on is_default for a default tax, not a code (decision 103, PK-06-P3-02)
+    unset($lines['default_tax'], $lines['tax_account_kept']); // field messages of validation_failed on a default tax and on an account a tax names, not codes (decision 103, V-18, PK-06-P3-02)
     unset($lines['cost_center_parent'], $lines['cost_center_used'], $lines['cost_center_has_children']); // field messages of validation_failed on a cost center, not codes (screens S2, point 4; PK-05-P3-08)
 
     expect(rulesErrorCodes())->toHaveCount(75)

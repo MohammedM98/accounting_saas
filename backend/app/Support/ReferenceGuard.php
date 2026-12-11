@@ -48,6 +48,44 @@ final class ReferenceGuard
     }
 
     /**
+     * Which of $models any row points at, read in one pass for a page (a resource's in_use flag): the
+     * keys are read once and each referencing column is asked once for all the ids, counted inside
+     * the current company as assertUnused counts them. The models are rows of one table of the
+     * current company.
+     *
+     * @param  array<int, Model>  $models
+     * @return list<int|string> the keys of the used ones
+     */
+    public function usedKeys(array $models): array
+    {
+        $models = array_values($models);
+        if ($models === []) {
+            return [];
+        }
+        $current = app(TenantContext::class)->id();
+        $first = $models[0];
+        $db = $first->getConnection();
+        $ids = array_map(fn (Model $model) => $model->getKey(), $models);
+        $used = [];
+        foreach ($this->referencingColumns($db, $db->getTablePrefix().$first->getTable(), $first->getKeyName()) as $ref) {
+            $left = array_values(array_diff($ids, $used));
+            if ($left === []) {
+                break;
+            }
+            $sql = sprintf('SELECT DISTINCT `%1$s` AS id FROM `%2$s` WHERE `%1$s` IN (%3$s)', $ref->column_name, $ref->table_name,
+                implode(', ', array_fill(0, count($left), '?')));
+            $bindings = $left;
+            if ($ref->has_tenant) {
+                $sql .= ' AND (`tenant_id` = ? OR `tenant_id` IS NULL)';
+                $bindings[] = $current;
+            }
+            $used = [...$used, ...array_column($db->select($sql, $bindings), 'id')];
+        }
+
+        return array_values(array_filter($ids, fn (int|string $id) => in_array($id, $used, false)));
+    }
+
+    /**
      * Each foreign key column that points at $table.$key (the key's column of a composite key too),
      * and whether its table has tenant_id.
      *
