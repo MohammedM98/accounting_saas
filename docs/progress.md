@@ -1282,3 +1282,11 @@ Entry format:
 - Review: /code-review (high) and /ponytail-review, each in a subagent on the branch diff, no blocking finding. Fixed: the totals taken out of `Invoice::$fillable` (set by the services only, V-23); the factory's line numbers count up (they were random, so `count()` lines could sort out of order) and wrap within `smallint unsigned`; a purchase's factory line on an expense account; the `approved()` state documented as never for a `books:check` test; the model's docblock no longer says the cascade is how a draft's items go: the database cascade writes no audit row per item, so `deleteDraft` (`PK-07-P3-02`) deletes them through their models first (decision 148 (7)). Not taken: refusing a float on the rate casts (consistent with `taxes` and `journal_lines`; recorded in decision 148 (7)); `sales()` repeating the default (kept for readable tests).
 - Open: decision 148 under the delegation; owner point 20 of `docs/ar/packages-PK-07.md`. Not checked: CI until the pull request runs.
 - Next: PK-07-P2-02
+
+### PK-06-FX-02 — Screen tests wait 5 s for a first render, in the shared test setup
+- Date: 11/12/2026 · Branch: PK-06-FX-02-test-first-wait · PR: see the pull request of this branch
+- Built: `frontend/src/test/setup.ts` sets Testing Library's `asyncUtilTimeout` to 5 s for every test file, so `findBy*` and `waitFor` wait as long as the currencies helpers already did (PK-04-FX-01). The first case of `features/partners/list/Page.test.tsx` (PK-06-P4-01) timed out at 1.16 s on a cold CI worker and failed `checks` on PR #189 (PK-07-P2-01), whose diff has no frontend file; a re-run passed. Fixing it once in the setup stops the same flake in the next screens' tests. No assertion changed; no screen changed.
+- Test: reproduced first by delaying the partners mock's answer by 1.2 s: with the 1 s default ten cases failed at about 1,015 ms; with the setup change all 24 passed (1 todo) with the delay, and three times without it. `./scripts/check.sh` ALL CHECKS PASSED.
+- Review: a one-line configuration and its comment; only the longest wait for something to appear is longer (Vitest's `testTimeout` stays 30 s), every expectation is the same.
+- Open: none.
+- Next: unchanged (PK-06-P4-02 and PK-07-P2-02 running).
