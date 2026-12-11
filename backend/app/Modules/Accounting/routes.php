@@ -12,6 +12,7 @@ use App\Modules\Accounting\Http\Controllers\JournalExportController;
 use App\Modules\Accounting\Http\Controllers\JournalPostController;
 use App\Modules\Accounting\Http\Controllers\JournalPreviewController;
 use App\Modules\Accounting\Http\Controllers\PeriodController;
+use App\Modules\Accounting\Http\Controllers\TaxController;
 use App\Modules\Accounting\Http\Controllers\YearCloseController;
 use Illuminate\Support\Facades\Route;
 
@@ -87,3 +88,12 @@ Route::delete('cost-centers/{costCenter}', [CostCenterController::class, 'destro
 // (Excel, or the PDF that prints it, under pdf-export).
 Route::get('reports/general-ledger', [GeneralLedgerController::class, 'index']);
 Route::get('reports/general-ledger/export', [GeneralLedgerController::class, 'export'])->name('reports.general-ledger.export')->middleware('throttle:pdf-export');
+
+// The taxes of S3-03 (PK-06-P3-02): the list on taxes.manage and the pickers' abilities (screens S3, point 1), the writes
+// on taxes.manage. A {tax} is read inside the company.
+Route::get('taxes', [TaxController::class, 'index']);
+Route::post('taxes', [TaxController::class, 'store']);
+Route::put('taxes/{tax}', [TaxController::class, 'update'])->whereNumber('tax');
+Route::post('taxes/{tax}/deactivate', [TaxController::class, 'deactivate'])->whereNumber('tax');
+Route::post('taxes/{tax}/activate', [TaxController::class, 'activate'])->whereNumber('tax');
+Route::delete('taxes/{tax}', [TaxController::class, 'destroy'])->whereNumber('tax');

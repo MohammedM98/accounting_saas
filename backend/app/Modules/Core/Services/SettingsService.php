@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Services;
 
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Accounting\Services\ExchangeRateService;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\TenantSetting;
@@ -40,8 +41,8 @@ final class SettingsService
                 'company_email' => $values['company_email'] ?? null,
                 'logo_url' => isset($values['logo_path']) ? self::LOGO_URL : null,
                 'invoice_footer' => $values['invoice_footer'] ?? null,
-                'default_sales_tax_id' => $values['default_sales_tax_id'] ?? null, // PK-06
-                'default_purchase_tax_id' => $values['default_purchase_tax_id'] ?? null, // PK-06
+                'default_sales_tax_id' => $values['default_sales_tax_id'] ?? null,
+                'default_purchase_tax_id' => $values['default_purchase_tax_id'] ?? null,
                 'default_branch_id' => $values['default_branch_id'] ?? null,
                 'fiscal_year_start_month' => $values['fiscal_year_start_month'],
                 'require_two_factor' => $values['require_two_factor'],
@@ -68,6 +69,7 @@ final class SettingsService
             $tenant->update($company);
 
             $settings = $data['settings'] ?? [];
+            $this->assertTaxes($settings);
             $rows = TenantSetting::query()->get()->keyBy('key');
             foreach (array_keys(SettingKeys::rules()) as $key) {
                 if (! array_key_exists($key, $settings)) {
@@ -84,6 +86,22 @@ final class SettingsService
         });
 
         return $this->read();
+    }
+
+    /**
+     * The default taxes read again under the company's lock: the Form Request checked them before it,
+     * and a switch-off of a tax (TaxService, under the same row FOR SHARE) may have landed since.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    private function assertTaxes(array $settings): void
+    {
+        foreach (SettingKeys::TAX_KEYS as $key) {
+            $id = $settings[$key] ?? null;
+            if ($id !== null && ! Tax::query()->whereKey($id)->where('is_active', true)->sharedLock()->exists()) {
+                throw new ApiException('validation_failed', 422, ["settings.{$key}" => [__('validation.exists', ['attribute' => "settings.{$key}"])]]);
+            }
+        }
     }
 
     /**

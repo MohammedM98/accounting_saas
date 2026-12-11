@@ -4,6 +4,7 @@ namespace App\Modules\Accounting\Services;
 
 use App\Modules\Accounting\Enums\AccountType;
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Trade\Models\CashAccount;
@@ -194,9 +195,9 @@ final class AccountService
     }
 
     /**
-     * V-19 and V-17 stay true after the choice: a cash account's ledger keeps its currency, type and
-     * final flag, and an account a partner names keeps its type and final flag. update holds the
-     * account row FOR UPDATE, which a cash account or partner insert naming it waits on (its foreign
+     * V-19, V-17 and V-18 stay true after the choice: a cash account's ledger keeps its currency, type
+     * and final flag, and an account a partner or a tax names keeps its type and final flag. update holds the
+     * account row FOR UPDATE, which a cash account, partner or tax insert naming it waits on (its foreign
      * key takes a shared lock on the row), and these reads lock too, so they see such a row committed
      * before the lock.
      */
@@ -213,6 +214,10 @@ final class AccountService
         if (($changed = $fields(['type', 'is_group'])) !== [] && Partner::query()->sharedLock()
             ->where(fn ($named) => $named->where('receivable_account_id', $account->id)->orWhere('payable_account_id', $account->id))->exists()) {
             $refuse($changed, 'errors.control_account_kept');
+        }
+        if (($changed = $fields(['type', 'is_group'])) !== [] && Tax::query()->sharedLock()
+            ->where(fn ($named) => $named->where('sales_account_id', $account->id)->orWhere('purchase_account_id', $account->id))->exists()) {
+            $refuse($changed, 'errors.tax_account_kept');
         }
     }
 

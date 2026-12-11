@@ -7,6 +7,7 @@ use App\Modules\Accounting\Models\Tax;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Settings\SettingKeys;
 
 /**
  * A part of config/registration.php, after ChartOfAccounts (database section 7): a new company's tax
@@ -17,8 +18,6 @@ use App\Modules\Core\Models\User;
  */
 final class DefaultTaxes
 {
-    public const KEYS = ['default_sales_tax_id', 'default_purchase_tax_id'];
-
     public function __invoke(Tenant $tenant, User $owner): void
     {
         $tax = Tax::create([
@@ -29,7 +28,7 @@ final class DefaultTaxes
             'purchase_account_id' => Account::where('system_key', 'vat_input')->sole()->id,
         ]);
 
-        foreach (self::KEYS as $key) {
+        foreach (SettingKeys::TAX_KEYS as $key) {
             $setting = TenantSetting::where('key', $key)->first() ?? new TenantSetting(['key' => $key]);
             if ($setting->value === null) {
                 $setting->fill(['value' => $tax->id])->save();
