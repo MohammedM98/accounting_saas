@@ -14,7 +14,6 @@ use App\Support\Sequence;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
@@ -271,18 +270,21 @@ it('R-07 four processes posting five entries each get JV 1 to 20', function () {
         ->and(max([0, ...array_column(array_merge(...$perProcess), 1)]))->toBeGreaterThanOrEqual(200)
         ->and(nextNumber($tenant))->toBe(21);
 
-    // Every draft is posted under the number its process printed, once.
-    $booked = JournalEntry::query()->orderBy('number')->get();
-    expect($booked->pluck('status')->unique()->all())->toBe([JournalEntryStatus::Posted])
-        ->and($booked->pluck('number')->all())->toBe(journalNumbers(1, 20));
-
-    assertBooksClean(); // query 9: every number within its sequence, none repeated
+    // Every draft is posted under the number its process printed for it: each process posts its five ids in order.
+    $printed = [];
+    foreach ($drafts->pluck('id')->chunk(5)->values() as $p => $ids) {
+        foreach ($ids->values() as $n => $id) {
+            $printed[$id] = $perProcess[$p][$n][0];
+        }
+    }
+    expect(JournalEntry::query()->pluck('status')->unique()->all())->toBe([JournalEntryStatus::Posted])
+        ->and(JournalEntry::query()->orderBy('id')->pluck('number', 'id')->all())->toBe($printed);
+    // books:check, query 9 included (every number within its sequence, none repeated), runs after this test (tests/Pest.php).
 });
 
 it('R-07 a failed post gives its number back', function () {
-    booksWithDrafts(2);
+    $tenant = booksWithDrafts(2);
     [$first, $second] = JournalEntry::query()->orderBy('id')->get()->all();
-    $tenant = Tenant::query()->findOrFail(Auth::user()?->tenant_id);
 
     // A fault after the number is taken: when the head is saved posted with it.
     Event::listen('eloquent.updated: '.JournalEntry::class, fn () => throw new RuntimeException('the disk is full'));
@@ -305,6 +307,4 @@ it('R-07 a failed post gives its number back', function () {
     expect($january->number)->toBeNull()
         ->and(Books::posting()->post($january)->number)->toBe('JV-2027-00001')
         ->and(nextNumber($tenant, 'journal_entry', '2027'))->toBe(2);
-
-    assertBooksClean();
 });

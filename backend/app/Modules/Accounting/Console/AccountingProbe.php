@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
- * Test-only (registered in the testing environment, as sequence:probe): runs an accounting write in
+ * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
  * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test and
  * JournalEntriesTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold

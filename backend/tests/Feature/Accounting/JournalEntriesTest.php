@@ -425,14 +425,14 @@ it('V-16 two reversals at once make one', function () {
     $owner = Books::company();
     $entry = booked('250.00');
 
-    // Two processes reverse the same entry at the same moment; each keeps its transaction 400 ms after its write.
+    // Two processes reverse the same entry at the same moment; each keeps its transaction 1,000 ms after its write.
     $startAt = (int) (microtime(true) * 1000) + 5000;
     $database = DB::connection()->getDatabaseName();
     $results = Process::pool(function (Pool $pool) use ($owner, $entry, $startAt, $database) {
         foreach ([1, 2] as $_) {
             $pool->path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])->command([
                 PHP_BINARY, 'artisan', 'accounting:probe', 'reverse', (string) $owner->tenant_id, (string) $entry->id, '2026-03-20',
-                '--hold=400', "--start-at={$startAt}",
+                '--hold=1000', "--start-at={$startAt}",
             ]);
         }
     })->start()->wait();
@@ -448,7 +448,7 @@ it('V-16 two reversals at once make one', function () {
 
     // One reverses; the other waits for it (at least half its hold, so the two overlapped), then reads the entry reversed.
     expect(array_keys($waited))->toBe(['refused already_reversed', 'reversed JV-2026-00002'])
-        ->and($waited['refused already_reversed'])->toBeGreaterThanOrEqual(200);
+        ->and($waited['refused already_reversed'])->toBeGreaterThanOrEqual(500);
     $reversals = JournalEntry::query()->where('type', 'reversal')->get();
     expect($reversals)->toHaveCount(1)
         ->and($entry->refresh()->status->value)->toBe('reversed')
