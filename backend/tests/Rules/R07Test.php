@@ -244,14 +244,14 @@ it('R-07 four processes posting five entries each get JV 1 to 20', function () {
     $drafts = JournalEntry::query()->orderBy('id')->get();
     expect($drafts->pluck('number')->unique()->all())->toBe([null]); // a draft has no number
 
-    // Four processes start together; each posts its five drafts one transaction at a time, holding each 100 ms.
+    // Four processes start together; each posts its five drafts one transaction at a time, holding each 200 ms.
     $startAt = (int) (microtime(true) * 1000) + 5000;
     $database = DB::connection()->getDatabaseName();
     $results = Process::pool(function (Pool $pool) use ($tenant, $drafts, $startAt, $database) {
         foreach ($drafts->pluck('id')->chunk(5) as $ids) {
             $pool->path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])->command([
                 PHP_BINARY, 'artisan', 'accounting:probe', 'post-each', (string) $tenant->id, ...$ids->map(fn (int $id) => (string) $id)->values()->all(),
-                '--hold=100', "--start-at={$startAt}",
+                '--hold=200', "--start-at={$startAt}",
             ]);
         }
     })->start()->wait();
@@ -266,8 +266,8 @@ it('R-07 four processes posting five entries each get JV 1 to 20', function () {
 
     expect($perProcess)->toHaveCount(4)
         ->and(sortedNumbers($perProcess))->toBe(journalNumbers(1, 20))
-        // A post took at least two holds: it waited for another process's post, so the four really overlapped.
-        ->and(max([0, ...array_column(array_merge(...$perProcess), 1)]))->toBeGreaterThanOrEqual(200)
+        // A post took more than two holds of 200 ms with its own: it waited for others' posts, so the four really overlapped.
+        ->and(max([0, ...array_column(array_merge(...$perProcess), 1)]))->toBeGreaterThanOrEqual(500)
         ->and(nextNumber($tenant))->toBe(21);
 
     // Every draft is posted under the number its process printed for it: each process posts its five ids in order.
@@ -286,8 +286,16 @@ it('R-07 a failed post gives its number back', function () {
     $tenant = booksWithDrafts(2);
     [$first, $second] = JournalEntry::query()->orderBy('id')->get()->all();
 
-    // A fault after the number is taken: when the head is saved posted with it.
-    Event::listen('eloquent.updated: '.JournalEntry::class, fn () => throw new RuntimeException('the disk is full'));
+    // A fault after the number is taken: when the head is saved posted with it (switched off by $fail->on, so the audit hook stays).
+    $fail = new class
+    {
+        public bool $on = true;
+    };
+    Event::listen('eloquent.updated: '.JournalEntry::class, function () use ($fail) {
+        if ($fail->on) {
+            throw new RuntimeException('the disk is full');
+        }
+    });
     expect(fn () => Books::posting()->post($first))->toThrow(RuntimeException::class, 'the disk is full');
 
     $first->refresh();
@@ -296,10 +304,11 @@ it('R-07 a failed post gives its number back', function () {
         ->and(AuditLog::query()->where('event', 'posted')->count())->toBe(0)
         ->and(JournalWriteGuard::isOpen())->toBeFalse();
 
-    Event::forget('eloquent.updated: '.JournalEntry::class);
+    $fail->on = false;
     expect(Books::posting()->post($second)->number)->toBe('JV-2026-00001')
         ->and(Books::posting()->post($first)->number)->toBe('JV-2026-00002')
-        ->and(nextNumber($tenant))->toBe(3);
+        ->and(nextNumber($tenant))->toBe(3)
+        ->and(AuditLog::query()->where('event', 'posted')->count())->toBe(2);
 
     // A new year starts at 1.
     app(FiscalYearService::class)->create(['name' => '2027', 'start_date' => '2027-01-01', 'end_date' => '2027-12-31']);

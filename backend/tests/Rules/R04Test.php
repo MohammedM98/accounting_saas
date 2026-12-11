@@ -79,13 +79,23 @@ it('R-04 a postNew that fails half-way leaves no row', function () {
     $lines = [Books::line('1101', '300.00'), Books::line('4101', '0', '300.00')];
     $audits = AuditLog::count();
 
-    // A fault inside PostingService after the head is written, at its second line; then one after the number, when the head is saved posted.
-    $faults = [
-        'eloquent.created: '.JournalLine::class => fn (JournalLine $line) => $line->line_no === 2 ? throw new RuntimeException('the disk is full') : null,
-        'eloquent.updated: '.JournalEntry::class => fn () => throw new RuntimeException('the disk is full'),
-    ];
-    foreach ($faults as $event => $fault) {
-        Event::listen($event, $fault);
+    // A fault inside PostingService after the head is written, at its second line; then one after the number, when the head is saved
+    // posted. $fault->on names the one on; the listeners stay, so the audit hooks on the same events are never forgotten.
+    $fault = new class
+    {
+        public ?string $on = null;
+    };
+    Event::listen('eloquent.created: '.JournalLine::class, function (JournalLine $line) use ($fault) {
+        if ($fault->on === 'line' && $line->line_no === 2) {
+            throw new RuntimeException('the disk is full');
+        }
+    });
+    Event::listen('eloquent.updated: '.JournalEntry::class, function () use ($fault) {
+        if ($fault->on === 'head') {
+            throw new RuntimeException('the disk is full');
+        }
+    });
+    foreach (['line', 'head'] as $fault->on) {
         foreach ([JournalEntryType::SalesInvoice, JournalEntryType::Opening] as $type) {
             expect(fn () => Books::posting()->postNew(new EntryData($type, '2026-03-20', 'فاتورة', $lines)))
                 ->toThrow(RuntimeException::class, 'the disk is full');
@@ -96,9 +106,10 @@ it('R-04 a postNew that fails half-way leaves no row', function () {
                 ->and(AuditLog::count())->toBe($audits)
                 ->and(JournalWriteGuard::isOpen())->toBeFalse();
         }
-        Event::forget($event);
     }
 
-    // With no fault the same call books the entry under the first number.
-    expect(Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-20', 'فاتورة', $lines))->number)->toBe('JV-2026-00001');
+    // With no fault the same call books the entry under the first number, audited as posted.
+    $fault->on = null;
+    expect(Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-20', 'فاتورة', $lines))->number)->toBe('JV-2026-00001')
+        ->and(AuditLog::query()->where('event', 'posted')->count())->toBe(1);
 });
