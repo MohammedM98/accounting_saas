@@ -292,7 +292,8 @@ final class PostingService
         $totals = $this->balance($head, $lines, $type, $base);
 
         $entry = new JournalEntry;
-        // shortcut: source_type is the source's table, the name database.md gives; getMorphClass() once a morph map exists.
+        // shortcut: source_type is the source's table, the name database.md gives; the morph map (decision 146 (1)) names invoices and journal_entries
+        // the same, not enforced, so getTable() stays until every source is mapped and getMorphClass() can take over.
         $entry->forceFill([...$head, 'type' => $type, 'source_type' => $source?->getTable(), 'source_id' => $source?->getKey(),
             'created_by' => self::userId()])->save();
         foreach ($lines as $n => $line) {

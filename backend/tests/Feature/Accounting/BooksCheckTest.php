@@ -144,11 +144,12 @@ it('--tenant checks one company', function () {
         ->and($output)->not->toContain("tenant {$clean->tenant_id} ");
 })->group('books-unchecked');
 
-it('query 9 runs with no invoices or vouchers table', function () {
+it('query 9 runs with no vouchers table and the invoices table not yet listed', function () {
     $owner = Books::company();
     posted();
 
-    expect(Schema::hasTable('invoices'))->toBeFalse()->and(Schema::hasTable('vouchers'))->toBeFalse()
+    // invoices exists from PK-07-P2-01 but is listed only by PK-07-P3-08: until then query 9 reads no invoice and the table is empty.
+    expect(Schema::hasTable('vouchers'))->toBeFalse()->and(DB::table('invoices')->count())->toBe(0)
         ->and(config('numbered_documents'))->toBe(['journal_entries']);
     [$code, $output] = check();
     expect($code)->toBe(0)->and(trim($output))->toBe('');
@@ -231,14 +232,16 @@ function moneyAccounts(): array
         CashAccount::create(['type' => 'bank', 'name' => 'بنك فلسطين', 'account_id' => Books::acc('1111')->id, 'currency_id' => Books::cur('USD')->id])];
 }
 
-it('query 3 runs with no invoice, voucher or cheque table', function () {
+it('query 3 runs with no voucher or cheque table and no invoice part listed', function () {
     $owner = Books::company();
     $customer = Partner::factory()->customer()->create();
     $supplier = Partner::factory()->supplier()->create();
 
-    foreach (['invoices', 'vouchers', 'cheques'] as $table) {
+    foreach (['vouchers', 'cheques'] as $table) {
         expect(Schema::hasTable($table))->toBeFalse();
     }
+    // invoices exists from PK-07-P2-01, empty, and its parts are listed only by PK-07-P3-08.
+    expect(DB::table('invoices')->count())->toBe(0);
     expect(config('invariant_parts.03-partner-receivables'))->toBe([])
         ->and(config('invariant_parts.03-partner-payables'))->toBe([]);
     [$code, $output] = check();

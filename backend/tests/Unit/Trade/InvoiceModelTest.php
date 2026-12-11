@@ -80,7 +80,11 @@ function insertItem(int $tenantId, int $invoiceId, array $parts, array $columns 
         'description' => 'خدمة', 'account_id' => $parts['account'], 'unit_price' => '100', 'line_subtotal' => '100', 'line_total' => '100'], ...$columns]);
 }
 
-/** The foreign keys of $table as [columns, table, foreign columns, on delete, on update], sorted. */
+/**
+ * The foreign keys of $table as [columns, table, foreign columns, on delete, on update], sorted.
+ *
+ * @return array<int, array{string, string, string, string|null, string|null}>
+ */
 function foreignKeys(string $table): array
 {
     return collect(Schema::getForeignKeys($table))->map(fn (array $f) => [implode(',', $f['columns']), $f['foreign_table'],
@@ -96,9 +100,12 @@ it('R-08 invoices and items are scoped to the company', function () {
         $partner = Partner::factory()->customer()->create();
         $currency = Currency::factory()->create();
         $user = User::factory()->create();
-        Auth::setUser($user);
-        $invoice = Invoice::create(['type' => InvoiceType::Sales, 'partner_id' => $partner->id, 'invoice_date' => '2026-03-10',
-            'due_date' => '2026-04-09', 'currency_id' => $currency->id, 'exchange_rate' => '1', 'tenant_id' => 999, 'created_by' => $user->id]);
+        // tenant_id comes from the company, never from input; created_by is set by the service, never filled.
+        $invoice = new Invoice(['type' => InvoiceType::Sales, 'partner_id' => $partner->id, 'invoice_date' => '2026-03-10',
+            'due_date' => '2026-04-09', 'currency_id' => $currency->id, 'exchange_rate' => '1', 'tenant_id' => 999, 'created_by' => 999]);
+        expect($invoice->created_by)->toBeNull();
+        $invoice->created_by = $user->id;
+        $invoice->save();
         $item = $invoice->items()->create(['line_no' => 1, 'description' => 'استشارة', 'account_id' => Account::factory()->create()->id,
             'quantity' => '2', 'unit_price' => '50', 'line_subtotal' => '100', 'line_total' => '100', 'tenant_id' => 999]);
 
@@ -124,15 +131,15 @@ it('R-08 invoices and items are scoped to the company', function () {
         // A return names its original and its original's line; the original lists its returns.
         $return = Invoice::factory()->salesReturn($invoice)->create();
         $returnItem = InvoiceItem::factory()->for($return)->create(['original_item_id' => $item->id]);
-        expect($return->originalInvoice->is($invoice))->toBeTrue()
+        expect($invoice->is($return->originalInvoice))->toBeTrue()
             ->and($invoice->returns->pluck('id')->all())->toBe([$return->id])
-            ->and($returnItem->originalItem->is($item))->toBeTrue()
+            ->and($item->is($returnItem->originalItem))->toBeTrue()
             ->and([$return->partner_id, $return->currency_id])->toBe([$partner->id, $currency->id]);
 
         // An entry is read through journalEntry.
         $entry = JournalEntry::factory()->create();
         DB::table('invoices')->where('id', $invoice->id)->update(['journal_entry_id' => $entry->id]);
-        expect($invoice->refresh()->journalEntry->is($entry))->toBeTrue();
+        expect($entry->is($invoice->refresh()->journalEntry))->toBeTrue();
 
         // Audited, invoices and items both.
         expect(AuditLog::where('auditable_type', 'invoices')->where('auditable_id', $invoice->id)->sole()->new_values)
@@ -351,6 +358,6 @@ it('money, quantity and rate cast to strings', function () {
             ->and($types($purchase))->toBe([InvoiceType::Purchase, InvoiceStatus::Draft, false, false, true])
             ->and($types(Invoice::factory()->salesReturn()->create()))->toBe([InvoiceType::SalesReturn, InvoiceStatus::Draft, true, true, false])
             ->and($types(Invoice::factory()->purchaseReturn($purchase)->create()))->toBe([InvoiceType::PurchaseReturn, InvoiceStatus::Draft, true, false, true])
-            ->and(Invoice::factory()->salesReturn()->create()->originalInvoice->type)->toBe(InvoiceType::Sales);
+            ->and(Invoice::factory()->salesReturn()->create()->originalInvoice?->type)->toBe(InvoiceType::Sales);
     });
 });
