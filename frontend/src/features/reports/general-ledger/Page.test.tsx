@@ -264,9 +264,12 @@ describe('S2-09 General ledger', () => {
     const { periodReads } = api();
     open(MARCH_PATH);
     await table();
+    // Offered once the server has given the year's periods.
+    await waitFor(() => expect(within(bar()).getByRole('button', { name: 'هذه الفترة' })).toBeEnabled());
     fireEvent.click(within(bar()).getByRole('button', { name: 'هذه الفترة' }));
     await waitFor(() => expect(within(bar()).getByRole('textbox', { name: 'من' })).toHaveValue(PERIOD.start_date.split('-').reverse().join('/')));
     expect(within(bar()).getByRole('textbox', { name: 'إلى' })).toHaveValue(PERIOD.end_date.split('-').reverse().join('/'));
+    expect(periodReads.length).toBeGreaterThan(0);
     expect(periodReads.every((q) => q.get('filter[fiscal_year_id]') === '7')).toBe(true);
   });
 

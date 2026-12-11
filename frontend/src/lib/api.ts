@@ -152,8 +152,38 @@ async function download(path: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/**
+ * A PDF the API sends, opened for printing (a report's "طباعة", screens S2 point 10): fetched with the
+ * session, shown in a hidden frame and printed from there; the frame and its file stay until the next print, which the dialog may still be reading.
+ */
+async function print(path: string): Promise<void> {
+  const response = await send('GET', path, undefined, false);
+  if (!response.ok) throw await refused(response);
+  const url = URL.createObjectURL(await response.blob());
+  const before = document.querySelector<HTMLIFrameElement>('iframe[data-print-frame]');
+  if (before) {
+    URL.revokeObjectURL(before.src);
+    before.remove();
+  }
+  const frame = document.createElement('iframe');
+  frame.dataset.printFrame = '';
+  frame.title = 'print';
+  frame.style.cssText = 'position:fixed;inset-inline-start:-10000px;width:1px;height:1px;border:0';
+  frame.src = url;
+  frame.onload = () => {
+    try {
+      frame.contentWindow?.print();
+    } catch {
+      // A browser that will not print a PDF from a frame: the file opens in a tab, with its own print.
+      window.open(url, '_blank', 'noopener');
+    }
+  };
+  document.body.append(frame);
+}
+
 export const api = {
   download,
+  print,
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),

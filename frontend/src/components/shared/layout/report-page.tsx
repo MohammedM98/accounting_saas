@@ -26,6 +26,8 @@ export type ReportPageProps = {
   onApply: () => void;
   /** While the report runs: "عرض" is busy. */
   applying?: boolean;
+  /** A refusal of the bar's choices (shown under its field): on a phone, where the bar is a closed sheet, said beside its button too. */
+  refusal?: string;
   /** The figures of the report (`StatsStrip`), such as the account's opening and closing balance. */
   strip?: ReactNode;
   /** `DataTable` with the API's totals row and no checkbox column, or its `StateBlock`. */
@@ -42,7 +44,7 @@ function ApplyButton({ applying, wide = false }: { applying: boolean; wide?: boo
   );
 }
 
-export function ReportPage({ header, filters, onApply, applying = false, strip, table, pager }: ReportPageProps) {
+export function ReportPage({ header, filters, onApply, applying = false, refusal, strip, table, pager }: ReportPageProps) {
   const { t } = useTranslation();
   const [sheetOpen, setSheetOpen] = useState(false);
   const apply = (event: FormEvent) => {
@@ -81,6 +83,11 @@ export function ReportPage({ header, filters, onApply, applying = false, strip, 
             </form>
           </Drawer.Content>
         </Drawer.Root>
+        {refusal && !sheetOpen && (
+          <p role='alert' className='mt-2 text-paragraph-xs text-error-base md:hidden'>
+            {refusal}
+          </p>
+        )}
       </div>
       {strip && <div data-region='strip'>{strip}</div>}
       <div data-region='table' className='min-w-0'>
