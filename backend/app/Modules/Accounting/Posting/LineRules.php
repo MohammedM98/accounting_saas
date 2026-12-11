@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\JournalEntryType;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
+use App\Modules\Accounting\Posting\Checks\PartnerOnControlAccount;
 use App\Modules\Accounting\Queries\AccountTree;
 use App\Modules\Core\Models\Branch;
 use App\Support\Exceptions\ApiException;
@@ -18,7 +19,8 @@ use Illuminate\Support\Collection;
  * each line's account (V-13 final, V-04 active, of this company, not a cheque account on a manual or
  * opening entry), cost center (final, active), currency (active, the account's, V-14), sides (V-10,
  * decision 95: no more decimals than the currency) and rate (a foreign line's, above zero, at most
- * eight decimals; a base-currency line's is never read). Every refused field is named; the code is
+ * eight decimals; a base-currency line's is never read), then the partner of V-15 on the lines whose
+ * account passed (PartnerOnControlAccount, decision 131). Every refused field is named; the code is
  * the one they share, else validation_failed, as ApiException::fromValidation answers (decision 111).
  * The companies' rows are read through their models, so another company's id is no row at all.
  */
@@ -26,11 +28,14 @@ final class LineRules
 {
     public const MAX_LINES = 500;
 
+    public function __construct(private readonly PartnerOnControlAccount $partners) {}
+
     /**
-     * Throws ApiException (422) naming every refused field; at posting, also runs config/posting_checks.php.
+     * Throws ApiException (422) naming every refused field; V-15 on every save and post; at posting, when
+     * nothing else was refused, also runs config/posting_checks.php (none listed today).
      *
      * @param  array<string, mixed>  $head  branch_id
-     * @param  array<int, array<string, mixed>>  $lines  account_id, cost_center_id, currency_id, exchange_rate, debit, credit
+     * @param  array<int, array<string, mixed>>  $lines  account_id, partner_id, cost_center_id, currency_id, exchange_rate, debit, credit
      */
     public function check(array $head, array $lines, JournalEntryType $type, bool $atPosting = false): void
     {
@@ -49,6 +54,7 @@ final class LineRules
         $centers = self::byId(CostCenter::query()->sharedLock(), $lines, 'cost_center_id');
         $currencies = self::byId(Currency::query(), $lines, 'currency_id');
         $reserved = in_array($type, [JournalEntryType::Manual, JournalEntryType::Opening], true);
+        $postable = []; // the lines whose account passed, for V-15
 
         foreach ($lines as $n => $line) {
             $field = fn (string $name) => "lines.{$n}.{$name}";
@@ -61,6 +67,9 @@ final class LineRules
                 $errors[$field('account_id')] = 'account_inactive';
             } elseif ($reserved && in_array($account->system_key, AccountTree::RESERVED, true)) {
                 $errors[$field('account_id')] = 'account_reserved';
+            } else {
+                $partner = $line['partner_id'] ?? null;
+                $postable[$n] = ['account_id' => $account->id, 'partner_id' => $partner === null || $partner === '' ? null : self::id($partner)];
             }
 
             if (($line['cost_center_id'] ?? null) !== null) {
@@ -82,6 +91,8 @@ final class LineRules
                 $errors[$field('exchange_rate')] = $code;
             }
         }
+
+        $errors += ($this->partners)($head, $postable, $type);
 
         if ($errors === [] && $atPosting) {
             foreach ((array) config('posting_checks', []) as $class) {

@@ -13,8 +13,8 @@ use Illuminate\Validation\Validator;
  * The parameters of S2-09 (GET /api/v1/reports/general-ledger and its export): the account and the
  * range required, the range at most 366 days counting both ends (screens S2, point 9); the account,
  * branch and cost center the company's rows by id, so another company's id is validation_failed on its
- * field (gate G3). 100 lines a page at most. The export takes format (xlsx, pdf) and no page.
- * filter[partner_id] comes with the partners (PK-06).
+ * field (gate G3), as is the partner of filter[partner_id] (PK-06). 100 lines a page at most. The export
+ * takes format (xlsx, pdf) and no page.
  */
 final class GeneralLedgerRequest extends FormRequest
 {
@@ -36,7 +36,7 @@ final class GeneralLedgerRequest extends FormRequest
             'format' => $export ? ['required', Rule::in(['xlsx', 'pdf'])] : ['prohibited'],
             'page' => $export ? ['prohibited'] : ['integer', 'min:1', 'max:100000'], // so the offset never overflows
             'per_page' => $export ? ['prohibited'] : ['integer', 'min:1', 'max:100'],
-            'filter' => ['required', 'array:account_id,date_from,date_to,branch_id,cost_center_id'],
+            'filter' => ['required', 'array:account_id,date_from,date_to,branch_id,cost_center_id,partner_id'],
             'filter.account_id' => ['required', 'integer', 'bail', TenantRules::exists('accounts')],
             'filter.date_from' => ['required', 'date_format:Y-m-d'],
             // Compared with date_from only when that is a date itself, so a bad date_from answers on its own field alone.
@@ -44,6 +44,7 @@ final class GeneralLedgerRequest extends FormRequest
                 ['filter.date_from' => ['required', 'date_format:Y-m-d']])->passes(), 'after_or_equal:filter.date_from')],
             'filter.branch_id' => ['nullable', 'integer', 'bail', TenantRules::exists('branches')],
             'filter.cost_center_id' => ['nullable', 'integer', 'bail', TenantRules::exists('cost_centers')],
+            'filter.partner_id' => ['nullable', 'integer', 'bail', TenantRules::exists('partners')],
         ];
     }
 
@@ -63,14 +64,14 @@ final class GeneralLedgerRequest extends FormRequest
         }];
     }
 
-    /** @return array{account_id: int, date_from: string, date_to: string, branch_id: ?int, cost_center_id: ?int, page: int, per_page: int} */
+    /** @return array{account_id: int, date_from: string, date_to: string, branch_id: ?int, cost_center_id: ?int, partner_id: ?int, page: int, per_page: int} */
     public function filters(): array
     {
         $id = fn (string $key): ?int => filled($value = $this->validated($key)) ? (int) $value : null;
 
         return ['account_id' => (int) $this->validated('filter.account_id'), 'date_from' => (string) $this->validated('filter.date_from'),
             'date_to' => (string) $this->validated('filter.date_to'), 'branch_id' => $id('filter.branch_id'),
-            'cost_center_id' => $id('filter.cost_center_id'), 'page' => $id('page') ?? 1, 'per_page' => $id('per_page') ?? 100];
+            'cost_center_id' => $id('filter.cost_center_id'), 'partner_id' => $id('filter.partner_id'), 'page' => $id('page') ?? 1, 'per_page' => $id('per_page') ?? 100];
     }
 
     /** The file's format, on the export. */

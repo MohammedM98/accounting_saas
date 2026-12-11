@@ -9,6 +9,7 @@ use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Queries\GeneralLedgerQuery;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -167,7 +168,9 @@ it('Given a range of 400 days, when عرض runs, then it is refused with validat
         ->assertJsonValidationErrors(['filter.account_id', 'filter.date_from', 'filter.date_to']);
     ledger($owner, ['date_from' => '2026-03-10', 'date_to' => '2026-03-09'])->assertUnprocessable()->assertJsonValidationErrors('filter.date_to');
     ledger($owner, [], ['per_page' => 101])->assertUnprocessable()->assertJsonValidationErrors('per_page');
-    ledger($owner, ['partner_id' => 1])->assertUnprocessable()->assertJsonValidationErrors('filter');
+    // An unknown filter is refused on filter; a partner that does not exist on its own field.
+    ledger($owner, ['supplier_id' => 1])->assertUnprocessable()->assertJsonValidationErrors('filter');
+    ledger($owner, ['partner_id' => 999999])->assertUnprocessable()->assertJsonValidationErrors('filter.partner_id');
 });
 
 it('Given 250 lines in the range, when page 2 opens, then its first running balance continues from page_opening_balance', function () {
@@ -254,6 +257,42 @@ it('filters by branch and cost center', function () {
         // A group center takes the lines of the centers under it.
         ->and(array_column($byGroup->json('data'), 'journal_entry_id'))->toBe([$ramallah->id])
         ->and(ledger($owner)->json('meta.total'))->toBe(2);
+});
+
+it('filters by partner and names it on each line', function () {
+    $owner = Books::company();
+    Books::company('owner@other.test');
+    $theirs = Partner::factory()->create(['code' => 'C-009']);
+    Auth::forgetGuards();
+    app(TenantContext::class)->set((int) $owner->tenant_id);
+    Auth::setUser($owner);
+    $first = Partner::factory()->create(['code' => 'C-001', 'name' => 'شركة النور']);
+    $second = Partner::factory()->create(['code' => 'C-002', 'name' => 'شركة الضياء']);
+    $line = fn (string $amount, Partner $p) => Books::line('1102', $amount, '0', ['partner_id' => $p->id]);
+    booked('2026-02-10', [$line('70.00', $first), Books::line('4202', '0', '70.00')]); // before the range: the opening balance
+    $sale = booked('2026-03-05', [$line('100.00', $first), Books::line('4202', '0', '100.00')]);
+    booked('2026-03-06', [$line('40.00', $second), Books::line('4202', '0', '40.00')]);
+    $filter = ['account_id' => Books::acc('1102')->id];
+
+    $all = ledger($owner, $filter)->assertOk();
+    $mine = ledger($owner, [...$filter, 'partner_id' => $first->id])->assertOk();
+
+    expect(array_column($all->json('data'), 'partner'))->toBe([['id' => $first->id, 'name' => 'شركة النور'], ['id' => $second->id, 'name' => 'شركة الضياء']])
+        ->and(array_column($mine->json('data'), 'journal_entry_id'))->toBe([$sale->id])
+        ->and($mine->json('meta'))->toMatchArray(['opening_balance' => '70.0000', 'period_debit' => '100.0000', 'closing_balance' => '170.0000'])
+        ->and($mine->json('data.0.balance'))->toBe('170.0000')
+        // A line with no partner names none.
+        ->and(ledger($owner, ['account_id' => Books::acc('4202')->id])->json('data.0.partner'))->toBeNull();
+    // Another company's partner is refused on its field, on the page and the export.
+    ledger($owner, [...$filter, 'partner_id' => $theirs->id])->assertUnprocessable()->assertJsonValidationErrors('filter.partner_id');
+    ledger($owner, [...$filter, 'partner_id' => $theirs->id], ['format' => 'xlsx'], '/export')->assertUnprocessable()->assertJsonValidationErrors('filter.partner_id');
+
+    // The file names the partner on each line and keeps only theirs.
+    $rows = sheet(ledger($owner, [...$filter, 'partner_id' => $first->id], ['format' => 'xlsx'], '/export')->assertOk()->streamedContent());
+    expect($rows)->toHaveCount(4)
+        ->and($rows[2])->toBe(['2026-03-05', 'JV-2026-00002', 'قيد يدوي', 'شركة النور', '', '100.0000', '0.0000', '170.0000', 'مدين']);
+    $text = PdfText::of((string) ledger($owner, [...$filter, 'partner_id' => $first->id], ['format' => 'pdf'], '/export')->assertOk()->getContent());
+    expect($text)->toContain('شركة النور')->and(str_contains($text, 'شركة الضياء'))->toBeFalse();
 });
 
 it('250 lines: page 3 opens at the balance after line 200', function () {

@@ -81,6 +81,7 @@ return [
         'sides' => ['debit' => 'مدين', 'credit' => 'دائن'],
         'choices' => 'من :from إلى :to، الفرع: :branch، العملة: :currency',
         'cost_center' => 'مركز التكلفة: :name',
+        'partner' => 'العميل / المورد: :name',
         'all_branches' => 'كل الفروع',
         'account' => 'الحساب',
         'strip' => ['opening' => 'الرصيد الافتتاحي', 'debit' => 'حركة المدين', 'credit' => 'حركة الدائن', 'closing' => 'الرصيد الختامي'],

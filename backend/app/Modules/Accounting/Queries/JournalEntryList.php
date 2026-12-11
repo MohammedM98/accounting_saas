@@ -30,7 +30,7 @@ final class JournalEntryList
     public function __construct(private readonly TenantContext $context) {}
 
     /**
-     * @param  array{sort: string, page: int, per_page: int, search?: ?string, status?: ?string, type?: ?string, branch_id?: ?int, account_id?: ?int, date_from?: ?string, date_to?: ?string}  $filters
+     * @param  array{sort: string, page: int, per_page: int, search?: ?string, status?: ?string, type?: ?string, branch_id?: ?int, account_id?: ?int, partner_id?: ?int, date_from?: ?string, date_to?: ?string}  $filters
      * @return LengthAwarePaginator<int, JournalEntry> each row with branch_name, creator_name and lines_count
      */
     public function page(array $filters): LengthAwarePaginator
@@ -45,7 +45,7 @@ final class JournalEntryList
      * company's time zone. More than MAX_EXPORT rows is refused with validation_failed on filter,
      * counted before a row is read (screens S2, point 9).
      *
-     * @param  array{sort: string, search?: ?string, status?: ?string, type?: ?string, branch_id?: ?int, account_id?: ?int, date_from?: ?string, date_to?: ?string}  $filters
+     * @param  array{sort: string, search?: ?string, status?: ?string, type?: ?string, branch_id?: ?int, account_id?: ?int, partner_id?: ?int, date_from?: ?string, date_to?: ?string}  $filters
      * @return list<list<string>>
      */
     public function export(array $filters): array
@@ -82,7 +82,7 @@ final class JournalEntryList
     }
 
     /**
-     * @param  array{sort: string, search?: ?string, status?: ?string, type?: ?string, branch_id?: ?int, account_id?: ?int, date_from?: ?string, date_to?: ?string}  $filters
+     * @param  array{sort: string, search?: ?string, status?: ?string, type?: ?string, branch_id?: ?int, account_id?: ?int, partner_id?: ?int, date_from?: ?string, date_to?: ?string}  $filters
      * @return Builder<JournalEntry>
      */
     private function query(array $filters): Builder
@@ -104,6 +104,8 @@ final class JournalEntryList
             ->when($filters['date_to'] ?? null, fn (Builder $q, string $date) => $q->where('journal_entries.entry_date', '<=', $date))
             ->when($filters['account_id'] ?? null, fn (Builder $q, int $id) => $q->whereIn('journal_entries.id',
                 JournalLine::query()->select('journal_entry_id')->where('account_id', $id)))
+            ->when($filters['partner_id'] ?? null, fn (Builder $q, int $id) => $q->whereIn('journal_entries.id',
+                JournalLine::query()->select('journal_entry_id')->where('partner_id', $id)))
             ->when($search, fn (Builder $q, string $like) => $q->where(fn (Builder $match) => $match->where('journal_entries.number', 'like', $like)
                 ->orWhere('journal_entries.description', 'like', $like)->orWhere('journal_entries.reference', 'like', $like)))
             ->orderBy('journal_entries.'.ltrim($filters['sort'], '-'), $direction)

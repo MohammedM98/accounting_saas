@@ -28,7 +28,8 @@
 @section('content')
     <p class="choices">
         {{ __('export.general_ledger.choices', ['from' => $date($filters['date_from']), 'to' => $date($filters['date_to']),
-            'branch' => $names['branch'] ?? __('export.general_ledger.all_branches'), 'currency' => $meta['currency_code']]) }}@if ($names['cost_center'] !== null)، {{ __('export.general_ledger.cost_center', ['name' => $names['cost_center']]) }}@endif
+            'branch' => $names['branch'] ?? __('export.general_ledger.all_branches'), 'currency' => $meta['currency_code']]) }}{{ $names['cost_center'] === null ? '' : '، '.__('export.general_ledger.cost_center', ['name' => $names['cost_center']]) }}{{
+            $names['partner'] === null ? '' : '، '.__('export.general_ledger.partner', ['name' => $names['partner']]) }}
     </p>
     <div class="strip">
         <div>
@@ -64,7 +65,7 @@
                     <td class="ltr">{{ $date($line['entry_date']) }}</td>
                     <td class="ltr">{{ $line['number'] }}</td>
                     <td>{{ $line['description'] }}</td>
-                    <td></td>
+                    <td>{{ $line['partner']['name'] ?? '' }}</td>
                     <td>{{ $line['cost_center']['name'] ?? '' }}</td>
                     <td class="num"><span class="ltr">{{ $line['base_debit'] }}</span></td>
                     <td class="num"><span class="ltr">{{ $line['base_credit'] }}</span></td>

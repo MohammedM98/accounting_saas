@@ -191,11 +191,10 @@ it('R-09 every money field of every resource is a four-decimal string', function
     Books::draft([Books::line('1101', '12.5')]);
     ExchangeRate::factory()->create(['currency_id' => Books::cur('USD')->id, 'rate_date' => '2026-03-01', 'created_by' => $owner->id]);
     $year = (int) FiscalYear::query()->value('id');
-    // A customer and supplier with a credit limit, named by a booked line on each of its accounts (raw until PK-06-P3-06 posts partner_id).
+    // A customer and supplier with a credit limit, named by a booked line on each of its accounts.
     $partner = Partner::factory()->both()->create(['code' => 'B-001', 'credit_limit' => '800']);
     foreach ([['1102', '1000.5', '0'], ['2101', '0', '250.25']] as [$code, $debit, $credit]) {
-        $booked = Books::posting()->post(Books::draft([Books::line($code, $debit, $credit), Books::line('3101', $credit, $debit)]));
-        DB::table('journal_lines')->where('journal_entry_id', $booked->id)->where('line_no', 1)->update(['partner_id' => $partner->id]);
+        Books::posting()->post(Books::draft([Books::line($code, $debit, $credit, ['partner_id' => $partner->id]), Books::line('3101', $credit, $debit)]));
     }
     // A bank on 1111, so the cash accounts list gives a balance and its strip.
     CashAccount::factory()->bank()->create(['account_id' => Books::acc('1111')->id]);

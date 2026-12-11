@@ -14,8 +14,8 @@ use Illuminate\Foundation\Http\FormRequest;
  * PostingService::saveDraft (SB-04): type, status, numbers and totals are the service's. The shape is
  * checked here (a Y-m-d date, a description, the Amount rule on each side, the company's rows by
  * id, so another company's id does not exist, R-08); the line rules of LineRules (V-04, V-10, V-13,
- * V-14, decision 95) and the date's year and period (V-12, R-03) answer from the service, on
- * lines.n.field and entry_date.
+ * V-14, V-15's partner, decision 95) and the date's year and period (V-12, R-03) answer from the
+ * service, on lines.n.field and entry_date.
  */
 final class SaveJournalEntryRequest extends FormRequest
 {
@@ -49,6 +49,8 @@ final class SaveJournalEntryRequest extends FormRequest
             'lines' => ['required', 'array', 'list', 'max:500'],
             'lines.*' => ['array'],
             'lines.*.account_id' => ['required', 'integer', 'bail', TenantRules::exists('accounts')],
+            // A switched-off partner, a partner on the wrong account or none on a control account answer from LineRules (V-15).
+            'lines.*.partner_id' => ['nullable', 'integer', 'bail', TenantRules::exists('partners')],
             'lines.*.cost_center_id' => ['nullable', 'integer', 'bail', TenantRules::exists('cost_centers')],
             'lines.*.description' => ['nullable', 'string', 'max:255'],
             'lines.*.currency_id' => ['required', 'integer', 'bail', TenantRules::exists('currencies')],
