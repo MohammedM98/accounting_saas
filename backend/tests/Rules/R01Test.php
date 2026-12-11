@@ -37,7 +37,7 @@ beforeEach(function () {
 afterEach(fn () => app(TenantContext::class)->clear());
 
 /**
- * POST /api/v1/journal-entries/{id}/post as the owner; the company context set again after the request.
+ * POST /api/v1/journal-entries/{id}/post as the owner, checked to write no row; the company context set again after the request.
  *
  * @return TestResponse<Response>
  */
@@ -45,8 +45,13 @@ function postThroughApi(JournalEntry $draft): TestResponse
 {
     /** @var User $owner */
     $owner = Auth::user();
-    $response = actingAs($owner)->postJson("/api/v1/journal-entries/{$draft->id}/post");
+    [$entries, $lines] = [JournalEntry::count(), JournalLine::count()];
+    Auth::forgetGuards(); // Sanctum's guard keeps the last user between calls of one test
+    $response = actingAs($owner, 'web')->postJson("/api/v1/journal-entries/{$draft->id}/post");
     app(TenantContext::class)->set((int) $owner->tenant_id);
+    Auth::setUser($owner);
+    // A refusal writes nothing and leaves the guard closed.
+    expect([JournalEntry::count(), JournalLine::count()])->toBe([$entries, $lines])->and(JournalWriteGuard::isOpen())->toBeFalse();
 
     return $response;
 }
@@ -97,7 +102,8 @@ it('R-01 refuses 0.06 and accepts 0.01 with a rounding line', function () {
 });
 
 it('R-01 the database refuses changed totals and zero totals on a posted entry', function () {
-    // Raw SQL, as someone with database access would write it: the CHECK journal_entries_balanced_check refuses each,
+    // Raw SQL, as someone with database access would write it: the CHECK journal_entries_balanced_check refuses unequal and
+    // zero totals (equal totals changed together, or a line's base amount, pass it: owner point 7, a trigger for PK-12),
     // so the row stays as posted and the books are whole after the test (no books-unchecked group).
     $entry = Books::posting()->post(Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')]));
     $raw = fn (string $sql) => fn () => DB::update($sql, [$entry->id]);
