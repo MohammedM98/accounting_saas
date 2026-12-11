@@ -8,10 +8,12 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Posting\EntryData;
 use App\Modules\Core\Models\DocumentSequence;
+use App\Modules\Core\Models\User;
 use App\Modules\Trade\Models\CashAccount;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Tests\Support\Books;
 use Tests\Support\Locks;
@@ -187,4 +189,19 @@ it('an entry that only debits the box takes no lock', function () {
         ->and($of('accounts')[0])->toEndWith('order by `id` asc lock in share mode')
         ->and($of('cash_accounts'))->toHaveCount(1)
         ->and($of('cash_accounts')[0])->toEndWith('order by `id` asc for update');
+});
+
+it('another company\'s lines never count for the box', function () {
+    $context = app(TenantContext::class);
+    [$ours, $owner] = [$context->id(), User::query()->firstOrFail()];
+    // Another company with its own box on its 1101 holding 1,000.00 in March.
+    Books::company('owner@noor.test');
+    $ils = Books::cur('ILS')->id;
+    Books::acc('1101')->forceFill(['currency_id' => $ils])->save();
+    CashAccount::create(['type' => 'cash', 'name' => 'الصندوق الرئيسي', 'account_id' => Books::acc('1101')->id, 'currency_id' => $ils]);
+    posted('1101', '1000.00', true, '2026-03-10');
+
+    $context->set($ours);
+    Auth::setUser($owner);
+    refusedPost(move('1101', '0.01', false, '2026-03-12'));
 });

@@ -3,12 +3,12 @@
 namespace App\Modules\Accounting\Posting\Checks;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Trade\Enums\CashAccountType;
 use App\Modules\Trade\Models\CashAccount;
 use App\Support\Exceptions\ApiException;
 use App\Support\Money;
-use Illuminate\Support\Facades\DB;
 
 /**
  * The PostingService part of V-29 (docs/packages/PK-06.md section 1, decisions 131 and 144): an entry
@@ -57,13 +57,15 @@ final class CashBoxNotNegative
      */
     public static function lowestDay(int $ledger, string $from = '1000-01-01', string $added = '0'): string
     {
-        $days = AccountPostings::booked()->where('journal_lines.account_id', $ledger)->groupBy('journal_entries.entry_date')
-            ->selectRaw('journal_entries.entry_date as day, sum(journal_lines.debit) - sum(journal_lines.credit) as net')
+        $days = AccountPostings::booked()->where('journal_lines.account_id', $ledger)
+            ->groupBy('journal_lines.tenant_id', 'journal_entries.entry_date')
+            ->selectRaw('journal_lines.tenant_id, journal_entries.entry_date as day, sum(journal_lines.debit) - sum(journal_lines.credit) as net')
             ->selectRaw('sum(sum(journal_lines.debit) - sum(journal_lines.credit)) over (order by journal_entries.entry_date) as running')
-            ->sharedLock()->toBase();
+            ->sharedLock();
         // A day from $from on ends at running; a day after $from opens at running - net, the close of the day before
-        // (the balance before $from when no line falls on $from); with no day from $from on, the last close.
-        $lowest = DB::query()->fromSub($days, 'days')
+        // (the balance before $from when no line falls on $from); with no day from $from on, the last close. The days
+        // keep the name journal_lines and their tenant_id, so the company scope holds on the outer query too.
+        $lowest = JournalLine::query()->fromSub($days, 'journal_lines')
             ->selectRaw('least(coalesce(min(case when day >= ? then running end), sum(net)), '
                 .'coalesce(min(case when day > ? then running - net end), sum(net))) as lowest', [$from, $from])
             ->value('lowest');
