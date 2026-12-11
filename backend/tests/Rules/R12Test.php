@@ -166,6 +166,18 @@ it('R-12 refuses to delete a cost center a posted line names', function () {
     expect(DB::table('cost_centers')->orderBy('code')->pluck('code')->all())->toBe(['10', '11']);
 });
 
+it('R-12 usedKeys reads which rows of a page are in use in one pass, as assertUnused counts them', function () {
+    Books::company();
+    $group = CostCenter::query()->where('code', '10')->sole();
+    $used = CostCenter::query()->where('code', '11')->sole();
+    $unused = CostCenter::create(['code' => '12', 'name' => 'فرع نابلس']);
+    Books::posting()->post(Books::draft([Books::line('1101', '100.00', '0', ['cost_center_id' => $used->id]), Books::line('3101', '0', '100.00')]));
+
+    expect(app(ReferenceGuard::class)->usedKeys([$unused, $used, $group]))->toBe([$used->id, $group->id])
+        ->and(app(ReferenceGuard::class)->usedKeys([$unused]))->toBe([])
+        ->and(app(ReferenceGuard::class)->usedKeys([]))->toBe([]);
+});
+
 it('R-12 refuses to delete a year whose series gave a number', function () {
     $tenant = Tenant::factory()->create();
     app(CompanyRoles::class)->seed($tenant);

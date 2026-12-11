@@ -13,7 +13,7 @@ use Illuminate\Validation\Validator;
  * PUT /api/v1/settings (S1-12): any of the company's own fields and any key of SettingKeys, each by
  * its rule. A field it does not accept is refused on that field, never dropped in silence
  * (decision 69): the read-only country, time zone and language, the logo and the default branch
- * (their own routes), and the tax keys until PK-06. Turning require_two_factor on needs the user's
+ * (their own routes). Turning require_two_factor on needs the user's
  * own two-factor first (decision 70).
  */
 final class UpdateSettingsRequest extends FormRequest

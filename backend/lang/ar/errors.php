@@ -94,6 +94,7 @@ return [
     'two_factor_first' => 'فعّل التحقق الثنائي لحسابك أولاً',
 
     // Not codes: the field messages of validation_failed on the default branch (decision 64) and on a switched-off branch made the default (decision 72).
+    'default_tax' => 'لا تُعطَّل الضريبة الافتراضية ولا تُحذف، غيّر الضريبة الافتراضية في إعدادات الشركة أولاً',
     'default_branch' => 'لا يُعطَّل الفرع الافتراضي ولا يُحذف، اجعل فرعاً آخر افتراضياً أولاً',
     'branch_inactive' => 'فعّل الفرع قبل أن تجعله افتراضياً',
 
@@ -138,4 +139,5 @@ return [
     // Not codes: the field messages of validation_failed on the ledger of a cash account and on a partner's control account (V-19, V-17, PK-06-P3-01).
     'cash_ledger_kept' => 'الحساب مربوط بصندوق أو بنك، فلا تتغير عملته ولا نوعه ولا يصير رئيسياً',
     'control_account_kept' => 'الحساب حساب ذمم لعميل أو مورد، فلا يتغير نوعه ولا يصير رئيسياً',
+    'tax_account_kept' => 'الحساب حساب ضريبة، فلا يتغير نوعه ولا يصير رئيسياً',
 ];

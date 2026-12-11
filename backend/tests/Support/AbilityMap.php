@@ -9,6 +9,7 @@ use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Accounting\Policies\ExchangeRatePolicy;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Accounting\Services\PostingService;
@@ -45,6 +46,9 @@ final class AbilityMap
 {
     /** The abilities, besides cost-centers.manage, of the screens whose pickers and filters read cost centers (screens S2, point 1). */
     private const CENTER_PICKERS = ['journal.create', 'invoices.create', 'vouchers.create', 'reports.view'];
+
+    /** The abilities, besides taxes.manage, of the screens whose pickers and filters read taxes (screens S3, point 1). */
+    private const TAX_PICKERS = ['invoices.create', 'settings.manage', 'reports.view'];
 
     /** The abilities of a route that needs only a session. */
     public const SIGNED_IN = [];
@@ -230,6 +234,14 @@ final class AbilityMap
             'POST /api/v1/cost-centers/{costCenter}/deactivate' => fn (User $caller) => self::needs(['cost-centers.manage'], ['costCenter' => self::centerOf($caller, true)]),
             'POST /api/v1/cost-centers/{costCenter}/activate' => fn (User $caller) => self::needs(['cost-centers.manage'], ['costCenter' => self::centerOf($caller, false)]),
             'DELETE /api/v1/cost-centers/{costCenter}' => fn (User $caller) => self::needs(['cost-centers.manage'], ['costCenter' => self::centerOf($caller, true)]),
+            // PK-06-P3-02: the taxes of S3-03, listed by taxes.manage and the pickers (screens S3, point 1), written on taxes.manage;
+            // each write acts on a new tax of the caller's that is no default and that nothing points at.
+            'GET /api/v1/taxes' => fn () => self::needs(['taxes.manage', ...self::TAX_PICKERS]),
+            'POST /api/v1/taxes' => fn (User $caller) => self::needs(['taxes.manage'], body: self::taxForm($caller, "N{$caller->id}")),
+            'PUT /api/v1/taxes/{tax}' => fn (User $caller) => self::needs(['taxes.manage'], ['tax' => self::taxOf($caller, true)], self::taxForm($caller, "E{$caller->id}")),
+            'POST /api/v1/taxes/{tax}/deactivate' => fn (User $caller) => self::needs(['taxes.manage'], ['tax' => self::taxOf($caller, true)]),
+            'POST /api/v1/taxes/{tax}/activate' => fn (User $caller) => self::needs(['taxes.manage'], ['tax' => self::taxOf($caller, false)]),
+            'DELETE /api/v1/taxes/{tax}' => fn (User $caller) => self::needs(['taxes.manage'], ['tax' => self::taxOf($caller, true)]),
             // PK-10: the company's subscription page and its renewal request (S5-01) are the owner's.
             'GET /api/v1/subscription' => fn () => self::needs(['subscription.manage']),
             'POST /api/v1/subscription/renewal-request' => fn () => self::needs(['subscription.manage'],
@@ -328,6 +340,29 @@ final class AbilityMap
     public static function centerForm(string $code): array
     {
         return ['parent_id' => null, 'code' => $code, 'name' => 'مركز '.$code, 'is_group' => false];
+    }
+
+    /** A new tax of $user's company on its VAT accounts, no default and named by nothing, switched on or off; its id. */
+    private static function taxOf(User $user, bool $active): int
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, function () use ($user, $active): int {
+            $tax = Tax::create(['name' => 'ضريبة', 'rate' => '10'] + self::taxForm($user, 'T'.Tax::query()->count()));
+            $tax->forceFill(['is_active' => $active])->save();
+
+            return $tax->id;
+        });
+    }
+
+    /**
+     * The body of the dialog of S3-03 in $user's company: a rate of 0 on its VAT accounts.
+     *
+     * @return array<string, mixed>
+     */
+    public static function taxForm(User $user, string $code): array
+    {
+        return app(TenantContext::class)->run((int) $user->tenant_id, fn (): array => ['code' => $code, 'name' => 'ضريبة '.$code, 'rate' => '0',
+            'sales_account_id' => Account::query()->where('system_key', 'vat_output')->value('id'),
+            'purchase_account_id' => Account::query()->where('system_key', 'vat_input')->value('id')]);
     }
 
     /** A new foreign currency of $user's company, switched on or off; its id. */
