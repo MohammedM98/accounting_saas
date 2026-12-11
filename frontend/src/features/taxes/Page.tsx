@@ -1,5 +1,5 @@
 import { RiAddLine } from '@remixicon/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
@@ -12,7 +12,6 @@ import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
 import { useCan } from '@/lib/permissions';
-import { FailureAlert } from '@/features/auth/failure';
 import { taxesQueryKey, useTaxAction, type Tax } from './api';
 import { taxColumns } from './columns';
 import { TaxDialog } from './TaxDialog';
@@ -20,9 +19,8 @@ import { TaxDialog } from './TaxDialog';
 // S3-03 Taxes (docs/screens/S3.md) on the list pattern of S1-11: ListPage with PageHeader ("ضريبة
 // جديدة"), FilterBar (search, status opening on "نشط", part 6) and DataTable (server sort by code,
 // pages, the row menu); a row, or "تعديل", opens the dialog form in place. No statistics strip and no
-// bulk bar (part 1). "تعطيل" runs at once, "حذف" asks first and says its refusal (`has_history`) in
-// its dialog; a row action refused with `validation_failed` (a tax made a default since the list was
-// read) says the field's message in a toast. A read-only company keeps the list and loses the button
+// bulk bar (part 1). "تعطيل" and "تفعيل" run at once and say a refusal (a tax made a default since the
+// list was read, offline) in a toast; "حذف" asks first and says its refusal (`has_history`) in its dialog. A read-only company keeps the list and loses the button
 // and the row menu (V-33). The screen calculates nothing: the rate, `in_use` and the defaults are the API's.
 
 const SOURCE = { queryKey: taxesQueryKey, endpoint: '/api/v1/taxes' };
@@ -42,6 +40,8 @@ export function TaxesPage() {
   // The dialog form: `{}` for a new tax, the row for an edit.
   const [editing, setEditing] = useState<{ tax?: Tax } | null>(null);
   const [asking, setAsking] = useState<Tax | null>(null);
+  // After a delete the row and the menu that opened the dialog are gone: the first row takes the focus.
+  const gone = useRef(false);
 
   const manage = can('taxes.manage');
 
@@ -66,9 +66,7 @@ export function TaxesPage() {
       { tax, action: name },
       {
         onSuccess: () => toast.show({ message: t(`taxes.list.${name}d`, { name: tax.name }) }),
-        onError: (error) => {
-          if (error instanceof ApiError && error.status === 422) toast.show({ message: refusal(error) ?? '', tone: 'warning' });
-        },
+        onError: (error) => toast.show({ message: refusal(error) ?? t('taxes.list.failed'), tone: 'warning' }),
       },
     );
   const edit = (tax: Tax) => setEditing({ tax });
@@ -106,19 +104,17 @@ export function TaxesPage() {
       (current) => {
         const next = new URLSearchParams(current);
         for (const name of [...next.keys()]) if (isFilterParam(name)) next.delete(name);
+        // Back to the default "نشط" in one step, so the table stays in place.
+        next.set(STATUS, '1');
         return next;
       },
       { replace: true },
     );
   const newTax = () => setEditing({});
 
-  // A refused row action other than a field's (offline) at the top; the delete dialog says its own.
-  const failure = action.error && !asking && !(action.error instanceof ApiError && action.error.status === 422) ? action.error : null;
-
   return (
     <ListPage
       header={<PageHeader title={t('taxes.list.title')} mainAction={manage ? { label: t('taxes.list.new'), icon: RiAddLine, onClick: newTax } : undefined} />}
-      message={failure && <FailureAlert error={failure} />}
       toolbar={<FilterBar fields={fields} />}
       table={
         hasStatus && (
@@ -161,9 +157,15 @@ export function TaxesPage() {
               onConfirm={async () => {
                 const tax = asking!;
                 await action.mutateAsync({ tax, action: 'delete' });
+                gone.current = true;
                 toast.show({ message: t('taxes.list.deleted', { name: tax.name }) });
               }}
               error={refusal(action.error)}
+              returnFocus={() => {
+                const row = gone.current ? document.querySelector<HTMLElement>('tbody tr[tabindex]') : null;
+                gone.current = false;
+                return row;
+              }}
             />
           </>
         )

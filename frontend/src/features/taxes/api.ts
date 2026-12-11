@@ -54,7 +54,7 @@ type SystemAccount = AccountRef & { system_key: string | null };
 export function useSystemAccount(type: 'liability' | 'asset', key: 'vat_output' | 'vat_input', enabled: boolean) {
   const query = new URLSearchParams({ 'filter[type]': type, 'filter[postable]': '1', per_page: '100' });
   return useQuery({
-    queryKey: ['accounts', 'system', key],
+    queryKey: ['accounts', 'system', type, key],
     queryFn: () => api.get<{ data: SystemAccount[] }>(`/api/v1/accounts?${query}`),
     select: (answer): AccountRef | null => {
       const found = answer.data.find((account) => account.system_key === key);

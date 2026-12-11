@@ -25,6 +25,7 @@ export function taxColumns(menu: TaxMenu | null, defaultsHref: string | undefine
       header: 'taxes.list.defaults',
       type: 'status',
       status: 'tax_default',
+      stacked: true,
       states: (tax) => [tax.is_default_sales && 'default_sales', tax.is_default_purchase && 'default_purchase'].filter((state): state is string => state !== false),
       href: () => defaultsHref,
     },

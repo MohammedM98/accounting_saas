@@ -256,11 +256,12 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   if (column.type === 'status' && column.status && column.states) {
     const badges = column.states(row).map((state) => <StatusBadge key={state} kind={column.status!} state={state as never} />);
     const to = inLink || badges.length === 0 ? undefined : column.href?.(row);
+    const layout = column.stacked ? 'inline-flex flex-col items-start gap-1 whitespace-nowrap' : 'inline-flex gap-1 whitespace-nowrap';
     // A link around the badges (S3-03's defaults open S1-12), as a text cell's link.
     return to === undefined ? (
-      <span className='inline-flex gap-1 whitespace-nowrap'>{badges}</span>
+      <span className={layout}>{badges}</span>
     ) : (
-      <Link to={to} onClick={(event) => event.stopPropagation()} className='inline-flex gap-1 whitespace-nowrap rounded focus-visible:focus-ring'>
+      <Link to={to} onClick={(event) => event.stopPropagation()} className={cn(layout, 'rounded transition-opacity hover:opacity-75 focus-visible:focus-ring')}>
         {badges}
       </Link>
     );

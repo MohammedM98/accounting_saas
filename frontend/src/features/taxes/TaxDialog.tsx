@@ -59,7 +59,7 @@ export function TaxDialog({ tax, onClose }: { tax: Tax | undefined; onClose: () 
       onSaved={() => toast.show({ message: t(tax ? 'taxes.form.saved' : 'taxes.form.added') })}
       onClose={onClose}
       // Opened from the row menu, the opener (the menu item) is gone: the row takes the focus instead.
-      returnFocus={() => (tax ? document.querySelector<HTMLElement>(`tr[data-row-id="${tax.id}"]`) : null)}
+      returnFocus={() => (tax ? document.querySelector<HTMLElement>(`table[aria-label="${t('taxes.list.caption')}"] tr[data-row-id="${tax.id}"]`) : null)}
       failure={FailureAlert}
     >
       {text('code')}

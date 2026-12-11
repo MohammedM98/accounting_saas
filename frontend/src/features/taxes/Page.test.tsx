@@ -217,8 +217,11 @@ describe('S3-03 Taxes', () => {
     // that approved invoices keep theirs.
     await waitFor(async () => {
       const menu = await openMenu(await rowOf('VAT16'));
-      expect(within(menu).queryByRole('menuitem', { name: 'حذف' })).toBeNull();
-      fireEvent.keyDown(menu, { key: 'Escape' });
+      try {
+        expect(within(menu).queryByRole('menuitem', { name: 'حذف' })).toBeNull();
+      } finally {
+        fireEvent.keyDown(menu, { key: 'Escape' });
+      }
     });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     await choose('VAT16', 'تعديل');
@@ -231,6 +234,8 @@ describe('S3-03 Taxes', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(sent).toEqual(['delete 1', 'update 1']);
     expect(bodies[0]).toEqual({ code: 'VAT16', name: 'ضريبة القيمة المضافة', rate: '17', sales_account_id: 21, purchase_account_id: 11 });
+    // The approved line keeping 16.0000 is the server's half (TaxesTest.php, the same example): the
+    // screen sends the new rate as typed and shows no invoice line.
   });
 
   it('Given a data-entry user, when they open /taxes, then the 403 page shows (refused)', async () => {
@@ -318,6 +323,15 @@ describe('S3-03 Taxes', () => {
     expect(await screen.findByText('لا ضرائب بهذا البحث')).toBeInTheDocument();
     // The empty state's, beside the filter bar's own.
     expect(screen.getAllByRole('button', { name: 'مسح التصفية' })).toHaveLength(2);
+  });
+
+  it('a switch-off that fails offline says so in a toast', async () => {
+    api([VAT16, VAT0]);
+    open();
+    await rowOf('VAT0');
+    server.use(http.post('*/api/v1/taxes/:id/deactivate', () => HttpResponse.error()));
+    await choose('VAT0', 'تعطيل');
+    expect(await screen.findByText('لم يتم، حاول مرة أخرى')).toBeInTheDocument();
   });
 
   it('Enter on a focused row opens its edit', async () => {
