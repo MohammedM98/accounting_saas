@@ -10,6 +10,7 @@ use App\Modules\Core\Queries\AuditLogQuery;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -251,4 +252,44 @@ it('another company\'s tax answers 404', function () {
         expect(Tax::query()->pluck('id')->all())->toBe([$id])->and(tax('VAT16')->is_active)->toBeTrue()
             ->and(TenantSetting::valueOf('default_sales_tax_id'))->toBe($id);
     });
+});
+
+it('the accounts of a tax keep their type and final flag', function () {
+    $owner = Books::company();
+    // 2104 and 1107 are ordinary final accounts, no system key, that a new tax names (V-18 wants them final and of their type).
+    call($owner, 'POST', '/api/v1/taxes', taxForm(['sales_account_id' => Books::acc('2104')->id, 'purchase_account_id' => Books::acc('1107')->id]))->assertCreated();
+    $body = fn (string $code, array $with = []) => $with + ['parent_id' => Books::acc($code)->parent_id, 'code' => $code,
+        'name_ar' => Books::acc($code)->name_ar, 'type' => Books::acc($code)->type->value, 'normal_balance' => Books::acc($code)->normal_balance->value,
+        'is_group' => false, 'currency_id' => null];
+
+    refusedOnFields(call($owner, 'PUT', '/api/v1/accounts/'.Books::acc('2104')->id, $body('2104', ['type' => 'asset', 'normal_balance' => 'debit',
+        'parent_id' => Books::acc('11')->id])), 'validation_failed', ['type']);
+    refusedOnFields(call($owner, 'PUT', '/api/v1/accounts/'.Books::acc('1107')->id, $body('1107', ['type' => 'liability', 'normal_balance' => 'credit',
+        'parent_id' => Books::acc('21')->id])), 'validation_failed', ['type']);
+    foreach (['2104', '1107'] as $code) {
+        refusedOnFields(call($owner, 'PUT', '/api/v1/accounts/'.Books::acc($code)->id, $body($code, ['is_group' => true])), 'validation_failed', ['is_group']);
+    }
+    expect([Books::acc('2104')->type->value, Books::acc('1107')->type->value, Books::acc('2104')->is_group, Books::acc('1107')->is_group])
+        ->toBe(['liability', 'asset', false, false]);
+    // Its name still changes.
+    call($owner, 'PUT', '/api/v1/accounts/'.Books::acc('2104')->id, $body('2104', ['name_ar' => 'رواتب مستحقة الدفع']))->assertOk();
+});
+
+it('the list takes the same number of queries for 1 tax and for 11', function () {
+    $owner = Books::company();
+    $count = function () use ($owner): int {
+        Auth::forgetGuards();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        call($owner, 'GET', '/api/v1/taxes')->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $one = $count();
+    foreach (range(1, 10) as $n) {
+        Tax::create(taxForm(['code' => "T{$n}"]));
+    }
+
+    expect($count())->toBe($one);
 });

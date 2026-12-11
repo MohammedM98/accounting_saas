@@ -370,7 +370,7 @@ it('the default taxes take an active tax of the company or null', function () {
     $settings = stored($owner);
     $before = lastLogId();
     foreach (['default_sales_tax_id', 'default_purchase_tax_id'] as $key) {
-        foreach ([$off, 999999, 'VAT16', '1.5'] as $value) {
+        foreach ([$off, 999999, 'VAT16', '1.5', true, false] as $value) {
             Auth::forgetGuards();
             actingAs($owner, 'web')->putJson('/api/v1/settings', ['settings' => [$key => $value]])
                 ->assertStatus(422)->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(["settings.{$key}"]);
