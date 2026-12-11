@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
+use function Pest\Laravel\get;
+
 /*
 | The attachments table of database section 3 (PK-07-P2-02): company-owned (BelongsToTenant,
 | Audited), the polymorphic pair named by the documents' tables (decision 146 (1)) with its index,
@@ -125,8 +127,8 @@ it('the private disk has no public URL', function () {
     Storage::disk('private')->put($path, '%PDF-1.4');
     try {
         expect(fn () => Storage::disk('private')->temporaryUrl($path, now()->addMinute()))->toThrow(RuntimeException::class);
-        $this->get('/storage/'.$path)->assertNotFound();
-        $this->get('/storage/app/private/'.$path)->assertNotFound();
+        get('/storage/'.$path)->assertNotFound();
+        get('/storage/app/private/'.$path)->assertNotFound();
     } finally {
         Storage::disk('private')->delete($path);
     }
