@@ -83,8 +83,8 @@ function moneyProblems(mixed $json, string $path, array &$seen): array
                     continue;
                 }
                 // Each part checked as a field of its own: value and previous under the money name, change as a decimal.
-                array_push($problems, ...moneyProblems([$key => $value['value']], "{$path}.value", $seen),
-                    ...moneyProblems([$key => $value['previous']], "{$path}.previous", $seen),
+                array_push($problems, ...moneyProblems([$key => $value['value']], $path, $seen),
+                    ...moneyProblems([$key => $value['previous']], "{$path}.{$key}.previous", $seen),
                     ...moneyProblems(['change' => $value['change']], "{$path}.{$key}", $seen));
 
                 continue;

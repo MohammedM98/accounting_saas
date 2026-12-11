@@ -63,11 +63,11 @@ function partners(User $user, array $query = []): TestResponse
  *
  * @param  array<string, mixed>  $with  more columns of the first line (a USD line)
  */
-function book(string $account, string $debit, string $credit, ?Partner $partner, bool $draft = false, array $with = []): JournalLine
+function book(string $account, string $debit, string $credit, ?Partner $partner, bool $draft = false, array $with = [], string $date = '2026-03-10'): JournalLine
 {
     $line = Books::line($account, $debit, $credit, $with);
     $base = fn (string $amount) => isset($with['exchange_rate']) ? Money::mul($amount, $with['exchange_rate'], 2) : $amount;
-    $entry = Books::draft([$line, Books::line('3101', $base($credit), $base($debit))]);
+    $entry = Books::draft([$line, Books::line('3101', $base($credit), $base($debit))], ['entry_date' => $date]);
     if (! $draft) {
         $entry = Books::posting()->post($entry);
     }
@@ -116,19 +116,22 @@ function sheetRows(string $xlsx): array
 {
     $path = tempnam(sys_get_temp_dir(), 'xlsx');
     file_put_contents($path, $xlsx);
-    $reader = new Reader;
-    $reader->open($path);
-    $rows = [];
-    foreach ($reader->getSheetIterator() as $sheet) {
-        foreach ($sheet->getRowIterator() as $row) {
-            $rows[] = array_map(fn (Cell $cell) => $cell->getValue(), array_values($row->cells));
+    try {
+        $reader = new Reader;
+        $reader->open($path);
+        $rows = [];
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                $rows[] = array_map(fn (Cell $cell) => $cell->getValue(), array_values($row->cells));
+            }
+            break;
         }
-        break;
-    }
-    $reader->close();
-    unlink($path);
+        $reader->close();
 
-    return $rows;
+        return $rows;
+    } finally {
+        unlink($path);
+    }
 }
 
 // The acceptance examples of S3-01 part 8 by name.
@@ -288,7 +291,8 @@ it('filter[control_account_id] lists the parties of that account', function () {
         ->and($codes('2101'))->toBe(['B-001', 'S-001'])
         ->and($codes('1106'))->toBe(['C-002'])
         ->and($codes('4101'))->toBe([])
-        ->and(call($owner, 'GET', '/api/v1/partners')->json('data.0'))->not->toHaveKey('receivable_balance');
+        ->and(call($owner, 'GET', '/api/v1/partners')->json('data.0'))->not->toHaveKey('receivable_balance')
+        ->and(call($owner, 'GET', '/api/v1/partners')->json('meta'))->not->toHaveKey('stats');
 
     // Another company's account is no account here.
     $theirs = Books::acc('1102')->id;
@@ -352,7 +356,7 @@ it('a page of 25 parties with balances takes at most 3 queries', function () {
     foreach (range(1, 30) as $n) {
         book('1102', (string) $n, '0', party(sprintf('C-%03d', $n), ['credit_limit' => '10', 'currency_id' => Books::cur('USD')->id]));
     }
-    party('B-001', ['is_supplier' => true, 'payable_account_id' => Books::acc('2101')->id, 'currency_id' => Books::cur('USD')->id]);
+    book('2101', '0', '5', party('B-001', ['is_supplier' => true, 'payable_account_id' => Books::acc('2101')->id, 'currency_id' => Books::cur('USD')->id]));
 
     foreach (['name', '-receivable_balance', 'payable_balance'] as $sort) {
         DB::flushQueryLog();
@@ -366,8 +370,11 @@ it('a page of 25 parties with balances takes at most 3 queries', function () {
             ->and($rows)->toHaveCount(25)
             ->and(array_filter($rows, fn (array $row) => $row['receivable_account']['code'] !== '1102' || $row['currency'] === null))->toBe([]);
     }
-    // By name B-001 leads; by the receivable balance, highest first, C-030 does.
+    // By name B-001 leads; by the receivable balance, highest first, C-030 does; by the payable balance, lowest first, B-001's
+    // credit of 5.00 comes after the 30 parties with none.
     expect($bySort['name'][0]['code'])->toBe('B-001')
+        ->and(array_column($bySort['payable_balance'], 'code'))->not->toContain('B-001')
+        ->and(app(PartnerList::class)->page(['sort' => '-payable_balance', 'page' => 1, 'per_page' => 1, 'include_balance' => true])->items()[0]->code)->toBe('B-001')
         ->and($bySort['-receivable_balance'][0])->toMatchArray(['code' => 'C-030', 'receivable_balance' => '30.0000', 'over_limit' => true]);
 });
 
@@ -378,6 +385,8 @@ it('exports the filtered list with the balances', function () {
     $both->forceFill(['is_active' => false])->save();
     book('1102', '1000', '0', $customer);
     book('2101', '0', '250', $both);
+    party('S-001', ['name' => 'مطبعة الأمل', 'is_customer' => false, 'is_supplier' => true, 'receivable_account_id' => null,
+        'payable_account_id' => Books::acc('2101')->id]);
 
     $file = call($owner, 'GET', '/api/v1/partners/export', ['format' => 'xlsx'])->assertOk()->assertDownload();
 
@@ -386,6 +395,8 @@ it('exports the filtered list with the balances', function () {
             'رصيد المورد (عملة الأساس)', 'جهة رصيد المورد', 'حد الائتمان (عملة الأساس)', 'تجاوز الحد', 'الحالة'],
         ['C-001', 'شركة النور', 'عميل', '0599123456', '', 'USD', '1000.0000', 'مدين', '', '', '800.0000', 'تجاوز الحد', 'نشط'],
         ['B-001', 'مخبز الأمل', 'عميل، مورد', '', '', 'عملة الأساس', '0.0000', '', '250.0000', 'دائن', 'بلا حد', '', 'معطَّل'],
+        // A supplier has no customer balance and no credit limit at all, not an unlimited one.
+        ['S-001', 'مطبعة الأمل', 'مورد', '', '', 'عملة الأساس', '', '', '0.0000', '', '', '', 'نشط'],
     ]);
     // The list's filters and its ids (the bulk bar's export).
     expect(sheetRows(call($owner, 'GET', '/api/v1/partners/export', ['format' => 'xlsx', 'filter' => ['ids' => [$both->id]]])
@@ -428,4 +439,25 @@ it('another company\'s party answers 404 to its read', function () {
 
     call($other, 'GET', "/api/v1/partners/{$id}")->assertNotFound()->assertJsonPath('code', 'not_found');
     expect(call($other, 'GET', '/api/v1/partners')->assertOk()->json('data'))->toBe([]);
+});
+
+it('a line dated after the company\'s today does not count yet', function () {
+    $owner = Books::company();
+    $customer = party('C-001', ['credit_limit' => '800']);
+    book('1102', '500', '0', $customer);
+    // Booked today in an open period, dated at the year's end: not yet part of the balance (screens S3 1.1, as of today).
+    $this->travelTo('2026-12-11 10:00:00');
+    book('1102', '1000', '0', $customer, date: '2026-12-31');
+
+    $list = partners($owner, ['sort' => '-receivable_balance'])->assertOk();
+
+    expect(row($list, 'C-001'))->toMatchArray(['receivable_balance' => '500.0000', 'over_limit' => false])
+        ->and($list->json('meta.stats.receivables_total'))->toBe(figure('500.0000'))
+        ->and($list->json('meta.stats.over_limit_count'))->toBe(figure(0))
+        ->and(partners($owner, ['filter' => ['over_limit' => '1']])->json('data'))->toBe([]);
+    call($owner, 'GET', "/api/v1/partners/{$customer->id}")->assertOk()->assertJsonPath('data.receivable_balance', '500.0000');
+
+    // On the day itself it counts.
+    $this->travelTo('2026-12-31 12:00:00');
+    expect(row(partners($owner)->assertOk(), 'C-001'))->toMatchArray(['receivable_balance' => '1500.0000', 'over_limit' => true]);
 });
