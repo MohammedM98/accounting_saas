@@ -7,6 +7,7 @@ use App\Modules\Trade\Enums\InvoiceStatus;
 use App\Modules\Trade\Enums\InvoiceType;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
+use App\Support\AmountInWords;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -15,8 +16,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * One invoice or return as GET /api/v1/invoices/{id} answers it (screens S3-06 part 5): money as
  * four-decimal strings (R-09), open_balance and is_overdue calculated (screens S3 point 9), `can` from
- * InvoicePolicy, the items with their returned quantities, and the returns naming it. total_in_words
- * comes with PK-07-P3-05, allocations[] with PK-08.
+ * InvoicePolicy, the items with their returned quantities, and the returns naming it; total_in_words for
+ * the print, null on a draft (S3-09 part 5). allocations[] comes with PK-08.
  *
  * @mixin Invoice
  */
@@ -55,6 +56,7 @@ final class InvoiceResource extends JsonResource
             'discount_total' => $this->discount_total,
             'tax_total' => $this->tax_total,
             'total' => $this->total,
+            'total_in_words' => $this->status === InvoiceStatus::Draft ? null : AmountInWords::ar($this->total, $this->currency->code),
             'base_total' => $this->base_total,
             'paid_amount' => $this->paid_amount,
             'returned_total' => $this->returned_total,

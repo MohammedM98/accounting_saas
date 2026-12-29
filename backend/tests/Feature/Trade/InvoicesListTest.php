@@ -220,7 +220,7 @@ it('Given the filtered range is March, when the strip loads, then "إجمالي 
     ]);
     // The status filter, the page and the sort leave the strip alone; the other filters do not.
     expect(invoices($owner, $march + ['status' => 'draft'], ['per_page' => 1, 'sort' => 'total'])->json('meta.stats.invoiced'))->toBe(figure('1200.0000', '800.0000', '50.00'))
-        ->and(invoices($owner, $march + ['search' => 'nothing'])->json('meta.stats.invoiced'))->toBe(figure('0.0000', '0.0000'));
+        ->and(invoices($owner, $march, ['search' => 'nothing'])->json('meta.stats.invoiced'))->toBe(figure('0.0000', '0.0000'));
     // A range of whole months against as many whole months: January holds 100, December of 2025 nothing.
     expect(invoices($owner, ['date_from' => '2026-02-01', 'date_to' => '2026-03-31'])->json('meta.stats.invoiced'))->toBe(figure('2000.0000', '100.0000', '1900.00'));
     // Any other range against the same number of days just before: 11/02 to 28/02 before 01/03 to 18/03.

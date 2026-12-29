@@ -11,6 +11,7 @@ use App\Modules\Trade\Models\InvoiceItem;
 use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -56,7 +57,11 @@ function vat(): int
     return (int) Tax::query()->where('code', 'VAT16')->value('id');
 }
 
-/** Section 2's and S3-09's invoice: 1 × 1,000.00 and 10 × 50.00 less 50.00 with VAT16, 1,682.00 in all. */
+/**
+ * Section 2's and S3-09's invoice: 1 × 1,000.00 and 10 × 50.00 less 50.00 with VAT16, 1,682.00 in all.
+ *
+ * @param  array<string, mixed>  $head
+ */
 function draft(?Partner $partner = null, array $head = []): Invoice
 {
     return Books::invoice('sales', $partner ?? party(), [Books::item('4101', '1000', ['description' => 'تركيب شبكة', 'tax_id' => vat()]),
@@ -96,7 +101,9 @@ it('the PDF holds the company header, the customer\'s tax number, the lines, the
         expect($text)->toContain($part);
     }
     // The currency's places, not the four of the API, and the currency named once.
-    expect($text)->not->toContain('1682.0000')->not->toContain('.0000')->not->toContain('مسودة')
+    expect($text)->not->toContain('1682.0000')
+        ->and($text)->not->toContain('.0000')
+        ->and($text)->not->toContain('مسودة')
         ->and(substr_count($text, 'ILS'))->toBe(1);
 
     // PDF only; a viewer and data entry may print.
@@ -110,9 +117,11 @@ it('a draft prints marked مسودة', function () {
     $owner = company();
     $draft = draft();
 
-    expect(pdf($owner, $draft))->toContain('مسودة — ليست فاتورة')->toContain('1,682.00')->not->toContain('SI-')
+    $text = pdf($owner, $draft);
+    expect($text)->toContain('مسودة — ليست فاتورة')->toContain('1,682.00')
+        ->and($text)->not->toContain('SI-')
         // The words come with the approval (S3-09 part 5).
-        ->not->toContain('لا غير')
+        ->and($text)->not->toContain('لا غير')
         ->and($draft->refresh()->status->value)->toBe('draft');
 });
 
@@ -135,7 +144,8 @@ it('a company without a tax number prints فاتورة مبيعات', function (
     $owner = company(null);
     $invoice = Books::invoices()->approve(draft());
 
-    expect(pdf($owner, $invoice))->toContain('فاتورة مبيعات')->toContain('لا غير')->not->toContain('فاتورة ضريبية');
+    $text = pdf($owner, $invoice);
+    expect($text)->toContain('فاتورة مبيعات')->toContain('لا غير')->and($text)->not->toContain('فاتورة ضريبية');
 });
 
 it('a customer without a tax number has no tax-number line', function () {
@@ -152,8 +162,13 @@ it('a purchase and the returns keep their own titles, without the words, and a s
     $return = Invoice::factory()->salesReturn($sale)->approved()->create(['created_by' => $owner->id]);
     InvoiceItem::factory()->for($return)->create(['account_id' => Books::acc('4101')->id, 'description' => 'كابل نحاسي']);
 
-    expect(pdf($owner, $purchase))->toContain('فاتورة مشتريات')->toContain('المورد')->toContain('580.00')->not->toContain('لا غير')->not->toContain('فاتورة ضريبية')
-        ->and(pdf($owner, $return))->toContain('مرتجع مبيعات')->toContain('كابل نحاسي')->not->toContain('الرقم الضريبي')->not->toContain('لا غير');
+    [$bought, $returned] = [pdf($owner, $purchase), pdf($owner, $return)];
+    expect($bought)->toContain('فاتورة مشتريات')->toContain('المورد')->toContain('580.00')
+        ->and($bought)->not->toContain('لا غير')
+        ->and($bought)->not->toContain('فاتورة ضريبية')
+        ->and($returned)->toContain('مرتجع مبيعات')->toContain('كابل نحاسي')
+        ->and($returned)->not->toContain('الرقم الضريبي')
+        ->and($returned)->not->toContain('لا غير');
 });
 
 it('prints amounts with their currency\'s places and never hides a digit of a unit price', function () {
@@ -176,7 +191,7 @@ it('prints the ticked invoices in one PDF in the order asked, a draft marked and
 
     expect(substr_count($text, 'فاتورة ضريبية'))->toBe(2)
         ->and(substr_count($text, 'مسودة — ليست فاتورة'))->toBe(1)
-        ->and(strpos($text, 'SI-2026-00001'))->toBeLessThan(strpos($text, 'مسودة — ليست فاتورة'))
+        ->and(strpos($text, 'SI-2026-00001'))->toBeLessThan((int) strpos($text, 'مسودة — ليست فاتورة'))
         // Asked twice, printed once.
         ->and(substr_count($bulk([$approved->id, $approved->id]), 'فاتورة ضريبية'))->toBe(1);
 });
@@ -196,10 +211,27 @@ it('print refuses 51 ids and an id of another company', function () {
     get($owner, "{$theirs->id}/export", ['format' => 'pdf'])->assertNotFound()->assertJsonPath('code', 'not_found');
 
     // The companies' one query for the invoices and one for each of their relations, however many are ticked.
+    $party = Partner::query()->firstOrFail();
+    $ids = [$ours->id, draft($party)->id, draft($party)->id];
     DB::flushQueryLog();
     DB::enableQueryLog();
-    get($owner, 'print', ['filter' => ['ids' => [$ours->id, draft(Partner::query()->firstOrFail())->id, draft(Partner::query()->firstOrFail())->id]]])->assertOk();
+    get($owner, 'print', ['filter' => ['ids' => $ids]])->assertOk();
     $queries = array_column(DB::getQueryLog(), 'query');
     DB::disableQueryLog();
     expect(array_filter($queries, fn (string $sql) => str_starts_with($sql, 'select') && str_contains($sql, 'from `invoice_items`')))->toHaveCount(1);
+});
+
+it('print refuses more than 5,000 lines in one file with a clear message', function () {
+    $owner = company();
+    $first = draft();
+    $line = Arr::except(InvoiceItem::query()->where('invoice_id', $first->id)->firstOrFail()->getAttributes(), ['id']);
+    $ids = Invoice::factory()->count(21)->create(['partner_id' => $first->partner_id, 'created_by' => $owner->id])->modelKeys();
+    foreach ($ids as $id) {
+        InvoiceItem::query()->where('invoice_id', $id)->toBase()->delete();
+        InvoiceItem::query()->toBase()->insert(array_map(fn (int $no) => ['invoice_id' => $id, 'line_no' => $no] + $line, range(1, 240)));
+    }
+
+    // 21 × 240 = 5,040 lines.
+    $refused = get($owner, 'print', ['filter' => ['ids' => $ids]])->assertUnprocessable()->assertJsonPath('code', 'validation_failed');
+    expect($refused->json('errors'))->toBe(['filter.ids' => ['سطور الفواتير المختارة أكثر من 5000: اطبع عدداً أقل منها في ملف واحد.']]);
 });

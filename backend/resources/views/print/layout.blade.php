@@ -1,7 +1,8 @@
 {{--
     The frame of every PDF of Exporter (docs/packages/PK-04.md section 1, decision 80): the company's
     name and logo, the title, the date of printing and the page numbers, right to left. A print view
-    extends it and fills "content" (and "styles" for its own rules). The page loads nothing from
+    extends it and fills "content" (and "styles" for its own rules; one of several documents empties
+    "header" and gives each its own). The page loads nothing from
     outside and runs no script: the policy below allows only the embedded fonts and logo, and the
     inline styles. Every value is escaped by {{ }}; no value of a user goes into the style block.
 --}}
@@ -43,18 +44,9 @@
     </style>
 </head>
 <body>
-    <header>
-        <div>
-            <div class="company">{{ $company }}</div>
-            <h1>{{ $title }}</h1>
-        </div>
-        <div class="side">
-            @if ($logo)
-                <img src="{{ $logo }}" alt="">
-            @endif
-            <div>{{ __('export.printed_at') }} <span class="ltr">{{ $printedAt }}</span></div>
-        </div>
-    </header>
+    @section('header')
+        @include('print.header')
+    @show
     <main>
         @yield('content')
     </main>

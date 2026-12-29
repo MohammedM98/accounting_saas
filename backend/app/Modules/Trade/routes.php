@@ -3,6 +3,7 @@
 use App\Modules\Trade\Http\Controllers\CashAccountController;
 use App\Modules\Trade\Http\Controllers\InvoiceApproveController;
 use App\Modules\Trade\Http\Controllers\InvoiceController;
+use App\Modules\Trade\Http\Controllers\InvoiceExportController;
 use App\Modules\Trade\Http\Controllers\InvoicePreviewController;
 use App\Modules\Trade\Http\Controllers\PartnerController;
 use App\Modules\Trade\Http\Controllers\PartnerExportController;
@@ -32,8 +33,12 @@ Route::post('cash-accounts/{cashAccount}/deactivate', [CashAccountController::cl
 Route::post('cash-accounts/{cashAccount}/activate', [CashAccountController::class, 'activate'])->whereNumber('cashAccount');
 Route::delete('cash-accounts/{cashAccount}', [CashAccountController::class, 'destroy'])->whereNumber('cashAccount');
 
-// The invoices and returns of S3-06 to S3-11 (PK-07-P3-03): one invoice on invoices.view; the drafts and the preview on invoices.create;
-// the approval on invoices.approve (PK-07-P3-04).
+// The invoices and returns of S3-05 to S3-11 (PK-07-P3-03): the lists, their file, the prints (PK-07-P3-05) and one invoice on
+// invoices.view; the drafts and the preview on invoices.create; the approval on invoices.approve (PK-07-P3-04).
+Route::get('invoices', [InvoiceController::class, 'index']);
+Route::get('invoices/export', [InvoiceExportController::class, 'invoices']);
+Route::get('invoices/print', [InvoiceExportController::class, 'ticked']);
+Route::get('invoices/{invoice}/export', [InvoiceExportController::class, 'invoice'])->whereNumber('invoice');
 Route::post('invoices/preview', [InvoicePreviewController::class, 'preview']);
 Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice');
 Route::post('invoices', [InvoiceController::class, 'store']);
