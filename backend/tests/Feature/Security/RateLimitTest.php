@@ -7,13 +7,16 @@ use App\Modules\Core\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\TestRoutes;
+use Tests\Support\TwoCompanies;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\travel;
+use function Pest\Laravel\travelTo;
 use function Pest\Laravel\withServerVariables;
 
 /*
@@ -22,6 +25,7 @@ use function Pest\Laravel\withServerVariables;
 | (5 a minute per email and IP) and verification (3 per 15 minutes per user); PK-02-P3-03 the
 | password reset (3 per 15 minutes per email; the reset tries under their own key of route, email and IP);
 | PK-02-P3-04 the two-factor code (5 a minute per user, the IP with no pending user; decision 49).
+| SEC-FX-09: the Excel exports (20 a minute per user, one count for all, beside the PDFs' own; decision 160).
 */
 
 uses(RefreshDatabase::class);
@@ -136,7 +140,7 @@ it('SB-05 limits sign-in, registration, verification, reset, two-factor and API 
     $register()->assertStatus(422);
 });
 
-/** The routes that send mail or check a secret, each with its own limiter on top of api (SB-05, Check). */
+/** The routes that send mail, check a secret or do heavy work, each with its own limiters on top of api (SB-05, Check). */
 const OWN_LIMITER = [
     'POST /api/v1/register' => 'register',
     'POST /api/v1/login' => 'login',
@@ -145,12 +149,16 @@ const OWN_LIMITER = [
     'POST /api/v1/reset-password' => 'forgot-password',
     'POST /api/v1/two-factor-challenge' => 'two-factor',
     'POST /api/v1/me/two-factor/confirm' => 'two-factor',
-    'GET /api/v1/accounts/export' => 'pdf-export',
-    'GET /api/v1/journal-entries/{journalEntry}/export' => 'pdf-export',
-    'GET /api/v1/reports/general-ledger/export' => 'pdf-export',
+    'GET /api/v1/accounts/export' => ['pdf-export', 'excel-export'],
+    'GET /api/v1/journal-entries/export' => ['pdf-export', 'excel-export'],
+    'GET /api/v1/journal-entries/{journalEntry}/export' => ['pdf-export', 'excel-export'],
+    'GET /api/v1/reports/general-ledger/export' => ['pdf-export', 'excel-export'],
+    'GET /api/v1/partners/export' => ['pdf-export', 'excel-export'],
+    'GET /api/v1/invoices/export' => ['pdf-export', 'excel-export'],
     'GET /api/v1/invoices/print' => 'pdf-export',
-    'GET /api/v1/invoices/{invoice}/export' => 'pdf-export',
+    'GET /api/v1/invoices/{invoice}/export' => ['pdf-export', 'excel-export'],
     'POST /api/v1/subscription/renewal-request' => 'renewal',
+    'GET /api/v1/platform/companies/export' => ['pdf-export', 'excel-export'],
 ];
 
 /**
@@ -181,8 +189,108 @@ it('SB-05 every route but the health check is under the api limiter, and the rou
 
     expect(array_keys($limiters))->toContain('GET /sanctum/csrf-cookie', ...array_keys(OWN_LIMITER));
     foreach ($limiters as $name => $names) {
-        expect($names)->toBe(isset(OWN_LIMITER[$name]) ? ['api', OWN_LIMITER[$name]] : ['api'], $name);
+        expect($names)->toBe(['api', ...(array) (OWN_LIMITER[$name] ?? [])], $name);
     }
+});
+
+it('SB-05 every route that ends in /export is under pdf-export and excel-export, and every /print under pdf-export', function () {
+    $files = array_filter(limitersOfEveryRoute(), fn (string $name) => preg_match('~/(export|print)$~', $name) === 1, ARRAY_FILTER_USE_KEY);
+    // Both on every export: with one alone, the other format of a route would count nowhere.
+    $unlimited = array_filter($files, fn (array $names, string $name) => array_diff(
+        str_ends_with($name, '/print') ? ['pdf-export'] : ['pdf-export', 'excel-export'], $names) !== [], ARRAY_FILTER_USE_BOTH);
+
+    expect(count($files))->toBeGreaterThanOrEqual(9)
+        ->and(array_keys($unlimited))->toBe([]);
+});
+
+/** The owner of a registered company, who holds every ability of it. */
+function exporter(): User
+{
+    config(['export.chromium' => base_path('tests/Fixtures/bin/chromium-prints')]);
+
+    return TwoCompanies::make()->a;
+}
+
+/**
+ * An export as $user asks for it, its format in the address or, with $body, in a JSON body.
+ *
+ * @param  array<string, string>  $body
+ * @return TestResponse<Response>
+ */
+function exportAs(User $user, string $uri, array $body = []): TestResponse
+{
+    Auth::forgetGuards();
+
+    return actingAs($user, 'web')->json('GET', "/api/v1/{$uri}", $body);
+}
+
+it('SB-05 limits Excel exports to 20 a minute per user, one count for every Excel export, with the Arabic 429', function () {
+    travelTo('2026-03-15 10:00:00'); // the clock stands still, so a slow run never opens a new minute
+    $owner = exporter();
+    $other = app(TenantContext::class)->run((int) $owner->tenant_id, fn () => User::factory()->role('owner')->create());
+
+    for ($i = 0; $i < 10; $i++) {
+        exportAs($owner, 'partners/export?format=xlsx')->assertOk();
+        exportAs($owner, 'journal-entries/export?format=xlsx')->assertOk();
+    }
+    foreach (['partners/export', 'journal-entries/export', 'accounts/export', 'invoices/export', 'reports/general-ledger/export'] as $route) {
+        tooMany(exportAs($owner, "{$route}?format=xlsx"))
+            ->assertExactJson(['message' => __('errors.too_many_attempts', [], 'ar'), 'code' => 'too_many_attempts']);
+    }
+
+    exportAs($other, 'partners/export?format=xlsx')->assertOk();
+    exportAs($owner, 'partners')->assertOk(); // the list itself is no export
+
+    travel(61)->seconds();
+    exportAs($owner, 'partners/export?format=xlsx')->assertOk();
+});
+
+it('SB-05 limits the platform owner\'s companies export too', function () {
+    travelTo('2026-03-15 10:00:00');
+    $platformOwner = User::forSignIn()->findOrFail(DB::table('users')->insertGetId(['tenant_id' => null, 'is_platform_owner' => true,
+        'name' => 'Owner', 'email' => 'owner@platform.test', 'password' => bcrypt('password'), 'created_at' => now(), 'updated_at' => now()]));
+
+    for ($i = 0; $i < 20; $i++) {
+        exportAs($platformOwner, 'platform/companies/export?format=xlsx')->assertOk();
+    }
+    tooMany(exportAs($platformOwner, 'platform/companies/export?format=xlsx'));
+});
+
+it('SB-05 counts an export in one limiter only, by its format however it is sent', function () {
+    travelTo('2026-03-15 10:00:00');
+    $owner = exporter();
+
+    // Five PDFs, in the address and in a JSON body, use up the PDFs' count and take nothing from the Excel's 20.
+    for ($i = 0; $i < 5; $i++) {
+        $i % 2 === 0
+            ? exportAs($owner, 'accounts/export?format=pdf')->assertOk()
+            : exportAs($owner, 'accounts/export', ['format' => 'pdf'])->assertOk();
+    }
+    tooMany(exportAs($owner, 'accounts/export?format=pdf'));
+    for ($i = 0; $i < 16; $i++) {
+        $i % 2 === 0
+            ? exportAs($owner, 'accounts/export?format=xlsx')->assertOk()
+            : exportAs($owner, 'accounts/export', ['format' => 'xlsx'])->assertOk();
+    }
+    // No format or a bad one: refused, and counted as an Excel; the 429 below comes only when all four counted.
+    foreach (['accounts/export', 'accounts/export?format=csv', 'accounts/export?format[]=pdf', 'journal-entries/export?format=PDF'] as $refused) {
+        exportAs($owner, $refused)->assertStatus(422);
+    }
+    tooMany(exportAs($owner, 'accounts/export?format=xlsx'));
+    tooMany(exportAs($owner, 'accounts/export', ['format' => 'xlsx']));
+
+    // The other way round: a full Excel count leaves the PDFs theirs.
+    travel(61)->seconds();
+    for ($i = 0; $i < 20; $i++) {
+        exportAs($owner, 'accounts/export?format=xlsx')->assertOk();
+    }
+    tooMany(exportAs($owner, 'accounts/export?format=xlsx'));
+    exportAs($owner, 'accounts/export?format=pdf')->assertOk();
+    // A PDF asked of a route that has none is refused, and counts as a PDF: four of them end the minute's five.
+    for ($i = 0; $i < 4; $i++) {
+        exportAs($owner, 'partners/export?format=pdf')->assertStatus(422);
+    }
+    tooMany(exportAs($owner, 'partners/export?format=pdf'));
 });
 
 it('SB-05 the CSRF cookie, which starts a session, is limited to 120 a minute', function () {

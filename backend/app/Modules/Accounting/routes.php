@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Route;
 // An {account} is read inside the company; the platform owner gets 403 (the binding is in AppServiceProvider).
 Route::get('accounts', [AccountController::class, 'index']);
 // The whole chart as a file (screens S1, point 2), on accounts.view.
-Route::get('accounts/export', [AccountExportController::class, 'export'])->middleware('throttle:pdf-export');
+Route::get('accounts/export', [AccountExportController::class, 'export'])->middleware(['throttle:pdf-export', 'throttle:excel-export']);
 Route::get('accounts/{account}', [AccountController::class, 'show'])->whereNumber('account');
 Route::post('accounts', [AccountController::class, 'store']);
 Route::put('accounts/{account}', [AccountController::class, 'update'])->whereNumber('account');
@@ -64,8 +64,8 @@ Route::post('periods/{period}/unlock', [PeriodController::class, 'unlock'])->whe
 // posting on journal.post and reversing on journal.reverse. A {journalEntry} is read inside the company.
 Route::get('journal-entries', [JournalEntryController::class, 'index']);
 // The files of S2-05 (the filtered list, Excel) and S2-07 (one entry, PDF), on journal.view (PK-05-P3-07).
-Route::get('journal-entries/export', [JournalExportController::class, 'entries']);
-Route::get('journal-entries/{journalEntry}/export', [JournalExportController::class, 'entry'])->whereNumber('journalEntry')->middleware('throttle:pdf-export');
+Route::get('journal-entries/export', [JournalExportController::class, 'entries'])->middleware(['throttle:pdf-export', 'throttle:excel-export']);
+Route::get('journal-entries/{journalEntry}/export', [JournalExportController::class, 'entry'])->whereNumber('journalEntry')->middleware(['throttle:pdf-export', 'throttle:excel-export']);
 Route::post('journal-entries/preview', [JournalPreviewController::class, 'preview']);
 Route::post('journal-entries', [JournalEntryController::class, 'store']);
 Route::get('journal-entries/{journalEntry}', [JournalEntryController::class, 'show'])->whereNumber('journalEntry');
@@ -85,9 +85,9 @@ Route::post('cost-centers/{costCenter}/activate', [CostCenterController::class, 
 Route::delete('cost-centers/{costCenter}', [CostCenterController::class, 'destroy'])->whereNumber('costCenter');
 
 // The general ledger of S2-09 (PK-05-P3-10) on reports.view: one page, and the file of every line of the range
-// (Excel, or the PDF that prints it, under pdf-export).
+// (Excel under excel-export, or the PDF that prints it, under pdf-export).
 Route::get('reports/general-ledger', [GeneralLedgerController::class, 'index']);
-Route::get('reports/general-ledger/export', [GeneralLedgerController::class, 'export'])->name('reports.general-ledger.export')->middleware('throttle:pdf-export');
+Route::get('reports/general-ledger/export', [GeneralLedgerController::class, 'export'])->name('reports.general-ledger.export')->middleware(['throttle:pdf-export', 'throttle:excel-export']);
 
 // The taxes of S3-03 (PK-06-P3-02): the list on taxes.manage and the pickers' abilities (screens S3, point 1), the writes
 // on taxes.manage. A {tax} is read inside the company.
