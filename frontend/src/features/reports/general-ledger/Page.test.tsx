@@ -328,9 +328,10 @@ describe('S2-09 General ledger', () => {
     expect(exports[0]!.has('page')).toBe(false);
   });
 
-  const partnerBox = () => within(bar()).queryByRole('combobox', { name: 'العميل / المورد' });
+  // A picker with a value adds its code to the label in the box's name.
+  const partnerBox = () => within(bar()).queryByRole('combobox', { name: /^العميل \/ المورد/ });
   const chooseAccount = async (name: RegExp) => {
-    fireEvent.click(within(bar()).getByRole('combobox', { name: 'الحساب' }));
+    fireEvent.click(within(bar()).getByRole('combobox', { name: /^الحساب/ }));
     fireEvent.click(await screen.findByRole('option', { name }));
   };
 
@@ -340,7 +341,7 @@ describe('S2-09 General ledger', () => {
     const { reads, exports, partnerReads } = api({ lines: [{ ...line(1, '2026-03-05', '200.0000', '0.0000', '200.0000', 'فاتورة آذار'), partner: PARTNERS[0]! }] });
     const router = open(MARCH_PATH);
     await table();
-    await waitFor(() => expect(within(bar()).getByRole('combobox', { name: 'الحساب' })).toHaveValue('الصندوق الرئيسي'));
+    await waitFor(() => expect(within(bar()).getByRole('combobox', { name: /^الحساب/ })).toHaveValue('الصندوق الرئيسي'));
     expect(partnerBox()).toBeNull();
     await chooseAccount(/ذمم العملاء/);
     fireEvent.click(await waitFor(() => partnerBox()!));

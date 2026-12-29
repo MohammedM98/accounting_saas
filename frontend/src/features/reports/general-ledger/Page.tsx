@@ -22,13 +22,13 @@ import { LedgerBar, type LedgerChoices } from './ReportBar';
 // S2-09 General ledger (docs/screens/S2.md), the pattern screen of every report (conventions C6), on
 // ReportPage: PageHeader ("طباعة", "Excel", "PDF"), the report bar, the account strip, the lines with
 // the opening row, the running balance and the closing row, and the pager. The address holds the shown
-// report (`account_id`, `date_from`, `date_to`, `branch_id`, `cost_center_id`), so a ledger can be
+// report (`account_id`, `date_from`, `date_to`, `branch_id`, `cost_center_id`, `partner_id`), so a ledger can be
 // reloaded and shared, and S2-07 links to it; the bar's choices stay the screen's own until "عرض"
 // writes them there, so nothing reloads while the user is still choosing. The screen calculates
 // nothing and works out no date: every balance and figure is the API's, the quick choices' dates
 // are the server's periods, the shell's year and the date helpers of lib/date.
 
-const CHOICES = ['account_id', 'date_from', 'date_to', 'branch_id', 'cost_center_id'] as const;
+const CHOICES = ['account_id', 'date_from', 'date_to', 'branch_id', 'cost_center_id', 'partner_id'] as const;
 const LINES_PER_PAGE = 100;
 
 /** The field's own message of a 422 (the export's line limit), else the server's message. */

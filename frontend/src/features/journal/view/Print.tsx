@@ -75,11 +75,12 @@ export function EntryTotals({ entry }: { entry: EntryView }) {
   );
 }
 
-/** The lines of the view and of the sheet, in the order of part 2; the partner column joins with PK-06. A base-currency line has no rate to show (as S2-06). */
+/** The lines of the view and of the sheet, in the order of part 2. A base-currency line has no rate to show (as S2-06). */
 export function lineColumns(entry: EntryView, t: TFunction, base: { code: string; decimal_places: number }, account: (line: JournalLine) => ReactNode = accountName): PrintColumn<JournalLine>[] {
   return [
     { key: 'no', header: '#', numeric: true, cell: (line) => line.line_no },
     { key: 'account', header: t('journal.form.account'), cell: account },
+    { key: 'partner', header: t('journal.form.partner'), cell: (line) => line.partner?.name ?? '—' },
     { key: 'costCenter', header: t('journal.form.costCenter'), cell: (line) => line.cost_center?.name ?? '—' },
     { key: 'description', header: t('journal.form.lineDescription'), cell: (line) => line.description ?? entry.description },
     { key: 'currency', header: t('journal.form.currency'), numeric: true, cell: (line) => line.currency.code },

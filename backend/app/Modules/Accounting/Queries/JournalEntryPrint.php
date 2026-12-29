@@ -23,7 +23,7 @@ final class JournalEntryPrint
     public function data(JournalEntry $entry): array
     {
         $company = Tenant::query()->findOrFail($this->context->id(), ['id', 'timezone', 'legal_name', 'tax_number']);
-        $entry->load(['branch', 'period', 'fiscalYear', 'creator', 'poster', 'lines.account', 'lines.costCenter', 'lines.currency']);
+        $entry->load(['branch', 'period', 'fiscalYear', 'creator', 'poster', 'lines.account', 'lines.partner', 'lines.costCenter', 'lines.currency']);
         $draft = $entry->status === JournalEntryStatus::Draft;
         $moment = fn (?CarbonInterface $at) => $at?->copy()->setTimezone($company->timezone)->format('d/m/Y H:i') ?? '';
 
@@ -52,6 +52,7 @@ final class JournalEntryPrint
                 'no' => $line->line_no,
                 'code' => $line->account->code,
                 'account' => $line->account->name_ar,
+                'partner' => $line->partner->name ?? '',
                 'cost_center' => $line->costCenter->name ?? '',
                 'description' => $line->description ?? $entry->description,
                 'currency' => $line->currency->code,

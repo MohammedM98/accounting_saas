@@ -55,8 +55,9 @@ function open() {
   );
 }
 
-const sales = () => screen.findByRole('combobox', { name: 'ضريبة المبيعات الافتراضية' });
-const purchase = () => screen.findByRole('combobox', { name: 'ضريبة المشتريات الافتراضية' });
+// A picker with a value adds its code to the label in the box's name.
+const sales = () => screen.findByRole('combobox', { name: /^ضريبة المبيعات الافتراضية/ });
+const purchase = () => screen.findByRole('combobox', { name: /^ضريبة المشتريات الافتراضية/ });
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
 
 describe('S1-12 defaults tab: the default taxes', () => {
@@ -94,7 +95,7 @@ describe('S1-12 defaults tab: the default taxes', () => {
     open();
     await waitFor(async () => expect(await purchase()).toHaveValue('ضريبة القيمة المضافة 16%'));
     save();
-    await waitFor(async () => expect(await purchase()).toHaveAccessibleDescription(message));
+    await waitFor(async () => expect(await purchase()).toHaveAccessibleDescription(/اختر ضريبة نشطة$/));
     expect(within((await purchase()).closest('[data-field]') as HTMLElement).getByText(message)).toBeInTheDocument();
     await waitFor(async () => expect(await purchase()).toHaveFocus());
   });

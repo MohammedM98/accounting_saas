@@ -20,11 +20,11 @@ import { journalEntriesQueryKey, useDeleteDraft, type JournalEntryRow } from './
 import { ENTRY_TYPES, entryColumns } from './columns';
 
 // S2-05 Journal entries list (docs/screens/S2.md), on ListPage like S1-08: PageHeader ("قيد جديد",
-// "تصدير"), FilterBar (dates, status, type, branch, account, search, all in the address) and DataTable
+// "تصدير"), FilterBar (dates, status, type, branch, account, partner, search, all in the address) and DataTable
 // (newest first, server sort and pages, the draft row's menu). The list opens on the shell's fiscal year
 // and branch, written into the address once both are known; "مسح التصفية" goes back to them. A draft
 // opens S2-06 for `journal.create`, anything else S2-07. The screen calculates nothing: every amount,
-// date and count is the API's. The partner filter joins with PK-06 (decision 119).
+// date and count is the API's.
 
 const SOURCE = { queryKey: journalEntriesQueryKey, endpoint: '/api/v1/journal-entries' };
 const BRANCH = 'filter[branch_id]';
@@ -116,6 +116,7 @@ export function JournalListPage() {
     { kind: 'select', name: 'type', label: 'journal.list.type', options: ENTRY_TYPES.map((type) => ({ value: type, label: `journal.types.${type}` })) },
     { kind: 'select', name: 'branch_id', label: 'journal.list.branch', keepAll: true, options: (branches.data ?? []).map((branch) => ({ value: String(branch.id), text: branch.name })) },
     { kind: 'picker', name: 'account_id', label: 'journal.list.account', endpoint: '/api/v1/accounts', params: { 'filter[is_group]': '0' }, display: { code: 'code', name: 'name_ar' } },
+    { kind: 'picker', name: 'partner_id', label: 'journal.list.partner', endpoint: '/api/v1/partners', display: { code: 'code', name: 'name' } },
   ];
 
   // A filter beyond the shell's defaults: only then can "مسح التصفية" show more.

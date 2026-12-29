@@ -35,8 +35,9 @@ export type LineControl<Line> =
   /**
    * The column's field holds the picked id (the key of its server error); `entity` names the line's field
    * that keeps the picked record, so the box shows it without a request and `visible` can read it.
+   * `params` may read the line: the parties of that line's account (S2-06).
    */
-  | { type: 'picker'; endpoint: string; params?: Record<string, string>; display: { code: string; name: string }; entity?: keyof Line & string };
+  | { type: 'picker'; endpoint: string; params?: Record<string, string> | ((line: Line) => Record<string, string>); display: { code: string; name: string }; entity?: keyof Line & string };
 
 export type LineColumn<Line> = {
   /** The line's field, and the last part of its server error key: `lines.{n}.{key}`. */
@@ -387,7 +388,7 @@ function Control({ column, line, size, value, onChange, onBlur, onPick, attribut
         {...attributes}
         size={size}
         endpoint={control.endpoint}
-        params={control.params}
+        params={typeof control.params === 'function' ? control.params(line) : control.params}
         display={control.display}
         value={(value as Entity['id'] | null) ?? null}
         selected={selected as (Entity & Line) | null}
