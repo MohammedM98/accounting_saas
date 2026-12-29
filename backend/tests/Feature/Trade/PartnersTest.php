@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Trade\Partners;
 
+use App\Modules\Accounting\Enums\JournalEntryType;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\JournalLine;
+use App\Modules\Accounting\Posting\EntryData;
 use App\Modules\Accounting\Support\ControlAccounts;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\User;
@@ -12,12 +14,17 @@ use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Services\PartnerService;
 use App\Support\TenantContext;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
+use Tests\Support\Probe;
+use Tests\Support\StarterPlan;
 
 use function Pest\Laravel\actingAs;
 
@@ -26,13 +33,29 @@ use function Pest\Laravel\actingAs;
 | PUT, deactivate, activate and DELETE through PartnerService. V-17: a code unique in the company
 | (partner_code_taken), one kind at least (partner_kind_required), a control account that changes
 | neither once booked lines name the party under it (partner_has_postings). The company of section 2
-| (Books). A booked line names its party through PostingService (book(), V-15).
+| (Books). A booked line names its party through PostingService (book(), V-15). The races of V-17
+| (PK-06-P6-01) run a real PHP process (accounting:probe) that must see committed rows, so this file truncates
+| instead of using RefreshDatabase's transaction, and empties the tables again after each test, as JournalEntriesTest does.
 */
 
-uses(RefreshDatabase::class);
+uses(DatabaseTruncation::class);
 
-beforeEach(fn () => Notification::fake());
-afterEach(fn () => app(TenantContext::class)->clear());
+beforeEach(function () {
+    Notification::fake();
+    StarterPlan::restore(); // DatabaseTruncation emptied plans too (decision 96)
+});
+
+afterEach(function () {
+    app(TenantContext::class)->clear();
+    Schema::withoutForeignKeyConstraints(function () {
+        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+            if ($table !== 'migrations') {
+                DB::table($table)->truncate();
+            }
+        }
+    });
+    StarterPlan::restore(); // every database has the registration plan (decision 96)
+});
 
 /**
  * @param  array<string, mixed>  $body
@@ -356,4 +379,124 @@ it('PartnerService empties the fields of a kind that is off when called directly
 
     expect($partner->payable_account_id)->toBeNull()->and($supplier->receivable_account_id)->toBeNull()->and($supplier->credit_limit)->toBeNull()
         ->and(app(ControlAccounts::class)->isControl(Books::acc('4101')->id))->toBeFalse();
+});
+
+// PK-06-P6-01: V-17 from the doors the cases above leave out: PartnerService on its own, the model, raw SQL, lines booked by
+// a document, the import and a reversal, and two connections at once.
+
+it('V-17 the database refuses a party without a kind or a control account', function () {
+    Books::company();
+    $service = app(PartnerService::class);
+    $customer = $service->create(form());
+    $supplier = $service->create(form(['code' => 'S-001', 'is_customer' => false, 'is_supplier' => true]));
+    $before = DB::table('partners')->orderBy('id')->get()->toJson();
+
+    // Raw updates of a saved party. (Raw inserts: PartnerModelTest.)
+    foreach ([[$customer, ['is_customer' => false], 'partners_kind_check'], [$customer, ['receivable_account_id' => null], 'partners_receivable_check'],
+        [$customer, ['is_supplier' => true], 'partners_payable_check'], [$supplier, ['payable_account_id' => null], 'partners_payable_check'],
+        [$supplier, ['is_customer' => true], 'partners_receivable_check']] as [$partner, $columns, $check]) {
+        expect(fn () => DB::table('partners')->where('id', $partner->id)->update($columns))->toThrow(QueryException::class, $check);
+        // The model holds no check of its own.
+        expect(fn () => $partner->fresh()?->update($columns))->toThrow(QueryException::class, $check);
+    }
+    // The kinds are the form's check: PartnerService called without it writes no party either.
+    expect(fn () => $service->create(form(['code' => 'X-1', 'is_customer' => false])))->toThrow(QueryException::class, 'partners_kind_check')
+        ->and(fn () => $service->update($customer, form(['is_customer' => false])))->toThrow(QueryException::class, 'partners_kind_check')
+        ->and(DB::table('partners')->orderBy('id')->get()->toJson())->toBe($before);
+});
+
+it('V-17 PartnerService refuses a taken code, a wrong account and a moved one on its own', function () {
+    Books::company();
+    $service = app(PartnerService::class);
+    $first = $service->create(form(['is_supplier' => true]));
+    $second = $service->create(form(['code' => 'C-002']));
+    book('1102', '1000', $first);
+    book('2101', '50', $first);
+    $before = DB::table('partners')->orderBy('id')->get()->toJson();
+
+    // The form's code check has not run: the unique key answers with the rule's code, on create and on edit, whatever the case of the letters.
+    Books::refused(fn () => $service->create(form()), 'partner_code_taken', 'code');
+    Books::refused(fn () => $service->update($second, form(['code' => 'c-001'])), 'partner_code_taken', 'code');
+    foreach (['receivable_account_id' => '2105', 'payable_account_id' => '1106'] as $field => $code) {
+        Books::refused(fn () => $service->create(form(['code' => 'C-003', 'is_supplier' => true, $field => Books::acc($code)->id])), 'validation_failed', $field);
+    }
+    foreach ([['is_supplier' => true, 'receivable_account_id' => Books::acc('1106')->id], ['is_supplier' => true, 'payable_account_id' => Books::acc('2105')->id],
+        ['is_customer' => false, 'is_supplier' => true], []] as $with) {
+        Books::refused(fn () => $service->update($first, form($with)), 'partner_has_postings', status: 409);
+    }
+    expect(DB::table('partners')->orderBy('id')->get()->toJson())->toBe($before);
+});
+
+it('V-17 the control account stays once an invoice, an opening entry or a reversal booked a line', function () {
+    $owner = Books::company();
+    $service = app(PartnerService::class);
+    $refused = function (Partner $partner, array $with) use ($owner) {
+        call($owner, 'PUT', "/api/v1/partners/{$partner->id}", form(['code' => $partner->code, ...$with]))
+            ->assertStatus(409)->assertJsonPath('code', 'partner_has_postings');
+    };
+    $advances = ['receivable_account_id' => Books::acc('1106')->id];
+
+    // The approved invoice the rule's own check names, and a supplier's.
+    $customer = $service->create(form());
+    Books::invoices()->approve(Books::invoice('sales', $customer, [Books::item('4101', '100.00')]));
+    $refused($customer, $advances);
+    $supplier = $service->create(form(['code' => 'S-001', 'is_customer' => false, 'is_supplier' => true]));
+    Books::invoices()->approve(Books::invoice('purchase', $supplier, [Books::item('5101', '100.00')]));
+    $refused($supplier, ['is_customer' => false, 'is_supplier' => true, 'payable_account_id' => Books::acc('2105')->id]);
+
+    // The import's entry.
+    $opened = $service->create(form(['code' => 'C-002']));
+    Books::posting()->postNew(new EntryData(JournalEntryType::Opening, '2026-01-01', 'أرصدة افتتاحية',
+        [Books::line('1102', '100.00', '0', ['partner_id' => $opened->id]), Books::line('3101', '0', '100.00')]));
+    $refused($opened, $advances);
+
+    // An entry and its reversal: the party's balance is zero again, and both lines stay in its statement.
+    $settled = $service->create(form(['code' => 'C-003']));
+    Books::posting()->reverse(book('1102', '100', $settled)->journalEntry, '2026-03-20', 'عكس');
+    expect(JournalLine::query()->where('partner_id', $settled->id)->count())->toBe(2);
+    $refused($settled, $advances);
+    $refused($settled, ['is_customer' => false, 'is_supplier' => true]);
+});
+
+it('V-17 two parties with one code at once give partner_code_taken', function () {
+    Books::company();
+    $create = fn () => app(PartnerService::class)->create(form());
+
+    // Neither save sees the other's code. The probe's is first and stays open 1,500 ms; this one waits for it, then meets the unique key.
+    $waited = 0;
+    [$created] = Probe::beside(['create-partner', 'C-001', '1102'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($create, &$waited) {
+        $asked = hrtime(true);
+        Books::refused($create, 'partner_code_taken', 'code');
+        $waited = intdiv(hrtime(true) - $asked, 1_000_000);
+    });
+    expect($created)->toBe('created '.partner('C-001')->id)->and($waited)->toBeGreaterThan(200)
+        ->and(AuditLog::query()->where('auditable_type', 'partners')->pluck('event')->all())->toBe(['created']);
+});
+
+it('V-17 a post and a changed control account at once never cross', function () {
+    Books::company();
+    $service = app(PartnerService::class);
+    $first = $service->create(form());
+    $second = $service->create(form(['code' => 'C-002']));
+    [$draft, $later] = array_map(fn (Partner $partner) => Books::draft([Books::line('1102', '100', '0', ['partner_id' => $partner->id]),
+        Books::line('4202', '0', '100')]), [$first, $second]);
+    $move = fn () => $service->update($first, form(['receivable_account_id' => Books::acc('1106')->id]));
+
+    // The post first, kept open 1,500 ms: the change waits for it, then finds the booked line.
+    $waited = 0;
+    [$posted] = Probe::beside(['post', (string) $draft->id], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($move, &$waited) {
+        $asked = hrtime(true);
+        Books::refused($move, 'partner_has_postings', status: 409);
+        $waited = intdiv(hrtime(true) - $asked, 1_000_000);
+    });
+    expect($posted)->toBe('posted JV-2026-00001')->and($waited)->toBeGreaterThan(200)
+        ->and(partner('C-001')->receivable_account_id)->toBe(Books::acc('1102')->id);
+
+    // The change first, kept open 1,500 ms: the post waits for it, then reads the party's new account.
+    [$moved] = Probe::beside(['move-partner', 'C-002', '1106'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($later, &$waited) {
+        $asked = hrtime(true);
+        Books::refused(fn () => Books::posting()->post($later), 'partner_account_mismatch', 'lines.0.partner_id');
+        $waited = intdiv(hrtime(true) - $asked, 1_000_000);
+    });
+    expect($moved)->toBe('moved C-002')->and($waited)->toBeGreaterThan(200)->and($later->refresh()->status->value)->toBe('draft');
 });
