@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Trade\Http\Controllers\CashAccountController;
+use App\Modules\Trade\Http\Controllers\InvoiceApproveController;
 use App\Modules\Trade\Http\Controllers\InvoiceController;
 use App\Modules\Trade\Http\Controllers\InvoicePreviewController;
 use App\Modules\Trade\Http\Controllers\PartnerController;
@@ -31,9 +32,11 @@ Route::post('cash-accounts/{cashAccount}/deactivate', [CashAccountController::cl
 Route::post('cash-accounts/{cashAccount}/activate', [CashAccountController::class, 'activate'])->whereNumber('cashAccount');
 Route::delete('cash-accounts/{cashAccount}', [CashAccountController::class, 'destroy'])->whereNumber('cashAccount');
 
-// The invoices and returns of S3-06 to S3-11 (PK-07-P3-03): one invoice on invoices.view; the drafts and the preview on invoices.create.
+// The invoices and returns of S3-06 to S3-11 (PK-07-P3-03): one invoice on invoices.view; the drafts and the preview on invoices.create;
+// the approval on invoices.approve (PK-07-P3-04).
 Route::post('invoices/preview', [InvoicePreviewController::class, 'preview']);
 Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice');
 Route::post('invoices', [InvoiceController::class, 'store']);
 Route::put('invoices/{invoice}', [InvoiceController::class, 'update'])->whereNumber('invoice');
 Route::delete('invoices/{invoice}', [InvoiceController::class, 'destroy'])->whereNumber('invoice');
+Route::post('invoices/{invoice}/approve', [InvoiceApproveController::class, 'approve'])->whereNumber('invoice');

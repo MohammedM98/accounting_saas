@@ -255,6 +255,14 @@ describe('S2-07 Journal entry view and print', () => {
     expect(within(header).queryAllByRole('link')).toHaveLength(0);
   });
 
+  it('an entry that names no party prints without the partner column', async () => {
+    api({ entries: [entry(7)] });
+    open('/journal-entries/7/print');
+    const sheet = await screen.findByRole('table', { name: 'سطور القيد' });
+    const headers = within(sheet).getAllByRole('columnheader').map((header) => header.textContent);
+    expect(headers.slice(0, 3)).toEqual(['#', 'الحساب', 'مركز التكلفة']);
+  });
+
   it('each line shows its partner beside the account, on the screen and on the sheet', async () => {
     const lines = [{ ...line(1, 21, '1102', 'ذمم العملاء', '1500.0000', null), partner: { id: 71, code: 'C-001', name: 'شركة الأمل' } }, line(2, 41, '4101', 'المبيعات', null, '1500.0000')];
     api({ entries: [entry(7, { lines })] });

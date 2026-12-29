@@ -105,6 +105,8 @@ export function accountName(line: JournalLine) {
 export function EntrySheet({ entry }: { entry: EntryView }) {
   const { t } = useTranslation();
   const base = useBase();
+  // Paper has the partner column only when a line names a party (decision 157), as the PDF.
+  const columns = lineColumns(entry, t, base).filter((column) => column.key !== 'partner' || entry.lines.some((line) => line.partner));
   return (
     <PrintLayout
       title={t('journal.view.printTitle')}
@@ -118,7 +120,7 @@ export function EntrySheet({ entry }: { entry: EntryView }) {
       footer={<PrintSignatures names={['prepared', 'posted', 'approved'].map((key) => t(`journal.view.sign.${key}`))} />}
     >
       <InfoGrid items={entryInfo(entry, t)} />
-      <PrintTable label={t('journal.view.lines')} columns={lineColumns(entry, t, base)} rows={entry.lines} rowKey={(line) => line.line_no} />
+      <PrintTable label={t('journal.view.lines')} columns={columns} rows={entry.lines} rowKey={(line) => line.line_no} />
       <div className='flex justify-end'>
         <div className='w-full max-w-xs'>
           <EntryTotals entry={entry} />

@@ -48,6 +48,8 @@ final class JournalEntryPrint
                 'posted' => $entry->poster->name ?? '',
                 'posted_at' => $moment($entry->posted_at),
             ],
+            // The partner column is printed only for an entry that names a party (decision 157).
+            'partners' => $entry->lines->contains(fn (JournalLine $line) => $line->partner_id !== null),
             'lines' => $entry->lines->map(fn (JournalLine $line) => [
                 'no' => $line->line_no,
                 'code' => $line->account->code,

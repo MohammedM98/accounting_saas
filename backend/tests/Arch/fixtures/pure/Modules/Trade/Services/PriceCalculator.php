@@ -20,7 +20,7 @@ class PriceCalculator
         $name = 'items';
         $more = [$invoice->{'items'}, $invoice->$name, data_get($invoice, 'items'), Invoice::of($invoice)];
 
-        return Money::add($total, $invoice->total);
+        return Money::add($total, $invoice->paid_amount);
     }
 
     private static function sum(array $items): string

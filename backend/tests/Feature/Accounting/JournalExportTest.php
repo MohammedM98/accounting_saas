@@ -175,6 +175,15 @@ it('the entry PDF holds the number, the lines, the totals and three signature li
     entryExport(User::factory()->role('data_entry')->create(), $entry->id)->assertForbidden()->assertJsonPath('code', 'forbidden');
 });
 
+it('the entry PDF has no partner column when no line names a party', function () {
+    $owner = Books::company();
+    $entry = booked('370.00');
+
+    $text = PdfText::of((string) entryExport($owner, $entry->id)->assertOk()->getContent());
+
+    expect($text)->toContain('الحساب')->not->toContain('المورد');
+});
+
 it('the entry PDF names the partner of each line in its own column', function () {
     $owner = Books::company();
     $partner = Partner::factory()->create(['code' => 'C-001', 'name' => 'شركة النور']);

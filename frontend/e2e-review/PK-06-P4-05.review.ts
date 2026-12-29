@@ -45,13 +45,20 @@ async function books(page: Page) {
   const sold = await entry('2026-03-05', 'فاتورة آذار الآجلة', amal, '24680.50', sales!, 'debit');
   await entry('2026-03-09', 'فاتورة خبز', bakery, '640.00', sales!, 'debit');
   await entry('2026-03-20', 'دفعة على الحساب', amal, '10000.00', cash!, 'credit');
-  return { receivables, amal, sold };
+  // An entry that names no party, for the paper without the column.
+  const plain = await create('/api/v1/journal-entries', {
+    entry_date: '2026-03-25',
+    description: 'مبيعات نقدية',
+    lines: [{ account_id: cash, currency_id, debit: '90.00', credit: null }, { account_id: sales, currency_id, debit: null, credit: '90.00' }],
+  });
+  expect((await post(page, `/api/v1/journal-entries/${plain}/post`, {})).status()).toBe(200);
+  return { receivables, amal, sold, plain };
 }
 
 test('review: the parties in the books', async ({ page }, info) => {
   await register(page, emailOf('review', 'owner'));
   await newFiscalYear(page);
-  const { receivables, amal, sold } = await books(page);
+  const { receivables, amal, sold, plain } = await books(page);
   const phone = info.project.name.startsWith('390');
 
   // S2-06: the picker shows on the control account's line only, and lists its parties.
@@ -111,9 +118,11 @@ test('review: the parties in the books', async ({ page }, info) => {
     writeFileSync(`${folder}/${name}.pdf`, body);
     execFileSync('pdftoppm', ['-png', '-r', '90', '-f', '1', '-l', '1', '-singlefile', `${folder}/${name}.pdf`, `${folder}/${name}-1280`]);
   };
-  const pdf = await get(page, `/api/v1/journal-entries/${sold}/export?format=pdf`);
-  expect(pdf.status()).toBe(200);
-  paper('pdf', await pdf.body());
+  for (const [name, id] of [['pdf', sold], ['pdf-no-party', plain]] as const) {
+    const pdf = await get(page, `/api/v1/journal-entries/${id}/export?format=pdf`);
+    expect(pdf.status()).toBe(200);
+    paper(name, await pdf.body());
+  }
   await page.goto(`/journal-entries/${sold}/print`);
   await expect(page.getByText('شركة الأمل للمواد الغذائية').first()).toBeVisible();
   const printed = await page.pdf({ preferCSSPageSize: true, printBackground: true });

@@ -7,7 +7,9 @@
 @extends('print.layout')
 
 @section('styles')
-    @page { size: A4 landscape; } /* eleven columns: upright, names and headings broke word by word */
+    @if ($partners)
+        @page { size: A4 landscape; } /* eleven columns: upright, names and headings broke word by word */
+    @endif
     .company-ids { display: flex; gap: 8mm; margin: -3mm 0 4mm; color: #5c6670; font-size: 8pt; }
     .head { display: flex; gap: 8mm; align-items: baseline; margin-bottom: 3mm; font-size: 11pt; font-weight: 600; }
     .info { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5mm 6mm; margin-bottom: 4mm; }
@@ -61,6 +63,7 @@
         <thead>
             <tr>
                 @foreach (__('export.journal_entry.headers') as $header)
+                    @continue($loop->index === 2 && ! $partners)
                     <th @class(['num' => $loop->index >= 6])>{{ $header }}</th>
                 @endforeach
             </tr>
@@ -70,7 +73,9 @@
                 <tr>
                     <td class="ltr">{{ $line['no'] }}</td>
                     <td><span class="ltr">{{ $line['code'] }}</span> {{ $line['account'] }}</td>
-                    <td>{{ $line['partner'] }}</td>
+                    @if ($partners)
+                        <td>{{ $line['partner'] }}</td>
+                    @endif
                     <td>{{ $line['cost_center'] }}</td>
                     <td>{{ $line['description'] }}</td>
                     <td class="ltr">{{ $line['currency'] }}</td>
@@ -84,7 +89,7 @@
         </tbody>
         <tfoot>
             <tr>
-                <td colspan="9">{{ __('export.journal_entry.totals') }}</td>
+                <td colspan="{{ $partners ? 9 : 8 }}">{{ __('export.journal_entry.totals') }}</td>
                 <td class="num"><span class="ltr">{{ $totalDebit }}</span></td>
                 <td class="num"><span class="ltr">{{ $totalCredit }}</span></td>
             </tr>

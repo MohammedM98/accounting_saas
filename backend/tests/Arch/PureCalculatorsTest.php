@@ -32,7 +32,7 @@ it('fails on its fixture', function () {
         "{$calculator}:21  ->{",
         "{$calculator}:21  Invoice::of(",
         "{$calculator}:21  data_get(",
-        "{$calculator}:23  ->total",
+        "{$calculator}:23  ->paid_amount",
     ]);
 });
 

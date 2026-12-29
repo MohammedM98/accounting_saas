@@ -15,6 +15,9 @@ use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
+use App\Modules\Trade\Models\Invoice;
+use App\Modules\Trade\Models\Partner;
+use App\Modules\Trade\Services\InvoiceService;
 use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use Illuminate\Support\Facades\Auth;
@@ -94,6 +97,36 @@ final class Books
     public static function draft(array $lines, array $head = []): JournalEntry
     {
         return self::posting()->saveDraft(self::head($head), $lines);
+    }
+
+    /**
+     * One invoice line: 1 × $price on $account with no tax unless said.
+     *
+     * @param  array<string, mixed>  $with
+     * @return array<string, mixed>
+     */
+    public static function item(string $account, string $price, array $with = []): array
+    {
+        return [...['description' => 'بند', 'account_id' => self::acc($account)->id, 'cost_center_id' => null, 'quantity' => '1',
+            'unit_price' => $price, 'discount_amount' => null, 'tax_id' => null], ...$with];
+    }
+
+    /**
+     * A $type ('sales' or 'purchase') draft of $partner dated 10/03/2026 in ILS unless said, saved by InvoiceService.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  array<string, mixed>  $head
+     */
+    public static function invoice(string $type, Partner $partner, array $items, array $head = []): Invoice
+    {
+        return self::invoices()->saveDraft($type, [...['partner_id' => $partner->id, 'invoice_date' => '2026-03-10', 'due_date' => null,
+            'currency_id' => self::cur('ILS')->id, 'exchange_rate' => null, 'prices_include_tax' => false, 'branch_id' => null, 'reference' => null,
+            'notes' => null], ...$head], $items);
+    }
+
+    public static function invoices(): InvoiceService
+    {
+        return app(InvoiceService::class);
     }
 
     public static function posting(): PostingService
