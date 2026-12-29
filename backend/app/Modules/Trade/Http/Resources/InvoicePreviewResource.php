@@ -16,7 +16,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * amounts, the totals, the due date proposed from the party's payment terms, the period of the date, and for
  * a sales invoice to a customer the credit warning (decision 146 (5)): the customer's base receivable balance
  * from PartnerBalances, signed, plus this invoice's base_total, strictly above its credit_limit; a warning that
- * blocks nothing (screens S3 point 7). Money as four-decimal strings (R-09).
+ * blocks nothing (screens S3 point 7). A return has no due date and no warning; each of its lines also gives what is
+ * left to return of it (S3-11). Money as four-decimal strings (R-09).
  */
 final class InvoicePreviewResource extends JsonResource
 {

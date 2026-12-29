@@ -133,7 +133,7 @@ function call(string $method, string $path, array $body = [], ?User $user = null
 /** @param  array<string, mixed>  $body */
 function saved(array $body): Invoice
 {
-    return Invoice::query()->findOrFail(call('POST', '', $body)->assertCreated()->json('data.id'));
+    return Invoice::query()->whereKey(call('POST', '', $body)->assertCreated()->json('data.id'))->sole();
 }
 
 function approved(Invoice $draft): Invoice
@@ -399,7 +399,7 @@ it('a sales return credits receivables and debits the lines and vat_output', fun
     $entry = JournalEntry::query()->findOrFail($return->journal_entry_id);
     expect([$entry->type->value, $entry->source_type, (int) $entry->source_id, $entry->entry_date->toDateString(), $entry->description, $entry->number])
         ->toBe(['sales_return', 'invoices', $return->id, '2026-03-20', 'مرتجع مبيعات SR-2026-00001', 'JV-2026-00002'])
-        ->and(JournalLine::query()->where('journal_entry_id', $entry->id)->orderBy('line_no')->get(['cost_center_id', 'description'])->first()?->only(['cost_center_id', 'description']))
+        ->and(JournalLine::query()->where('journal_entry_id', $entry->id)->orderBy('line_no')->first(['cost_center_id', 'description'])?->only(['cost_center_id', 'description']))
         ->toBe(['cost_center_id' => $center, 'description' => 'استشارة'])
         ->and($answer->json('data.original_invoice'))->toBe(['id' => $sale->id, 'number' => 'SI-2026-00001', 'invoice_date' => '2026-03-10'])
         ->and($return->approved_by)->toBe(owner()->id)->and($return->approved_at)->not->toBeNull()
@@ -510,7 +510,8 @@ it('returns of fractional quantities add up to the line', function () {
         foreach (range(1, 30) as $n) {
             [$quantity, $price] = [$amount(mt_rand(4, 90000), mt_rand(0, 4)), $amount(mt_rand(1, 99999), mt_rand(2, 4))];
             $limit = Money::mul($quantity, $price);
-            $discount = bcdiv(bcmul($limit, (string) mt_rand(0, 100), 8), '100', 2);
+            $discount = Money::share($limit, (string) mt_rand(0, 100), '100', 2);
+            $discount = Money::compare($discount, $limit) > 0 ? '0' : $discount;
             $items[] = line($n % 2 === 0 ? '4101' : '4102', $quantity, $price, ['discount_amount' => $discount, ...($n % 5 === 0 ? ['tax_id' => null] : [])]);
         }
         $sale = sold($items, [...usd('1'), 'currency_id' => Books::cur('ILS')->id, 'prices_include_tax' => $include]);
@@ -518,7 +519,7 @@ it('returns of fractional quantities add up to the line', function () {
         foreach (range(1, 4) as $part) {
             $quantities = [];
             foreach ($left as $n => $quantity) {
-                $take = $part === 4 ? $quantity : bcdiv(bcmul($quantity, (string) mt_rand(0, 60), 8), '100', 4);
+                $take = $part === 4 ? $quantity : Money::mul($quantity, '0.'.str_pad((string) mt_rand(0, 60), 2, '0', STR_PAD_LEFT));
                 if (bccomp($take, '0', 4) > 0) {
                     $quantities[$n + 1] = $take;
                     $left[$n] = bcsub($quantity, $take, 4);
@@ -579,25 +580,32 @@ it('a return to a customer switched off since is approved', function () {
     expect(approved(saved(returning($sale, [1 => '1'])))->number)->toBe('SR-2026-00001');
 });
 
+/**
+ * POST $path is refused with $code on $fields while row $id of $table holds $change; the row is put back after.
+ *
+ * @param  array<string, mixed>  $change
+ * @param  list<string>  $fields
+ */
+function refusedDuring(string $path, string $table, int $id, array $change, string $code, array $fields): void
+{
+    $was = (array) DB::table($table)->where('id', $id)->first(array_keys($change));
+    DB::table($table)->where('id', $id)->update($change);
+    refused('POST', $path, [], $code, $fields);
+    DB::table($table)->where('id', $id)->update($was);
+}
+
 it('a return to an account switched off since is refused with account_inactive', function () {
     $sale = sold([line('4101', '2', '100.00'), line('4102', '2', '100.00')]);
     $draft = saved(returning($sale, [1 => '1', 2 => '1']));
     $path = "/{$draft->id}/approve";
-    // Switched off, then back on by what $undo names; a refusal names the return's own line.
-    $during = function (string $table, int $id, array $change, string $code, array $fields) use ($path) {
-        $was = (array) DB::table($table)->where('id', $id)->first(array_keys($change));
-        DB::table($table)->where('id', $id)->update($change);
-        refused('POST', $path, [], $code, $fields);
-        DB::table($table)->where('id', $id)->update($was);
-    };
-    $during('accounts', Books::acc('4102')->id, ['is_active' => false], 'account_inactive', ['items.1.account_id']);
-    $during('accounts', Books::acc('4101')->id, ['is_group' => true], 'account_not_postable', ['items.0.account_id']);
-    $during('accounts', Books::acc('2103')->id, ['is_active' => false], 'account_inactive', ['items.0.tax_id', 'items.1.tax_id']);
+    refusedDuring($path, 'accounts', Books::acc('4102')->id, ['is_active' => false], 'account_inactive', ['items.1.account_id']);
+    refusedDuring($path, 'accounts', Books::acc('4101')->id, ['is_group' => true], 'account_not_postable', ['items.0.account_id']);
+    refusedDuring($path, 'accounts', Books::acc('2103')->id, ['is_active' => false], 'account_inactive', ['items.0.tax_id', 'items.1.tax_id']);
     // The tax's account is read when the return posts, so its currency is checked again (decision 104).
-    $during('accounts', Books::acc('2103')->id, ['currency_id' => Books::cur('USD')->id], 'line_currency_mismatch', ['items.0.tax_id', 'items.1.tax_id']);
-    $during('accounts', Books::acc('1102')->id, ['is_active' => false], 'account_inactive', ['partner_id']);
+    refusedDuring($path, 'accounts', Books::acc('2103')->id, ['currency_id' => Books::cur('USD')->id], 'line_currency_mismatch', ['items.0.tax_id', 'items.1.tax_id']);
+    refusedDuring($path, 'accounts', Books::acc('1102')->id, ['is_active' => false], 'account_inactive', ['partner_id']);
     // An account that became a control account since would need a partner on the line.
-    $during('partners', party('C-002')->id, ['receivable_account_id' => Books::acc('4101')->id], 'validation_failed', ['items.0.account_id']);
+    refusedDuring($path, 'partners', party('C-002')->id, ['receivable_account_id' => Books::acc('4101')->id], 'validation_failed', ['items.0.account_id']);
 
     approved($draft);
 });
@@ -659,7 +667,7 @@ it('a return above the open balance leaves a credit', function () {
 it('a return is dated on or after its invoice, in an open period of a year', function () {
     $sale = sold([line('4101', '5', '100.00')]);
     $answer = refused('POST', '', returning($sale, [1 => '1'], ['invoice_date' => '2026-03-09']), 'validation_failed', ['invoice_date']);
-    expect($answer->json('errors.invoice_date'))->toBe([__('errors.return_before_invoice', [], 'ar')])->not->toBe(['errors.return_before_invoice']);
+    expect($answer->json('errors.invoice_date'))->toBe(['تاريخ المرتجع قبل تاريخ الفاتورة الأصلية']);
     refused('POST', '', returning($sale, [1 => '1'], ['invoice_date' => '2027-01-05']), 'date_outside_fiscal_year', ['invoice_date']);
     $sameDay = saved(returning($sale, [1 => '1'], ['invoice_date' => '2026-03-10']));
 
@@ -701,6 +709,7 @@ it('the preview and the saved return of a foreign invoice agree', function () {
 
 it('an approval of a return locks in the order of decision 94, the original and the draft in one read', function () {
     $sale = sold([line('4101', '5', '100.00')]);
+    approved(saved(returning($sale, [1 => '1'])));
     $draft = saved(returning($sale, [1 => '1']));
 
     $locks = Locks::during(fn () => Books::invoices()->approve(Invoice::query()->whereKey($draft->id)->sole()));
@@ -708,9 +717,11 @@ it('an approval of a return locks in the order of decision 94, the original and 
     Locks::assertCompanyFirst($locks, 'invoices');
     expect($locks[1])->toContain('order by `id` asc');
     $tables = array_map(fn (string $sql) => preg_match('/from `(\w+)`/', $sql, $m) === 1 ? $m[1].(str_ends_with($sql, 'for update') ? ' x' : ' s') : '', $locks);
-    expect(array_values(array_diff($tables, ['cost_centers s'])))->toBe(['tenants s', 'invoices x', 'fiscal_years s', 'periods x',
-        'invoice_items s', 'invoices s', 'invoice_items s', // the original's lines, the approved returns and theirs, read current under the lock (decision 159 (8))
-        'document_sequences x', 'tenants s', 'fiscal_years s', 'periods x', 'document_sequences x', 'journal_entries x', 'partners s']);
+    $tables = array_values(array_diff($tables, ['cost_centers s']));
+    // One line where a table is locked again right after itself (the new entry's own row, once per line it gets).
+    expect(array_values(array_filter($tables, fn (string $lock, int $n) => $lock !== ($tables[$n - 1] ?? null), ARRAY_FILTER_USE_BOTH)))->toBe(['tenants s', 'invoices x', 'fiscal_years s', 'periods x',
+        'invoices s', 'invoice_items s', // the approved returns and their lines, read current under the original's lock (decision 159 (8))
+        'document_sequences x', 'tenants s', 'fiscal_years s', 'periods x', 'journal_entries x', 'document_sequences x', 'journal_entries x', 'partners s']);
     // A save locks its original too, so it waits for an approval in flight.
     $saving = Locks::during(fn () => Books::returnOf($sale, [1 => '1']));
     Locks::assertCompanyFirst($saving, 'invoices');

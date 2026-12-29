@@ -93,7 +93,7 @@ final class AccountingProbe extends Command
                 usleep((int) $this->option('hold') * 1000);
 
                 return $line;
-            }, (int) ($this->option('attempts') ?? PostingService::ATTEMPTS)); // a request runs PostingService's own transaction, which retries a deadlock
+            }, max(1, (int) ($this->option('attempts') ?? PostingService::ATTEMPTS))); // a request runs PostingService's own transaction, which retries a deadlock
         } catch (ApiException $e) {
             $line = "refused {$e->errorCode}";
         }

@@ -10,14 +10,14 @@ use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
 use App\Modules\Trade\Models\Partner;
 use App\Support\Money;
-use LogicException;
 
 /**
- * The entry of an approved invoice (rules sections 4.2 and 4.3): one line per item on its account with its cost
- * center and description, one line per tax account, and the party on its control account; debits first, zero amounts
+ * The entry of an approved invoice or return (rules sections 4.2 to 4.5): one line per item on its account with its cost
+ * center and description, one line per tax account, and the party on its control account; a return's sides are its
+ * invoice's turned round, on the same accounts; debits first, zero amounts
  * left out, every line in the invoice's currency at its rate (decision 156 (6)). Pure (V-23, decision 150 (5)): it
  * reads the invoice with `items.tax` and `partner` already loaded and runs no query. The base amounts and the
- * rounding line are PostingService's. Returns (rules 4.4 and 4.5) come with PK-07-P3-06.
+ * rounding line are PostingService's.
  */
 final class InvoiceEntryBuilder
 {
@@ -27,9 +27,11 @@ final class InvoiceEntryBuilder
         $type = match ($invoice->type) {
             InvoiceType::Sales => JournalEntryType::SalesInvoice,
             InvoiceType::Purchase => JournalEntryType::PurchaseInvoice,
-            default => throw new LogicException('The entry of a return is built from PK-07-P3-06 on.'),
+            InvoiceType::SalesReturn => JournalEntryType::SalesReturn,
+            InvoiceType::PurchaseReturn => JournalEntryType::PurchaseReturn,
         };
-        $sales = $type === JournalEntryType::SalesInvoice;
+        $sales = in_array($invoice->type, [InvoiceType::Sales, InvoiceType::SalesReturn], true); // which account of the tax and of the party
+        $partyDebit = in_array($invoice->type, [InvoiceType::Sales, InvoiceType::PurchaseReturn], true);
         /** @var Partner $partner */
         $partner = $invoice['partner'];
         /** @var iterable<InvoiceItem> $items */
@@ -38,7 +40,7 @@ final class InvoiceEntryBuilder
         $lines = $taxes = [];
         foreach ($items as $item) {
             if (Money::compare($item->line_subtotal, '0') !== 0) {
-                $lines[] = self::line($invoice, $item->account_id, $item->line_subtotal, debit: ! $sales,
+                $lines[] = self::line($invoice, $item->account_id, $item->line_subtotal, debit: ! $partyDebit,
                     with: ['cost_center_id' => $item->cost_center_id, 'description' => $item->description]);
             }
             /** @var Tax|null $tax */
@@ -50,14 +52,14 @@ final class InvoiceEntryBuilder
         }
         foreach ($taxes as $account => $amount) {
             if (Money::compare($amount, '0') !== 0) {
-                $lines[] = self::line($invoice, $account, $amount, debit: ! $sales);
+                $lines[] = self::line($invoice, $account, $amount, debit: ! $partyDebit);
             }
         }
-        $party = self::line($invoice, (int) ($sales ? $partner->receivable_account_id : $partner->payable_account_id), $invoice->total, debit: $sales,
+        $party = self::line($invoice, (int) ($sales ? $partner->receivable_account_id : $partner->payable_account_id), $invoice->total, debit: $partyDebit,
             with: ['partner_id' => $partner->id]);
 
         return new EntryData($type, date_format($invoice->invoice_date, 'Y-m-d'), __("entries.{$type->value}", ['number' => $invoice->number], 'ar'),
-            $sales ? [$party, ...$lines] : [...$lines, $party], branchId: $invoice->branch_id, source: $invoice);
+            $partyDebit ? [$party, ...$lines] : [...$lines, $party], branchId: $invoice->branch_id, source: $invoice);
     }
 
     /**
