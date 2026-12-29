@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\AccountType;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Accounting\Queries\AccountTree;
+use App\Modules\Accounting\Services\PostingService;
 use App\Modules\Accounting\Support\ControlAccounts;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Trade\Models\CashAccount;
@@ -57,7 +58,7 @@ final class PartnerService
             foreach (self::KINDS as $kind => [$field]) {
                 $old = $partner->{$field};
                 $kept = $data[$kind] && $data[$field] === $old;
-                if ($old !== null && ! $kept && AccountPostings::booked()->sharedLock()
+                if ($old !== null && ! $kept && AccountPostings::bookedLocked()
                     ->where('journal_lines.partner_id', $partner->id)->where('journal_lines.account_id', $old)->exists()) {
                     throw new ApiException('partner_has_postings', 409);
                 }
@@ -143,14 +144,15 @@ final class PartnerService
             // Locking reads, as AccountService::assertLedgerKept's: a plain read would see the snapshot of the first one.
             && ! CashAccount::query()->where('account_id', $account->id)->sharedLock()->exists()
             && ($this->control->isControl($account->id)
-                || ! AccountPostings::booked()->sharedLock()->where('journal_lines.account_id', $account->id)->whereNull('journal_lines.partner_id')->exists());
+                || ! AccountPostings::bookedLocked()->where('journal_lines.account_id', $account->id)->whereNull('journal_lines.partner_id')->exists());
     }
 
     /**
      * Runs $write in one transaction, after the company's tenants row FOR SHARE: AccountService takes
      * it FOR UPDATE before an account, and every insert here (the party, its audit row) needs it shared,
      * so taking it first keeps the order of decision 94 and no write here deadlocks with an account
-     * edit (FOR SHARE, as decision 100 found, never blocks the audit inserts). The form's code check
+     * edit (FOR SHARE, as decision 100 found, never blocks the audit inserts). A post may still hold its draft while this holds the draft's lines
+     * (AccountPostings::bookedLocked): MySQL rolls one back, and it runs again. The form's code check
      * has passed for two saves of one code at once; the unique key answers the second as the form would.
      *
      * @param  Closure(): Partner  $write
@@ -162,7 +164,7 @@ final class PartnerService
                 Tenant::query()->sharedLock()->findOrFail($this->context->id());
 
                 return $write();
-            });
+            }, PostingService::ATTEMPTS);
         } catch (UniqueConstraintViolationException $e) {
             if (! str_contains($e->getMessage(), 'partners_tenant_id_code_unique')) {
                 throw $e;
