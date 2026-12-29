@@ -351,8 +351,9 @@ it('V-24 refuses to save or delete an approved invoice', function () {
         ->and(AuditLog::query()->where('auditable_type', 'invoices')->where('event', 'deleted')->count())->toBe(1);
 });
 
-it('refuses the return types until returns are built', function () {
-    refused(fn () => svc()->saveDraft('sales_return', head(), [item('4101')]), 'validation_failed', 'type');
+it('refuses an unknown type, a return with no original, and another type on a saved draft', function () {
+    refused(fn () => svc()->saveDraft('quote', head(), [item('4101')]), 'validation_failed', 'type');
+    refused(fn () => svc()->saveDraft('sales_return', head(), [item('4101')]), 'return_source_invalid', 'original_invoice_id');
     $sale = svc()->saveDraft('sales', head(), [item('4101')]);
     refused(fn () => svc()->saveDraft('purchase', buying(), [item('5101')], $sale), 'validation_failed', 'type');
 });

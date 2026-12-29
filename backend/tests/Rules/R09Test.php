@@ -9,7 +9,6 @@ use App\Modules\Accounting\Models\Tax;
 use App\Modules\Core\Models\User;
 use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Invoice;
-use App\Modules\Trade\Models\InvoiceItem;
 use App\Modules\Trade\Models\Partner;
 use App\Support\PublicRoutes;
 use App\Support\Rules\Amount;
@@ -202,15 +201,16 @@ it('R-09 every money field of every resource is a four-decimal string', function
     foreach ([['1102', '1000.5', '0'], ['2101', '0', '250.25']] as [$code, $debit, $credit]) {
         Books::posting()->post(Books::draft([Books::line($code, $debit, $credit, ['partner_id' => $partner->id]), Books::line('3101', $credit, $debit)]));
     }
-    // An approved sales invoice of B-001 with one line, a part of it paid and a part on an approved return (both written raw until PK-08 and PK-07-P3-06).
+    // An approved sales invoice of B-001 with one line, a part of it paid (written raw until PK-08) and one of its three units returned.
     $invoice = Books::invoices()->approve(Books::invoice('sales', $partner, [Books::item('4101', '33.6633', ['quantity' => '3', 'discount_amount' => '1',
         'tax_id' => Tax::query()->where('code', 'VAT16')->value('id')])]));
     expect($invoice->only(['subtotal', 'discount_total', 'tax_total', 'total', 'base_total']))->toBe(['subtotal' => '99.9900', 'discount_total' => '1.0000',
         'tax_total' => '16.0000', 'total' => '115.9900', 'base_total' => '115.9900']);
-    $invoice->forceFill(['paid_amount' => '10.5000', 'returned_total' => '38.6600'])->save();
-    $sold = $invoice->items()->sole();
-    $return = Invoice::factory()->salesReturn($invoice)->approved()->create(['created_by' => $owner->id]);
-    InvoiceItem::factory()->for($return)->create(['account_id' => Books::acc('4101')->id, 'original_item_id' => $sold->id, 'quantity' => '1']);
+    $return = Books::invoices()->approve(Books::returnOf($invoice, [1 => '1']));
+    expect($return->only(['subtotal', 'discount_total', 'tax_total', 'total']))->toBe(['subtotal' => '33.3300', 'discount_total' => '0.3300', 'tax_total' => '5.3300', 'total' => '38.6600']);
+    $invoice->refresh()->forceFill(['paid_amount' => '10.5000'])->save();
+    $returnForm = ['type' => 'sales_return', 'original_invoice_id' => $invoice->id, 'invoice_date' => '2026-03-20',
+        'items' => [['original_item_id' => $invoice->items()->sole()->id, 'quantity' => '0.5']]];
     // A bank on 1111, so the cash accounts list gives a balance and its strip.
     CashAccount::factory()->bank()->create(['account_id' => Books::acc('1111')->id]);
     [$usd, $bank] = [Books::cur('USD')->id, Books::acc('1111')->id];
@@ -269,6 +269,11 @@ it('R-09 every money field of every resource is a four-decimal string', function
         'invoice_date' => '2026-03-10', 'currency_id' => Books::cur('USD')->id, 'exchange_rate' => '3.7055', 'items' => [['quantity' => '3',
             'unit_price' => '33.33', 'discount_amount' => '1.00', 'tax_id' => Tax::query()->where('code', 'VAT16')->value('id')]]])->assertOk();
     array_push($problems, ...moneyProblems($invoicePreview->json(), 'POST /api/v1/invoices/preview', $seen));
+    // And a return's, with what is left of its line, and the return itself (PK-07-P3-06).
+    $returnPreview = callAs($owner, 'POST', '/api/v1/invoices/preview', $returnForm)->assertOk();
+    expect($returnPreview->json('data.items.0.returnable_quantity'))->toBe('2.0000');
+    array_push($problems, ...moneyProblems($returnPreview->json(), 'POST /api/v1/invoices/preview (sales_return)', $seen));
+    array_push($problems, ...moneyProblems(callAs($owner, 'GET', "/api/v1/invoices/{$return->id}")->assertOk()->json(), 'GET /api/v1/invoices/{invoice} (sales_return)', $seen));
     // The list of invoices gives each type its own strip (PK-07-P3-05).
     foreach (['purchase', 'sales_return'] as $type) {
         $list = callAs($owner, 'GET', '/api/v1/invoices?'.http_build_query(['filter' => ['type' => $type] + $march]))->assertOk();

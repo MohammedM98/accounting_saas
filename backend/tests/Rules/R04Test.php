@@ -30,7 +30,7 @@ use Tests\Support\Books;
 /*
 | R-04: a document and its entry are one transaction (docs/rules.md). PK-05-P3-11 starts the file with
 | the year close, PK-05-P6-04 the document's entry of postNew, PK-07-P3-04
-| the invoice's approval; PK-08 adds the voucher and the cheque.
+| the invoice's approval and PK-07-P3-06 the return's; PK-08 adds the voucher and the cheque.
 */
 
 uses(RefreshDatabase::class);
@@ -162,4 +162,45 @@ it('R-04 an approval refused by posting changes nothing', function () {
     $approved = Books::invoices()->approve($draft);
     expect($approved->number)->toBe('SI-2026-00001')
         ->and($approved->journalEntry?->only(['number', 'branch_id']))->toBe(['number' => 'JV-2026-00001', 'branch_id' => $branch->id]);
+});
+
+it('R-04 a refused return leaves its original as it was', function () {
+    $sale = Books::invoices()->approve(Books::invoice('sales', Partner::factory()->customer()->create(), [Books::item('4101', '100.00'), Books::item('4102', '50.00')]));
+    $draft = Books::returnOf($sale, [1 => '1', 2 => '1']);
+    $rows = fn () => [DB::table('invoices')->orderBy('id')->get()->all(), DB::table('invoice_items')->orderBy('id')->get()->all(), JournalEntry::count(),
+        JournalLine::count(), AuditLog::count(), DocumentSequence::query()->orderBy('id')->pluck('next_number', 'id')->all()];
+
+    // A fault at the entry's second line, after its number, when the return is saved approved, and when its original is saved cancelled.
+    $fault = new class
+    {
+        public ?string $on = null;
+    };
+    $throw = fn (string $on) => function (Model $model) use ($fault, $on, $sale) {
+        $here = match ($on) {
+            'line' => $model->getAttribute('line_no') === 2,
+            'return' => $model->getKey() !== $sale->id,
+            'original' => $model->getKey() === $sale->id,
+            default => true,
+        };
+        if ($fault->on === $on && $here) {
+            throw new RuntimeException('the disk is full');
+        }
+    };
+    Event::listen('eloquent.created: '.JournalLine::class, $throw('line'));
+    Event::listen('eloquent.updated: '.JournalEntry::class, $throw('entry'));
+    Event::listen('eloquent.updated: '.Invoice::class, $throw('return'));
+    Event::listen('eloquent.updated: '.Invoice::class, $throw('original'));
+    $before = $rows();
+    foreach (['line', 'entry', 'return', 'original'] as $fault->on) {
+        expect(fn () => Books::invoices()->approve($draft))->toThrow(RuntimeException::class, 'the disk is full');
+        expect($rows())->toEqual($before)
+            ->and($draft->only(['status', 'number', 'journal_entry_id']))->toBe(['status' => InvoiceStatus::Draft, 'number' => null, 'journal_entry_id' => null])
+            ->and($sale->fresh()?->only(['status', 'returned_total']))->toBe(['status' => InvoiceStatus::Approved, 'returned_total' => '0.0000'])
+            ->and(JournalWriteGuard::isOpen())->toBeFalse();
+    }
+
+    // With no fault the same draft takes the first numbers and cancels its original.
+    $fault->on = null;
+    expect(Books::invoices()->approve($draft)->number)->toBe('SR-2026-00001')
+        ->and($sale->fresh()?->only(['status', 'returned_total']))->toBe(['status' => InvoiceStatus::Cancelled, 'returned_total' => '150.0000']);
 });

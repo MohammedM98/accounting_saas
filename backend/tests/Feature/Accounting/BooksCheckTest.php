@@ -300,6 +300,27 @@ it('query 3 finds an invoice whose total differs from its receivable line', func
         ->and(substr_count($output, 'invariant 3:'))->toBe(2);
 })->group('books-unchecked');
 
+it('query 3 finds a return whose total differs from its receivable or payable line', function () {
+    $owner = Books::company();
+    [$customer, $supplier] = [Partner::factory()->customer()->create(), Partner::factory()->supplier()->create()];
+    $sale = Books::invoices()->approve(Books::invoice('sales', $customer, [Books::item('4101', '100.00')]));
+    $purchase = Books::invoices()->approve(Books::invoice('purchase', $supplier, [Books::item('5101', '40.00')]));
+    $returns = [Books::invoices()->approve(Books::returnOf($sale, [1 => '0.5'])), Books::invoices()->approve(Books::returnOf($purchase, [1 => '1']))];
+    Books::returnOf($sale, [1 => '0.1']); // a draft gives nothing back yet
+    [$code, $output] = check();
+    expect($code)->toBe(0)->and(trim($output))->toBe('');
+
+    DB::update('UPDATE invoices SET total = total + 5 WHERE id = ?', [$returns[0]->id]);
+    DB::update('UPDATE invoices SET total = total - 1 WHERE id = ?', [$returns[1]->id]);
+    $ils = Books::cur('ILS')->id;
+
+    [$code, $output] = check();
+    expect($code)->toBe(1)
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 3: side=receivable, tenant_id={$owner->tenant_id}, partner_id={$customer->id}, currency_id={$ils}, difference=5.0000")
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 3: side=payable, tenant_id={$owner->tenant_id}, partner_id={$supplier->id}, currency_id={$ils}, difference=-1.0000")
+        ->and(substr_count($output, 'invariant 3:'))->toBe(2);
+})->group('books-unchecked');
+
 it('query 3 leaves manual lines out', function () {
     Books::company();
     $customer = Partner::factory()->customer()->create();
