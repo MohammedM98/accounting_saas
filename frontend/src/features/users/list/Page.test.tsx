@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { range } from '@/test/range';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
+import { slowQuestion } from '@/test/closing';
 import { meAnswers } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
@@ -160,6 +161,15 @@ describe('S1-08 Users list', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'تعطيل' }));
     await waitFor(() => expect(within(bodyRows(screen.getByRole('table', { name: 'المستخدمون' }))[1]!).getByText('معطَّل')).toBeInTheDocument());
     expect(sent).toEqual(['deactivate 2']);
+  });
+
+  it('a cancelled question keeps its words while it closes and gives the focus back to its own row', async () => {
+    api([OWNER, person(2)]);
+    open();
+    const cancel = slowQuestion();
+    fireEvent.click(within(await openMenu((await rowOf('مستخدم 02'))!)).getByRole('menuitem', { name: 'تعطيل' }));
+    await cancel('مستخدم 02');
+    await waitFor(async () => expect(await rowOf('مستخدم 02')).toHaveFocus());
   });
 
   it('the columns show the role, branch, two-factor and last sign-in', async () => {

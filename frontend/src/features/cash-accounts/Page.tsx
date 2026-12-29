@@ -6,6 +6,7 @@ import { useShellDefaults } from '@/app/layout/AppShell';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { BASE_PLACES, isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable, type ReportMeta } from '@/components/shared/data-table/data-table';
+import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { ListPage } from '@/components/shared/layout/list-page';
 import { StatsStrip, StatsStripSkeleton, useStatsSwitch } from '@/components/shared/layout/stats-strip';
@@ -14,7 +15,7 @@ import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
 import { useActiveBranches } from '@/features/branches/api';
 import { useActiveCurrencies } from '@/features/currencies/api';
-import { ApiError } from '@/lib/api';
+import { refusal } from '@/lib/api';
 import { formatMoney } from '@/lib/money';
 import { useCan } from '@/lib/permissions';
 import { cashAccountsQueryKey, useCashAccountAction, type CashAccount, type CashAccountAction, type CashAccountsMeta } from './api';
@@ -34,12 +35,6 @@ const BRANCH = 'filter[branch_id]';
 
 type Meta = ReportMeta & CashAccountsMeta;
 
-/** The field's own message of a 422 (the row has no field to show it beside), else the server's message. */
-function refusal(error: unknown): string | undefined {
-  if (!(error instanceof ApiError) || error.status === 0) return undefined;
-  return Object.values(error.errors)[0]?.[0] || error.message || undefined;
-}
-
 export function CashAccountsPage() {
   const { t } = useTranslation();
   const can = useCan();
@@ -55,7 +50,6 @@ export function CashAccountsPage() {
   const [asking, setAsking] = useState<{ box: CashAccount; action: 'deactivate' | 'delete'; open: boolean } | null>(null);
   const [answer, setAnswer] = useState<{ meta: Meta | null; loading: boolean }>({ meta: null, loading: false });
   const [showStats, statsSwitch] = useStatsSwitch('cash-accounts');
-  const table = useRef<HTMLDivElement>(null);
 
   const manage = can('cash-accounts.manage');
 
@@ -106,8 +100,7 @@ export function CashAccountsPage() {
       : null,
   );
   // Opened from the row menu, the opener is gone: the row takes the focus, or the first row when it left the list.
-  const rowOf = (box: CashAccount | undefined) =>
-    (box && table.current?.querySelector<HTMLElement>(`tr[data-row-id="${box.id}"]`)) || table.current?.querySelector<HTMLElement>('tbody tr[tabindex]') || null;
+  const rowOf = (box: CashAccount | undefined) => rowOrFirst(t('cashAccounts.list.title'), box?.id);
 
   const fields: FilterField[] = [
     { kind: 'search', label: 'cashAccounts.list.search' },
@@ -178,7 +171,7 @@ export function CashAccountsPage() {
       strip={strip}
       table={
         hasDefaults && (
-          <div ref={table}>
+          <>
             <DataTable<CashAccount>
               caption='cashAccounts.list.title'
               columns={columns}
@@ -219,7 +212,7 @@ export function CashAccountsPage() {
               error={refusal(action.error)}
               returnFocus={() => rowOf(asking?.box)}
             />
-          </div>
+          </>
         )
       }
     />

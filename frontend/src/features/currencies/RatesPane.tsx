@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import type { Column } from '@/components/shared/data-table/data-table';
 import { DataTable } from '@/components/shared/data-table/data-table';
+import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar } from '@/components/shared/filter-bar';
 import { PaneHeader } from '@/components/shared/layout/list-page';
 import { StateBlock } from '@/components/shared/state-block';
@@ -34,7 +35,8 @@ export function RatesPane({ currency, loading, failed, manage }: { currency: Cur
   const navigate = useNavigate();
   const [address, setAddress] = useSearchParams();
   const [editing, setEditing] = useState<{ rate?: Rate } | null>(null);
-  const [asking, setAsking] = useState<Rate | null>(null);
+  // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
+  const [asking, setAsking] = useState<{ rate: Rate; open: boolean } | null>(null);
   const [rangeError, setRangeError] = useState<string | undefined>();
   const remove = useDeleteRate();
   const caption = t('currencies.rates.caption');
@@ -100,7 +102,7 @@ export function RatesPane({ currency, loading, failed, manage }: { currency: Cur
       type: 'actions',
       actions: () => [
         { key: 'edit', label: 'currencies.rates.edit', icon: RiEditLine, onSelect: (rate) => setEditing({ rate }) },
-        { key: 'delete', label: 'currencies.rates.delete', icon: RiDeleteBinLine, tone: 'error', onSelect: (rate) => !remove.isPending && setAsking(rate) },
+        { key: 'delete', label: 'currencies.rates.delete', icon: RiDeleteBinLine, tone: 'error', onSelect: (rate) => !remove.isPending && setAsking({ rate, open: true }) },
       ],
     });
   }
@@ -134,24 +136,22 @@ export function RatesPane({ currency, loading, failed, manage }: { currency: Cur
       />
       {editing && <RateDialog currency={currency} rate={editing.rate} onClose={() => setEditing(null)} returnFocus={() => (editing.rate ? rateRow(caption, editing.rate.id) : null)} />}
       <ConfirmDialog
-        open={asking !== null}
+        open={asking?.open === true}
         onOpenChange={(open) => {
           if (open) return;
-          setAsking(null);
+          setAsking((question) => question && { ...question, open: false });
           remove.reset();
         }}
-        title={t('currencies.rates.deleteTitle', { date: asking ? formatDate(asking.rate_date) : '' })}
+        title={t('currencies.rates.deleteTitle', { date: asking ? formatDate(asking.rate.rate_date) : '' })}
         body={t('currencies.rates.deleteBody')}
         confirmLabel={t('currencies.rates.delete')}
         tone='error'
         onConfirm={async () => {
-          await remove.mutateAsync(asking!);
+          await remove.mutateAsync(asking!.rate);
           toast.show({ message: t('currencies.rates.deleted') });
         }}
-        // The row is gone: the focus goes to the first rate left, else to the pane's heading (as S2-01 after a delete).
-        returnFocus={() =>
-          document.querySelector<HTMLElement>(`table[aria-label="${caption}"] tbody tr[data-row-id]:not([data-row-id="${asking?.id ?? ''}"])`) ?? document.getElementById(heading)
-        }
+        // After the delete of the only rate no row is left: the pane's heading.
+        returnFocus={() => rowOrFirst(caption, asking?.rate.id) ?? document.getElementById(heading)}
         error={remove.error instanceof ApiError && remove.error.status !== 0 ? remove.error.message : undefined}
       />
     </section>
