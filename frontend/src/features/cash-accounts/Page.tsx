@@ -51,7 +51,8 @@ export function CashAccountsPage() {
   const action = useCashAccountAction();
   // The dialog form: `{}` for a new one, the row for an edit.
   const [editing, setEditing] = useState<{ box?: CashAccount } | null>(null);
-  const [asking, setAsking] = useState<{ box: CashAccount; action: 'deactivate' | 'delete' } | null>(null);
+  // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
+  const [asking, setAsking] = useState<{ box: CashAccount; action: 'deactivate' | 'delete'; open: boolean } | null>(null);
   const [answer, setAnswer] = useState<{ meta: Meta | null; loading: boolean }>({ meta: null, loading: false });
   const [showStats, statsSwitch] = useStatsSwitch('cash-accounts');
   const table = useRef<HTMLDivElement>(null);
@@ -98,9 +99,9 @@ export function CashAccountsPage() {
       ? {
           edit,
           ledger: can('reports.view') ? openLedger : undefined,
-          off: (box) => !action.isPending && setAsking({ box, action: 'deactivate' }),
+          off: (box) => !action.isPending && setAsking({ box, action: 'deactivate', open: true }),
           on: (box) => !action.isPending && void run(box, 'activate').catch((error: unknown) => toast.show({ message: refusal(error) ?? t('cashAccounts.list.failed'), tone: 'warning' })),
-          remove: (box) => !action.isPending && setAsking({ box, action: 'delete' }),
+          remove: (box) => !action.isPending && setAsking({ box, action: 'delete', open: true }),
         }
       : null,
   );
@@ -204,10 +205,10 @@ export function CashAccountsPage() {
             />
             {editing && <CashAccountDialog box={editing.box} onClose={() => setEditing(null)} returnFocus={() => rowOf(editing.box)} />}
             <ConfirmDialog
-              open={asking !== null}
+              open={asking?.open === true}
               onOpenChange={(open) => {
                 if (open) return;
-                setAsking(null);
+                setAsking((question) => question && { ...question, open: false });
                 action.reset();
               }}
               title={t(deleting ? 'cashAccounts.list.deleteTitle' : 'cashAccounts.list.deactivateTitle', { name })}

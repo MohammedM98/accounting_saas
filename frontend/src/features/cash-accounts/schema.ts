@@ -4,7 +4,8 @@ import { westernDigits } from '@/lib/digits';
 
 // The fields of S3-04 part 2, as `SaveCashAccountRequest` checks them: the name up to 150, the bank's
 // name and branch up to 100, the account number up to 50, the IBAN letters and digits up to 34, typed or
-// pasted in groups with spaces. The four bank fields are checked for a bank only, and sent as null for a
+// pasted in groups with spaces; the invisible direction marks that Arabic pages put around numbers are
+// dropped. The four bank fields are checked for a bank only, and sent as null for a
 // cash box, so what a hidden field holds never blocks the save. Whether the ledger account fits the
 // currency and is free is the server's check (V-19: `cash_ledger_invalid`, `cash_ledger_taken`).
 
@@ -15,8 +16,8 @@ const text = z
   .string()
   .trim()
   .transform((value) => value || null);
-const digits = z.string().transform((value) => westernDigits(value).trim() || null);
-const iban = z.string().transform((value) => westernDigits(value).replace(/\s/g, '') || null);
+const digits = z.string().transform((value) => westernDigits(value).replace(/\p{Cf}/gu, '').trim() || null);
+const iban = z.string().transform((value) => westernDigits(value).replace(/[\s\p{Cf}]/gu, '') || null);
 
 const BANK_LIMITS = { bank_name: 100, bank_branch: 100, account_number: 50, iban: 34 } as const;
 

@@ -26,7 +26,7 @@ const CommandDialog = ({
         overlayClassName={cn('justify-start pt-20', overlayClassName)}
         showClose={false}
         className={cn(
-          'flex max-h-full max-w-[600px] flex-col overflow-hidden rounded-2xl',
+          'mt-0 flex max-h-full max-w-[600px] flex-col overflow-hidden rounded-2xl',
           className,
         )}
       >

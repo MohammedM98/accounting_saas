@@ -95,6 +95,16 @@ test('review: S3-04 cash accounts', async ({ page }, info) => {
   await page.getByRole('menuitem', { name: 'تعطيل' }).click();
   await expect(page.getByRole('alertdialog')).toBeVisible();
   await shoot(page, info, 'deactivate');
+  // While it closes (an animation jsdom does not have) the question keeps its words, and its row gets the focus.
+  const title = await page.getByRole('alertdialog').getByRole('heading').textContent();
+  await page.getByRole('alertdialog').evaluate((dialog) => {
+    const seen = new Set<string>();
+    Object.assign(window, { seen });
+    new MutationObserver(() => seen.add(dialog.querySelector('h2')?.textContent ?? '')).observe(dialog, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  await page.getByRole('button', { name: 'إلغاء' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toEqual([title]);
 
   await page.goto('/cash-accounts?filter[is_active]=1&filter[branch_id]=&search=zzz');
   await expect(page.getByText('لا نتائج بهذا البحث')).toBeVisible();

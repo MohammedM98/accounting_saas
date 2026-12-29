@@ -332,6 +332,20 @@ describe('S3-04 Cash boxes and bank accounts', () => {
     expect(pickers.at(-1)!.get('filter[currency_id]')).toBe('2');
   });
 
+  it("another currency and back gives an unused one its own ledger again, which the picker's list leaves out", async () => {
+    const { bodies } = api([BANK]);
+    open();
+    await choose('بنك فلسطين', 'تعديل');
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل صندوق أو حساب بنكي' });
+    await select(dialog, /العملة/, /ILS/);
+    expect(picker(dialog)).toHaveValue('');
+    await select(dialog, /العملة/, /USD/);
+    expect(picker(dialog)).toHaveValue('بنك فلسطين دولار');
+    save(dialog);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ currency_id: 2, account_id: 12 });
+  });
+
   it('adds a bank with its fields, the IBAN without the spaces it was pasted with', async () => {
     const { bodies } = api([MAIN_BOX]);
     open();
@@ -342,7 +356,7 @@ describe('S3-04 Cash boxes and bank accounts', () => {
     await pick(dialog, /1103/);
     fill(dialog, /^اسم البنك/, 'بنك القدس');
     fill(dialog, /^رقم الحساب/, '٠٤٥-١');
-    fill(dialog, /^IBAN/, 'PS92 PALS 0000 0000 0400 1234 5670 2');
+    fill(dialog, /^IBAN/, 'PS92 PALS 0000 0000 0400 1234 5670 2\u200f');
     save(dialog);
     expect(await screen.findByText('أُضيف «بنك القدس»')).toBeInTheDocument();
     expect(await rowOf('بنك القدس')).toHaveTextContent('فرع رام الله');
@@ -436,6 +450,16 @@ describe('S3-04 Cash boxes and bank accounts', () => {
     server.use(http.post('*/api/v1/cash-accounts/:id/:action', () => HttpResponse.error()));
     await choose('بنك فلسطين', 'تفعيل');
     expect(await screen.findByText('لم يتم، حاول مرة أخرى')).toBeInTheDocument();
+  });
+
+  it('a question that is cancelled gives the focus back to its own row', async () => {
+    api([MAIN_BOX, BANK]);
+    open();
+    for (const item of ['تعطيل', 'حذف']) {
+      await choose('بنك فلسطين', item);
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'إلغاء' }));
+      await waitFor(async () => expect(await rowOf('بنك فلسطين')).toHaveFocus());
+    }
   });
 
   it('after a delete the row leaves and the focus goes to the first row left', async () => {

@@ -22,7 +22,8 @@ import { cashAccountSchema, NO_BRANCH, type CashAccountForm, type CashAccountVal
 // The dialog form of S3-04 on the shared FormDialog: the type first, the four bank fields for a bank only.
 // The ledger picker lists the final, active asset accounts limited to the chosen currency, without the
 // cheque and control accounts and the ledgers of other cash accounts (V-19); its own ledger is given as
-// `selected`, since the filter leaves it out. Another currency drops the picked ledger. Once `in_use`, the
+// `selected`, since the filter leaves it out. Another currency drops the picked ledger,
+// and its own currency brings its own ledger back. Once `in_use`, the
 // type, the currency and the ledger are closed (decision 142). A refused field shows beside it
 // (`cash_ledger_invalid`, `cash_ledger_taken`), any other refusal (`cash_box_negative`) at the top.
 
@@ -69,7 +70,7 @@ export function CashAccountDialog({ box, onClose, returnFocus }: { box: CashAcco
   if (box?.branch && !branches.some((branch) => branch.id === box.branch!.id)) branchOptions.push([String(box.branch.id), box.branch.name]);
   const code = currencies.find((currency) => String(currency.id) === currencyId)?.code;
 
-  const choice = (name: 'type' | 'branch_id' | 'currency_id', options: [string, ReactNode][], extra: { required?: boolean; hint?: string; closed?: boolean; changed?: () => void } = {}) => (
+  const choice = (name: 'type' | 'branch_id' | 'currency_id', options: [string, ReactNode][], extra: { required?: boolean; hint?: string; closed?: boolean; changed?: (value: string) => void } = {}) => (
     <FormField name={name} label={t(`cashAccounts.form.${name}`)} hint={extra.hint} required={extra.required}>
       {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => (
         <Controller
@@ -83,7 +84,7 @@ export function CashAccountDialog({ box, onClose, returnFocus }: { box: CashAcco
                 if (value === '' || value === field.value) return;
                 form.clearErrors(name);
                 field.onChange(value);
-                extra.changed?.();
+                extra.changed?.(value);
               }}
               disabled={extra.closed || save.isPending}
               hasError={invalid}
@@ -139,10 +140,11 @@ export function CashAccountDialog({ box, onClose, returnFocus }: { box: CashAcco
       {choice('currency_id', currencyOptions, {
         required: true,
         closed: locked,
-        changed: () => {
-          setLedger(null);
+        changed: (value) => {
+          const own = box && String(box.currency.id) === value ? box.account : null;
+          setLedger(own);
           form.clearErrors('account_id');
-          form.setValue('account_id', '', { shouldDirty: true });
+          form.setValue('account_id', String(own?.id ?? ''), { shouldDirty: true });
         },
       })}
       <div className='flex flex-col gap-1.5'>
