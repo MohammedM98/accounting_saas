@@ -1387,6 +1387,14 @@ Entry format:
 - Open: (1) `refusal()` left where it differs: branches and the chart of accounts use `??`, so an empty message stays empty instead of giving the screen's words; `PeriodsPane` never reads the field's message. (2) Identical copies left to PK-06-P4-05's files: `journal/list` and `reports/general-ledger`; `journal/list` also clears its question the old way. (3) On a phone (390) the focus after a cancelled question falls to the page's body, as before this change: the cards carry no row id, and the dialog forms do the same. (4) "حذف السنة" cancelled gives the focus to the first year, not to its button: another cause, not touched.
 - Next: none of its own; PK-06-P4-05 is running
 
+### SEC-FX-08 — Two more openspout reader advisories ignored by ID
+- Date: 29/12/2026 · Branch: SEC-FX-08-openspout-readers · PR: see the pull request of this branch
+- Built: at 20:18 UTC Packagist published PKSA-9jxj-4k5r-h64d (GHSA-7g7f-p94m-g5hm) and PKSA-q68c-y5mx-rvtm (GHSA-pq3h-25qj-3r5g), both medium, and `composer audit` failed on every branch (reported by the PK-06-P4-05 session). Both advisory pages were read: they are in openspout's XLSX and ODS readers only, when a crafted file is opened. `app/` only writes files with openspout, which `tests/Arch/DependencyTest.php` keeps true, and no release for PHP 8.3 is outside the affected range (5.20.2 needs PHP 8.4). `composer.json` ignores the two IDs, each with its reason, beside the one of SEC-FX-07; `composer.lock` is unchanged.
+- Test: `composer audit` before: two advisories; after: exit 0, three ignored. `tests/Arch/DependencyTest.php` passes. CI runs `check.sh` whole on the pull request.
+- Review: two ignore lines and a comment.
+- Open (owner point): the move to PHP 8.4, which removes all three ignores.
+- Next: PK-06-P4-05 and PK-07-P3-05 merge this base.
+
 ### PK-06-P4-05 — What needs parties and taxes in S1-12, S2-05, S2-06, S2-07 and S2-09
 - Date: 29/12/2026 · Branch: PK-06-P4-05-parties-in-books · PR: see the pull request of this branch
 - Built: S2-06's partner column on a line whose account `is_control` (picker by `filter[control_account_id]`, `partner_required` beside it, or at the top when the line shows no box); the partner of each line in S2-07, its sheet and the entry's PDF; the two papers have the column only when a line names a party, and the PDF's page then lies on its long side; the partner filter of S2-05 and of S2-09 with both files; S1-12's two default-tax pickers. Shared: a `LinesEditor` picker's filters may follow the line, and its picked row chosen again is no change; `useEntity` out of `EntityPicker`; a picker's code never breaks at its hyphen. No new route.

@@ -4,9 +4,9 @@ use Illuminate\Filesystem\Filesystem;
 use Tests\Arch\Scan;
 
 /*
-| SB-12, SEC-FX-07: composer.json ignores GHSA-84qc-g7hh-cwgg (memory exhaustion in openspout's readers) because
-| app/ only writes files with openspout. This test keeps that true: an uploaded file is read by our own
-| XlsxTextReader (PK-11), never by openspout. Remove both once openspout is at a fixed release (PHP 8.4).
+| SB-12, SEC-FX-07 and SEC-FX-08: composer.json ignores three advisories (memory exhaustion in openspout's readers)
+| because app/ only writes files with openspout. This test keeps that true: an uploaded file is read by our own
+| XlsxTextReader (PK-11), never by openspout. Remove all of them once openspout is at a fixed release (PHP 8.4).
 */
 
 /**
