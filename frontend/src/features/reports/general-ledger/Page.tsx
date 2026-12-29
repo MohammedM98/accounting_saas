@@ -11,7 +11,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { StateBlock } from '@/components/shared/state-block';
 import { toast } from '@/components/shared/toast';
 import { useActiveBranches } from '@/features/branches/api';
-import { ApiError } from '@/lib/api';
+import { refusal } from '@/lib/api';
 import { lastDays, thisMonth } from '@/lib/date';
 import { useCan, useMe } from '@/lib/permissions';
 import { AccountStrip } from './AccountStrip';
@@ -30,12 +30,6 @@ import { LedgerBar, type LedgerChoices } from './ReportBar';
 
 const CHOICES = ['account_id', 'date_from', 'date_to', 'branch_id', 'cost_center_id', 'partner_id'] as const;
 const LINES_PER_PAGE = 100;
-
-/** The field's own message of a 422 (the export's line limit), else the server's message. */
-function refusal(error: unknown): string | undefined {
-  if (!(error instanceof ApiError) || error.status === 0) return undefined;
-  return Object.values(error.errors)[0]?.[0] || error.message || undefined;
-}
 
 export function GeneralLedgerPage() {
   const { t } = useTranslation();

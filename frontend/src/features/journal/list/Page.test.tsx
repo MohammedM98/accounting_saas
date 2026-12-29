@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { range } from '@/test/range';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
+import { slowQuestion } from '@/test/closing';
 import { meAnswers } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
@@ -203,6 +204,15 @@ describe('S2-05 Journal entries list', () => {
     expect(sent).toEqual(['delete 2']);
     fireEvent.click(await rowOf('JV-2026-00001'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/journal-entries/1'));
+  });
+
+  it('a cancelled delete keeps its words while it closes and gives the focus back to its own row', async () => {
+    api([posted(1), draft(2)]);
+    open(MARCH);
+    const cancel = slowQuestion();
+    fireEvent.click(within(await openMenu(await rowOf('مسودة رقم 2'))).getByRole('menuitem', { name: 'حذف' }));
+    await cancel('مسودة رقم 2');
+    await waitFor(async () => expect(await rowOf('مسودة رقم 2')).toHaveFocus());
   });
 
   it('a draft row opens S2-06 at its edit route', async () => {
