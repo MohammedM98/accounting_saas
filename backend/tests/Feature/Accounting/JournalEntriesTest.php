@@ -798,7 +798,7 @@ it('V-15 a post and a party naming its account at once leave no line without its
 
     // The post first, kept open 1,500 ms: the party's save waits for it, then finds a booked line on 1106 with no partner.
     $waited = 0;
-    [$posted] = Probe::beside(['post', (string) $draft->id], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($name, &$waited) {
+    [$posted] = Probe::beside('post', [(string) $draft->id], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($name, &$waited) {
         $asked = hrtime(true);
         Books::refused($name, 'validation_failed', 'receivable_account_id');
         $waited = intdiv(hrtime(true) - $asked, 1_000_000);
@@ -806,7 +806,7 @@ it('V-15 a post and a party naming its account at once leave no line without its
     expect($posted)->toBe('posted JV-2026-00001')->and($waited)->toBeGreaterThan(200)->and(Partner::count())->toBe(0);
 
     // The party first, kept open 1,500 ms: the post waits for it, then reads 1107 as a control account.
-    [$created] = Probe::beside(['create-partner', 'C-002', '1107'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($later, &$waited) {
+    [$created] = Probe::beside('create-partner', ['C-002', '1107'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($later, &$waited) {
         $asked = hrtime(true);
         Books::refused(fn () => Books::posting()->post($later), 'partner_required', 'lines.0.partner_id');
         $waited = intdiv(hrtime(true) - $asked, 1_000_000);

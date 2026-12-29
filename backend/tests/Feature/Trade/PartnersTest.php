@@ -464,7 +464,7 @@ it('V-17 two parties with one code at once give partner_code_taken', function ()
 
     // Neither save sees the other's code. The probe's is first and stays open 1,500 ms; this one waits for it, then meets the unique key.
     $waited = 0;
-    [$created] = Probe::beside(['create-partner', 'C-001', '1102'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($create, &$waited) {
+    [$created] = Probe::beside('create-partner', ['C-001', '1102'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($create, &$waited) {
         $asked = hrtime(true);
         Books::refused($create, 'partner_code_taken', 'code');
         $waited = intdiv(hrtime(true) - $asked, 1_000_000);
@@ -484,7 +484,7 @@ it('V-17 a post and a changed control account at once never cross', function () 
 
     // The post first, kept open 1,500 ms: the change waits for it, then finds the booked line.
     $waited = 0;
-    [$posted] = Probe::beside(['post', (string) $draft->id], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($move, &$waited) {
+    [$posted] = Probe::beside('post', [(string) $draft->id], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($move, &$waited) {
         $asked = hrtime(true);
         Books::refused($move, 'partner_has_postings', status: 409);
         $waited = intdiv(hrtime(true) - $asked, 1_000_000);
@@ -493,7 +493,7 @@ it('V-17 a post and a changed control account at once never cross', function () 
         ->and(partner('C-001')->receivable_account_id)->toBe(Books::acc('1102')->id);
 
     // The change first, kept open 1,500 ms: the post waits for it, then reads the party's new account.
-    [$moved] = Probe::beside(['move-partner', 'C-002', '1106'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($later, &$waited) {
+    [$moved] = Probe::beside('move-partner', ['C-002', '1106'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($later, &$waited) {
         $asked = hrtime(true);
         Books::refused(fn () => Books::posting()->post($later), 'partner_account_mismatch', 'lines.0.partner_id');
         $waited = intdiv(hrtime(true) - $asked, 1_000_000);

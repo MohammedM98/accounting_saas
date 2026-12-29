@@ -12,18 +12,17 @@ use RuntimeException;
 final class Probe
 {
     /**
-     * Runs accounting:probe $command for the current company while $here runs in this process: the probe starts
+     * Runs accounting:probe $action $args for the current company while $here runs in this process: the probe starts
      * $probeAt milliseconds, and $here $hereAt milliseconds, after a moment three seconds from now (the probe's boot).
      *
-     * @param  list<string>  $command  the action and its arguments
+     * @param  list<string>  $args
      * @return array{string, int} the probe's outcome ("posted JV-2026-00001", "refused <code>") and the milliseconds it took
      */
-    public static function beside(array $command, int $probeAt, int $hold, int $hereAt, Closure $here): array
+    public static function beside(string $action, array $args, int $probeAt, int $hold, int $hereAt, Closure $here): array
     {
         $start = (int) (microtime(true) * 1000) + 3000;
-        $action = array_shift($command);
         $probe = Process::path(base_path())->timeout(60)->env(['DB_DATABASE' => DB::connection()->getDatabaseName()])->start([
-            PHP_BINARY, 'artisan', 'accounting:probe', $action, (string) app(TenantContext::class)->id(), ...$command,
+            PHP_BINARY, 'artisan', 'accounting:probe', $action, (string) app(TenantContext::class)->id(), ...$args,
             "--hold={$hold}", '--start-at='.($start + $probeAt)]);
         try {
             usleep(max(0, $start + $hereAt - (int) (microtime(true) * 1000)) * 1000);

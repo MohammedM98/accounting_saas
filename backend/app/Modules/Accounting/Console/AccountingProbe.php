@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Console;
 
+use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
@@ -13,7 +14,9 @@ use App\Modules\Accounting\Services\TaxService;
 use App\Modules\Accounting\Services\YearCloseService;
 use App\Modules\Core\Models\User;
 use App\Modules\Trade\Models\Invoice;
+use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Services\InvoiceService;
+use App\Modules\Trade\Services\PartnerService;
 use App\Support\Exceptions\ApiException;
 use App\Support\Sequence;
 use App\Support\TenantContext;
@@ -25,7 +28,7 @@ use InvalidArgumentException;
 /**
  * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
  * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test,
- * JournalEntriesTest, TaxLockOrderTest and InvoiceApprovalRaceTest can race real parallel transactions.
+ * JournalEntriesTest, TaxLockOrderTest, PartnersTest and InvoiceApprovalRaceTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
@@ -35,7 +38,9 @@ use InvalidArgumentException;
  * as the company's first user), close {year name} ("closed <name>", YearCloseService::close as
  * the company's first user), create-tax {code} ("taxed <id>", TaxService::create on the accounts of the
  * company's first tax), approve-invoice {invoice id} ("approved <number>", InvoiceService::approve as the
- * company's first user); a refusal prints "refused <code>".
+ * company's first user), create-partner {code} {account code} ("created <id>", PartnerService::create of a
+ * customer on that account), move-partner {code} {account code} ("moved <code>", PartnerService::update of the
+ * party to that account); a refusal prints "refused <code>".
  */
 final class AccountingProbe extends Command
 {
@@ -87,6 +92,8 @@ final class AccountingProbe extends Command
                     'close' => 'closed '.$this->close($first),
                     'create-tax' => 'taxed '.$this->createTax($first),
                     'approve-invoice' => 'approved '.$this->approveInvoice((int) $first),
+                    'create-partner' => 'created '.$this->createPartner($first, $second),
+                    'move-partner' => 'moved '.$this->movePartner($first, $second),
                     default => throw new InvalidArgumentException('Unknown action.'),
                 };
                 usleep((int) $this->option('hold') * 1000);
@@ -134,6 +141,23 @@ final class AccountingProbe extends Command
         Auth::setUser(User::query()->orderBy('id')->firstOrFail());
 
         return app(InvoiceService::class)->approve(Invoice::query()->findOrFail($invoice))->number;
+    }
+
+    private function createPartner(string $code, string $account): int
+    {
+        return app(PartnerService::class)->create(self::customer($code, $account))->id;
+    }
+
+    private function movePartner(string $code, string $account): string
+    {
+        return app(PartnerService::class)->update(Partner::query()->where('code', $code)->firstOrFail(), self::customer($code, $account))->code;
+    }
+
+    /** @return array<string, mixed> SavePartnerRequest's fields of a customer whose receivable account is $account, a code */
+    private static function customer(string $code, string $account): array
+    {
+        return ['code' => $code, 'name' => $code, 'is_customer' => true, 'is_supplier' => false,
+            'receivable_account_id' => Account::query()->where('code', $account)->firstOrFail()->id];
     }
 
     private function deleted(FiscalYearService $years, string $name): string

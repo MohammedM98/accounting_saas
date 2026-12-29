@@ -15,6 +15,7 @@ use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Posting\Checks\CashBoxNotNegative;
 use App\Modules\Accounting\Posting\EntryData;
 use App\Modules\Accounting\Posting\LineRules;
+use App\Modules\Accounting\Support\ControlAccounts;
 use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
@@ -49,6 +50,7 @@ final class PostingService
         private readonly Sequence $sequence,
         private readonly TenantContext $context,
         private readonly CashBoxNotNegative $cashBox,
+        private readonly ControlAccounts $control,
     ) {}
 
     /**
@@ -200,7 +202,8 @@ final class PostingService
      * One transaction, run again (up to ATTEMPTS times) when MySQL rolls it back for a deadlock: the cash-box
      * check reads the box's lines with a locking read while it holds the period, and a post of another draft on
      * the box holds that draft and waits for the period (decision 144 (6)). Inside a caller's transaction a
-     * deadlock is the caller's to retry.
+     * deadlock is the caller's to retry. Each attempt reads the control accounts again (V-15): another request
+     * may have named one since this request, or the attempt rolled back, read them.
      *
      * @template T
      *
@@ -209,7 +212,11 @@ final class PostingService
      */
     private function write(callable $write): mixed
     {
-        return DB::transaction(fn () => JournalWriteGuard::run($write), self::ATTEMPTS);
+        return DB::transaction(function () use ($write): mixed {
+            $this->control->forget($this->context->id());
+
+            return JournalWriteGuard::run($write);
+        }, self::ATTEMPTS);
     }
 
     /**
