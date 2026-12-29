@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Security\MassAssignment;
 
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\CashAccount;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
@@ -17,8 +20,8 @@ use Tests\Support\TwoCompanies;
 use function Pest\Laravel\actingAs;
 
 /*
-| SB-04 on the user routes of PK-02 (PK-02-P5-01), the branch routes of PK-03 (PK-03-P5-01), the PK-04 routes (PK-04-P5-01) and the
-| journal and cost-center routes of PK-05 (PK-05-P5-01): a field the Form Request does not list never reaches
+| SB-04 on the user routes of PK-02 (PK-02-P5-01), the branch routes of PK-03 (PK-03-P5-01), the PK-04 routes (PK-04-P5-01), the
+| journal and cost-center routes of PK-05 (PK-05-P5-01) and the party, tax and cash-account routes of PK-06 (PK-06-P5-01): a field the Form Request does not list never reaches
 | the row. The company, the owner flags, the active state, the verified email, the two-factor columns,
 | the sign-in counter and the remember token are set by the services alone, never from input.
 */
@@ -270,4 +273,54 @@ it('SB-04 ignores number, status, type, totals and base amounts on the journal r
     signedAs($owner)->putJson("/api/v1/cost-centers/{$center}", [...AbilityMap::centerForm('77'), 'tenant_id' => $b, 'is_active' => false])->assertOk();
     expect((array) DB::table('cost_centers')->where('id', $center)->first($centerColumns))->toBe($stored)
         ->and(DB::table('cost_centers')->where('tenant_id', $b)->exists())->toBeFalse();
+});
+
+it('SB-04 ignores tenant_id, balances and in_use on the PK-06 routes', function () {
+    $companies = TwoCompanies::make();
+    $owner = $companies->a;
+    $b = (int) $companies->b->tenant_id;
+    $theirs = fn (): array => array_map(fn (string $table) => DB::table($table)->where('tenant_id', $b)->get()->all(), ['partners', 'taxes', 'cash_accounts', 'tenant_settings']);
+    $before = $theirs();
+    $side = ['value' => '999.0000'];
+    $planted = ['id' => 999_999, 'tenant_id' => $b, 'is_active' => false, 'in_use' => true, 'has_postings' => true, 'balance' => '999.0000',
+        'receivable_balance' => '999.0000', 'receivable_side' => 'debit', 'payable_balance' => '999.0000', 'payable_side' => 'credit', 'over_limit' => true,
+        'is_default_sales' => true, 'is_default_purchase' => true, 'stats' => ['cash_total' => $side, 'receivables_total' => $side],
+        'created_at' => '2001-01-01 00:00:00', 'updated_at' => '2001-01-01 00:00:00'];
+    $columns = ['tenant_id', 'is_active'];
+    $stored = fn (string $table, int $id): array => (array) DB::table($table)->where('id', $id)->first($columns);
+    $cash = AbilityMap::cashAccountForm($owner);
+
+    // Each form: created, then edited, with every planted field: a row of A, switched on, unused, with nothing booked. The
+    // switch and the delete take no input at all, so what a body holds changes nothing.
+    $cases = [
+        'partners' => [AbilityMap::partnerForm('C-001', ['is_supplier' => true]), 'partners', ['has_postings' => false, 'over_limit' => false,
+            'receivable_balance' => '0.0000', 'receivable_side' => null, 'payable_balance' => '0.0000', 'payable_side' => null]],
+        'taxes' => [AbilityMap::taxForm($owner, 'VAT0'), 'taxes', ['in_use' => false, 'is_default_sales' => false, 'is_default_purchase' => false]],
+        'cash-accounts' => [$cash, 'cash_accounts', ['in_use' => false, 'balance' => '0.0000']],
+    ];
+    foreach ($cases as $path => [$form, $table, $answer]) {
+        $created = signedAs($owner)->postJson("/api/v1/{$path}", [...$form, ...$planted])->assertCreated();
+        $id = (int) $created->json('data.id');
+        expect($id)->not->toBe(999_999)
+            ->and($created->json('data'))->toMatchArray(['is_active' => true, ...$answer])
+            ->and($stored($table, $id))->toBe(['tenant_id' => $owner->tenant_id, 'is_active' => 1])
+            ->and((string) DB::table($table)->where('id', $id)->value('created_at'))->not->toStartWith('2001');
+
+        $edited = signedAs($owner)->putJson("/api/v1/{$path}/{$id}", [...$form, 'name' => 'اسم معدل', ...$planted])->assertOk();
+        expect($edited->json('data'))->toMatchArray(['id' => $id, 'name' => 'اسم معدل', 'is_active' => true, ...$answer])
+            ->and($stored($table, $id))->toBe(['tenant_id' => $owner->tenant_id, 'is_active' => 1]);
+
+        signedAs($owner)->postJson("/api/v1/{$path}/{$id}/deactivate", ['is_active' => true, 'tenant_id' => $b, 'name' => 'آخر'])->assertOk();
+        expect($stored($table, $id))->toBe(['tenant_id' => $owner->tenant_id, 'is_active' => 0])
+            ->and(DB::table($table)->where('id', $id)->value('name'))->toBe('اسم معدل');
+    }
+    expect($theirs())->toEqual($before);
+});
+
+it('SB-04 the PK-06 models fill only the fields of their forms', function () {
+    expect((new Partner)->getFillable())->toBe(['code', 'name', 'is_customer', 'is_supplier', 'tax_number', 'phone', 'email', 'address', 'currency_id',
+        'receivable_account_id', 'payable_account_id', 'credit_limit', 'payment_terms_days', 'notes'])
+        ->and((new Tax)->getFillable())->toBe(['code', 'name', 'rate', 'sales_account_id', 'purchase_account_id'])
+        ->and((new CashAccount)->getFillable())->toBe(['branch_id', 'type', 'name', 'account_id', 'currency_id', 'bank_name', 'bank_branch',
+            'account_number', 'iban']);
 });
