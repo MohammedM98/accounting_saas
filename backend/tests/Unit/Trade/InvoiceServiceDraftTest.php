@@ -338,7 +338,8 @@ it('V-24 refuses to save or delete an approved invoice', function () {
 
     // A draft approved by another request after it was read is refused too: the row is read again under its lock.
     $draft = svc()->saveDraft('sales', head(), [item('4101'), item('4102')]);
-    Invoice::query()->whereKey($draft->id)->update(['status' => 'approved', 'number' => 'SI-2026-00001']);
+    svc()->approve(Invoice::query()->findOrFail($draft->id));
+    expect($draft->status)->toBe(InvoiceStatus::Draft);
     refused(fn () => svc()->deleteDraft($draft), 'document_not_draft', null, 409);
 
     // A draft is deleted with its items, each through its model.
