@@ -210,7 +210,9 @@ export function LinesEditor<L>({ name, caption, columns, newLine, minLines = 1, 
               onPick={(entity) => {
                 const keep = column.control.type === 'picker' && column.control.entity;
                 if (keep) setValue(`${name}.${index}.${keep}`, entity, { shouldDirty: true });
-                field.onChange(entity?.id ?? null);
+                // The picked row chosen again is no change: what depends on the cell stays.
+                const id = entity?.id ?? null;
+                if (id !== field.value) field.onChange(id);
               }}
               attributes={{ 'aria-label': label, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? errorId : undefined }}
             />

@@ -410,6 +410,19 @@ describe('S2-06 Journal entry form, part 2', () => {
     expect(saves[0]!.lines[0]).toMatchObject({ account_id: 41, partner_id: null });
   });
 
+  it("the same account picked again keeps the line's partner", async () => {
+    const { saves } = api(preview());
+    open('/journal-entries/new');
+    await pick(1, 'ذمم العملاء');
+    await pickPartner(1, 'شركة الأمل');
+    fireEvent.click(await cell('الحساب', 1));
+    fireEvent.click(await screen.findByRole('option', { name: /ذمم العملاء/ }));
+    expect(await cell(PARTNER, 1)).toHaveValue('شركة الأمل');
+    await save();
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]!.lines[0]).toMatchObject({ account_id: 21, partner_id: 71 });
+  });
+
   it('a saved line shows its partner without asking for it', async () => {
     const { partnerReads } = api(preview());
     const lines = [{ ...savedLine(1, ACCOUNTS[1]!, ILS, '1.00000000', '50.0000', null), account: { id: 21, code: '1121', name_ar: 'ذمم العملاء', is_control: true }, partner: { id: 71, code: 'C-001', name: 'شركة الأمل' } }, usdDraft.lines[1]];

@@ -18,7 +18,16 @@
   }
 }
 
+/* A sheet of many columns (S2-07's eleven); the margins and the page numbers above hold for it too. */
+@page landscape {
+  size: A4 landscape;
+}
+
 @media print {
+  [data-print-sheet='landscape'] {
+    page: landscape;
+  }
+
   html,
   body {
     background: #fff !important;

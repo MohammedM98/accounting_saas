@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -117,6 +117,26 @@ describe('S1-12 defaults tab: the default taxes', () => {
     save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]!.settings).toMatchObject({ default_sales_tax_id: 1, default_purchase_tax_id: 1 });
+  });
+
+  it('a later read of the taxes that fails keeps the values and the boxes open', async () => {
+    api();
+    open();
+    await waitFor(async () => expect(await sales()).toHaveValue('ضريبة القيمة المضافة 16%'));
+    let failed = 0;
+    server.use(
+      http.get('*/api/v1/taxes', () => {
+        failed += 1;
+        return HttpResponse.json({ message: 'خطأ', code: 'server_error' }, { status: 500 });
+      }),
+    );
+    // Back to the window: the list is read again, three times before it counts as failed (1 s, then 2 s apart).
+    fireEvent(window, new Event('visibilitychange'));
+    await waitFor(() => expect(failed).toBe(3));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(await sales()).toHaveValue('ضريبة القيمة المضافة 16%');
+    expect(await sales()).toBeEnabled();
+    expect(screen.queryByText('تعذّر تحميل الضرائب')).not.toBeInTheDocument();
   });
 
   it('a read-only company sees them locked', async () => {

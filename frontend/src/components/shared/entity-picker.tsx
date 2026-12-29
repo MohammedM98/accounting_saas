@@ -195,7 +195,7 @@ export function EntityPicker<E extends Entity>({
           <Input.Wrapper>
             {current && query === null && (
               <Input.InlineAffix>
-                <bdi dir='ltr' className='num text-text-sub-600'>
+                <bdi dir='ltr' className='num whitespace-nowrap text-text-sub-600'>
                   {text(current, display.code)}
                 </bdi>
               </Input.InlineAffix>

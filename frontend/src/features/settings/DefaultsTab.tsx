@@ -172,7 +172,7 @@ function TaxPicker({ name, locked }: { name: (typeof TAXES)[number]; locked: boo
   const taxes = useActiveTaxes();
   const key = name === 'settings.default_sales_tax_id' ? 'salesTax' : 'purchaseTax';
   return (
-    <FormField name={name} label={t(`settings.defaults.${key}`)} hint={t(taxes.isError ? 'settings.defaults.taxError' : `settings.defaults.${key}Hint`)}>
+    <FormField name={name} label={t(`settings.defaults.${key}`)} hint={t(taxes.isError && !taxes.data ? 'settings.defaults.taxError' : `settings.defaults.${key}Hint`)}>
       {(props) => (
         <Controller
           control={control}
@@ -185,11 +185,11 @@ function TaxPicker({ name, locked }: { name: (typeof TAXES)[number]; locked: boo
                 endpoint='/api/v1/taxes'
                 params={{ 'filter[is_active]': '1' }}
                 display={{ code: 'code', name: 'name' }}
-                placeholder={taxes.isSuccess ? t('settings.defaults.noTax') : ''}
+                placeholder={taxes.data ? t('settings.defaults.noTax') : ''}
                 // Until the taxes are read the id has no name to show; the form keeps it and saves it as it was.
-                value={taxes.isSuccess ? field.value : null}
+                value={taxes.data ? field.value : null}
                 selected={taxes.data?.find((tax) => tax.id === field.value)}
-                disabled={locked || !taxes.isSuccess}
+                disabled={locked || !taxes.data}
                 onChange={(tax) => {
                   clearErrors(name);
                   field.onChange(tax?.id ?? null);

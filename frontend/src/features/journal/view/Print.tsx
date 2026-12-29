@@ -107,6 +107,7 @@ export function EntrySheet({ entry }: { entry: EntryView }) {
   const base = useBase();
   return (
     <PrintLayout
+      landscape
       title={t('journal.view.printTitle')}
       number={entry.number}
       status={
