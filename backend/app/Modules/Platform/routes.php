@@ -21,7 +21,7 @@ Route::post('subscription/renewal-request', [SubscriptionController::class, 'ren
 Route::prefix('platform')->middleware(EnsurePlatformOwner::class)->group(function () {
     Route::get('dashboard', [PlatformDashboardController::class, 'show']);
     Route::get('companies', [PlatformCompanyController::class, 'index']);
-    Route::get('companies/export', [PlatformCompanyController::class, 'export']);
+    Route::get('companies/export', [PlatformCompanyController::class, 'export'])->middleware('throttle:excel-export');
     Route::get('companies/{id}', [PlatformCompanyController::class, 'show'])->whereNumber('id');
     Route::post('companies/{company}/subscriptions', [PlatformSubscriptionController::class, 'store'])->whereNumber('company');
     Route::post('companies/{company}/extend-trial', [PlatformSubscriptionController::class, 'extendTrial'])->whereNumber('company');
