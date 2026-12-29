@@ -159,8 +159,10 @@ it('SB-08 a picker holding one ability alone never gets a cash account\'s balanc
         $picker = onlyHolding($ability);
         foreach ([['include' => 'balance'], ['include' => 'balance', 'sort' => 'balance'], ['include' => 'balance', 'sort' => '-balance'], ['sort' => 'balance']] as $query) {
             $answer = $list($picker, $query);
-            expect($names($answer))->toBe($byName, "{$ability} ".json_encode($query))
-                ->and((string) $answer->getContent())->not->toContain('balance')->not->toContain('777.77')->not->toContain('stats');
+            expect($names($answer))->toBe($byName, "{$ability} ".json_encode($query));
+            foreach (['balance', '777.77', 'stats'] as $secret) {
+                expect((string) $answer->getContent())->not->toContain($secret);
+            }
         }
         // No other way in: neither a write, whose answer holds the balance, nor the chart's or the ledger's figure.
         $id = (int) CashAccount::query()->value('id');
