@@ -44,7 +44,8 @@ export function PeriodsPane({
   const { search, state } = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [asking, setAsking] = useState<Asking | null>(null);
+  // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
+  const [asking, setAsking] = useState<(Asking & { open: boolean }) | null>(null);
   const periodLock = usePeriodLock();
   const remove = useDeleteYear();
   const caption = t('fiscalYears.periods.caption');
@@ -90,7 +91,7 @@ export function PeriodsPane({
           key: 'lock',
           label: 'fiscalYears.periods.lock',
           icon: RiLockLine,
-          onSelect: (row) => !periodLock.isPending && setAsking({ kind: 'lock', period: row }),
+          onSelect: (row) => !periodLock.isPending && setAsking({ kind: 'lock', period: row, open: true }),
         },
       ];
     }
@@ -100,7 +101,7 @@ export function PeriodsPane({
           key: 'unlock',
           label: 'fiscalYears.periods.unlock',
           icon: RiLockUnlockLine,
-          onSelect: (row) => !periodLock.isPending && setAsking({ kind: 'unlock', period: row }),
+          onSelect: (row) => !periodLock.isPending && setAsking({ kind: 'unlock', period: row, open: true }),
         },
       ];
     }
@@ -150,7 +151,7 @@ export function PeriodsPane({
   const refusal = (error: unknown) => (error instanceof ApiError && error.status !== 0 ? error.message : undefined);
   const period = asking && (asking.kind === 'lock' || asking.kind === 'unlock') ? asking.period : null;
   const closeAsking = () => {
-    setAsking(null);
+    setAsking((question) => question && { ...question, open: false });
     periodLock.reset();
     remove.reset();
   };
@@ -166,13 +167,13 @@ export function PeriodsPane({
           (lock || manage) && (
             <div className='flex flex-wrap items-center gap-2'>
               {lock && (
-                <Button.Root variant='neutral' mode='stroke' size='small' onClick={() => setAsking({ kind: 'close' })}>
+                <Button.Root variant='neutral' mode='stroke' size='small' onClick={() => setAsking({ kind: 'close', open: true })}>
                   <Button.Icon as={RiLock2Line} />
                   {t('fiscalYears.pane.close')}
                 </Button.Root>
               )}
               {manage && (
-                <Button.Root variant='error' mode='stroke' size='small' onClick={() => !remove.isPending && setAsking({ kind: 'delete' })}>
+                <Button.Root variant='error' mode='stroke' size='small' onClick={() => !remove.isPending && setAsking({ kind: 'delete', open: true })}>
                   <Button.Icon as={RiDeleteBinLine} />
                   {t('fiscalYears.pane.delete')}
                 </Button.Root>
@@ -206,7 +207,7 @@ export function PeriodsPane({
         empty={{ text: 'fiscalYears.periods.empty' }}
       />
       <ConfirmDialog
-        open={period !== null}
+        open={period !== null && asking?.open === true}
         onOpenChange={(next) => !next && closeAsking()}
         title={period ? t(asking?.kind === 'lock' ? 'fiscalYears.periods.lockTitle' : 'fiscalYears.periods.unlockTitle', { name: period.name }) : ''}
         body={
@@ -238,13 +239,13 @@ export function PeriodsPane({
             message: t(kind === 'lock' ? 'fiscalYears.periods.locked' : 'fiscalYears.periods.unlocked', { name: period!.name }),
           });
         }}
-        // The menu item is gone: the focus goes back to the period's row.
-        returnFocus={() => document.querySelector<HTMLElement>(`table[aria-label="${caption}"] tr[data-row-id="${period?.id ?? ''}"]`)}
+        // The menu item is gone and a period's row takes no focus: the row's menu button does.
+        returnFocus={() => document.querySelector<HTMLElement>(`table[aria-label="${caption}"] tr[data-row-id="${period?.id ?? ''}"] button`)}
         error={refusal(periodLock.error)}
       />
       {asking?.kind === 'close' && <CloseYearDialog year={year} onClose={() => setAsking(null)} />}
       <ConfirmDialog
-        open={asking?.kind === 'delete'}
+        open={asking?.kind === 'delete' && asking.open}
         onOpenChange={(next) => !next && closeAsking()}
         title={t('fiscalYears.pane.deleteTitle', { name: year.name })}
         body={t('fiscalYears.pane.deleteBody')}

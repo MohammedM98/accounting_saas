@@ -211,3 +211,18 @@ describe('lib/api', () => {
     expect(error).toBeInstanceOf(api.ApiError);
   });
 });
+
+describe('refusal', () => {
+  it("says the first field's own message, else the server's", () => {
+    expect(api.refusal(new api.ApiError(422, 'validation_failed', 'البيانات غير صحيحة', { ids: ['الحد 10,000 صف'], kind: ['آخر'] }))).toBe('الحد 10,000 صف');
+    expect(api.refusal(new api.ApiError(409, 'has_history', 'له حركات'))).toBe('له حركات');
+    expect(api.refusal(new api.ApiError(422, 'validation_failed', 'البيانات غير صحيحة', { ids: [''] }))).toBe('البيانات غير صحيحة');
+  });
+
+  it("says nothing when offline, with no message, or for an error that is not the API's: the screen has its own words", () => {
+    expect(api.refusal(new api.ApiError(0, 'network_error', 'x'))).toBeUndefined();
+    expect(api.refusal(new api.ApiError(502, '', ''))).toBeUndefined();
+    expect(api.refusal(new Error('x'))).toBeUndefined();
+    expect(api.refusal(null)).toBeUndefined();
+  });
+});

@@ -63,6 +63,8 @@ export function ConfirmDialog({ open, onOpenChange, title, body, checks, details
   };
 
   const confirm = async () => {
+    // Closing: the button can still be clicked while the dialog fades, after a cancel or a success.
+    if (!open) return;
     setBusy(true);
     setFailed(false);
     try {
