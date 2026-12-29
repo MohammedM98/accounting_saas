@@ -191,13 +191,14 @@ it('SB-10 a name with a character XML refuses does not break the Excel file', fu
 
 it('SB-10 a party named as markup is printed as its text in the entry and the ledger', function () {
     $owner = Books::company();
-    $id = partyNamed($owner, 'C-1', 'a<b>y</b>z', 'x');
+    $name = 'a<b>y</b>z';
+    $id = partyNamed($owner, 'C-1', $name, 'x');
     $entry = (int) JournalLine::query()->where('partner_id', $id)->value('journal_entry_id');
 
-    $files = [["/api/v1/journal-entries/{$entry}/export", []],
-        ['/api/v1/reports/general-ledger/export', ['filter' => ['account_id' => Books::acc('1102')->id, 'partner_id' => $id,
-            'date_from' => '2026-03-01', 'date_to' => '2026-03-31']]]];
-    foreach ($files as [$path, $query]) {
-        expect(PdfText::of((string) getFile($owner, $path, ['format' => 'pdf', ...$query])->getContent()))->toContain('a<b>y</b>z');
-    }
+    $ledger = fn (array $filter): string => PdfText::of((string) getFile($owner, '/api/v1/reports/general-ledger/export', ['format' => 'pdf',
+        'filter' => ['account_id' => Books::acc('1102')->id, 'date_from' => '2026-03-01', 'date_to' => '2026-03-31'] + $filter])->getContent());
+
+    expect(PdfText::of((string) getFile($owner, "/api/v1/journal-entries/{$entry}/export", ['format' => 'pdf'])->getContent()))->toContain($name)
+        ->and($ledger([]))->toContain($name) // the line's column alone
+        ->and(substr_count($ledger(['partner_id' => $id]), $name))->toBe(2); // and the filter in words above the table
 });
