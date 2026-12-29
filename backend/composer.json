@@ -88,7 +88,9 @@
         "audit": {
             "abandoned": "report",
             "ignore": {
-                "PKSA-fzw3-cjhk-3239": "Not reachable (SEC-FX-07): GHSA-84qc-g7hh-cwgg is in openspout's ODS and XLSX readers; app/ only writes files, and tests/Arch/DependencyTest.php fails if it ever names a reader. The fixed 5.x releases need PHP 8.4 and we run 8.3. Remove with the move to PHP 8.4."
+                "PKSA-fzw3-cjhk-3239": "Not reachable (SEC-FX-07): GHSA-84qc-g7hh-cwgg is in openspout's ODS and XLSX readers; app/ only writes files, and tests/Arch/DependencyTest.php fails if it ever names a reader. The fixed 5.x releases need PHP 8.4 and we run 8.3. Remove with the move to PHP 8.4.",
+                "PKSA-9jxj-4k5r-h64d": "Not reachable (SEC-FX-08): GHSA-7g7f-p94m-g5hm is in openspout's XLSX reader only; app/ only writes files, and tests/Arch/DependencyTest.php fails if it ever names a reader. No fixed release runs on our PHP 8.3. Remove with the move to PHP 8.4.",
+                "PKSA-q68c-y5mx-rvtm": "Not reachable (SEC-FX-08): GHSA-pq3h-25qj-3r5g is in openspout's XLSX and ODS readers only; app/ only writes files, and tests/Arch/DependencyTest.php fails if it ever names a reader. No fixed release runs on our PHP 8.3. Remove with the move to PHP 8.4."
             }
         }
     },
