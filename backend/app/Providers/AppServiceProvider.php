@@ -52,7 +52,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(TenantContext::class);
         // A company's current subscription row is read once per request or job (PK-10 section 1).
         $this->app->scoped(CurrentSubscription::class);
-        // The company's control accounts are read once per request or job (PK-06 section 1).
+        // The company's control accounts are kept per request or job (PK-06 section 1).
         $this->app->scoped(ControlAccounts::class);
     }
 

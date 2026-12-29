@@ -415,14 +415,7 @@ it('V-16 reverses once and never a document\'s entry', function () {
     reverse($owner, $entry->id, '2026-03-01')->assertStatus(409)->assertJsonPath('code', 'already_reversed');
     // A document's entry, through its document only.
     $invoice = Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-10', 'فاتورة مبيعات',
-        [Books::line('1101', '50.00'), Books::line('4101', '0', '50.00')], source: new class extends Model
-        {
-            protected $table = 'invoices';
-
-            public $exists = true;
-
-            protected $attributes = ['id' => 7];
-        }));
+        [Books::line('1101', '50.00'), Books::line('4101', '0', '50.00')], source: document('invoices', 7)));
     reverse($owner, $invoice->id)->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
     reverse($owner, $invoice->id, '2026-03-01')->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
     // A date before the original's is validation_failed on entry_date, from the request; a locked period is period_locked.
