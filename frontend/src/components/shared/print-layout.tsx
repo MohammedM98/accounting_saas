@@ -27,11 +27,9 @@ export type PrintLayoutProps = {
   children: ReactNode;
   /** After the body: the signature lines, the invoice footer. */
   footer?: ReactNode;
-  /** A document of many columns: its pages lie on their long side (print.css). */
-  landscape?: boolean;
 };
 
-export function PrintLayout({ title, number, status, children, footer, landscape }: PrintLayoutProps) {
+export function PrintLayout({ title, number, status, children, footer }: PrintLayoutProps) {
   const { t } = useTranslation();
   const me = useMe();
   const [logoFailed, setLogoFailed] = useState(false);
@@ -43,12 +41,9 @@ export function PrintLayout({ title, number, status, children, footer, landscape
 
   return (
     <article
-      data-print-sheet={landscape ? 'landscape' : ''}
+      data-print-sheet
       dir='rtl'
-      className={cn(
-        'mx-auto flex w-full flex-col gap-6 bg-bg-white-0 p-6 text-text-strong-950 shadow-regular-md ring-1 ring-stroke-soft-200 sm:p-10 print:max-w-none print:p-0 print:shadow-none print:ring-0',
-        landscape ? 'max-w-[297mm]' : 'max-w-[210mm]',
-      )}
+      className='mx-auto flex w-full max-w-[210mm] flex-col gap-6 bg-bg-white-0 p-6 text-text-strong-950 shadow-regular-md ring-1 ring-stroke-soft-200 sm:p-10 print:max-w-none print:p-0 print:shadow-none print:ring-0'
     >
       <header className='flex items-start justify-between gap-6 border-b-[3px] border-double border-stroke-sub-300 pb-4'>
         <div className='flex min-w-0 flex-col gap-1'>

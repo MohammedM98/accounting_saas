@@ -117,8 +117,8 @@ test('review: the parties in the books', async ({ page }, info) => {
   await page.goto(`/journal-entries/${sold}/print`);
   await expect(page.getByText('شركة الأمل للمواد الغذائية').first()).toBeVisible();
   const printed = await page.pdf({ preferCSSPageSize: true, printBackground: true });
-  // One page on its long side, as the PDF.
-  const boxes = [...printed.toString('latin1').matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => Number(m[1]) > Number(m[2]));
+  // One upright page (on its long side the signature lines fall on a second one).
+  const boxes = [...printed.toString('latin1').matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => Number(m[1]) < Number(m[2]));
   expect(boxes).toEqual([true]);
   paper('print', printed);
 });
