@@ -462,13 +462,9 @@ it('V-17 two parties with one code at once give partner_code_taken', function ()
     Books::company();
     $create = fn () => app(PartnerService::class)->create(form());
 
-    // Neither save sees the other's code. The probe's is first and stays open 1,500 ms; this one waits for it, then meets the unique key.
-    $waited = 0;
-    [$created] = Probe::beside('create-partner', ['C-001', '1102'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($create, &$waited) {
-        $asked = hrtime(true);
-        Books::refused($create, 'partner_code_taken', 'code');
-        $waited = intdiv(hrtime(true) - $asked, 1_000_000);
-    });
+    // Neither save sees the other's code, and each locks its own account (1106, 1102): this one waits on the unique key itself.
+    [$created, $waited] = Probe::beside('create-partner', ['C-001', '1106'],
+        fn () => Books::refused($create, 'partner_code_taken', 'code'));
     expect($created)->toBe('created '.partner('C-001')->id)->and($waited)->toBeGreaterThan(200)
         ->and(AuditLog::query()->where('auditable_type', 'partners')->pluck('event')->all())->toBe(['created']);
 });
@@ -483,20 +479,13 @@ it('V-17 a post and a changed control account at once never cross', function () 
     $move = fn () => $service->update($first, form(['receivable_account_id' => Books::acc('1106')->id]));
 
     // The post first, kept open 1,500 ms: the change waits for it, then finds the booked line.
-    $waited = 0;
-    [$posted] = Probe::beside('post', [(string) $draft->id], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($move, &$waited) {
-        $asked = hrtime(true);
-        Books::refused($move, 'partner_has_postings', status: 409);
-        $waited = intdiv(hrtime(true) - $asked, 1_000_000);
-    });
+    [$posted, $waited] = Probe::beside('post', [(string) $draft->id],
+        fn () => Books::refused($move, 'partner_has_postings', status: 409));
     expect($posted)->toBe('posted JV-2026-00001')->and($waited)->toBeGreaterThan(200)
         ->and(partner('C-001')->receivable_account_id)->toBe(Books::acc('1102')->id);
 
     // The change first, kept open 1,500 ms: the post waits for it, then reads the party's new account.
-    [$moved] = Probe::beside('move-partner', ['C-002', '1106'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($later, &$waited) {
-        $asked = hrtime(true);
-        Books::refused(fn () => Books::posting()->post($later), 'partner_account_mismatch', 'lines.0.partner_id');
-        $waited = intdiv(hrtime(true) - $asked, 1_000_000);
-    });
+    [$moved, $waited] = Probe::beside('move-partner', ['C-002', '1106'],
+        fn () => Books::refused(fn () => Books::posting()->post($later), 'partner_account_mismatch', 'lines.0.partner_id'));
     expect($moved)->toBe('moved C-002')->and($waited)->toBeGreaterThan(200)->and($later->refresh()->status->value)->toBe('draft');
 });

@@ -203,7 +203,8 @@ final class PostingService
      * check reads the box's lines with a locking read while it holds the period, and a post of another draft on
      * the box holds that draft and waits for the period (decision 144 (6)). Inside a caller's transaction a
      * deadlock is the caller's to retry. Each attempt reads the control accounts again (V-15): another request
-     * may have named one since this request, or the attempt rolled back, read them.
+     * may have named one since this request, or the attempt rolled back, read them (inside a caller's transaction the
+     * read is of the caller's snapshot).
      *
      * @template T
      *

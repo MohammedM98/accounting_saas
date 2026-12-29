@@ -11,7 +11,7 @@ use App\Support\TenantContext;
  * payables, and every account a partner of the company names as its receivable_account_id or
  * payable_account_id. Read with one query per company and kept for the request or job (a scoped
  * instance); a saved or deleted partner forgets its company's ids, so a later read in the same
- * request sees it. A kind that is off stores its account empty (PartnerService), so only a kind
+ * request sees it, and each attempt of a PostingService write reads them again. A kind that is off stores its account empty (PartnerService), so only a kind
  * that is on makes an account a control account.
  */
 final class ControlAccounts

@@ -789,7 +789,7 @@ it('V-15 the database refuses a new line naming another company\'s partner', fun
         ->and($draft->lines()->count())->toBe(1);
 });
 
-it('V-15 a post and a party naming its account at once leave no line without its partner', function () {
+it('V-15 a draft posted while a party names its account leaves no line without its partner', function () {
     Books::company();
     $draft = Books::draft([Books::line('1106', '100.00'), Books::line('4202', '0', '100.00')]);
     $later = Books::draft([Books::line('1107', '100.00'), Books::line('4202', '0', '100.00')]);
@@ -797,20 +797,13 @@ it('V-15 a post and a party naming its account at once leave no line without its
         'is_supplier' => false, 'receivable_account_id' => Books::acc('1106')->id]);
 
     // The post first, kept open 1,500 ms: the party's save waits for it, then finds a booked line on 1106 with no partner.
-    $waited = 0;
-    [$posted] = Probe::beside('post', [(string) $draft->id], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($name, &$waited) {
-        $asked = hrtime(true);
-        Books::refused($name, 'validation_failed', 'receivable_account_id');
-        $waited = intdiv(hrtime(true) - $asked, 1_000_000);
-    });
+    [$posted, $waited] = Probe::beside('post', [(string) $draft->id],
+        fn () => Books::refused($name, 'validation_failed', 'receivable_account_id'));
     expect($posted)->toBe('posted JV-2026-00001')->and($waited)->toBeGreaterThan(200)->and(Partner::count())->toBe(0);
 
     // The party first, kept open 1,500 ms: the post waits for it, then reads 1107 as a control account.
-    [$created] = Probe::beside('create-partner', ['C-002', '1107'], probeAt: 0, hold: 1500, hereAt: 800, here: function () use ($later, &$waited) {
-        $asked = hrtime(true);
-        Books::refused(fn () => Books::posting()->post($later), 'partner_required', 'lines.0.partner_id');
-        $waited = intdiv(hrtime(true) - $asked, 1_000_000);
-    });
+    [$created, $waited] = Probe::beside('create-partner', ['C-002', '1107'],
+        fn () => Books::refused(fn () => Books::posting()->post($later), 'partner_required', 'lines.0.partner_id'));
     expect($created)->toStartWith('created ')->and($waited)->toBeGreaterThan(200)
         ->and($later->refresh()->status->value)->toBe('draft');
 });
