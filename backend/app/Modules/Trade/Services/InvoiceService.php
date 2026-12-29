@@ -6,9 +6,11 @@ use App\Modules\Accounting\Enums\FiscalYearStatus;
 use App\Modules\Accounting\Enums\PeriodStatus;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Posting\LineRules;
 use App\Modules\Accounting\Services\PostingService;
+use App\Modules\Accounting\Support\ControlAccounts;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
@@ -17,8 +19,11 @@ use App\Modules\Trade\Enums\InvoiceType;
 use App\Modules\Trade\Invoices\ItemRules;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
+use App\Modules\Trade\Posting\InvoiceEntryBuilder;
 use App\Support\Exceptions\ApiException;
 use App\Support\InvalidAmount;
+use App\Support\Money;
+use App\Support\Sequence;
 use App\Support\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
@@ -28,9 +33,11 @@ use LogicException;
 /**
  * Invoices and returns (docs/packages/PK-07.md section 1). Each write runs in one transaction and takes
  * its locks in decision 94's order: a save the company's row FOR SHARE, the draft FOR UPDATE (V-24), the
- * year and the period of the date; a delete the draft alone, as PostingService::deleteDraft (decision 152 (6)).
+ * year and the period of the date; an approval the same, the period FOR UPDATE, then the number series; a delete
+ * the draft alone, as PostingService::deleteDraft (decision 152 (6)).
  * A draft writes nothing to the books; only PostingService does, at approval.
- * Built so far: drafts of sales and purchase invoices (PK-07-P3-02) and the preview (PK-07-P3-03); returns come with PK-07-P3-06.
+ * Built so far: drafts of sales and purchase invoices (PK-07-P3-02), the preview (PK-07-P3-03) and the approval
+ * (PK-07-P3-04); returns come with PK-07-P3-06.
  */
 final class InvoiceService
 {
@@ -38,6 +45,10 @@ final class InvoiceService
         private readonly ItemRules $rules,
         private readonly InvoiceCalculator $calculator,
         private readonly TenantContext $context,
+        private readonly ControlAccounts $control,
+        private readonly Sequence $sequence,
+        private readonly InvoiceEntryBuilder $entries,
+        private readonly PostingService $posting,
     ) {}
 
     /**
@@ -56,24 +67,21 @@ final class InvoiceService
             if (! in_array($kind, [InvoiceType::Sales, InvoiceType::Purchase], true) || ($invoice->exists && $invoice->type !== $kind)) {
                 throw self::refused('type');
             }
-            self::checkDate($head['invoice_date'] ?? null);
+            self::checkDate($head['invoice_date'] ?? null, lockPeriod: false);
             $this->checkHead($kind, $head, $invoice);
             $rates = $this->rules->check($kind, $head, $items);
 
             $items = array_values($items);
             $currency = Currency::query()->whereKey($head['currency_id'])->firstOrFail(); // ItemRules has checked it
-            $base = Currency::query()->where('is_base', true)->firstOrFail();
             $rate = $currency->is_base ? Currency::BASE_RATE : $head['exchange_rate'];
             $include = self::flag($head['prices_include_tax'] ?? false);
-            $totals = $this->calculator->calculate(array_map(fn (array $item, string $rate) => [...$item, 'tax_rate' => $rate], $items, $rates),
-                $include, $currency, $rate, $base);
+            $totals = $this->totals($items, $rates, $include, $currency, $rate);
 
             $invoice->fill(['type' => $kind, 'partner_id' => $head['partner_id'], 'invoice_date' => $head['invoice_date'],
                 'due_date' => $head['due_date'] ?? null, 'currency_id' => $currency->id, 'exchange_rate' => $rate, 'prices_include_tax' => $include,
                 'branch_id' => $head['branch_id'] ?? null, 'reference' => $kind === InvoiceType::Purchase && ($head['reference'] ?? '') !== '' ? $head['reference'] : null,
                 'notes' => $head['notes'] ?? null]);
-            $invoice->forceFill(['subtotal' => $totals->subtotal, 'discount_total' => $totals->discountTotal, 'tax_total' => $totals->taxTotal,
-                'total' => $totals->total, 'base_total' => $totals->baseTotal]);
+            self::fillTotals($invoice, $totals);
             if (! $invoice->exists) {
                 $invoice->created_by = self::userId();
             }
@@ -90,6 +98,46 @@ final class InvoiceService
                     'cost_center_id' => $item['cost_center_id'] ?? null, 'quantity' => $item['quantity'], 'unit_price' => $item['unit_price'],
                     'tax_id' => $item['tax_id'] ?? null, 'tax_rate' => $rates[$n], ...$totals->lines[$n]]);
             }
+
+            return $invoice;
+        }, PostingService::ATTEMPTS);
+    }
+
+    /**
+     * Approves a draft (R-04, rules 4.2 and 4.3): its number, its entry through PostingService and its state in one
+     * transaction, run again whole when a deadlock rolls it back (decision 146). Every attempt reads the draft, its
+     * lines and what they name again under its locks, checks them as a save does and copies the tax rates again, so
+     * what changed since the save is refused on the invoice's own field, before a number is taken. Nothing is written
+     * on $draft itself; the approved invoice is returned.
+     */
+    public function approve(Invoice $draft): Invoice
+    {
+        return DB::transaction(function () use ($draft): Invoice {
+            $this->control->forget($this->context->id()); // another request may have named a control account since this one read them
+            $this->lockCompany();
+            $invoice = self::lockDraft($draft);
+            if (! in_array($invoice->type, [InvoiceType::Sales, InvoiceType::Purchase], true)) {
+                throw self::refused('type');
+            }
+            $year = self::checkDate($invoice->invoice_date->format('Y-m-d'), lockPeriod: true);
+
+            $lines = $invoice->items()->get();
+            $items = array_values($lines->map(fn (InvoiceItem $item) => $item->only(['description', 'account_id', 'cost_center_id', 'quantity', 'unit_price',
+                'discount_amount', 'tax_id']))->all());
+            $rates = $this->rules->check($invoice->type, $invoice->only(['partner_id', 'currency_id', 'exchange_rate']), $items);
+            $totals = $this->totals($items, $rates, $invoice->prices_include_tax, $invoice->currency()->firstOrFail(), $invoice->exchange_rate);
+            if (Money::compare($totals->total, '0') <= 0) {
+                throw self::refused('items', 'invoice_lines_invalid'); // V-20
+            }
+            foreach ($lines->values() as $n => $line) {
+                $line->fill(['tax_rate' => $rates[$n], ...$totals->lines[$n]])->save();
+            }
+
+            self::fillTotals($invoice, $totals);
+            $invoice->number = $this->sequence->next($invoice->type === InvoiceType::Sales ? 'sales_invoice' : 'purchase_invoice', $year->name);
+            $entry = $this->book($invoice->load(['items.tax', 'partner']));
+            $invoice->forceFill(['status' => InvoiceStatus::Approved, 'journal_entry_id' => $entry->id, 'approved_by' => self::userId(),
+                'approved_at' => now()])->save();
 
             return $invoice;
         }, PostingService::ATTEMPTS);
@@ -121,6 +169,39 @@ final class InvoiceService
             $invoice->items()->get()->each(fn (InvoiceItem $item) => $item->delete());
             $invoice->delete();
         }, PostingService::ATTEMPTS);
+    }
+
+    /** The invoice's entry; what PostingService refuses on the entry as a whole (`lines`) is answered on the invoice's `items`. */
+    private function book(Invoice $invoice): JournalEntry
+    {
+        try {
+            return $this->posting->postNew($this->entries->build($invoice));
+        } catch (ApiException $e) {
+            throw isset($e->errors['lines']) ? new ApiException($e->errorCode, $e->status, ['items' => $e->errors['lines']]) : $e;
+        }
+    }
+
+    /**
+     * InvoiceCalculator on $items, each at its tax rate of $rates. Lines within decimal(18,4) can still total past it in
+     * the invoice's or the base currency: refused with invalid_amount on items (decision 154 (3)), never a 500.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @param  list<string>  $rates
+     */
+    private function totals(array $items, array $rates, bool $include, Currency $currency, string $rate): InvoiceTotals
+    {
+        try {
+            return $this->calculator->calculate(array_map(fn (array $item, string $tax) => [...$item, 'tax_rate' => $tax], $items, $rates),
+                $include, $currency, $rate, Currency::query()->where('is_base', true)->firstOrFail());
+        } catch (InvalidAmount) {
+            throw self::refused('items', 'invalid_amount');
+        }
+    }
+
+    private static function fillTotals(Invoice $invoice, InvoiceTotals $totals): void
+    {
+        $invoice->forceFill(['subtotal' => $totals->subtotal, 'discount_total' => $totals->discountTotal, 'tax_total' => $totals->taxTotal,
+            'total' => $totals->total, 'base_total' => $totals->baseTotal]);
     }
 
     /**
@@ -163,13 +244,15 @@ final class InvoiceService
 
     /**
      * V-12 and R-03 on the invoice date: a year of the company holds it and is open, and so is its period;
-     * both read FOR SHARE after the draft (decision 94), so a lock or a close waits for this save.
+     * both read after the draft (decision 94), the year FOR SHARE, the period FOR SHARE for a save and FOR UPDATE for an
+     * approval, as PostingService does, so a lock or a close waits for this write. Returns the year.
      */
-    private static function checkDate(mixed $date): void
+    private static function checkDate(mixed $date, bool $lockPeriod): FiscalYear
     {
         $year = self::isDate($date) ? FiscalYear::query()->where('start_date', '<=', $date)->where('end_date', '>=', $date)->sharedLock()->first() : null;
         $period = $year === null ? null : Period::query()->where('fiscal_year_id', $year->id)
-            ->where('start_date', '<=', $date)->where('end_date', '>=', $date)->sharedLock()->first();
+            ->where('start_date', '<=', $date)->where('end_date', '>=', $date)
+            ->when($lockPeriod, fn ($q) => $q->lockForUpdate(), fn ($q) => $q->sharedLock())->first();
         if ($year === null || $period === null) {
             throw self::refused('invoice_date', 'date_outside_fiscal_year');
         }
@@ -179,6 +262,8 @@ final class InvoiceService
         if ($period->status !== PeriodStatus::Open) {
             throw self::refused('invoice_date', 'period_locked', status: 409);
         }
+
+        return $year;
     }
 
     /** The draft's row read again under its lock: another request may have approved it (document_not_draft) or deleted it (not found). */

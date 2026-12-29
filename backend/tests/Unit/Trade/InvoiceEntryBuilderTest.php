@@ -56,7 +56,7 @@ function item(string $account, string $net, string $tax = '0', array $with = [])
 }
 
 /**
- * A draft of $kind of $total with $items, its relations read, as the approval hands it over.
+ * A draft of $kind of $total with $items, numbered but not saved so, its relations read, as the approval hands it over.
  *
  * @param  list<array<string, mixed>>  $items
  * @param  array<string, mixed>  $with
@@ -64,12 +64,14 @@ function item(string $account, string $net, string $tax = '0', array $with = [])
 function invoice(string $kind, string $total, array $items, array $with = []): Invoice
 {
     $invoice = Invoice::factory()->create(['type' => $kind, 'partner_id' => party($kind === 'sales' ? 'C-001' : 'S-001')->id,
-        'number' => $kind === 'sales' ? 'SI-2026-00001' : 'PI-2026-00001', 'total' => $total, ...$with]);
+        'total' => $total, ...$with]);
     foreach ($items as $n => $item) {
         InvoiceItem::factory()->for($invoice)->create(['line_no' => $n + 1, ...$item]);
     }
 
-    return $invoice->refresh()->load(['items.tax', 'partner']);
+    $invoice->refresh()->load(['items.tax', 'partner'])->number = $kind === 'sales' ? 'SI-2026-00001' : 'PI-2026-00001';
+
+    return $invoice;
 }
 
 /**

@@ -82,9 +82,9 @@ it('V-24 two approvals of one draft at once make one', function () {
     foreach ($results as $result) {
         expect($result->successful())->toBeTrue($result->errorOutput().$result->output());
         // "<outcome> <milliseconds>": both waited for this connection, so neither ran before the other began.
-        expect(preg_match('/^(.+) (\d+)$/', trim($result->output()), $m))->toBe(1, $result->output())
-            ->and((int) $m[2])->toBeGreaterThan(400);
-        $outcomes[] = $m[1];
+        $words = explode(' ', trim($result->output()));
+        expect((int) array_pop($words))->toBeGreaterThan(400);
+        $outcomes[] = implode(' ', $words);
     }
     sort($outcomes);
     expect($outcomes)->toBe(['approved SI-2026-00001', 'refused document_not_draft'])

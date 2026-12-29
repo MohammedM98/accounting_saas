@@ -160,6 +160,6 @@ it('R-04 an approval refused by posting changes nothing', function () {
     // With no fault the same draft takes the first numbers.
     $fault->on = null;
     $approved = Books::invoices()->approve($draft);
-    expect($approved->number)->toBe('SI-2026-00001')->and($approved->journalEntry?->number)->toBe('JV-2026-00001')
-        ->and($approved->journalEntry->branch_id)->toBe($branch->id);
+    expect($approved->number)->toBe('SI-2026-00001')
+        ->and($approved->journalEntry?->only(['number', 'branch_id']))->toBe(['number' => 'JV-2026-00001', 'branch_id' => $branch->id]);
 });

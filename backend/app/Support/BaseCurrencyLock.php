@@ -3,20 +3,21 @@
 namespace App\Support;
 
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Trade\Models\Invoice;
 use App\Support\Exceptions\ApiException;
 
 /**
  * V-09: the base currency is fixed once the company has a booked entry, and while it has a draft
- * entry, whose base-currency lines would post at rate 1 under a new base (owner point 21 of
- * docs/ar/packages-PK-05.md). Read under the company row that SettingsService locks FOR UPDATE and
- * that posting and saving a draft lock FOR SHARE, so no entry arrives between the check and the change.
+ * entry or invoice, whose base-currency lines would post at rate 1 under a new base (owner point 21 of
+ * docs/ar/packages-PK-05.md, decision 155 (3)). Read under the company row that SettingsService locks FOR
+ * UPDATE and that posting and saving a draft lock FOR SHARE, so neither arrives between the check and the change.
  */
 final class BaseCurrencyLock
 {
-    /** Whether the company has any journal entry: a draft, a posted or a reversed one. */
+    /** Whether the company has any journal entry (a draft, a posted or a reversed one) or any invoice. */
     public function locked(): bool
     {
-        return JournalEntry::query()->exists();
+        return JournalEntry::query()->exists() || Invoice::query()->exists();
     }
 
     public function assertOpen(): void

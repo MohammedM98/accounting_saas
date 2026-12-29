@@ -13,6 +13,7 @@ use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\DocumentSequence;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
+use App\Modules\Trade\Enums\InvoiceStatus;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
 use App\Modules\Trade\Models\Partner;
@@ -170,10 +171,14 @@ function approvedInvoice(string $quantity = '5'): Invoice
     $id = save(body(items: [line('4101', $quantity, '100.00')]))->assertCreated()->json('data.id');
     approve($id)->assertOk();
 
-    return Invoice::query()->findOrFail($id);
+    return Invoice::query()->whereKey($id)->sole();
 }
 
-/** What an approval writes: entries, lines, audit rows, and the next SI, PI and JV numbers of 2026. @return list<int> */
+/**
+ * What an approval writes: entries, lines, audit rows, and the next SI, PI and JV numbers of 2026.
+ *
+ * @return list<int>
+ */
 function booked(): array
 {
     $next = fn (string $type) => (int) DocumentSequence::query()->where('document_type', $type)->where('series', '2026')->value('next_number');
@@ -202,8 +207,10 @@ function refusedApproval(int $id, string $code, array $fields, int $status = 422
  */
 function entryLines(Invoice $invoice): array
 {
-    return DB::table('journal_lines')->join('accounts', 'accounts.id', '=', 'journal_lines.account_id')->where('journal_entry_id', $invoice->journal_entry_id)
-        ->orderBy('line_no')->get(['code', 'debit', 'credit', 'base_debit', 'base_credit'])->map(fn ($row) => array_values((array) $row))->all();
+    $codes = DB::table('accounts')->pluck('code', 'id');
+
+    return array_values(JournalLine::query()->where('journal_entry_id', $invoice->journal_entry_id)->orderBy('line_no')->get()
+        ->map(fn (JournalLine $line) => [(string) $codes[$line->account_id], $line->debit, $line->credit, $line->base_debit, $line->base_credit])->all());
 }
 
 it('V-20 refuses empty invoices and bad lines', function () {
@@ -317,7 +324,7 @@ it('approves SI-2026-00001 with its entry and audits it', function () {
     expect(approve($id)->assertOk()->json('data'))->toMatchArray(['id' => $id, 'number' => 'SI-2026-00001', 'status' => 'approved',
         'subtotal' => '1000.0000', 'tax_total' => '160.0000', 'total' => '1160.0000', 'base_total' => '1160.0000', 'open_balance' => '1160.0000']);
 
-    $invoice = Invoice::query()->findOrFail($id);
+    $invoice = Invoice::query()->whereKey($id)->sole();
     $entry = JournalEntry::query()->sole();
     expect($invoice->journal_entry_id)->toBe($entry->id)->and($invoice->approved_by)->toBe(owner()->id)->and($invoice->approved_at)->not->toBeNull()
         ->and($entry->only(['number', 'type', 'status', 'description', 'reference', 'source_type', 'source_id', 'total_debit', 'total_credit']))
@@ -348,7 +355,7 @@ it('approves PI-2026-00001 with the purchase entry', function () {
     approve($id)->assertOk()->assertJsonPath('data.number', 'PI-2026-00001')->assertJsonPath('data.reference', 'F-889')
         ->assertJsonPath('data.total', '580.0000');
     $entry = JournalEntry::query()->sole();
-    expect(entryLines(Invoice::query()->findOrFail($id)))->toBe([['5101', '500.0000', '0.0000', '500.0000', '0.0000'],
+    expect(entryLines(Invoice::query()->whereKey($id)->sole()))->toBe([['5101', '500.0000', '0.0000', '500.0000', '0.0000'],
         ['1105', '80.0000', '0.0000', '80.0000', '0.0000'], ['2101', '0.0000', '580.0000', '0.0000', '580.0000']])
         ->and($entry->type)->toBe(JournalEntryType::PurchaseInvoice)->and($entry->description)->toBe('فاتورة مشتريات PI-2026-00001')
         ->and($entry->lines()->pluck('partner_id')->all())->toBe([null, null, party('S-001')->id]);
@@ -363,7 +370,7 @@ it('V-20 refuses to approve a zero total', function () {
     refusedApproval($discounted, 'invoice_lines_invalid', ['items']);
     $mixed = save(body(items: [line('4102', '1', '0'), line('4101', '1', '100.00')]))->assertCreated()->json('data.id');
     approve($mixed)->assertOk()->assertJsonPath('data.number', 'SI-2026-00001');
-    expect(array_column(entryLines(Invoice::query()->findOrFail($mixed)), 0))->toBe(['1102', '4101', '2103']);
+    expect(array_column(entryLines(Invoice::query()->whereKey($mixed)->sole()), 0))->toBe(['1102', '4101', '2103']);
 });
 
 it('the tax rate is copied again at approval', function () {
@@ -374,7 +381,7 @@ it('the tax rate is copied again at approval', function () {
 
     expect($data)->toMatchArray(['tax_total' => '170.0000', 'total' => '1270.0000', 'base_total' => '1270.0000'])
         ->and($data['items'][0])->toMatchArray(['tax_rate' => '17.0000', 'tax_amount' => '170.0000', 'line_total' => '1170.0000'])
-        ->and(entryLines(Invoice::query()->findOrFail($id))[0])->toBe(['1102', '1270.0000', '0.0000', '1270.0000', '0.0000']);
+        ->and(entryLines(Invoice::query()->whereKey($id)->sole())[0])->toBe(['1102', '1270.0000', '0.0000', '1270.0000', '0.0000']);
     // The line whose rate changed leaves its own row; the other none.
     $changed = AuditLog::query()->where('auditable_type', 'invoice_items')->where('event', 'updated')->sole();
     expect($changed->auditable_id)->toBe($data['items'][0]['id'])->and($changed->new_values)->toMatchArray(['tax_rate' => '17.0000']);
@@ -409,7 +416,8 @@ it('an account switched off after the save is refused on its item', function () 
     Books::acc('4102')->forceFill(['is_active' => false])->save();
 
     refusedApproval($id, 'account_inactive', ['items.1.account_id']);
-    expect(Invoice::query()->findOrFail($id))->number->toBeNull()->journal_entry_id->toBeNull();
+    expect(Invoice::query()->whereKey($id)->sole()->only(['status', 'number', 'journal_entry_id']))
+        ->toBe(['status' => InvoiceStatus::Draft, 'number' => null, 'journal_entry_id' => null]);
 });
 
 it('an account that became a control account since the save is refused, whatever was read before', function () {
@@ -420,7 +428,7 @@ it('an account that became a control account since the save is refused, whatever
 
     // The service alone, on the instance that has read the old list: the approval reads it again.
     Auth::setUser(owner());
-    Books::refused(fn () => Books::invoices()->approve(Invoice::query()->findOrFail($id)), 'validation_failed', 'items.0.account_id');
+    Books::refused(fn () => Books::invoices()->approve(Invoice::query()->whereKey($id)->sole()), 'validation_failed', 'items.0.account_id');
 });
 
 it('V-21 and R-03 are checked again at approval', function () {
@@ -441,7 +449,7 @@ it('the USD invoice adds a rounding line of 0.01', function () {
     approve($id)->assertOk()->assertJsonPath('data.total', '100.0000')->assertJsonPath('data.base_total', '370.5500');
 
     $entry = JournalEntry::query()->sole();
-    expect(entryLines(Invoice::query()->findOrFail($id)))->toBe([['1102', '100.0000', '0.0000', '370.5500', '0.0000'],
+    expect(entryLines(Invoice::query()->whereKey($id)->sole()))->toBe([['1102', '100.0000', '0.0000', '370.5500', '0.0000'],
         ['4101', '0.0000', '33.3300', '0.0000', '123.5000'], ['4101', '0.0000', '33.3300', '0.0000', '123.5000'],
         ['4101', '0.0000', '33.3400', '0.0000', '123.5400'], ['5302', '0.0000', '0.0100', '0.0000', '0.0100']])
         ->and([$entry->total_debit, $entry->total_credit])->toBe(['370.5500', '370.5500'])
@@ -466,12 +474,13 @@ it('an approval takes its locks in decision 94\'s order', function () {
     $id = save(body())->assertCreated()->json('data.id');
     Auth::setUser(owner());
 
-    $locks = Locks::during(fn () => Books::invoices()->approve(Invoice::query()->findOrFail($id)));
+    $locks = Locks::during(fn () => Books::invoices()->approve(Invoice::query()->whereKey($id)->sole()));
 
     Locks::assertCompanyFirst($locks, 'invoices');
     $tables = array_map(fn (string $sql) => preg_match('/from `(\w+)`/', $sql, $m) === 1 ? $m[1].(str_ends_with($sql, 'for update') ? ' x' : ' s') : '', $locks);
     expect(array_values(array_unique(array_diff($tables, ['cost_centers s', 'cash_accounts s', 'accounts s']))))
-        ->toBe(['tenants s', 'invoices x', 'fiscal_years s', 'periods x', 'document_sequences x']);
+        // Last, the new entry's own row, which no other transaction can hold (the models' guard of R-02).
+        ->toBe(['tenants s', 'invoices x', 'fiscal_years s', 'periods x', 'document_sequences x', 'journal_entries x']);
 });
 
 it('refuses to approve a return until returns are built', function () {

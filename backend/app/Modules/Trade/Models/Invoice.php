@@ -89,6 +89,12 @@ class Invoice extends Model
             'approved_at' => 'datetime'];
     }
 
+    /** The approval is audited as 'approved' (rules R-11, decision 155 (8)), one row; every other change as 'updated'. */
+    public function auditUpdateEvent(): string
+    {
+        return $this->getOriginal('status') === InvoiceStatus::Draft && $this->status === InvoiceStatus::Approved ? 'approved' : 'updated';
+    }
+
     /** @return HasMany<InvoiceItem, $this> */
     public function items(): HasMany
     {
