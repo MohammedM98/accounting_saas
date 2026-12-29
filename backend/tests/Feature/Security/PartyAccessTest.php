@@ -56,6 +56,18 @@ function onlyHolding(string $ability): User
     return User::factory()->create(['role_id' => $role->id]);
 }
 
+/** The XML of the first sheet of the Excel file $xlsx. */
+function sheet(string $xlsx): string
+{
+    $path = (string) tempnam(sys_get_temp_dir(), 'xlsx');
+    file_put_contents($path, $xlsx);
+    try {
+        return (string) file_get_contents("zip://{$path}#xl/worksheets/sheet1.xml");
+    } finally {
+        unlink($path);
+    }
+}
+
 /** An id no row of any table has. */
 const NO_ROW = 999_999_999;
 
@@ -65,12 +77,13 @@ it('SB-03 another company\'s id answers as an id that does not exist, in every P
         'ledger' => Account::factory()->create(['currency_id' => Books::cur('ILS')->id])->id, 'branch' => Branch::query()->sole()->id,
         'output' => Books::acc('2103')->id, 'input' => Books::acc('1105')->id, 'tax' => Tax::query()->sole()->id,
         'partner' => Partner::factory()->create(['code' => 'C-001'])->id, 'box' => CashAccount::factory()->create()->id];
+    // A balance of theirs, so that a list or a total which read it would show it.
+    Books::posting()->post(Books::draft([Books::line('1102', '777.77', '0', ['partner_id' => $theirs['partner']]), Books::line('3101', '0', '777.77')]));
     $owner = Books::company();
     $own = ['partner' => Partner::factory()->create()->id, 'box' => CashAccount::factory()->create()->id, 'tax' => Tax::query()->sole()->id];
     $draft = Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')])->id;
     $tables = ['partners', 'taxes', 'cash_accounts', 'journal_entries', 'journal_lines', 'tenant_settings', 'audit_logs'];
     $rows = fn (): array => array_map(fn (string $table) => DB::table($table)->orderBy('id')->get()->all(), $tables);
-    $before = $rows();
 
     // [method, path, the body with the id at its place, the field the refusal names, the other company's id]
     $party = fn (string $field) => fn (int $id) => AbilityMap::partnerForm('NEW', ['is_supplier' => true, $field => $id]);
@@ -123,9 +136,11 @@ it('SB-03 another company\'s id answers as an id that does not exist, in every P
     }
 
     // The ticked rows of the bulk bar: another company's party is not listed, counted or summed, in the list and its file.
-    $ids = ['filter' => ['ids' => [$theirs['partner']]], 'include' => 'balance'];
-    expect(callAs($owner, 'GET', '/api/v1/partners', $ids)->assertOk()->json())->toBe(callAs($owner, 'GET', '/api/v1/partners', ['filter' => ['ids' => [NO_ROW]]] + $ids)->json())
-        ->and(callAs($owner, 'GET', '/api/v1/partners', $ids)->json('data'))->toBe([]);
+    $listed = fn (int $id) => callAs($owner, 'GET', '/api/v1/partners', ['filter' => ['ids' => [$id]], 'include' => 'balance'])->assertOk()->json();
+    $file = fn (int $id) => sheet(callAs($owner, 'GET', '/api/v1/partners/export', ['format' => 'xlsx', 'filter' => ['ids' => [$id]]])->assertOk()->streamedContent());
+    expect($listed($theirs['partner']))->toBe($listed(NO_ROW))->toHaveKey('data', [])
+        ->and($file($theirs['partner']))->toBe($file(NO_ROW))->toContain('<row r="1"')
+        ->and($file($theirs['partner']))->not->toContain('<row r="2"');
 
     // A record in the path: the same 404 as a record that does not exist, on every route that takes one.
     foreach (['partners' => 'partner', 'taxes' => 'tax', 'cash-accounts' => 'box'] as $path => $key) {
@@ -170,7 +185,8 @@ it('SB-08 a picker holding one ability alone never gets a cash account\'s balanc
             callAs($picker, $method, "/api/v1/cash-accounts{$path}")->assertForbidden();
         }
         callAs($picker, 'GET', '/api/v1/reports/general-ledger')->assertForbidden();
-        $chart = callAs($picker, 'GET', '/api/v1/accounts', ['include' => 'balance']);
+        // Of the four only vouchers.create opens the chart (AccountPolicy::PICKERS), and without its balances.
+        $chart = callAs($picker, 'GET', '/api/v1/accounts', ['include' => 'balance'])->assertStatus($ability === 'vouchers.create' ? 200 : 403);
         expect((string) $chart->getContent())->not->toContain('777.77');
     }
 
@@ -194,12 +210,17 @@ it('SB-04 a sort or a filter a PK-06 list does not name is refused', function ()
         }
         callAs($owner, 'GET', $path, $with + ['filter' => ['is_active' => '1 or 1=1']])->assertStatus(422)->assertJsonValidationErrors(['filter.is_active']);
         callAs($owner, 'GET', $path, $with + ['per_page' => 101])->assertStatus(422)->assertJsonValidationErrors(['per_page']);
-        // A search is text: its wildcards are escaped, so "%" matches a percent sign alone.
         callAs($owner, 'GET', $path, $with + ['search' => ['name' => 'x']])->assertStatus(422)->assertJsonValidationErrors(['search']);
     }
-    Partner::factory()->create(['name' => 'شركة النور']);
-    expect(callAs($owner, 'GET', '/api/v1/partners', ['search' => '%'])->assertOk()->json('data'))->toBe([])
-        ->and(callAs($owner, 'GET', '/api/v1/partners', ['search' => "' or 1=1 -- "])->assertOk()->json('data'))->toBe([]);
+    // A search is text: its wildcards are escaped, so "_" finds that character alone, which no row here holds.
+    Partner::factory()->create(['name' => 'شركة النور', 'email' => null]);
+    CashAccount::factory()->create(['name' => 'صندوق أ']);
+    foreach (['partners', 'taxes', 'cash-accounts'] as $list) {
+        expect(callAs($owner, 'GET', "/api/v1/{$list}")->assertOk()->json('data'))->toHaveCount(1, $list);
+        foreach (['_', "' or 1=1 -- "] as $search) {
+            expect(callAs($owner, 'GET', "/api/v1/{$list}", ['search' => $search])->assertOk()->json('data'))->toBe([], "{$list} {$search}");
+        }
+    }
     // More rows than a page through the bulk bar's ids.
     callAs($owner, 'GET', '/api/v1/partners', ['filter' => ['ids' => range(1, 101)]])->assertStatus(422)->assertJsonValidationErrors(['filter.ids']);
 });

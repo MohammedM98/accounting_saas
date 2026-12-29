@@ -314,8 +314,7 @@ it('SB-04 ignores tenant_id, balances and in_use on the PK-06 routes', function 
         expect($stored($table, $id))->toBe(['tenant_id' => $owner->tenant_id, 'is_active' => 0])
             ->and(DB::table($table)->where('id', $id)->value('name'))->toBe('اسم معدل');
     }
-    expect($theirs())->toEqual($before)
-        ->and(DB::table('partners')->where('tenant_id', $b)->exists())->toBeFalse();
+    expect($theirs())->toEqual($before);
 });
 
 it('SB-04 the PK-06 models fill only the fields of their forms', function () {

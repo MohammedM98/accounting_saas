@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { emailOf, field, get, newBrowser, post, register } from './support/page';
+import { emailOf, field, get, post, register } from './support/page';
 
 // PK-06-P5-01, the browser half of rules SB-10: a partner saved with markup for a name shows as that text,
 // and runs nothing, against the real backend. The name goes through S3-02's form and is read where the
@@ -15,9 +15,8 @@ async function expectText(page: Page) {
   await expect(page.locator('img[src="x"]')).toHaveCount(0);
 }
 
-test('SB-10 a partner named as markup shows as text and runs no script', async ({ browser }) => {
+test('SB-10 a partner named as markup shows as text and runs no script', async ({ page }) => {
   resetBackend();
-  const page = await newBrowser(browser);
   const dialogs: string[] = [];
   page.on('dialog', (dialog) => {
     dialogs.push(dialog.message());
@@ -31,6 +30,7 @@ test('SB-10 a partner named as markup shows as text and runs no script', async (
   await field(page, 'الاسم').fill(HOSTILE);
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect(page).toHaveURL(/\/partners\?/);
+  await page.reload(); // the save's toast names the party too; the list alone is read here
   await expectText(page);
 
   // The question before a switch-off names the party in its title.
@@ -73,5 +73,4 @@ test('SB-10 a partner named as markup shows as text and runs no script', async (
   await expectText(page);
 
   expect(dialogs).toEqual([]);
-  await page.context().close();
 });
