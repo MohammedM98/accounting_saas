@@ -8,6 +8,7 @@ use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -179,6 +180,22 @@ it('the base currency is locked after the first entry', function () {
     // The same base and the other fields still save.
     actingAs($owner, 'web')->putJson('/api/v1/settings', ['company' => ['base_currency_code' => 'ILS', 'name' => 'شركة الأمل']])->assertOk()
         ->assertJsonPath('data.company.name', 'شركة الأمل')->assertJsonPath('data.base_currency_locked', true);
+});
+
+it('V-09 a draft invoice keeps the base currency', function () {
+    $owner = Books::company();
+    $get = fn () => actingAs($owner, 'web')->getJson('/api/v1/settings')->assertOk()->json('data.base_currency_locked');
+    $toUsd = fn () => actingAs($owner, 'web')->putJson('/api/v1/settings', ['company' => ['base_currency_code' => 'USD']]);
+
+    // An ILS draft is stored at rate 1: under a USD base its approval would book it at rate 1 (decision 156 (3)).
+    $draft = Books::invoice('sales', Partner::factory()->customer()->create(), [Books::item('4101', '100.00')]);
+    expect($get())->toBeTrue();
+    $toUsd()->assertStatus(409)->assertJsonPath('code', 'base_currency_locked');
+
+    app(TenantContext::class)->set((int) $owner->tenant_id);
+    Books::invoices()->deleteDraft($draft);
+    expect($get())->toBeFalse();
+    $toUsd()->assertOk()->assertJsonPath('data.company.base_currency_code', 'USD');
 });
 
 it('refuses a new base currency that has stored rates', function () {

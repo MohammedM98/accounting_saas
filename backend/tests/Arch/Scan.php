@@ -220,7 +220,10 @@ final class Scan
     }
 
     /** The attributes a pure calculator or entry builder may read on an object: plain columns, never a relation. */
-    public const PURE_ATTRIBUTES = ['id', 'decimal_places'];
+    public const PURE_ATTRIBUTES = ['id', 'decimal_places',
+        // InvoiceEntryBuilder: the columns of invoices, invoice_items, taxes and partners it reads (PK-07-P3-04).
+        'type', 'value', 'number', 'invoice_date', 'branch_id', 'currency_id', 'exchange_rate', 'total', 'account_id', 'cost_center_id', 'description',
+        'line_subtotal', 'tax_amount', 'sales_account_id', 'purchase_account_id', 'receivable_account_id', 'payable_account_id'];
 
     /**
      * V-23: in a calculator (`*Calculator.php`) or an entry builder (`*EntryBuilder.php`)

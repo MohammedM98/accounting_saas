@@ -89,7 +89,7 @@ The file and the first test name are the ones in [the rules](rules.md); later pa
 | V-21 | `backend/tests/Feature/Trade/InvoicesTest.php` | `V-21 needs an active customer for sales and an active supplier for purchases` | A supplier on a sales invoice; a switched-off customer; switched off between save and approve |
 | V-22 | `backend/tests/Feature/Trade/InvoicesTest.php` | `V-22 refuses a due date before the invoice date` | A due date one day early; a raw insert hits the check |
 | V-23 | `backend/tests/Feature/Trade/InvoicesTest.php` | `V-23 ignores client totals and calculates its own` | `total: "1.0000"` with 3 × 333.33 at 16%; a tax-inclusive 116.00 |
-| V-24 | `backend/tests/Feature/Trade/InvoicesTest.php`, `backend/tests/Feature/Trade/VouchersTest.php` | `V-24 refuses to edit or delete an approved invoice`, `V-24 refuses to edit or delete a posted voucher`; PK-07 adds `V-24 two approvals of one draft at once make one` | `PUT` and `DELETE` on an approved invoice and a posted voucher; two approvals in parallel |
+| V-24 | `backend/tests/Feature/Trade/InvoicesTest.php`, `backend/tests/Feature/Trade/InvoiceApprovalRaceTest.php`, `backend/tests/Feature/Trade/VouchersTest.php` | `V-24 refuses to edit or delete an approved invoice`, `V-24 refuses to edit or delete a posted voucher`; PK-07 adds `V-24 two approvals of one draft at once make one` | `PUT` and `DELETE` on an approved invoice and a posted voucher; two approvals in parallel |
 | V-25 | `backend/tests/Feature/Trade/ReturnsTest.php` | `V-25 returns no more than was sold`; PK-07 adds `V-25 two returns of the same line at once never pass the quantity sold` | A return from a draft, from another partner's and another currency's invoice; 3 of 5 then 3 more; two returns in parallel |
 | V-26 | `backend/tests/Feature/Trade/InvoicesTest.php` | `V-26 refuses the same supplier number twice`; PK-07 adds `V-26 the database refuses the same supplier number twice` | The same number for one supplier (refused) and another (accepted); a raw insert |
 | V-27 | `backend/tests/Feature/Trade/VouchersTest.php` | `V-27 refuses zero amounts and over-allocation` | Amount 0; 100 allocated 60 + 50; a receipt from a supplier |
@@ -391,7 +391,7 @@ jobs:
           # The race tests that exist so far (the list grows with the packages). Pest has no --repeat,
           # so each run is a fresh process; any failing run fails the job.
           filter=""
-          for t in R03Test R07Test JournalEntriesTest InvoicesTest ReturnsTest VouchersTest ChequesTest ImportTest; do
+          for t in R03Test R07Test JournalEntriesTest InvoicesTest InvoiceApprovalRaceTest ReturnsTest VouchersTest ChequesTest ImportTest; do
             if [ -n "$(find tests -name "$t.php")" ]; then filter="${filter:+$filter|}$t"; fi
           done
           if [ -z "$filter" ]; then echo "No race test exists yet."; exit 0; fi

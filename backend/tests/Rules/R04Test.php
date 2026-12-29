@@ -11,10 +11,16 @@ use App\Modules\Accounting\Posting\EntryData;
 use App\Modules\Accounting\Services\YearCloseService;
 use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\AuditLog;
+use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
+use App\Modules\Trade\Enums\InvoiceStatus;
+use App\Modules\Trade\Models\Invoice;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use LogicException;
@@ -23,7 +29,8 @@ use Tests\Support\Books;
 
 /*
 | R-04: a document and its entry are one transaction (docs/rules.md). PK-05-P3-11 starts the file with
-| the year close, PK-05-P6-04 the document's entry of postNew; PK-07 adds the invoice, PK-08 the voucher and the cheque.
+| the year close, PK-05-P6-04 the document's entry of postNew, PK-07-P3-04
+| the invoice's approval; PK-08 adds the voucher and the cheque.
 */
 
 uses(RefreshDatabase::class);
@@ -112,4 +119,47 @@ it('R-04 a postNew that fails half-way leaves no row', function () {
     $fault->on = null;
     expect(Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-20', 'فاتورة', $lines))->number)->toBe('JV-2026-00001')
         ->and(AuditLog::query()->where('event', 'posted')->count())->toBe(1);
+});
+
+it('R-04 an approval refused by posting changes nothing', function () {
+    $customer = Partner::factory()->customer()->create();
+    $branch = Branch::factory()->create();
+    $draft = Books::invoice('sales', $customer, [Books::item('4101', '100.00'), Books::item('4102', '50.00')], ['branch_id' => $branch->id]);
+    $rows = fn () => [DB::table('invoices')->orderBy('id')->get()->all(), DB::table('invoice_items')->orderBy('id')->get()->all(), JournalEntry::count(),
+        JournalLine::count(), AuditLog::count(), DocumentSequence::query()->orderBy('id')->pluck('next_number', 'id')->all()];
+
+    // Refused by PostingService itself, after the invoice's number was taken: the branch switched off since the save.
+    DB::table('branches')->where('id', $branch->id)->update(['is_active' => false]);
+    $before = $rows();
+    Books::refused(fn () => Books::invoices()->approve($draft), 'validation_failed', 'branch_id');
+    expect($rows())->toEqual($before)->and(JournalEntry::count())->toBe(0);
+    DB::table('branches')->where('id', $branch->id)->update(['is_active' => true]);
+
+    // A fault inside PostingService after the entry's head and first line, one after the entry's number, and one after the entry
+    // is posted, when the invoice is saved approved. The listeners stay, so the audit hooks on the same events are never forgotten.
+    $fault = new class
+    {
+        public ?string $on = null;
+    };
+    $throw = fn (string $on) => function (Model $model) use ($fault, $on) {
+        if ($fault->on === $on && ($on !== 'line' || $model->getAttribute('line_no') === 2)) {
+            throw new RuntimeException('the disk is full');
+        }
+    };
+    Event::listen('eloquent.created: '.JournalLine::class, $throw('line'));
+    Event::listen('eloquent.updated: '.JournalEntry::class, $throw('entry'));
+    Event::listen('eloquent.updated: '.Invoice::class, $throw('invoice'));
+    $before = $rows();
+    foreach (['line', 'entry', 'invoice'] as $fault->on) {
+        expect(fn () => Books::invoices()->approve($draft))->toThrow(RuntimeException::class, 'the disk is full');
+        expect($rows())->toEqual($before)
+            ->and($draft->only(['status', 'number', 'journal_entry_id']))->toBe(['status' => InvoiceStatus::Draft, 'number' => null, 'journal_entry_id' => null])
+            ->and(JournalWriteGuard::isOpen())->toBeFalse();
+    }
+
+    // With no fault the same draft takes the first numbers.
+    $fault->on = null;
+    $approved = Books::invoices()->approve($draft);
+    expect($approved->number)->toBe('SI-2026-00001')
+        ->and($approved->journalEntry?->only(['number', 'branch_id']))->toBe(['number' => 'JV-2026-00001', 'branch_id' => $branch->id]);
 });

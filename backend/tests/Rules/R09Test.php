@@ -202,12 +202,13 @@ it('R-09 every money field of every resource is a four-decimal string', function
     foreach ([['1102', '1000.5', '0'], ['2101', '0', '250.25']] as [$code, $debit, $credit]) {
         Books::posting()->post(Books::draft([Books::line($code, $debit, $credit, ['partner_id' => $partner->id]), Books::line('3101', $credit, $debit)]));
     }
-    // An approved sales invoice of B-001 (made by the factory until PK-07-P3-04 approves) with one line, a part of it on an approved return.
-    $invoice = Invoice::factory()->approved()->create(['partner_id' => $partner->id, 'created_by' => $owner->id]);
-    $invoice->forceFill(['subtotal' => '99.9900', 'discount_total' => '1.0000', 'tax_total' => '16.0000', 'total' => '115.9900',
-        'base_total' => '115.9900', 'paid_amount' => '10.5000', 'returned_total' => '38.6600'])->save();
-    $sold = InvoiceItem::factory()->for($invoice)->create(['account_id' => Books::acc('4101')->id, 'quantity' => '3', 'unit_price' => '33.6633',
-        'discount_amount' => '1.0000', 'tax_rate' => '16.0000', 'line_subtotal' => '99.9900', 'tax_amount' => '16.0000', 'line_total' => '115.9900']);
+    // An approved sales invoice of B-001 with one line, a part of it paid and a part on an approved return (both written raw until PK-08 and PK-07-P3-06).
+    $invoice = Books::invoices()->approve(Books::invoice('sales', $partner, [Books::item('4101', '33.6633', ['quantity' => '3', 'discount_amount' => '1',
+        'tax_id' => Tax::query()->where('code', 'VAT16')->value('id')])]));
+    expect($invoice->only(['subtotal', 'discount_total', 'tax_total', 'total', 'base_total']))->toBe(['subtotal' => '99.9900', 'discount_total' => '1.0000',
+        'tax_total' => '16.0000', 'total' => '115.9900', 'base_total' => '115.9900']);
+    $invoice->forceFill(['paid_amount' => '10.5000', 'returned_total' => '38.6600'])->save();
+    $sold = $invoice->items()->sole();
     $return = Invoice::factory()->salesReturn($invoice)->approved()->create(['created_by' => $owner->id]);
     InvoiceItem::factory()->for($return)->create(['account_id' => Books::acc('4101')->id, 'original_item_id' => $sold->id, 'quantity' => '1']);
     // A bank on 1111, so the cash accounts list gives a balance and its strip.
