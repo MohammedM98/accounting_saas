@@ -6,12 +6,14 @@ use App\Modules\Accounting\Models\Currency;
 use App\Modules\Trade\Enums\InvoiceStatus;
 use App\Modules\Trade\Enums\InvoiceType;
 use App\Modules\Trade\Models\Invoice;
+use App\Support\InvalidAmount;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -26,8 +28,15 @@ final class InvoiceList
     /** The sortable columns, each also descending with '-'. */
     public const SORTS = ['invoice_date', 'number', 'due_date', 'total', 'base_total', 'open_balance', 'partner_name'];
 
+    /** The invoice's own columns a row reads. */
+    private const COLUMNS = ['id', 'tenant_id', 'branch_id', 'type', 'number', 'status', 'partner_id', 'invoice_date', 'due_date', 'currency_id',
+        'exchange_rate', 'original_invoice_id', 'reference', 'total', 'paid_amount', 'returned_total', 'base_total', 'created_by', 'approved_at'];
+
     /** The most rows one Excel file holds (screens S3-05, part 6). */
     public const MAX_EXPORT = 10000;
+
+    /** MySQL's first date. */
+    private const FIRST_DATE = '1000-01-01';
 
     /** The days ahead of «المستحق خلال 7 أيام» (screens S3-07). */
     private const DUE_SOON_DAYS = 7;
@@ -78,7 +87,7 @@ final class InvoiceList
     {
         [$from, $to] = [$filters['date_from'] ?? null, $filters['date_to'] ?? null];
         $before = $from === null || $to === null ? null : self::before((string) $from, (string) $to);
-        $from ??= '1000-01-01'; // MySQL's first date: every invoice is of the asked range
+        $from ??= self::FIRST_DATE; // every invoice is of the asked range
         $today = (string) $filters['date'];
         $soon = CarbonImmutable::parse($today)->addDays(self::DUE_SOON_DAYS)->toDateString();
 
@@ -112,27 +121,26 @@ final class InvoiceList
     /**
      * Every row of the filters in the list's order as the cells of its type's Excel file (lang/ar/export.php, the columns
      * named as on the screen): a draft reads «مسودة» for its number and «—» for its base total and open balance. More than
-     * MAX_EXPORT rows is refused with validation_failed on filter, counted before a row is read.
+     * MAX_EXPORT rows is refused with validation_failed on filter, counted before a row is read; the rows are read one at a time.
      *
      * @param  array<string, mixed>  $filters
-     * @return list<list<string>>
+     * @return LazyCollection<int, list<string>>
      */
-    public function export(array $filters): array
+    public function export(array $filters): LazyCollection
     {
         $tooMany = fn () => ValidationException::withMessages(['filter' => __('export.invoices.too_many', ['max' => self::MAX_EXPORT], 'ar')]);
         if (self::filtered($filters)->count() > self::MAX_EXPORT) {
-            throw $tooMany();
-        }
-        // One row past the limit is read, so invoices saved between the count and the read never make the file longer.
-        $invoices = $this->query($filters)->limit(self::MAX_EXPORT + 1)->get();
-        if ($invoices->count() > self::MAX_EXPORT) {
             throw $tooMany();
         }
         /** @var list<string> $columns */
         $columns = array_keys((array) __("export.invoices.headers.{$filters['type']}", [], 'ar'));
         $text = fn (string $key) => (string) __("export.invoices.{$key}", [], 'ar');
 
-        return array_values($invoices->map(function (Invoice $invoice) use ($columns, $text, $filters): array {
+        // One row past the limit is read, so invoices saved between the count and the read never make the file longer.
+        return $this->query($filters)->limit(self::MAX_EXPORT + 1)->cursor()->map(function (Invoice $invoice, int $index) use ($columns, $text, $filters, $tooMany): array {
+            if ($index >= self::MAX_EXPORT) {
+                throw $tooMany();
+            }
             $draft = $invoice->status === InvoiceStatus::Draft;
 
             return array_map(fn (string $column) => (string) match ($column) {
@@ -145,7 +153,7 @@ final class InvoiceList
                 'is_overdue' => $invoice->isOverdue((string) $filters['date']) ? $text('overdue') : '',
                 default => $invoice->getAttribute($column), // stored text, or a joined name
             }, $columns);
-        })->all());
+        });
     }
 
     /**
@@ -157,7 +165,9 @@ final class InvoiceList
         $query = self::filtered($filters)
             ->leftJoin('branches', fn (JoinClause $join) => $join->on('branches.id', '=', 'invoices.branch_id')->on('branches.tenant_id', '=', 'invoices.tenant_id'))
             ->leftJoin('users', fn (JoinClause $join) => $join->on('users.id', '=', 'invoices.created_by')->on('users.tenant_id', '=', 'invoices.tenant_id'))
-            ->select('invoices.*', 'partners.code as partner_code', 'partners.name as partner_name', 'currencies.code as currency_code',
+            // Without the notes, which no row shows and a file of 10,000 would hold in memory.
+            ->select(array_map(fn (string $column) => "invoices.{$column}", self::COLUMNS))
+            ->addSelect('partners.code as partner_code', 'partners.name as partner_name', 'currencies.code as currency_code',
                 'currencies.decimal_places as currency_places', 'base.decimal_places as base_places', 'originals.number as original_number',
                 'branches.name as branch_name', 'users.name as creator_name');
 
@@ -211,29 +221,35 @@ final class InvoiceList
 
     /**
      * The first day of the comparison range of decision 106: as many whole months before a range of whole months, else as
-     * many days; it ends the day before $from.
+     * many days; it ends the day before $from. Null when it would start before MySQL's first date.
      */
-    private static function before(string $from, string $to): string
+    private static function before(string $from, string $to): ?string
     {
         [$first, $last] = [CarbonImmutable::parse($from), CarbonImmutable::parse($to)];
         $whole = $first->day === 1 && $last->isSameDay($last->endOfMonth());
 
-        return ($whole ? $first->subMonthsNoOverflow((int) $first->diffInMonths($last->addDay()))
+        $before = ($whole ? $first->subMonthsNoOverflow((int) $first->diffInMonths($last->addDay()))
             : $first->subDays((int) $first->diffInDays($last->addDay())))->toDateString();
+
+        return $before < self::FIRST_DATE ? null : $before;
     }
 
     /**
      * A figure of the strip; $previous null is no comparison. change is (value − previous) / |previous| × 100 to two
-     * decimals (decision 106), null when previous is zero.
+     * decimals (decision 106), null when previous is zero or the change
+     * is past the 14 digits of an amount.
      *
      * @return array{value: int|string, previous: int|string|null, change: string|null}
      */
     private static function figure(int|string $value, int|string|null $previous = null): array
     {
         $was = (string) ($previous ?? '0');
-        // Rounded to 2 places, Money still prints 4: the last two are zeros.
-        $change = Money::isZero($was) ? null : substr(Money::share(Money::sub((string) $value, $was), '100',
-            Money::compare($was, '0') < 0 ? Money::negate($was) : $was, 2), 0, -2);
+        try {
+            // Rounded to 2 places, Money still prints 4: the last two are zeros. A figure of the strip is never below zero.
+            $change = Money::isZero($was) ? null : substr(Money::share(Money::sub((string) $value, $was), '100', $was, 2), 0, -2);
+        } catch (InvalidAmount) {
+            $change = null;
+        }
 
         return ['value' => $value, 'previous' => $previous, 'change' => $change];
     }

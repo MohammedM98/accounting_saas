@@ -37,8 +37,8 @@ Route::delete('cash-accounts/{cashAccount}', [CashAccountController::class, 'des
 // invoices.view; the drafts and the preview on invoices.create; the approval on invoices.approve (PK-07-P3-04).
 Route::get('invoices', [InvoiceController::class, 'index']);
 Route::get('invoices/export', [InvoiceExportController::class, 'invoices']);
-Route::get('invoices/print', [InvoiceExportController::class, 'ticked']);
-Route::get('invoices/{invoice}/export', [InvoiceExportController::class, 'invoice'])->whereNumber('invoice');
+Route::get('invoices/print', [InvoiceExportController::class, 'ticked'])->middleware('throttle:pdf-export');
+Route::get('invoices/{invoice}/export', [InvoiceExportController::class, 'invoice'])->whereNumber('invoice')->middleware('throttle:pdf-export');
 Route::post('invoices/preview', [InvoicePreviewController::class, 'preview']);
 Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice');
 Route::post('invoices', [InvoiceController::class, 'store']);

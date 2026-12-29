@@ -15,6 +15,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
@@ -234,4 +235,49 @@ it('print refuses more than 5,000 lines in one file with a clear message', funct
     // 21 × 240 = 5,040 lines.
     $refused = get($owner, 'print', ['filter' => ['ids' => $ids]])->assertUnprocessable()->assertJsonPath('code', 'validation_failed');
     expect($refused->json('errors'))->toBe(['filter.ids' => ['سطور الفواتير المختارة أكثر من 5000: اطبع عدداً أقل منها في ملف واحد.']]);
+});
+
+it('SB-05 the sixth print in a minute is refused, one invoice and the ticked ones counted together', function () {
+    $owner = company();
+    $invoice = draft();
+    for ($i = 0; $i < 5; $i++) {
+        get($owner, 'print')->assertUnprocessable(); // refused before Chromium starts, and counted
+    }
+
+    get($owner, 'print', ['format' => 'xlsx', 'filter' => ['ids' => [$invoice->id]]])->assertStatus(429)->assertHeader('Retry-After');
+    get($owner, "{$invoice->id}/export", ['format' => 'pdf'])->assertStatus(429);
+    // Excel is not counted, nor another user.
+    get($owner, 'export', ['format' => 'xlsx', 'filter' => ['type' => 'sales']])->assertOk();
+    get(User::factory()->role('viewer')->create(), 'print')->assertUnprocessable();
+});
+
+it('a print of several invoices holds the logo once', function () {
+    $owner = company();
+    $ids = [draft()->id, draft(Partner::query()->firstOrFail())->id];
+    $data = [];
+    View::composer('print.invoice', function (\Illuminate\View\View $view) use (&$data): void {
+        $data = $view->getData();
+    });
+    get($owner, 'print', ['filter' => ['ids' => $ids]])->assertOk();
+
+    $html = view('print.invoice', ['logo' => 'data:image/png;base64,iVBORw0KGgo='] + $data)->render();
+
+    expect(substr_count($html, 'data:image/png'))->toBe(1)->and(substr_count($html, '<img'))->toBe(2);
+});
+
+it('prints an amount of ten digits and more whole', function () {
+    $owner = company();
+    $invoice = draft(head: []);
+    $invoice = Books::invoices()->approve(Books::invoice('sales', $invoice->partner, [Books::item('4101', '1250000000', ['discount_amount' => '10000000', 'tax_id' => vat(),
+        'description' => 'منتج بوصف طويل يمتد على أكثر من سطر واحد في عمود الوصف'])]));
+
+    $long = [];
+    View::composer('print.invoice', function (\Illuminate\View\View $view) use (&$long): void {
+        $long[] = array_column($view->getData()['documents'], 'long');
+    });
+
+    $text = pdf($owner, $invoice);
+    pdf($owner, draft($invoice->partner));
+    // The smaller type of a long amount, which would leave the page at the usual size (docs/review/PK-07-P3-05/long-1.png).
+    expect($long)->toBe([[true], [false]])->and($text)->toContain('1,250,000,000.00')->toContain('1,240,000,000.00')->toContain('198,400,000.00')->toContain('1,438,400,000.00');
 });

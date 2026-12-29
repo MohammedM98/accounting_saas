@@ -352,6 +352,19 @@ it('refuses a filter, a sort or a page it does not know', function (array $query
     'per_page' => [['per_page' => 101], 'per_page'],
 ]);
 
+it('a range whose comparison falls before the first date of the database, or whose change is too large, has none', function () {
+    $owner = Books::company();
+    sold('0.01', '2026-02-10');
+    sold('50000000000', '2026-03-10');
+
+    foreach ([['2000-01-01', '9999-12-31'], ['0002-01-01', '2026-12-31']] as [$from, $to]) {
+        expect(invoices($owner, ['date_from' => $from, 'date_to' => $to])->assertOk()->json('meta.stats.invoiced'))->toBe(figure('50000000000.0100'));
+    }
+    // Five million million times as much: no percentage fits an amount's 14 digits.
+    expect(invoices($owner, ['date_from' => '2026-03-01', 'date_to' => '2026-03-31'])->assertOk()->json('meta.stats.invoiced'))
+        ->toBe(figure('50000000000.0000', '0.0100'));
+});
+
 it('overdue is calculated in Asia/Hebron', function () {
     $owner = Books::company();
     $due = sold('100', '2026-03-01', ['due_date' => '2026-03-14']);

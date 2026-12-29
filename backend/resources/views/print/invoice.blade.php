@@ -20,6 +20,10 @@
     .lines th { font-size: 8pt; }
     .lines td { font-size: 8.5pt; }
     .lines td:nth-child(2) { width: 34%; overflow-wrap: anywhere; }
+    /* Amounts of ten digits and more: smaller, then broken before they could leave the page. */
+    .long th, .long td { padding-inline: 1mm; font-size: 6.5pt; }
+    .long td:nth-child(2) { width: 20%; }
+    .long .num { white-space: normal; overflow-wrap: anywhere; }
     .close { break-inside: avoid; }
     .totals { width: 82mm; margin: 4mm 0 0; margin-inline-start: auto; }
     .totals tr:last-child td { font-size: 11pt; font-weight: 600; border-top: 0.75pt solid #1a7569; border-bottom: none; }
@@ -52,7 +56,7 @@
                     </dl>
                 @endforeach
             </div>
-            <table class="lines">
+            <table @class(['lines', 'long' => $document['long']])>
                 <thead>
                     <tr>
                         @foreach (__('export.invoice.headers') as $key => $header)

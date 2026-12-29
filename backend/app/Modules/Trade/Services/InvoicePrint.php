@@ -72,10 +72,10 @@ final class InvoicePrint
     private function documents(Collection $ids): array
     {
         $invoices = Invoice::query()->whereKey($ids->all())->with(['partner', 'currency', 'originalInvoice', 'items'])->get()->keyBy('id');
-        if ($ids->isEmpty() || $invoices->count() !== $ids->count()) {
+        if ($invoices->count() !== $ids->count()) {
             throw self::refused('print_unknown');
         }
-        if ($invoices->sum(fn (Invoice $invoice) => $invoice->items->count()) > self::MAX_LINES) {
+        if ($invoices->pluck('items')->flatten(1)->count() > self::MAX_LINES) {
             throw self::refused('print_too_many_lines', ['max' => self::MAX_LINES]);
         }
         $company = Tenant::query()->findOrFail($this->context->id(), ['id', 'legal_name', 'tax_number']);
@@ -115,6 +115,7 @@ final class InvoicePrint
                     InvoiceType::Purchase => 'supplier_invoice', InvoiceType::PurchaseReturn => 'supplier_note', default => 'reference'
                 } => $invoice->reference,
                 'currency' => "{$invoice->currency->name_ar} ({$invoice->currency->code})"], filled(...)),
+            'long' => $invoice->items->contains(fn (InvoiceItem $item) => max(strlen($item->unit_price), strlen($item->line_subtotal), strlen($item->line_total)) > 14),
             'inclusive' => $invoice->prices_include_tax,
             'lines' => $invoice->items->map(fn (InvoiceItem $item) => ['no' => $item->line_no, 'description' => $item->description,
                 'quantity' => self::shown($item->quantity, 0), 'unit_price' => $money($item->unit_price), 'discount' => $money($item->discount_amount),
