@@ -3,6 +3,7 @@
 namespace Tests\Feature\Security\Export;
 
 use App\Modules\Accounting\Models\Account;
+use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Core\Models\User;
 use App\Support\Export\Exporter;
 use App\Support\TenantContext;
@@ -18,7 +19,7 @@ use Tests\Support\TwoCompanies;
 use function Pest\Laravel\actingAs;
 
 /*
-| The exports of PK-04 (PK-04-P5-01) and of PK-05 (PK-05-P5-01) under the security baseline: a name
+| The exports of PK-04 (PK-04-P5-01), of PK-05 (PK-05-P5-01) and of PK-06 (PK-06-P5-01) under the security baseline: a name
 | or a description a user typed reaches a spreadsheet and the PDF as text, never a formula (formula
 | injection) or markup; Chromium runs no script while it prints a page (decision 80). The other
 | company's rows and the network are AccountsExportTest's, JournalExportTest's and GeneralLedgerTest's.
@@ -141,4 +142,62 @@ it('a journal entry described as markup is printed as its text in the entry and 
     // The ledger's narrow column wraps the text after «&», and the extracted text puts the line's amounts between the halves.
     // The entry: the reference beside the branch, and the description under its label (each line repeats it, wrapped).
     expect($entry)->toContain("الفرع الرئيسي{$markup}\n")->toContain("البيان\n{$markup}\n")->and($ledger)->toContain('a<i>x</i> &')->toContain('<b>y</b>z');
+});
+
+/** Posts 10.00 on 1102 in March 2026 against 3101, naming a new customer called $name whose other texts are $text; the customer's id. */
+function partyNamed(User $owner, string $code, string $name, string $text): int
+{
+    Auth::forgetGuards();
+    $id = (int) actingAs($owner, 'web')->postJson('/api/v1/partners', ['code' => $code, 'name' => $name, 'is_customer' => true, 'is_supplier' => false,
+        'phone' => mb_substr($text, 0, 30), 'tax_number' => mb_substr($text, 0, 30)])->assertCreated()->json('data.id');
+    Books::posting()->post(Books::draft([Books::line('1102', '10.00', '0', ['partner_id' => $id]), Books::line('3101', '0', '10.00')]));
+
+    return $id;
+}
+
+it('SB-10 a party named =HYPERLINK exports as text', function () {
+    $owner = Books::company();
+    // Typed through the form, as a user would; the tab of "\t=2+2" is trimmed there, so it is stored as "=2+2".
+    $names = [...FORMULAS, "\t=2+2", '|cmd'];
+    foreach ($names as $i => $name) {
+        partyNamed($owner, mb_substr(trim($name), 0, 18).$i, $name, $name); // the code, the phone and the tax number too
+    }
+
+    $ledger = ['format' => 'xlsx', 'filter' => ['account_id' => Books::acc('1102')->id, 'date_from' => '2026-03-01', 'date_to' => '2026-03-31']];
+    foreach (['/api/v1/partners/export' => ['format' => 'xlsx'], '/api/v1/reports/general-ledger/export' => $ledger] as $path => $query) {
+        $sheet = sheetXml(getFile($owner, $path, $query)->streamedContent());
+        foreach (array_map(trim(...), $names) as $i => $name) {
+            $cell = fn (string $text) => 't="inlineStr"><is><t>'.htmlspecialchars($text, ENT_XML1 | ENT_COMPAT).'</t></is>';
+            expect($sheet)->toContain($cell($name));
+            if ($path === '/api/v1/partners/export') {
+                expect($sheet)->toContain($cell(mb_substr($name, 0, 18).$i))->toContain($cell(mb_substr($name, 0, 30)));
+            }
+        }
+        foreach (['<f>', '<f ', '<v>', 't="n"', 't="str"'] as $notText) {
+            expect($sheet)->not->toContain($notText);
+        }
+    }
+});
+
+it('SB-10 a name with a character XML refuses does not break the Excel file', function () {
+    $owner = Books::company();
+    partyNamed($owner, 'C-1', "شركة\u{FFFE}النور\u{FFFF}\x01", 'x');
+
+    $sheet = sheetXml(getFile($owner, '/api/v1/partners/export', ['format' => 'xlsx'])->streamedContent());
+    // Excel refuses a whole file whose XML is not well formed, so one name would take the list from every user.
+    expect(simplexml_load_string($sheet, options: LIBXML_NOERROR))->not->toBeFalse()
+        ->and($sheet)->toContain("شركة\u{FFFD}النور\u{FFFD}_x0001_");
+});
+
+it('SB-10 a party named as markup is printed as its text in the entry and the ledger', function () {
+    $owner = Books::company();
+    $id = partyNamed($owner, 'C-1', 'a<b>y</b>z', 'x');
+    $entry = (int) JournalLine::query()->where('partner_id', $id)->value('journal_entry_id');
+
+    $files = [["/api/v1/journal-entries/{$entry}/export", []],
+        ['/api/v1/reports/general-ledger/export', ['filter' => ['account_id' => Books::acc('1102')->id, 'partner_id' => $id,
+            'date_from' => '2026-03-01', 'date_to' => '2026-03-31']]]];
+    foreach ($files as [$path, $query]) {
+        expect(PdfText::of((string) getFile($owner, $path, ['format' => 'pdf', ...$query])->getContent()))->toContain('a<b>y</b>z');
+    }
 });
