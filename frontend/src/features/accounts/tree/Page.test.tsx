@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
 import { lastDays } from '@/lib/date';
+import { slowQuestion } from '@/test/closing';
 import { meAnswers, type MeAnswer } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
@@ -263,6 +264,27 @@ describe('S2-01 Chart of accounts', () => {
     await waitFor(async () => expect(within(await rowOf('الأصول الثابتة')).getByText('معطَّل')).toBeInTheDocument());
     fireEvent.click(within(await openMenu('الأصول الثابتة')).getByRole('menuitem', { name: 'تفعيل' }));
     await waitFor(() => expect(sent).toEqual(['deactivate 12', 'activate 12']));
+  });
+
+  it('a cancelled question keeps its words while it closes and gives the focus back to its own row', async () => {
+    api();
+    open();
+    await expand('الأصول');
+    const cancel = slowQuestion();
+    for (const item of ['تعطيل', 'حذف']) {
+      fireEvent.click(within(await openMenu('الأصول الثابتة')).getByRole('menuitem', { name: item }));
+      await cancel('الأصول الثابتة');
+      await waitFor(async () => expect(await rowOf('الأصول الثابتة')).toHaveFocus());
+    }
+  });
+
+  it('after a delete the row leaves and the focus goes to the first row left', async () => {
+    api();
+    open();
+    fireEvent.click(within(await openMenu('المصروفات')).getByRole('menuitem', { name: 'حذف' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'حذف' }));
+    await waitFor(async () => expect(bodyRows(await table())).toHaveLength(4));
+    await waitFor(async () => expect(await rowOf('الأصول')).toHaveFocus());
   });
 
   it('a group offers "إضافة حساب فرعي", the main action "حساب جديد", and the F2 link to the fiscal years', async () => {

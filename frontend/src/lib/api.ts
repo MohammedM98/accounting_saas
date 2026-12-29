@@ -15,6 +15,15 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * What a refused action says where no field shows it (a dialog, a toast): the first field's own message, else
+ * the server's. None when offline, or when the answer is not the API's JSON (a 502 page): the screen's own words then.
+ */
+export function refusal(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || error.status === 0) return undefined;
+  return Object.values(error.errors)[0]?.[0] || error.message || undefined;
+}
+
 /** Full-page moves; a test replaces `go`. */
 export const navigation = {
   go: (url: string) => window.location.assign(url),

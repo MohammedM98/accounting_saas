@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { range } from '@/test/range';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
+import { slowQuestion } from '@/test/closing';
 import { meAnswers } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
@@ -330,6 +331,26 @@ describe('S3-01 Parties list', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'تعطيل' }));
     await waitFor(() => expect(sent).toEqual(['deactivate 1']));
     await waitFor(async () => expect(await rowOf('عميل عليه رصيد')).toHaveTextContent('معطَّل'));
+  });
+
+  it('a cancelled question keeps its words while it closes and gives the focus back to its own row', async () => {
+    api([customer(1), customer(2)]);
+    open();
+    const cancel = slowQuestion();
+    for (const item of ['تعطيل', 'حذف']) {
+      fireEvent.click(within(await openMenu(await rowOf('عميل رقم 2'))).getByRole('menuitem', { name: item }));
+      await cancel('عميل رقم 2');
+      await waitFor(async () => expect(await rowOf('عميل رقم 2')).toHaveFocus());
+    }
+  });
+
+  it('after a delete the row leaves and the focus goes to the first row left', async () => {
+    api([customer(1), customer(2), customer(3)]);
+    open();
+    fireEvent.click(within(await openMenu(await rowOf('عميل رقم 2'))).getByRole('menuitem', { name: 'حذف' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'حذف' }));
+    await waitFor(async () => expect(bodyRows(await table())).toHaveLength(2));
+    await waitFor(async () => expect(await rowOf('عميل رقم 1')).toHaveFocus());
   });
 
   it('switching on does not ask', async () => {

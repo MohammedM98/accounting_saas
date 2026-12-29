@@ -7,6 +7,7 @@ import { createRoutes } from '@/app/router';
 import { recordHref } from '@/features/audit-log/columns';
 import type { AuditRow } from '@/features/audit-log/api';
 import { holds } from '@/lib/permissions';
+import { slowQuestion } from '@/test/closing';
 import { meAnswers, type MeAnswer } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
@@ -127,6 +128,26 @@ describe('S2-08 Cost centers', () => {
     expect(sent).toEqual(['delete BR-01']);
     fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
     expect(await rowOf('المعرض')).toBeDefined();
+  });
+
+  it('a cancelled question keeps its words while it closes and gives the focus back to its own row', async () => {
+    api();
+    open();
+    const cancel = slowQuestion();
+    for (const item of ['تعطيل', 'حذف']) {
+      fireEvent.click(within(await openMenu('المشاريع')).getByRole('menuitem', { name: item }));
+      await cancel('المشاريع');
+      await waitFor(async () => expect(await rowOf('المشاريع')).toHaveFocus());
+    }
+  });
+
+  it('after a delete the row leaves and the focus goes to the first row left', async () => {
+    api();
+    open();
+    fireEvent.click(within(await openMenu('المشاريع')).getByRole('menuitem', { name: 'حذف' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'حذف' }));
+    await waitFor(async () => expect(bodyRows(await table())).toHaveLength(1));
+    await waitFor(async () => expect(await rowOf('الفروع')).toHaveFocus());
   });
 
   it('Given a final center chosen as parent, when a new center is saved, then it is refused with validation_failed beside the parent', async () => {

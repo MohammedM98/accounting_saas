@@ -1,16 +1,17 @@
 import { RiAddLine } from '@remixicon/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable } from '@/components/shared/data-table/data-table';
+import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { ListPage } from '@/components/shared/layout/list-page';
 import { PageHeader } from '@/components/shared/page-header';
 import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
-import { ApiError } from '@/lib/api';
+import { refusal } from '@/lib/api';
 import { useCan } from '@/lib/permissions';
 import { taxesQueryKey, useTaxAction, type Tax } from './api';
 import { taxColumns } from './columns';
@@ -26,12 +27,6 @@ import { TaxDialog } from './TaxDialog';
 const SOURCE = { queryKey: taxesQueryKey, endpoint: '/api/v1/taxes' };
 const STATUS = 'filter[is_active]';
 
-/** The field's own message of a 422 (the row has no field to show it beside), else the server's message. */
-function refusal(error: unknown): string | undefined {
-  if (!(error instanceof ApiError) || error.status === 0) return undefined;
-  return Object.values(error.errors)[0]?.[0] || error.message || undefined;
-}
-
 export function TaxesPage() {
   const { t } = useTranslation();
   const can = useCan();
@@ -39,9 +34,8 @@ export function TaxesPage() {
   const action = useTaxAction();
   // The dialog form: `{}` for a new tax, the row for an edit.
   const [editing, setEditing] = useState<{ tax?: Tax } | null>(null);
-  const [asking, setAsking] = useState<Tax | null>(null);
-  // After a delete the row and the menu that opened the dialog are gone: the first row takes the focus.
-  const gone = useRef(false);
+  // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
+  const [asking, setAsking] = useState<{ tax: Tax; open: boolean } | null>(null);
 
   const manage = can('taxes.manage');
 
@@ -76,7 +70,7 @@ export function TaxesPage() {
           edit,
           off: (tax) => run(tax, 'deactivate'),
           on: (tax) => run(tax, 'activate'),
-          remove: (tax) => !action.isPending && setAsking(tax),
+          remove: (tax) => !action.isPending && setAsking({ tax, open: true }),
         }
       : null,
     // The defaults are set in S1-12 (part 3): the badges open it for whoever may change them.
@@ -144,28 +138,23 @@ export function TaxesPage() {
             />
             {editing && <TaxDialog tax={editing.tax} onClose={() => setEditing(null)} />}
             <ConfirmDialog
-              open={asking !== null}
+              open={asking?.open === true}
               onOpenChange={(open) => {
                 if (open) return;
-                setAsking(null);
+                setAsking((question) => question && { ...question, open: false });
                 action.reset();
               }}
-              title={t('taxes.list.deleteTitle', { name: asking?.name ?? '' })}
+              title={t('taxes.list.deleteTitle', { name: asking?.tax.name ?? '' })}
               body={t('taxes.list.deleteBody')}
               confirmLabel={t('taxes.list.delete')}
               tone='error'
               onConfirm={async () => {
-                const tax = asking!;
+                const { tax } = asking!;
                 await action.mutateAsync({ tax, action: 'delete' });
-                gone.current = true;
                 toast.show({ message: t('taxes.list.deleted', { name: tax.name }) });
               }}
               error={refusal(action.error)}
-              returnFocus={() => {
-                const row = gone.current ? document.querySelector<HTMLElement>('tbody tr[tabindex]') : null;
-                gone.current = false;
-                return row;
-              }}
+              returnFocus={() => rowOrFirst(t('taxes.list.caption'), asking?.tax.id)}
             />
           </>
         )

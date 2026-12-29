@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable } from '@/components/shared/data-table/data-table';
+import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { ListPage } from '@/components/shared/layout/list-page';
 import { PageHeader } from '@/components/shared/page-header';
@@ -32,14 +33,15 @@ export function UsersListPage() {
   const roles = useRoles();
   const [, setAddress] = useSearchParams();
   const setActive = useSetActive();
-  const [asking, setAsking] = useState<User | null>(null);
+  // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
+  const [asking, setAsking] = useState<{ user: User; open: boolean } | null>(null);
 
   const manage = can('users.manage');
   // A choice made while a switch runs is ignored, so each switch has its own answer; the menus stay in place.
   const switchOn = (user: User) =>
     !setActive.isPending &&
     setActive.mutate({ user, active: true }, { onSuccess: () => toast.show({ message: t('users.list.activated', { name: user.name }) }) });
-  const switchOff = (user: User) => !setActive.isPending && setAsking(user);
+  const switchOff = (user: User) => !setActive.isPending && setAsking({ user, open: true });
   const columns = userColumns(manage ? { off: switchOff, on: switchOn } : null);
 
   const fields: FilterField[] = [
@@ -67,7 +69,7 @@ export function UsersListPage() {
     );
 
   // A refused switch on (from the row menu) at the top; the dialog says its own failure.
-  const failure = setActive.error && !asking ? setActive.error : null;
+  const failure = setActive.error && !asking?.open ? setActive.error : null;
 
   return (
     <ListPage
@@ -103,22 +105,23 @@ export function UsersListPage() {
             </LinkButton.Root>
           )}
           <ConfirmDialog
-            open={asking !== null}
+            open={asking?.open === true}
             onOpenChange={(open) => {
               if (open) return;
-              setAsking(null);
+              setAsking((question) => question && { ...question, open: false });
               setActive.reset();
             }}
-            title={t('users.list.deactivateTitle', { name: asking?.name ?? '' })}
+            title={t('users.list.deactivateTitle', { name: asking?.user.name ?? '' })}
             body={t('users.list.deactivateBody')}
             confirmLabel={t('users.list.deactivate')}
             tone='error'
             onConfirm={async () => {
-              const user = asking!;
+              const { user } = asking!;
               await setActive.mutateAsync({ user, active: false });
               toast.show({ message: t('users.list.deactivated', { name: user.name }) });
             }}
             error={setActive.error instanceof ApiError && setActive.error.status !== 0 ? setActive.error.message : undefined}
+            returnFocus={() => rowOrFirst(t('users.list.caption'), asking?.user.id)}
           />
         </div>
       }
