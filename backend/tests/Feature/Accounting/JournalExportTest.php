@@ -181,7 +181,8 @@ it('the entry PDF has no partner column when no line names a party', function ()
 
     $text = PdfText::of((string) entryExport($owner, $entry->id)->assertOk()->getContent());
 
-    expect($text)->toContain('الحساب')->not->toContain('المورد');
+    expect($text)->toContain('الحساب')
+        ->and($text)->not->toContain('المورد');
 });
 
 it('the entry PDF names the partner of each line in its own column', function () {
