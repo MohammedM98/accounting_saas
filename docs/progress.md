@@ -1386,3 +1386,11 @@ Entry format:
 - Review: /code-review found that with the question kept, a click on the confirm button while the dialog fades would still send the cancelled delete: `ConfirmDialog` now ignores it once closed (test seen failing on all eight; cash accounts had the same hole). /ponytail-review: cash accounts' own row lookup replaced by the shared one.
 - Open: (1) `refusal()` left where it differs: branches and the chart of accounts use `??`, so an empty message stays empty instead of giving the screen's words; `PeriodsPane` never reads the field's message. (2) Identical copies left to PK-06-P4-05's files: `journal/list` and `reports/general-ledger`; `journal/list` also clears its question the old way. (3) On a phone (390) the focus after a cancelled question falls to the page's body, as before this change: the cards carry no row id, and the dialog forms do the same. (4) "حذف السنة" cancelled gives the focus to the first year, not to its button: another cause, not touched.
 - Next: none of its own; PK-06-P4-05 is running
+
+### SEC-FX-08 — Two more openspout reader advisories ignored by ID
+- Date: 29/12/2026 · Branch: SEC-FX-08-openspout-readers · PR: see the pull request of this branch
+- Built: at 20:18 UTC Packagist published PKSA-9jxj-4k5r-h64d (GHSA-7g7f-p94m-g5hm) and PKSA-q68c-y5mx-rvtm (GHSA-pq3h-25qj-3r5g), both medium, and `composer audit` failed on every branch (reported by the PK-06-P4-05 session). Both advisory pages were read: they are in openspout's XLSX and ODS readers only, when a crafted file is opened. `app/` only writes files with openspout, which `tests/Arch/DependencyTest.php` keeps true, and no release for PHP 8.3 is outside the affected range (5.20.2 needs PHP 8.4). `composer.json` ignores the two IDs, each with its reason, beside the one of SEC-FX-07; `composer.lock` is unchanged.
+- Test: `composer audit` before: two advisories; after: exit 0, three ignored. `tests/Arch/DependencyTest.php` passes. CI runs `check.sh` whole on the pull request.
+- Review: two ignore lines and a comment.
+- Open (owner point): the move to PHP 8.4, which removes all three ignores.
+- Next: PK-06-P4-05 and PK-07-P3-05 merge this base.
