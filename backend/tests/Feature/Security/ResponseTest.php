@@ -278,6 +278,7 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     unset($lines['cost_center_parent'], $lines['cost_center_used'], $lines['cost_center_has_children']); // field messages of validation_failed on a cost center, not codes (screens S2, point 4; PK-05-P3-08)
     unset($lines['invoice_account_invalid'], $lines['invoice_tax_invalid'], $lines['invoice_reference_purchase']); // field messages of validation_failed on an invoice's line account, line tax and reference, not codes (PK-07-P3-02)
     unset($lines['return_before_invoice']); // the field message of validation_failed on a return dated before its invoice, not a code (V-25, PK-07-P3-06)
+    unset($lines['attachments_full']); // the field message of validation_failed on an 11th file, not a code (SB-09, PK-07-P3-07)
 
     expect(rulesErrorCodes())->toHaveCount(75)
         ->and($lines)->toBe(rulesErrorCodes())
