@@ -191,8 +191,8 @@ describe('S2-06 Journal entry form, part 1', () => {
     // The owner has no branch of their own and the shell none chosen: no branch (part 2).
     expect(bodies[0]).toMatchObject({ description: 'مبيعات نقدية', branch_id: null, reference: null });
     expect(bodies[0]!.lines).toEqual([
-      { account_id: 11, cost_center_id: null, description: null, currency_id: 1, exchange_rate: null, debit: '100.00', credit: null },
-      { account_id: 41, cost_center_id: null, description: null, currency_id: 1, exchange_rate: null, debit: null, credit: '90.00' },
+      { account_id: 11, partner_id: null, cost_center_id: null, description: null, currency_id: 1, exchange_rate: null, debit: '100.00', credit: null },
+      { account_id: 41, partner_id: null, cost_center_id: null, description: null, currency_id: 1, exchange_rate: null, debit: null, credit: '90.00' },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: 'قيد يومية' })).toBeInTheDocument();
     expect(screen.queryByText('تغييرات غير محفوظة')).not.toBeInTheDocument();
@@ -280,7 +280,7 @@ describe('S2-06 Journal entry form, part 1', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(sent).toEqual(['update 5']);
     expect(bodies[0]).toMatchObject({ reference: 'INV-77', entry_date: '2026-03-15', description: 'إثبات مبيعات نقدية' });
-    expect(bodies[0]!.lines[0]).toEqual({ account_id: 11, cost_center_id: null, description: null, currency_id: 1, exchange_rate: '1.00000000', debit: '1500.0000', credit: null });
+    expect(bodies[0]!.lines[0]).toEqual({ account_id: 11, partner_id: null, cost_center_id: null, description: null, currency_id: 1, exchange_rate: '1.00000000', debit: '1500.0000', credit: null });
     fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   });

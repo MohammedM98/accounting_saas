@@ -42,7 +42,9 @@ type Figures = {
   closing_side: 'debit' | 'credit' | null;
 };
 
-const CASH = { id: 1101, code: '1101', name_ar: 'الصندوق الرئيسي', type: 'asset', normal_balance: 'debit', is_group: false };
+const CASH = { id: 1101, code: '1101', name_ar: 'الصندوق الرئيسي', type: 'asset', normal_balance: 'debit', is_group: false, is_control: false };
+const RECEIVABLES = { ...CASH, id: 1102, code: '1102', name_ar: 'ذمم العملاء', is_control: true };
+const PARTNERS = [{ id: 71, code: 'C-001', name: 'شركة الأمل' }, { id: 72, code: 'C-002', name: 'مخبز السلام' }];
 
 const line = (id: number, date: string, debit: string, credit: string, balance: string, description = `حركة ${id}`): Line => ({
   journal_entry_id: id,
@@ -83,6 +85,7 @@ function api({ me = 'accountant', lines = MARCH.lines, figures = MARCH.figures }
   const reads: URLSearchParams[] = [];
   const exports: URLSearchParams[] = [];
   const periodReads: URLSearchParams[] = [];
+  const partnerReads: URLSearchParams[] = [];
   server.use(
     http.get('*/api/v1/me', () => HttpResponse.json(meAnswers[me])),
     http.get('*/api/v1/fiscal-years', () => HttpResponse.json({ data: [FISCAL_YEAR], meta: { page: 1, per_page: 100, total: 1, next_year: { name: '', start_date: '', end_date: '' } } })),
@@ -90,8 +93,16 @@ function api({ me = 'accountant', lines = MARCH.lines, figures = MARCH.figures }
       periodReads.push(new URL(request.url).searchParams);
       return HttpResponse.json({ data: [PERIOD] });
     }),
-    http.get('*/api/v1/accounts/:id', ({ params }) => (params.id === '1101' ? HttpResponse.json({ data: { ...CASH, is_active: true } }) : HttpResponse.json({ message: '', code: 'not_found' }, { status: 404 }))),
-    http.get('*/api/v1/accounts', () => HttpResponse.json({ data: [{ ...CASH, is_active: true }], meta: { page: 1, per_page: 25, total: 1 } })),
+    http.get('*/api/v1/accounts/:id', ({ params }) => {
+      const found = [CASH, RECEIVABLES].find((account) => String(account.id) === params.id);
+      return found ? HttpResponse.json({ data: { ...found, is_active: true } }) : HttpResponse.json({ message: '', code: 'not_found' }, { status: 404 });
+    }),
+    http.get('*/api/v1/accounts', () => HttpResponse.json({ data: [CASH, RECEIVABLES].map((account) => ({ ...account, is_active: true })), meta: { page: 1, per_page: 25, total: 2 } })),
+    http.get('*/api/v1/partners/:id', ({ params }) => HttpResponse.json({ data: PARTNERS.find((partner) => String(partner.id) === params.id) })),
+    http.get('*/api/v1/partners', ({ request }) => {
+      partnerReads.push(new URL(request.url).searchParams);
+      return HttpResponse.json({ data: PARTNERS, meta: { page: 1, per_page: 25, total: PARTNERS.length } });
+    }),
     http.get('*/api/v1/cost-centers', () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 25, total: 0 } })),
     http.get('*/api/v1/reports/general-ledger/export', ({ request }) => {
       exports.push(new URL(request.url).searchParams);
@@ -119,7 +130,7 @@ function api({ me = 'accountant', lines = MARCH.lines, figures = MARCH.figures }
       });
     }),
   );
-  return { reads, exports, periodReads };
+  return { reads, exports, periodReads, partnerReads };
 }
 
 function open(path: string) {
@@ -315,5 +326,62 @@ describe('S2-09 General ledger', () => {
     expect(exports[0]!.get('format')).toBe('pdf');
     expect(exports[0]!.get('filter[account_id]')).toBe('1101');
     expect(exports[0]!.has('page')).toBe(false);
+  });
+
+  const partnerBox = () => within(bar()).queryByRole('combobox', { name: 'العميل / المورد' });
+  const chooseAccount = async (name: RegExp) => {
+    fireEvent.click(within(bar()).getByRole('combobox', { name: 'الحساب' }));
+    fireEvent.click(await screen.findByRole('option', { name }));
+  };
+
+  it('the partner filter shows for a control account only, lists its parties, and goes to the report and its files', async () => {
+    URL.createObjectURL ??= () => 'blob:ledger';
+    URL.revokeObjectURL ??= () => {};
+    const { reads, exports, partnerReads } = api({ lines: [{ ...line(1, '2026-03-05', '200.0000', '0.0000', '200.0000', 'فاتورة آذار'), partner: PARTNERS[0]! }] });
+    const router = open(MARCH_PATH);
+    await table();
+    await waitFor(() => expect(within(bar()).getByRole('combobox', { name: 'الحساب' })).toHaveValue('الصندوق الرئيسي'));
+    expect(partnerBox()).toBeNull();
+    await chooseAccount(/ذمم العملاء/);
+    fireEvent.click(await waitFor(() => partnerBox()!));
+    fireEvent.click(await screen.findByRole('option', { name: /شركة الأمل/ }));
+    expect(partnerReads[0]!.get('filter[control_account_id]')).toBe('1102');
+    // A switched-off party keeps its movements: the filter offers it too.
+    expect(partnerReads[0]!.has('filter[is_active]')).toBe(false);
+    // Nothing is asked before "عرض".
+    expect(reads).toHaveLength(1);
+    fireEvent.click(within(bar()).getByRole('button', { name: 'عرض' }));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    expect(reads[1]!.get('filter[account_id]')).toBe('1102');
+    expect(reads[1]!.get('filter[partner_id]')).toBe('71');
+    expect(router.state.location.search).toContain('partner_id=71');
+    // The line's partner in its column.
+    const lines = await table();
+    expect(within(lines).getByRole('columnheader', { name: 'العميل / المورد' })).toBeInTheDocument();
+    expect(rowOf(lines, 'فاتورة آذار')).toHaveTextContent('شركة الأمل');
+    fireEvent.click(screen.getByRole('button', { name: 'Excel' }));
+    await waitFor(() => expect(exports).toHaveLength(1));
+    expect(exports[0]!.get('filter[partner_id]')).toBe('71');
+  });
+
+  it('a ledger opened for one party shows it in the bar, and another account drops it', async () => {
+    const { reads } = api();
+    open('/reports/general-ledger?account_id=1102&date_from=2026-03-01&date_to=2026-03-31&partner_id=72');
+    await table();
+    expect(reads[0]!.get('filter[partner_id]')).toBe('72');
+    await waitFor(() => expect(partnerBox()).toHaveValue('مخبز السلام'));
+    await chooseAccount(/الصندوق الرئيسي/);
+    await waitFor(() => expect(partnerBox()).toBeNull());
+    fireEvent.click(within(bar()).getByRole('button', { name: 'عرض' }));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    expect(reads[1]!.has('filter[partner_id]')).toBe(false);
+  });
+
+  it('a party the server refuses is said beside its filter', async () => {
+    api();
+    const message = 'العميل أو المورد غير موجود';
+    server.use(http.get('*/api/v1/reports/general-ledger', () => HttpResponse.json({ message: 'البيانات المدخلة غير صحيحة', code: 'validation_failed', errors: { 'filter.partner_id': [message] } }, { status: 422 })));
+    open('/reports/general-ledger?account_id=1102&date_from=2026-03-01&date_to=2026-03-31&partner_id=72');
+    await waitFor(() => expect(partnerBox()).toHaveAccessibleDescription(message));
   });
 });

@@ -3,9 +3,11 @@
 namespace Tests\Feature\Accounting\JournalExport;
 
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Queries\JournalEntryPrint;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -171,6 +173,23 @@ it('the entry PDF holds the number, the lines, the totals and three signature li
     entryExport($owner, $entry->id, 'xlsx')->assertUnprocessable()->assertJsonValidationErrors('format');
     entryExport(User::factory()->role('viewer')->create(), $entry->id)->assertOk();
     entryExport(User::factory()->role('data_entry')->create(), $entry->id)->assertForbidden()->assertJsonPath('code', 'forbidden');
+});
+
+it('the entry PDF names the partner of each line in its own column', function () {
+    $owner = Books::company();
+    $partner = Partner::factory()->create(['code' => 'C-001', 'name' => 'شركة النور']);
+    $entry = Books::posting()->post(Books::draft([Books::line('1102', '80.00', '0', ['partner_id' => $partner->id]), Books::line('4101', '0', '80.00')],
+        ['description' => 'فاتورة آجلة']));
+
+    $text = PdfText::of((string) entryExport($owner, $entry->id)->assertOk()->getContent());
+
+    expect($text)->toContain('العميل / المورد')->toContain('شركة النور')
+        ->and(app(JournalEntryPrint::class)->data($entry)['lines'])->sequence(
+            fn ($line) => $line->partner->toBe('شركة النور'),
+            fn ($line) => $line->partner->toBe(''),
+        )
+        // One heading for each cell of a line, or every amount after the partner sits under the wrong one.
+        ->and(__('export.journal_entry.headers'))->toHaveCount(11);
 });
 
 it('a draft prints with the watermark and no number', function () {

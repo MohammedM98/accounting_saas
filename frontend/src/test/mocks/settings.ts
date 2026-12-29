@@ -56,7 +56,14 @@ export const sequencesAnswer = {
   })),
 };
 
+/** The seeded tax, the default of sales and purchases (`GET /api/v1/taxes`, S1-12's two pickers). */
+export const taxesAnswer = {
+  data: [{ id: 1, code: 'VAT16', name: 'ضريبة القيمة المضافة 16%', rate: '16.0000', sales_account: null, purchase_account: null, is_active: true, is_default_sales: true, is_default_purchase: true, in_use: false }],
+  meta: { page: 1, per_page: 100, total: 1 },
+};
+
 export const settingsHandlers = [
+  http.get('*/api/v1/taxes', () => HttpResponse.json(taxesAnswer)),
   http.get('*/api/v1/document-sequences', () => HttpResponse.json(sequencesAnswer)),
   http.get('*/api/v1/settings', () => HttpResponse.json(settingsAnswer)),
   http.get('*/api/v1/settings/logo', () => {

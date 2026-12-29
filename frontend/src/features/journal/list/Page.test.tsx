@@ -306,4 +306,25 @@ describe('S2-05 Journal entries list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'تصدير' }));
     expect(await screen.findByText('تعذّر تصدير القيود')).toBeInTheDocument();
   });
+
+  it('the partner filter lists the parties and narrows the list', async () => {
+    const { calls } = api([posted(1)]);
+    const searches: string[] = [];
+    const PARTNER = { id: 71, code: 'C-001', name: 'شركة الأمل' };
+    server.use(
+      http.get('*/api/v1/partners', ({ request }) => {
+        searches.push(new URL(request.url).search);
+        return HttpResponse.json({ data: [PARTNER], meta: { page: 1, per_page: 25, total: 1 } });
+      }),
+      http.get('*/api/v1/partners/71', () => HttpResponse.json({ data: PARTNER })),
+    );
+    const router = open(MARCH);
+    await rowOf('JV-2026-00001');
+    fireEvent.click(screen.getByRole('combobox', { name: 'العميل / المورد' }));
+    fireEvent.click(await screen.findByRole('option', { name: /شركة الأمل/ }));
+    await waitFor(() => expect(calls.at(-1)).toContain('filter[partner_id]=71'));
+    expect(new URLSearchParams(router.state.location.search).get('filter[partner_id]')).toBe('71');
+    // A switched-off party still has entries: the filter offers every party.
+    expect(searches.every((search) => !search.includes('is_active'))).toBe(true);
+  });
 });
