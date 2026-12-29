@@ -233,6 +233,12 @@ it('V-25 a second return saved before the first was approved is refused at its a
 
     call('PUT', "/{$second->id}", returning($sale, [1 => '2']))->assertOk();
     expect(approved($second)->number)->toBe('SR-2026-00002')->and($sale->refresh()->status->value)->toBe('cancelled');
+
+    // The original itself is checked again: the first return of everything cancelled it.
+    $sale = sold([line('4101', '5', '100.00')]);
+    [$first, $second] = [saved(returning($sale, [1 => '5'])), saved(returning($sale, [1 => '5']))];
+    approved($first);
+    refused('POST', "/{$second->id}/approve", [], 'return_source_invalid', ['original_invoice_id']);
 });
 
 it('one original line named by two lines of a return counts both', function () {
@@ -608,6 +614,18 @@ it('a return to an account switched off since is refused with account_inactive',
     refusedDuring($path, 'partners', party('C-002')->id, ['receivable_account_id' => Books::acc('4101')->id], 'validation_failed', ['items.0.account_id']);
 
     approved($draft);
+
+    // The invoice's currency too: an entry is never in a currency switched off.
+    $usd = sold([line('4101', '2', '100.00')], usd('3.70'));
+    $path = '/'.saved(returning($usd, [1 => '1']))->id.'/approve';
+    refusedDuring($path, 'currencies', $usd->currency_id, ['is_active' => false], 'validation_failed', ['currency_id']);
+});
+
+it('a return takes the tax back on the account its tax names now', function () {
+    $sale = sold([line('4101', '1', '100.00')]);
+    Tax::query()->whereKey(vat())->update(['sales_account_id' => Books::acc('2104')->id]);
+
+    expect(entry(approved(saved(returning($sale, [1 => '1']))))[1])->toBe(['2104', null, 'ILS', '1.00000000', '16.0000', '0.0000', '16.0000', '0.0000']);
 });
 
 it('PUT of a return naming another original is refused', function () {
@@ -725,6 +743,10 @@ it('an approval of a return locks in the order of decision 94, the original and 
     // A save locks its original too, so it waits for an approval in flight.
     $saving = Locks::during(fn () => Books::returnOf($sale, [1 => '1']));
     Locks::assertCompanyFirst($saving, 'invoices');
+    // And so does a delete, which would otherwise meet the approval's read of the returns in a deadlock (decision 159 (8)).
+    $other = Books::returnOf($sale, [1 => '1']);
+    $deleting = Locks::during(fn () => Books::invoices()->deleteDraft($other));
+    expect($deleting)->toHaveCount(1)->and($deleting[0])->toContain("in ({$other->id}, {$sale->id})")->toContain('order by `id` asc');
 });
 
 it('data entry saves and approves a return; a viewer only reads', function () {

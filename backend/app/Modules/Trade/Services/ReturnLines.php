@@ -25,8 +25,7 @@ final class ReturnLines
     /** $original can be returned by a $kind: a booked invoice of the same side, not cancelled. */
     public static function accepts(InvoiceType $kind, ?Invoice $original): bool
     {
-        return $original !== null && $kind->isReturn() && ! $original->type->isReturn() && $kind->isSales() === $original->type->isSales()
-            && in_array($original->status, [InvoiceStatus::Approved, InvoiceStatus::PartiallyPaid, InvoiceStatus::Paid], true);
+        return $original !== null && $original->isBooked() && $kind->isReturn() && $kind->isSales() === $original->type->isSales();
     }
 
     /**
@@ -54,9 +53,10 @@ final class ReturnLines
      */
     public function readable(Invoice $original, array $items): array
     {
-        $left = $this->returnable($original);
+        $taken = self::taken($original);
+        $left = self::left($original, $taken);
         $readable = [];
-        foreach (self::lines($original, $items, self::taken($original))[0] as $n => $line) {
+        foreach (self::lines($original, $items, $taken)[0] as $n => $line) {
             $readable[$n + 1] = ['tax_rate' => $line['tax_rate'], 'discount_amount' => $line['discount_amount'], 'line_subtotal' => $line['line_subtotal'],
                 'tax_amount' => $line['tax_amount'], 'line_total' => $line['line_total'], 'returnable_quantity' => $left[$line['original_item_id']]];
         }
@@ -71,8 +71,15 @@ final class ReturnLines
      */
     public function returnable(Invoice $original): array
     {
-        $taken = self::taken($original);
+        return self::left($original, self::taken($original));
+    }
 
+    /**
+     * @param  array<int, Taken>  $taken
+     * @return array<int, string>
+     */
+    private static function left(Invoice $original, array $taken): array
+    {
         return $original->loadMissing('items')->items->mapWithKeys(fn (InvoiceItem $item) => [$item->id => Money::sub($item->quantity,
             ($taken[$item->id] ?? self::NOTHING)['quantity'])])->all();
     }

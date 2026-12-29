@@ -84,7 +84,7 @@ final class InvoiceService
             $copies = $original === null ? null : $this->returns->build($original, $items);
             $items = $copies ?? $items;
             $rates = $copies === null ? $this->rules->check($kind, $head, $items) : array_column($copies, 'tax_rate');
-            $currency = Currency::query()->whereKey($head['currency_id'])->firstOrFail(); // ItemRules has checked it
+            $currency = Currency::query()->whereKey($head['currency_id'])->firstOrFail(); // ItemRules has checked it; a return has its original's
             $rate = $currency->is_base ? Currency::BASE_RATE : $head['exchange_rate'];
             $include = self::flag($head['prices_include_tax'] ?? false);
             $totals = $copies === null ? $this->totals($items, $rates, $include, $currency, $rate) : $this->calculator->totals($copies, $currency, $rate, self::base());

@@ -164,7 +164,7 @@ it('R-04 an approval refused by posting changes nothing', function () {
         ->and($approved->journalEntry?->only(['number', 'branch_id']))->toBe(['number' => 'JV-2026-00001', 'branch_id' => $branch->id]);
 });
 
-it('R-04 a refused return leaves its original as it was', function () {
+it('R-04 a failed return leaves its original as it was', function () {
     $sale = Books::invoices()->approve(Books::invoice('sales', Partner::factory()->customer()->create(), [Books::item('4101', '100.00'), Books::item('4102', '50.00')]));
     $draft = Books::returnOf($sale, [1 => '1', 2 => '1']);
     $rows = fn () => [DB::table('invoices')->orderBy('id')->get()->all(), DB::table('invoice_items')->orderBy('id')->get()->all(), JournalEntry::count(),

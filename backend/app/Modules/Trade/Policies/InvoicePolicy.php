@@ -5,7 +5,6 @@ namespace App\Modules\Trade\Policies;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Policies\Policy;
 use App\Modules\Trade\Enums\InvoiceStatus;
-use App\Modules\Trade\Enums\InvoiceType;
 use App\Modules\Trade\Models\Invoice;
 use App\Support\Money;
 
@@ -56,21 +55,14 @@ final class InvoicePolicy extends Policy
      */
     public function return(User $user, Invoice $invoice, array $returnable = []): bool
     {
-        return $this->create($user) && self::booked($invoice)
+        return $this->create($user) && $invoice->isBooked()
             && array_filter($returnable, fn (string $left) => Money::compare($left, '0') > 0) !== [];
     }
 
     /** A receipt or payment voucher for a booked sales or purchase invoice not yet paid, with an open balance above zero (S3-09; PK-08 opens it). */
     public function settle(User $user, Invoice $invoice): bool
     {
-        return $this->allows($user, 'vouchers.create') && self::booked($invoice) && $invoice->status !== InvoiceStatus::Paid
+        return $this->allows($user, 'vouchers.create') && $invoice->isBooked() && $invoice->status !== InvoiceStatus::Paid
             && Money::compare((string) $invoice->openBalance(), '0') > 0;
-    }
-
-    /** A sales or purchase invoice that is approved, partly paid or paid. */
-    private static function booked(Invoice $invoice): bool
-    {
-        return in_array($invoice->type, [InvoiceType::Sales, InvoiceType::Purchase], true)
-            && in_array($invoice->status, [InvoiceStatus::Approved, InvoiceStatus::PartiallyPaid, InvoiceStatus::Paid], true);
     }
 }
