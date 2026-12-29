@@ -150,15 +150,15 @@ const OWN_LIMITER = [
     'POST /api/v1/two-factor-challenge' => 'two-factor',
     'POST /api/v1/me/two-factor/confirm' => 'two-factor',
     'GET /api/v1/accounts/export' => ['pdf-export', 'excel-export'],
-    'GET /api/v1/journal-entries/export' => 'excel-export',
-    'GET /api/v1/journal-entries/{journalEntry}/export' => 'pdf-export',
+    'GET /api/v1/journal-entries/export' => ['pdf-export', 'excel-export'],
+    'GET /api/v1/journal-entries/{journalEntry}/export' => ['pdf-export', 'excel-export'],
     'GET /api/v1/reports/general-ledger/export' => ['pdf-export', 'excel-export'],
-    'GET /api/v1/partners/export' => 'excel-export',
-    'GET /api/v1/invoices/export' => 'excel-export',
+    'GET /api/v1/partners/export' => ['pdf-export', 'excel-export'],
+    'GET /api/v1/invoices/export' => ['pdf-export', 'excel-export'],
     'GET /api/v1/invoices/print' => 'pdf-export',
-    'GET /api/v1/invoices/{invoice}/export' => 'pdf-export',
+    'GET /api/v1/invoices/{invoice}/export' => ['pdf-export', 'excel-export'],
     'POST /api/v1/subscription/renewal-request' => 'renewal',
-    'GET /api/v1/platform/companies/export' => 'excel-export',
+    'GET /api/v1/platform/companies/export' => ['pdf-export', 'excel-export'],
 ];
 
 /**
@@ -193,9 +193,11 @@ it('SB-05 every route but the health check is under the api limiter, and the rou
     }
 });
 
-it('SB-05 every route that ends in /export or /print is under pdf-export or excel-export', function () {
+it('SB-05 every route that ends in /export is under pdf-export and excel-export, and every /print under pdf-export', function () {
     $files = array_filter(limitersOfEveryRoute(), fn (string $name) => preg_match('~/(export|print)$~', $name) === 1, ARRAY_FILTER_USE_KEY);
-    $unlimited = array_filter($files, fn (array $names) => array_intersect($names, ['pdf-export', 'excel-export']) === []);
+    // Both on every export: with one alone, the other format of a route would count nowhere.
+    $unlimited = array_filter($files, fn (array $names, string $name) => array_diff(
+        str_ends_with($name, '/print') ? ['pdf-export'] : ['pdf-export', 'excel-export'], $names) !== [], ARRAY_FILTER_USE_BOTH);
 
     expect(count($files))->toBeGreaterThanOrEqual(9)
         ->and(array_keys($unlimited))->toBe([]);

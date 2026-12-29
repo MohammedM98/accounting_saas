@@ -64,8 +64,8 @@ Route::post('periods/{period}/unlock', [PeriodController::class, 'unlock'])->whe
 // posting on journal.post and reversing on journal.reverse. A {journalEntry} is read inside the company.
 Route::get('journal-entries', [JournalEntryController::class, 'index']);
 // The files of S2-05 (the filtered list, Excel) and S2-07 (one entry, PDF), on journal.view (PK-05-P3-07).
-Route::get('journal-entries/export', [JournalExportController::class, 'entries'])->middleware('throttle:excel-export');
-Route::get('journal-entries/{journalEntry}/export', [JournalExportController::class, 'entry'])->whereNumber('journalEntry')->middleware('throttle:pdf-export');
+Route::get('journal-entries/export', [JournalExportController::class, 'entries'])->middleware(['throttle:pdf-export', 'throttle:excel-export']);
+Route::get('journal-entries/{journalEntry}/export', [JournalExportController::class, 'entry'])->whereNumber('journalEntry')->middleware(['throttle:pdf-export', 'throttle:excel-export']);
 Route::post('journal-entries/preview', [JournalPreviewController::class, 'preview']);
 Route::post('journal-entries', [JournalEntryController::class, 'store']);
 Route::get('journal-entries/{journalEntry}', [JournalEntryController::class, 'show'])->whereNumber('journalEntry');

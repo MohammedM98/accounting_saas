@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Route;
 // The parties of S3-01 and S3-02: the list, one party and the list's file on partners.view (PK-06-P3-04),
 // the writes on partners.manage (PK-06-P3-03).
 Route::get('partners', [PartnerController::class, 'index']);
-Route::get('partners/export', [PartnerExportController::class, 'partners'])->middleware('throttle:excel-export');
+Route::get('partners/export', [PartnerExportController::class, 'partners'])->middleware(['throttle:pdf-export', 'throttle:excel-export']);
 Route::get('partners/{partner}', [PartnerController::class, 'show'])->whereNumber('partner');
 Route::post('partners', [PartnerController::class, 'store']);
 Route::put('partners/{partner}', [PartnerController::class, 'update'])->whereNumber('partner');
@@ -36,9 +36,9 @@ Route::delete('cash-accounts/{cashAccount}', [CashAccountController::class, 'des
 // The invoices and returns of S3-05 to S3-11 (PK-07-P3-03): the lists, their file, the prints (PK-07-P3-05) and one invoice on
 // invoices.view; the drafts and the preview on invoices.create; the approval on invoices.approve (PK-07-P3-04).
 Route::get('invoices', [InvoiceController::class, 'index']);
-Route::get('invoices/export', [InvoiceExportController::class, 'invoices'])->middleware('throttle:excel-export');
+Route::get('invoices/export', [InvoiceExportController::class, 'invoices'])->middleware(['throttle:pdf-export', 'throttle:excel-export']);
 Route::get('invoices/print', [InvoiceExportController::class, 'ticked'])->middleware('throttle:pdf-export');
-Route::get('invoices/{invoice}/export', [InvoiceExportController::class, 'invoice'])->whereNumber('invoice')->middleware('throttle:pdf-export');
+Route::get('invoices/{invoice}/export', [InvoiceExportController::class, 'invoice'])->whereNumber('invoice')->middleware(['throttle:pdf-export', 'throttle:excel-export']);
 Route::post('invoices/preview', [InvoicePreviewController::class, 'preview']);
 Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice');
 Route::post('invoices', [InvoiceController::class, 'store']);

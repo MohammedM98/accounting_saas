@@ -48,7 +48,7 @@ final class RateLimitServiceProvider extends ServiceProvider
             ? Limit::perMinute(5)->by('user|'.($request->user()?->getAuthIdentifier() ?? $request->ip()))
             : Limit::none());
         // An Excel export holds a PHP worker for seconds: 20 a minute per user, one count for all of them (decision 160).
-        // A route that answers both formats carries both limiters: what pdf-export does not count is counted here.
+        // Every /export route carries both limiters, so what pdf-export does not count is counted here.
         RateLimiter::for('excel-export', fn (Request $request) => $request->input('format') === 'pdf'
             ? Limit::none()
             : Limit::perMinute(20)->by('user|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
