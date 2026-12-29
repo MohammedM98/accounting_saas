@@ -53,7 +53,8 @@ export const inputVariants = tv({
       // focus placeholder
       'group-has-[input:focus]:placeholder:text-text-sub-600',
       // disabled
-      'disabled:text-text-disabled-300 disabled:placeholder:text-text-disabled-300',
+      // (a filled value stays readable, as the select's; only the placeholder fades)
+      'disabled:text-text-sub-600 disabled:placeholder:text-text-disabled-300',
     ],
     icon: [
       // base

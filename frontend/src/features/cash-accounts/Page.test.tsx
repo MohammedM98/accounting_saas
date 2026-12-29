@@ -192,6 +192,8 @@ const choose = async (name: string, item: string) => fireEvent.click(within(awai
 const select = async (dialog: HTMLElement, label: RegExp, option: RegExp | string) => {
   fireEvent.click(within(dialog).getByRole('combobox', { name: label }));
   fireEvent.click(await screen.findByRole('option', { name: option }));
+  // The list gives the focus back to its box before anything else is opened, as it does for a person.
+  await waitFor(() => expect(within(dialog).getByRole('combobox', { name: label })).toHaveFocus());
 };
 const picker = (dialog: HTMLElement) => within(dialog).getByRole('combobox', { name: /الحساب في الشجرة/ });
 const pick = async (dialog: HTMLElement, name: RegExp) => {
@@ -264,6 +266,12 @@ describe('S3-04 Cash boxes and bank accounts', () => {
     expect(row).toHaveTextContent('ILS 380.00');
     // Each balance in its own currency, a bank's below zero with its sign.
     expect(await rowOf('بنك فلسطين')).toHaveTextContent('USD -25.50');
+    // The codes sit under what they name, so the balance and the row menu fit the page at 1280.
+    const row2 = await rowOf('بنك فلسطين');
+    for (const code of ['1102', '0451-330']) expect(within(row2).getByText(code)).toHaveAttribute('dir', 'ltr');
+    expect(within(await table()).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'الاسم', 'النوع', 'العملة', 'الفرع', 'الحساب في الشجرة', 'البنك ورقم الحساب', 'الرصيد (بعملته)', 'الحالة', 'إجراءات',
+    ]);
     const last = reads.at(-1)!;
     expect(last.get('include')).toBe('balance');
     // Cash boxes first, then by name (part 6), opening on "نشط".
@@ -461,6 +469,19 @@ describe('S3-04 Cash boxes and bank accounts', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'XYZ' } });
     expect(await screen.findByText('لا نتائج بهذا البحث')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'مسح التصفية' })).toHaveLength(2);
+  });
+
+  it("the shell's own branch is no search: a new owner's empty list still offers the first one, and clearing a search goes back to that branch", async () => {
+    api([]);
+    const me = meAnswers.owner.data;
+    server.use(http.get('*/api/v1/me', () => HttpResponse.json({ data: { ...me, user: { ...me.user, branch_id: 1, branch: { id: 1, name: 'الفرع الرئيسي' } } } })));
+    const router = open();
+    expect(await screen.findByText('لا صناديق ولا حسابات بنكية بعد. أضف صندوقاً لتسجّل سندات القبض والصرف')).toBeInTheDocument();
+    expect(decodeURIComponent(router.state.location.search)).toBe('?filter[is_active]=1&filter[branch_id]=1');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'XYZ' } });
+    const text = await screen.findByText('لا نتائج بهذا البحث');
+    fireEvent.click(within(text.parentElement!).getByRole('button', { name: 'مسح التصفية' }));
+    await waitFor(() => expect(decodeURIComponent(router.state.location.search)).toBe('?filter[is_active]=1&filter[branch_id]=1'));
   });
 
   it('Enter on a focused row opens its edit', async () => {
