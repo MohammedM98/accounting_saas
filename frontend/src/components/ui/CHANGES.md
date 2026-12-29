@@ -38,7 +38,7 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `button-group.tsx` | v4, type, touch | `space-x-[-1.5px]` written as `*:not-last:-me-[1.5px]` |
 | `checkbox.tsx` | v4, touch | The marks were centred by `left-1/2` and a physical translate; now `inset-0 m-auto`, centred in either direction |
 | `color-picker.tsx` | v4, client, type, touch | The eyedropper's English label `'Eye dropper'` comes from `ar.json` (`ui.eyeDropper`) |
-| `command-menu.tsx` | v4, client, type | — |
+| `command-menu.tsx` | v4, client, type | `mt-0` on the dialog keeps it near the top now that the modal centres by margins (`PK-06-P4-04`) |
 | `compact-button.tsx` | v4, type, touch | — |
 | `datepicker.tsx` | v4, client, touch | Moved from `react-day-picker` 8 (no React 19 support) to 9: the v9 class names for the same look (a day's state now on the cell); the range band built with logical classes; previous and next chevrons mirrored right to left, and faded when the month cannot change; `dir` from the Radix direction provider; the line between two months no longer drawn beside the nav, which v9 puts inside `months` |
 | `digit-input.tsx` | v4, type | Set left to right: a code reads that way, and the library's arrow keys expect it. Each box had the library's English label (`Please enter OTP character 1`); now `ui.digit` from `ar.json` |
@@ -51,11 +51,11 @@ The tokens are not in a component file: `PK-00-P4-04` set the design style in th
 | `file-upload.tsx` | type | `Preview` added (`PK-03-P4-02`): an uploaded image shown whole in an 80 px square on white in both themes (as it prints), or its children when there is none or the image does not load, for the logo of S1-12, since a screen styles nothing (C6) |
 | `hint.tsx` | type | — |
 | `horizontal-stepper.tsx` | touch | The separator chevron mirrored right to left |
-| `input.tsx` | v4 | `&:not(&:has(input:focus))` written `&:not(:has(input:focus))`, as the line under it already was: the selector the CSS minifier rejected in the prototype (nested `&`); same meaning, and the minifier stays on |
+| `input.tsx` | v4 | `&:not(&:has(input:focus))` written `&:not(:has(input:focus))`, as the line under it already was: the selector the CSS minifier rejected in the prototype (nested `&`); same meaning, and the minifier stays on. A disabled input's value is `text-sub-600`, as the select's, so a locked field stays readable (`PK-06-P4-04`) |
 | `kbd.tsx` | v4 | — |
 | `label.tsx` | client | — |
 | `link-button.tsx` | v4, type, touch | A visible focus ring (`PK-02-P4-08`): the starter showed focus only as an underline, which an underlined link already has |
-| `modal.tsx` | v4, rtl | The close button gets the Arabic label `ui.close` (it had none). `fullOnPhone` on `Content` (`PK-03-P4-01`): below 768 px the dialog takes the whole screen, its overlay without padding or blur and top-aligned (so the top stays reachable with the keyboard open), and no zoom, as S1-11 asks of a dialog form |
+| `modal.tsx` | v4, rtl | The close button gets the Arabic label `ui.close` (it had none). `fullOnPhone` on `Content` (`PK-03-P4-01`): below 768 px the dialog takes the whole screen, its overlay without padding or blur and top-aligned (so the top stays reachable with the keyboard open), and no zoom, as S1-11 asks of a dialog form. The dialog is centred by its own margins (`my-auto shrink-0`), not by the overlay's `justify-center`: one taller than the screen starts at its title and scrolls whole, and on a phone it fills its sheet from the top (`PK-06-P4-04`) |
 | `notification.tsx` | v4, rtl | Enters from and is swiped toward its end edge (`slide-in-from-end-full`; swipe left when right to left); the close label `'Close'` comes from `ar.json`; on a phone the closing notification slides out (the starter wrote `data-[state=open]` on that line) |
 | `notification-provider.tsx` | client | — |
 | `pagination.tsx` | touch | The `group` variant's root lost `overflow-hidden`, which clipped the items' touch targets; its first and last items round their own corners (7 px, inside the 8 px border); the current page is a solid accent square (`current` variant, `PK-00-P4-17`, R1 region 6), where the starter only darkened its text |

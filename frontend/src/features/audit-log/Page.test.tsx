@@ -67,6 +67,10 @@ const PERIOD: Row = {
   id: 14, created_at: '2026-12-04T07:00:00Z', event: 'locked', auditable_type: 'periods', auditable_id: 301, label: 'كانون الثاني 2026',
   user: { id: 1, name: 'سامر خليل' }, ip_address: '10.0.0.7', user_agent: UA, old_values: { status: 'open' }, new_values: { status: 'locked' },
 };
+const CASH_ACCOUNT: Row = {
+  id: 15, created_at: '2026-12-05T07:00:00Z', event: 'deactivated', auditable_type: 'cash_accounts', auditable_id: 4, label: 'الصندوق الرئيسي',
+  user: { id: 1, name: 'سامر خليل' }, ip_address: '10.0.0.7', user_agent: UA, old_values: { is_active: true }, new_values: { is_active: false },
+};
 const UNKNOWN_EMAIL: Row = {
   id: 7, created_at: '2026-11-28T07:00:00Z', event: 'login_failed', auditable_type: null, auditable_id: null, label: null,
   user: null, ip_address: '203.0.113.9', user_agent: UA, old_values: null, new_values: { email: 'someone@example.com' },
@@ -279,6 +283,12 @@ describe('S1-13 Audit log', () => {
     const t = await table();
     expect(within(t).getByRole('link', { name: '2026' })).toHaveAttribute('href', '/fiscal-years/3');
     expect(within(t).getByRole('link', { name: 'كانون الثاني 2026' })).toHaveAttribute('href', '/fiscal-years');
+  });
+
+  it('links a cash account to S3-04, whose dialog opens from its list (decision 155)', async () => {
+    api([CASH_ACCOUNT]);
+    open();
+    expect(within(await table()).getByRole('link', { name: 'الصندوق الرئيسي' })).toHaveAttribute('href', '/cash-accounts');
   });
 
   it('the accountant sees the label as text where the screen is not theirs', async () => {

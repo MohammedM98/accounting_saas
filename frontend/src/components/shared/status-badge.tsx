@@ -29,6 +29,8 @@ export const STATUS_STATES = {
   credit: ['over_limit'],
   /** A tax the settings of S1-12 name as a default (S3-03): one badge each, both for the seeded VAT16. */
   tax_default: ['default_sales', 'default_purchase'],
+  /** A cash account's type (S3-04): a cash box or a bank account. */
+  cash_account: ['cash', 'bank'],
   two_factor: ['enabled', 'disabled'],
   /** The 14 values of `audit_logs.event` (S1-13). */
   audit_event: ['created', 'updated', 'deleted', 'posted', 'reversed', 'approved', 'locked', 'unlocked', 'closed', 'login', 'login_failed', 'logout', 'exported', 'imported'],
@@ -77,6 +79,8 @@ const MEANING: Record<StatusState<StatusKind>, Meaning> = {
   over_limit: 'problem',
   default_sales: 'label',
   default_purchase: 'label',
+  cash: 'label',
+  bank: 'label',
   // The audit events this table does not share with a document (an audit event is quiet: see below).
   created: 'quiet',
   updated: 'quiet',

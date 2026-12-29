@@ -252,6 +252,17 @@ const isZero = (value: unknown) => !/[1-9]/.test(String(value ?? ''));
 function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<Row>; row: Row; base: Currency; inLink?: boolean }) {
   const { t } = useTranslation();
   const value = valueAt(row, column.key);
+  const under = column.under ? valueAt(row, column.under) : null;
+  if (under !== null && under !== '') {
+    return (
+      <span className='flex flex-col items-start'>
+        <CellValue column={{ ...column, under: undefined }} row={row} base={base} inLink={inLink} />
+        <bdi dir='ltr' className='num text-paragraph-xs text-text-sub-600'>
+          {String(under)}
+        </bdi>
+      </span>
+    );
+  }
   if (column.type === 'actions') return null; // The row menu: PK-00-P4-16.
   if (column.type === 'status' && column.status && column.states) {
     const badges = column.states(row).map((state) => <StatusBadge key={state} kind={column.status!} state={state as never} />);
