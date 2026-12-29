@@ -39,7 +39,7 @@ These never bend. Each has a file in `backend/tests/Rules/` (conventions C3) who
 
 Statement: A booked entry has at least two lines, and the sum of its base debits equals the sum of its base credits and is above zero.
 Enforced in: database constraint (`journal_entries` check `status = 'draft' OR (total_debit = total_credit AND total_debit > 0)`); PostingService (counts the lines; when at least one line is not in the base currency and the base sides differ by `0.05` or less, adds the `rounding` line of conventions C2; then compares the sums and refuses any difference; it writes `total_debit` and `total_credit` itself). An entry whose lines are all in the base currency gets no rounding line: any difference is refused.
-Error: 422 `entry_unbalanced`, or 422 `entry_too_few_lines`, with the field lines.
+Error: 422 `entry_unbalanced`, or 422 `entry_too_few_lines`, with the field lines. Balanced sums that both round to `0.00` in the base currency answer 422 `validation_failed` on lines (PK-05-FX-03).
 Test: `backend/tests/Rules/R01Test.php`: posts an entry with debit 100 and credit 99.99 through the API and through `PostingService::post()`; posts a one-line entry; posts a USD entry whose base sides differ by `0.06` (refused) and by `0.01` (accepted with a `rounding` line); updates `total_debit` of a posted entry by raw SQL and expects the database check to refuse it (from PK-12 on the `mysql_deploy` connection, so the check is proven behind the journal guard).
 Package: PK-05
 

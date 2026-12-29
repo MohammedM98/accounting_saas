@@ -121,6 +121,9 @@ return [
     'company_already_blocked' => 'الشركة محظورة من قبل',
     'company_not_blocked' => 'الشركة غير محظورة',
 
+    // Not a code: the message of validation_failed when a post's base sums round to zero (R-01, PK-05-FX-03).
+    'entry_zero_total' => 'مجموع القيد بعملة الأساس يساوي صفراً بعد التقريب، زد المبلغ أو صحّح سعر الصرف',
+
     // Not codes: the messages of validation_failed on a reversal (V-16, PK-05-P3-04).
     'reverse_not_booked' => 'يُعكس القيد المرحّل فقط، ولا يُعكس قيد عكس',
     'reverse_before_entry' => 'تاريخ العكس لا يسبق تاريخ القيد',
