@@ -1350,7 +1350,7 @@ Entry format:
 ### PK-05-FX-03 — A post whose base sums round to zero is refused with a message, not a 500 (R-01)
 - Date: 29/12/2026 · Branch: PK-05-FX-03-zero-base-entry · PR: see the pull request of this branch
 - Built: a balanced foreign-currency entry small enough to be 0.00 in the base currency (USD 0.01 at 0.30 on both sides) passed every check of `PostingService::balance()` and was stopped only by the database check `journal_entries_balanced_check`, so the user saw a 500. `balance()` now refuses it with 422 `validation_failed` on `lines` and an Arabic message that says what to change. The books were never wrong: the database refused the entry. No new error code; `docs/rules.md` R-01 names the answer. Reported by the PK-07-P3-04 session, which fixed the same case for invoices before the entry is made.
-- Test: `R-01 a post whose base amounts all round to 0.00 is refused on lines, never a 500` seen failing first with the 500; it also posts an entry with 0.01 on one side, booked with its rounding line. `./scripts/check.sh`: still running at this commit, result to follow.
+- Test: `R-01 a post whose base amounts all round to 0.00 is refused on lines, never a 500` seen failing first with the 500; it also posts an entry with 0.01 on one side, booked with its rounding line. `./scripts/check.sh` ALL CHECKS PASSED (Pest 1055 passed, Vitest 638 passed).
 - Review: the change read line by line: the check stands after `entry_unbalanced`, so that answer is unchanged, and before the cash-box check; every door (post, postNew, postClosing) goes through `balance()`; a reversal copies a booked entry, so it cannot be zero.
 - Open: none.
 - Next: PK-06-P4-04 and PK-07-P3-04 merge this base.
