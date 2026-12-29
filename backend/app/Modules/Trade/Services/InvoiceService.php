@@ -186,7 +186,7 @@ final class InvoiceService
 
     /**
      * The party still names the control account its line was booked on: PartnerService moves it while no booked line names
-     * the party (V-17), which another request may have done since this one read it (decision 155 (9)). A locking read, so it
+     * the party (V-17), which another request may have done since this one read it (decision 156 (9)). A locking read, so it
      * sees what is committed, after the lines, whose foreign key already holds the party's row FOR SHARE: no new lock order.
      */
     private static function assertPartyAccount(Invoice $invoice): void

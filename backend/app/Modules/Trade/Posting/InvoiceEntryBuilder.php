@@ -15,7 +15,7 @@ use LogicException;
 /**
  * The entry of an approved invoice (rules sections 4.2 and 4.3): one line per item on its account with its cost
  * center and description, one line per tax account, and the party on its control account; debits first, zero amounts
- * left out, every line in the invoice's currency at its rate (decision 155 (6)). Pure (V-23, decision 150 (5)): it
+ * left out, every line in the invoice's currency at its rate (decision 156 (6)). Pure (V-23, decision 150 (5)): it
  * reads the invoice with `items.tax` and `partner` already loaded and runs no query. The base amounts and the
  * rounding line are PostingService's. Returns (rules 4.4 and 4.5) come with PK-07-P3-06.
  */

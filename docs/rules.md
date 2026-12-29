@@ -201,7 +201,7 @@ Package: PK-04
 
 ### V-09 The base currency is fixed after the first entry
 
-Statement: A company's base currency (`tenants.base_currency_code` and the `is_base` currency) cannot change once the company has a booked entry, nor while it has a draft entry or a draft invoice (a draft's base-currency lines would post at rate 1 under a new base; owner point 21 of `PK-05-P3-03`, decision 155 for invoices), and the base currency cannot be switched off.
+Statement: A company's base currency (`tenants.base_currency_code` and the `is_base` currency) cannot change once the company has a booked entry, nor while it has a draft entry or a draft invoice (a draft's base-currency lines would post at rate 1 under a new base; owner point 21 of `PK-05-P3-03`, decision 156 for invoices), and the base currency cannot be switched off.
 Enforced in: the company-settings service and the currency service (check for any booked entry, draft or invoice first, under the company row that posting and saving a draft also lock).
 Error: 409 `base_currency_locked`.
 Test: `backend/tests/Feature/Accounting/CurrenciesTest.php` › `V-09 keeps the base currency after the first posting`: changes the base to USD before any entry (accepted), posts an entry, changes it back (refused), switches ILS off (refused).

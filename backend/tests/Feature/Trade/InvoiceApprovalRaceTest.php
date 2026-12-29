@@ -25,7 +25,7 @@ use Tests\Support\StarterPlan;
 
 /*
 | PK-07-P3-04, V-24 and decision 146: two approvals of one draft at once make one entry and one number, and an
-| approval a deadlock rolled back runs again whole; a party's account changed meanwhile is refused (decision 155 (9)). The race runs real PHP processes (accounting:probe
+| approval a deadlock rolled back runs again whole; a party's account changed meanwhile is refused (decision 156 (9)). The race runs real PHP processes (accounting:probe
 | approve-invoice) that must see committed rows, and a deadlock is retried only by an outermost transaction, so
 | this file truncates instead of using RefreshDatabase's transaction, and empties the tables again after each test.
 */
