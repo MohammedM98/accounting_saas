@@ -53,6 +53,11 @@ export type LineColumn<Line> = {
    * field keeps its value: what a line sends for a field it does not need is the screen's rule (S2-06).
    */
   visible?: (line: Line) => boolean;
+  /**
+   * In the table, drawn under the column before it, in that one's cell and header, on the lines that need
+   * it: a box few lines have takes no width from the amounts (S2-06's partner). A phone card has its own field.
+   */
+  under?: boolean;
   /** A read-only cell's value when it is not the line's own field: the preview's answer for line `index`. */
   value?: (line: Line, index: number) => string | null | undefined;
 };
@@ -85,7 +90,7 @@ const WIDTH: Record<NonNullable<LineColumn<unknown>['width']>, string> = {
   sm: 'w-36 min-w-36',
   md: 'w-44 min-w-44',
   lg: 'w-56 min-w-56',
-  fill: 'min-w-40',
+  fill: 'min-w-32',
 };
 
 type Line = Record<string, unknown>;
@@ -104,6 +109,8 @@ export function LinesEditor<L>({ name, caption, columns, newLine, minLines = 1, 
 
   const needed = (column: LineColumn<Line>, line: Line | undefined) => !column.visible || (line !== undefined && column.visible(line));
   const shown = cols.filter((column) => !column.visible || lines.some((line) => needed(column, line)));
+  // The table's columns, each with those drawn under it.
+  const stacks = shown.reduce<LineColumn<Line>[][]>((all, column) => (column.under && all.length ? [...all.slice(0, -1), [...all.at(-1)!, column]] : [...all, [column]]), []);
   const editable = (index: number) => (readOnly ? [] : shown.filter((column) => !column.readOnly && needed(column, lines[index])).map((column) => column.key));
   const short = (column: LineColumn<Line>) => column.width === 'xs' || column.width === 'sm';
   const canRemove = !readOnly && fields.length > minLines;
@@ -281,9 +288,9 @@ export function LinesEditor<L>({ name, caption, columns, newLine, minLines = 1, 
         <Table.Header>
           <tr>
             <Table.Head className='w-10 whitespace-nowrap'>#</Table.Head>
-            {shown.map((column) => (
-              <Table.Head key={column.key} className={cn('whitespace-nowrap', WIDTH[column.width ?? 'md'])}>
-                {t(column.header)}
+            {stacks.map((stack) => (
+              <Table.Head key={stack[0]!.key} className={cn('whitespace-nowrap', WIDTH[stack[0]!.width ?? 'md'])}>
+                {stack.map((column) => t(column.header)).join(t('lines.separator'))}
               </Table.Head>
             ))}
             {!readOnly && (
@@ -302,9 +309,14 @@ export function LinesEditor<L>({ name, caption, columns, newLine, minLines = 1, 
                   {index + 1}
                 </span>
               </Table.Cell>
-              {shown.map((column) => (
-                <Table.Cell key={column.key} data-cell={`${field.id}:${column.key}`} className={cellClass}>
-                  {cell(index, column, 'small')}
+              {stacks.map(([column, ...under]) => (
+                <Table.Cell key={column!.key} data-cell={`${field.id}:${column!.key}`} className={cellClass}>
+                  {cell(index, column!, 'small')}
+                  {under.filter((below) => needed(below, lines[index])).map((below) => (
+                    <div key={below.key} data-cell={`${field.id}:${below.key}`} className='mt-1'>
+                      {cell(index, below, 'small')}
+                    </div>
+                  ))}
                 </Table.Cell>
               ))}
               {!readOnly && (

@@ -348,18 +348,21 @@ describe('S2-06 Journal entry form, part 2', () => {
     fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }));
   };
 
-  it('the partner column shows on a control account and lists its parties', async () => {
+  it('the partner shows under a control account and lists its parties', async () => {
     const { partnerReads, saves } = api(preview());
     open('/journal-entries/new');
     await pick(1, 'المبيعات');
-    // No line needs it: no column.
-    expect(screen.queryByRole('columnheader', { name: PARTNER })).not.toBeInTheDocument();
+    // No line needs it: its name is not in the header.
+    expect(screen.queryByRole('columnheader', { name: new RegExp(PARTNER) })).not.toBeInTheDocument();
     await pick(2, 'ذمم العملاء');
-    // After the account, before the cost center (part 1.4); only on the line that needs it.
+    // After the account, before the cost center (part 1.4), in the account's own cell so both amounts stay in
+    // view at 1280; only on the line that needs it.
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
-    expect(headers.slice(1, 4)).toEqual(['الحساب', PARTNER, 'مركز التكلفة']);
+    expect(headers.slice(1, 3)).toEqual([`الحساب، ${PARTNER}`, 'مركز التكلفة']);
     expect(screen.queryByRole('combobox', { name: `${PARTNER}، السطر 1` })).not.toBeInTheDocument();
     const partner = await cell(PARTNER, 2);
+    expect(partner.closest('td')).toBe((await cell('الحساب', 2)).closest('td'));
+    expect(within(await row(1)).getAllByRole('cell')).toHaveLength(headers.length);
     // Its keyboard place: Enter in the account goes to it (part 7).
     const accountBox = await cell('الحساب', 2);
     act(() => accountBox.focus());
@@ -402,9 +405,9 @@ describe('S2-06 Journal entry form, part 2', () => {
     expect(screen.queryByRole('option', { name: /شركة الأمل/ })).not.toBeInTheDocument();
     expect(partnerReads.at(-1)!.get('filter[control_account_id]')).toBe('22');
     fireEvent.click(screen.getByRole('option', { name: /مورد الشمال/ }));
-    // Off the control accounts: the column leaves and nothing of the partner is sent.
+    // Off the control accounts: the box leaves and nothing of the partner is sent.
     await pick(1, 'المبيعات');
-    expect(screen.queryByRole('columnheader', { name: PARTNER })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: new RegExp(PARTNER) })).not.toBeInTheDocument();
     await save();
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]!.lines[0]).toMatchObject({ account_id: 41, partner_id: null });

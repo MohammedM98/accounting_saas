@@ -8,7 +8,7 @@ import { ratesQueryKey, type Currency } from '@/features/currencies/api';
 import type { JournalPreview } from './api';
 import { emptyLine, lineCurrency, takesPartner, type EntryForm, type FormLine } from './schema';
 
-// The lines of S2-06 (parts 1.4, 2 and 7): account, partner (only on a line whose account is a control
+// The lines of S2-06 (parts 1.4, 2 and 7): account, partner (under the account, only on a line whose account is a control
 // account, from the active parties of that account; another account empties it, V-15), cost center, description, currency, the rate (only on a
 // line not in the base currency), debit and credit, then the base debit and credit the last preview gave.
 // Picking an account sets the line's currency to the account's, else the base; a new currency takes the
@@ -153,6 +153,7 @@ export function EntryLines({ currencies, preview, current, errors }: EntryLinesP
       header: 'journal.form.partner',
       width: 'md',
       visible: takesPartner,
+      under: true,
       control: {
         type: 'picker',
         endpoint: '/api/v1/partners',

@@ -70,6 +70,15 @@ test('review: the parties in the books', async ({ page }, info) => {
   await page.getByRole('option').first().click();
   await expect(cell('العميل / المورد', 1)).toBeVisible();
   await expect(cell('العميل / المورد', 2)).toHaveCount(0);
+  // At 1280 with the sidebar open, line 1's account, partner and both amounts show with no sideways scroll.
+  if (!phone) {
+    const seen = (await page.locator('div.overflow-x-auto', { has: page.getByRole('table', { name: 'سطور القيد' }) }).boundingBox())!;
+    for (const box of [cell('الحساب', 1), cell('العميل / المورد', 1), ...['مدين', 'دائن'].map((side) => page.getByRole('cell').filter({ has: page.getByRole('textbox', { name: `${side}، السطر 1` }) }))]) {
+      const at = (await box.boundingBox())!;
+      expect(at.x).toBeGreaterThanOrEqual(seen.x);
+      expect(at.x + at.width).toBeLessThanOrEqual(seen.x + seen.width);
+    }
+  }
   await shoot(page, info, 'form');
   await page.getByRole('textbox', { name: 'مدين، السطر 1' }).fill('750');
   await page.getByRole('textbox', { name: 'دائن، السطر 2' }).fill('750');
