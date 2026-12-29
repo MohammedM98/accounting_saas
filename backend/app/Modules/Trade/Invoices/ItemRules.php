@@ -17,7 +17,7 @@ use App\Support\InvalidAmount;
 use App\Support\Money;
 
 /**
- * The checks of a sales or purchase invoice's partner, currency and lines that a draft save and an
+ * The checks of an invoice's partner, currency and lines that a draft save and an
  * approval share (docs/packages/PK-07.md section 1): V-21 (an active customer for sales, an active
  * supplier for purchases), the currency active and V-14's rate, V-20's item rules (a description,
  * quantity above zero, price zero or more; the discount is InvoiceCalculator's), each line's account
@@ -25,7 +25,8 @@ use App\Support\Money;
  * account, for purchases, section 7 points 2 and 13), its cost center, its tax (active; its account for
  * the invoice's kind no control account and no cash ledger, decision 146), and V-14 on every account
  * the entry will use (decision 104). Every refused field is named; the code is the one they share, else
- * validation_failed, as LineRules answers.
+ * validation_failed, as LineRules answers. A return's fields are its original's, checked at approval
+ * only, and it may go back to a partner and a tax switched off since (PK-07 section 7 point 12).
  */
 final class ItemRules
 {
@@ -48,7 +49,7 @@ final class ItemRules
     {
         $errors = []; // field => [code, message key]
         $items = array_values($items);
-        $sales = $type === InvoiceType::Sales;
+        [$sales, $return] = [$type->isSales(), $type->isReturn()];
 
         $currency = Currency::query()->find(LineRules::id($head['currency_id'] ?? null));
         if ($currency === null || ! $currency->is_active) {
@@ -74,7 +75,7 @@ final class ItemRules
         };
 
         $partner = Partner::query()->find(LineRules::id($head['partner_id'] ?? null));
-        if ($partner === null || ! $partner->is_active || ! ($sales ? $partner->is_customer : $partner->is_supplier)) {
+        if ($partner === null || (! $return && (! $partner->is_active || ! ($sales ? $partner->is_customer : $partner->is_supplier)))) {
             $errors['partner_id'] = ['partner_kind_mismatch', 'partner_kind_mismatch'];
         } else {
             $usable(Account::query()->find($sales ? $partner->receivable_account_id : $partner->payable_account_id), 'partner_id');
@@ -137,7 +138,7 @@ final class ItemRules
             if (($item['tax_id'] ?? null) !== null) {
                 $tax = $taxes->get(LineRules::id($item['tax_id']));
                 $taxAccount = $tax === null ? null : $taxAccounts->get($sales ? $tax->sales_account_id : $tax->purchase_account_id);
-                if ($tax === null || ! $tax->is_active || ($taxAccount !== null && (isset($ledgers[$taxAccount->id]) || $this->control->isControl($taxAccount->id)))) {
+                if ($tax === null || (! $return && ! $tax->is_active) || ($taxAccount !== null && (isset($ledgers[$taxAccount->id]) || $this->control->isControl($taxAccount->id)))) {
                     $errors[$field.'tax_id'] = ['validation_failed', 'invoice_tax_invalid'];
                 } else {
                     $usable($taxAccount, $field.'tax_id');
@@ -147,11 +148,18 @@ final class ItemRules
         }
 
         if ($errors !== []) {
-            $codes = array_unique(array_column($errors, 0));
-            throw new ApiException(count($codes) === 1 ? $codes[0] : 'validation_failed', 422,
-                array_map(fn (array $error) => [__('errors.'.$error[1], [], 'ar')], $errors));
+            throw self::refusal($errors);
         }
 
         return array_values($rates);
+    }
+
+    /** @param  non-empty-array<string, array{string, string}>  $errors  field => [code, message key]; the answer's code is the one they share */
+    public static function refusal(array $errors): ApiException
+    {
+        $codes = array_unique(array_column($errors, 0));
+
+        return new ApiException(count($codes) === 1 ? $codes[0] : 'validation_failed', 422,
+            array_map(fn (array $error) => [__('errors.'.$error[1], [], 'ar')], $errors));
     }
 }

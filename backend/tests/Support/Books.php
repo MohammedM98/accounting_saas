@@ -124,6 +124,20 @@ final class Books
             'notes' => null], ...$head], $items);
     }
 
+    /**
+     * A draft return of $original dated 20/03/2026 unless said: $quantities by the original's line number.
+     *
+     * @param  array<int, string>  $quantities
+     * @param  array<string, mixed>  $head
+     */
+    public static function returnOf(Invoice $original, array $quantities, array $head = []): Invoice
+    {
+        $ids = $original->items()->pluck('id', 'line_no');
+
+        return self::invoices()->saveDraft($original->type->value.'_return', ['original_invoice_id' => $original->id, 'invoice_date' => '2026-03-20', ...$head],
+            array_map(fn (int $no, string $quantity) => ['original_item_id' => $ids[$no], 'quantity' => $quantity], array_keys($quantities), $quantities));
+    }
+
     public static function invoices(): InvoiceService
     {
         return app(InvoiceService::class);

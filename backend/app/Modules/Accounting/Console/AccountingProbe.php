@@ -25,7 +25,7 @@ use InvalidArgumentException;
 /**
  * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
  * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test,
- * JournalEntriesTest, TaxLockOrderTest and InvoiceApprovalRaceTest can race real parallel transactions.
+ * JournalEntriesTest, TaxLockOrderTest, InvoiceApprovalRaceTest and ReturnApprovalRaceTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
@@ -41,7 +41,8 @@ final class AccountingProbe extends Command
 {
     protected $signature = 'accounting:probe {action} {tenant} {args*}
         {--hold=0 : milliseconds to keep the transaction open before it commits}
-        {--start-at=0 : unix time in milliseconds to wait for, so parallel probes start together}';
+        {--start-at=0 : unix time in milliseconds to wait for, so parallel probes start together}
+        {--attempts= : times the transaction runs when a deadlock rolls it back (PostingService::ATTEMPTS); 1 shows a deadlock as a failure}';
 
     protected $description = 'Runs an accounting write in its own transaction (the race tests only)';
 
@@ -92,7 +93,7 @@ final class AccountingProbe extends Command
                 usleep((int) $this->option('hold') * 1000);
 
                 return $line;
-            }, PostingService::ATTEMPTS); // a request runs PostingService's own transaction, which retries a deadlock
+            }, max(1, (int) ($this->option('attempts') ?? PostingService::ATTEMPTS))); // a request runs PostingService's own transaction, which retries a deadlock
         } catch (ApiException $e) {
             $line = "refused {$e->errorCode}";
         }
