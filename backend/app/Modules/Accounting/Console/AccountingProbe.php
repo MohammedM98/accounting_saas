@@ -12,6 +12,8 @@ use App\Modules\Accounting\Services\PostingService;
 use App\Modules\Accounting\Services\TaxService;
 use App\Modules\Accounting\Services\YearCloseService;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\Invoice;
+use App\Modules\Trade\Services\InvoiceService;
 use App\Support\Exceptions\ApiException;
 use App\Support\Sequence;
 use App\Support\TenantContext;
@@ -23,7 +25,7 @@ use InvalidArgumentException;
 /**
  * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
  * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test,
- * JournalEntriesTest and TaxLockOrderTest can race real parallel transactions.
+ * JournalEntriesTest, TaxLockOrderTest and InvoiceApprovalRaceTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
@@ -32,7 +34,8 @@ use InvalidArgumentException;
  * entry, one transaction each, one line each), reverse {entry id} {date} ("reversed <number>", PostingService::reverse
  * as the company's first user), close {year name} ("closed <name>", YearCloseService::close as
  * the company's first user), create-tax {code} ("taxed <id>", TaxService::create on the accounts of the
- * company's first tax); a refusal prints "refused <code>".
+ * company's first tax), approve-invoice {invoice id} ("approved <number>", InvoiceService::approve as the
+ * company's first user); a refusal prints "refused <code>".
  */
 final class AccountingProbe extends Command
 {
@@ -83,6 +86,7 @@ final class AccountingProbe extends Command
                     'reverse' => 'reversed '.$this->reverse($posting, (int) $first, $second),
                     'close' => 'closed '.$this->close($first),
                     'create-tax' => 'taxed '.$this->createTax($first),
+                    'approve-invoice' => 'approved '.$this->approveInvoice((int) $first),
                     default => throw new InvalidArgumentException('Unknown action.'),
                 };
                 usleep((int) $this->option('hold') * 1000);
@@ -123,6 +127,13 @@ final class AccountingProbe extends Command
 
         return app(TaxService::class)->create(['code' => $code, 'name' => $code, 'rate' => '0',
             'sales_account_id' => $first->sales_account_id, 'purchase_account_id' => $first->purchase_account_id])->id;
+    }
+
+    private function approveInvoice(int $invoice): ?string
+    {
+        Auth::setUser(User::query()->orderBy('id')->firstOrFail());
+
+        return app(InvoiceService::class)->approve(Invoice::query()->findOrFail($invoice))->number;
     }
 
     private function deleted(FiscalYearService $years, string $name): string

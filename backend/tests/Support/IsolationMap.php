@@ -269,6 +269,7 @@ final class IsolationMap
             'GET /api/v1/invoices/{invoice}' => fn (TwoCompanies $c) => self::notFound(['invoice' => self::invoiceOfA($c)]),
             'PUT /api/v1/invoices/{invoice}' => fn (TwoCompanies $c) => self::notFound(['invoice' => self::invoiceOfA($c)], AbilityMap::invoiceForm($c->a)),
             'DELETE /api/v1/invoices/{invoice}' => fn (TwoCompanies $c) => self::notFound(['invoice' => self::invoiceOfA($c)]),
+            'POST /api/v1/invoices/{invoice}/approve' => fn (TwoCompanies $c) => self::notFound(['invoice' => self::invoiceOfA($c)]),
             'POST /api/v1/invoices' => fn (TwoCompanies $c) => self::refused('partner_id', AbilityMap::invoiceForm($c->a)),
             'POST /api/v1/invoices/preview' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.items') === []
                 && $r->json('data.total') === '0.0000' && $r->json('data.partner_balance') === null && $r->json('data.proposed_due_date') === null,

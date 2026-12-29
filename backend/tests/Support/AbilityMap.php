@@ -267,6 +267,8 @@ final class AbilityMap
             'POST /api/v1/invoices' => fn (User $caller) => self::needs(['invoices.create'], body: self::invoiceForm($caller)),
             'PUT /api/v1/invoices/{invoice}' => fn (User $caller) => self::needs(['invoices.create'], ['invoice' => self::invoiceOf($caller)], self::invoiceForm($caller)),
             'DELETE /api/v1/invoices/{invoice}' => fn (User $caller) => self::needs(['invoices.create'], ['invoice' => self::invoiceOf($caller)]),
+            // PK-07-P3-04: the approval on invoices.approve, on a new draft that can be approved.
+            'POST /api/v1/invoices/{invoice}/approve' => fn (User $caller) => self::needs(['invoices.approve'], ['invoice' => self::invoiceOf($caller)]),
             'POST /api/v1/invoices/preview' => fn (User $caller) => self::needs(['invoices.create'], body: self::invoiceForm($caller),
                 sees: fn (TestResponse $r) => $r->json('data.total') === '100.0000'),
             // PK-06-P3-05: the cash boxes and banks of S3-04, listed by cash-accounts.manage and the voucher and cheque pickers and
@@ -552,10 +554,17 @@ final class AbilityMap
         });
     }
 
-    /** A new sales draft of $user's company with no line, written by $user; its id. */
+    /** A new draft of invoiceForm() in $user's company, written by $user, ready to approve; its id. */
     private static function invoiceOf(User $user): int
     {
-        return app(TenantContext::class)->run((int) $user->tenant_id, fn () => Invoice::factory()->create(['created_by' => $user->id])->id);
+        $form = self::invoiceForm($user);
+
+        return app(TenantContext::class)->run((int) $user->tenant_id, function () use ($user, $form): int {
+            $invoice = Invoice::factory()->create([...Arr::except($form, ['items', 'exchange_rate']), 'created_by' => $user->id]);
+            $invoice->items()->create([...$form['items'][0], 'line_no' => 1, 'discount_amount' => '0', 'line_subtotal' => '100', 'line_total' => '100']);
+
+            return $invoice->id;
+        });
     }
 
     /** A new draft of $user's company with no line, written by $user; its id. */

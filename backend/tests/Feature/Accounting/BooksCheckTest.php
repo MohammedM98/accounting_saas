@@ -94,6 +94,25 @@ it('query 9 finds a gap in JV numbers', function () {
         ->and($output)->toContain("tenant {$owner->tenant_id} invariant 9: tenant_id={$owner->tenant_id}, document_type=journal_entry, series=2026");
 })->group('books-unchecked');
 
+it('query 9 finds a gap in SI numbers', function () {
+    $owner = Books::company();
+    $customer = Partner::factory()->customer()->create();
+    $sale = fn () => Books::invoices()->approve(Books::invoice('sales', $customer, [Books::item('4101', '100.00')]));
+    $sale();
+    $second = $sale();
+    [$code] = check();
+    expect($code)->toBe(0)->and($second->number)->toBe('SI-2026-00002');
+
+    // SI-2026-00002 renumbered 00003 and the sequence moved on: two numbers, the highest 3, next 4.
+    DB::update("UPDATE invoices SET number = 'SI-2026-00003' WHERE id = ?", [$second->id]);
+    DB::update("UPDATE document_sequences SET next_number = 4 WHERE tenant_id = ? AND document_type = 'sales_invoice' AND series = '2026'",
+        [$owner->tenant_id]);
+
+    [$code, $output] = check();
+    expect($code)->toBe(1)
+        ->and($output)->toBe("tenant {$owner->tenant_id} invariant 9: tenant_id={$owner->tenant_id}, document_type=sales_invoice, series=2026\n");
+})->group('books-unchecked');
+
 it('query 10 finds a line on a group account and a post after the lock', function () {
     $owner = Books::company();
     $onGroup = posted();
@@ -144,17 +163,16 @@ it('--tenant checks one company', function () {
         ->and($output)->not->toContain("tenant {$clean->tenant_id} ");
 })->group('books-unchecked');
 
-it('query 9 runs with no vouchers table and the invoices table not yet listed', function () {
+it('query 9 runs with no vouchers table', function () {
     $owner = Books::company();
     posted();
 
-    // invoices exists from PK-07-P2-01 but is listed only by PK-07-P3-08: until then query 9 reads no invoice and the table is empty.
     expect(Schema::hasTable('vouchers'))->toBeFalse()->and(DB::table('invoices')->count())->toBe(0)
-        ->and(config('numbered_documents'))->toBe(['journal_entries']);
+        ->and(config('numbered_documents'))->toBe(['journal_entries', 'invoices']);
     [$code, $output] = check();
     expect($code)->toBe(0)->and(trim($output))->toBe('');
 
-    // The SI sequence of 2026 has a number counted nowhere: found, though no invoices table exists.
+    // The SI sequence of 2026 has a number no invoice carries: found.
     DB::update("UPDATE document_sequences SET next_number = 2 WHERE tenant_id = ? AND document_type = 'sales_invoice' AND series = '2026'",
         [$owner->tenant_id]);
     [$code, $output] = check();
@@ -232,7 +250,7 @@ function moneyAccounts(): array
         CashAccount::create(['type' => 'bank', 'name' => 'بنك فلسطين', 'account_id' => Books::acc('1111')->id, 'currency_id' => Books::cur('USD')->id])];
 }
 
-it('query 3 runs with no voucher or cheque table and no invoice part listed', function () {
+it('query 3 runs with no voucher or cheque table', function () {
     $owner = Books::company();
     $customer = Partner::factory()->customer()->create();
     $supplier = Partner::factory()->supplier()->create();
@@ -240,14 +258,13 @@ it('query 3 runs with no voucher or cheque table and no invoice part listed', fu
     foreach (['vouchers', 'cheques'] as $table) {
         expect(Schema::hasTable($table))->toBeFalse();
     }
-    // invoices exists from PK-07-P2-01, empty, and its parts are listed only by PK-07-P3-08.
     expect(DB::table('invoices')->count())->toBe(0);
-    expect(config('invariant_parts.03-partner-receivables'))->toBe([])
-        ->and(config('invariant_parts.03-partner-payables'))->toBe([]);
+    expect(config('invariant_parts.03-partner-receivables'))->toBe(['03-invoices-receivable'])
+        ->and(config('invariant_parts.03-partner-payables'))->toBe(['03-invoices-payable']);
     [$code, $output] = check();
     expect($code)->toBe(0)->and(trim($output))->toBe('');
 
-    // A document's lines on each control account with no document part to answer them: the journal part alone runs and finds them.
+    // A document's lines on each control account with no document to answer them (no invoice 7 or 8): found.
     postedNew(JournalEntryType::SalesInvoice, [Books::line('1102', '100.00', '0', ['partner_id' => $customer->id]), Books::line('4101', '0', '100.00')],
         document('invoices', 7));
     postedNew(JournalEntryType::PurchaseInvoice, [Books::line('5101', '40.00'), Books::line('2101', '0', '40.00', ['partner_id' => $supplier->id])],
@@ -258,6 +275,28 @@ it('query 3 runs with no voucher or cheque table and no invoice part listed', fu
     expect($code)->toBe(1)
         ->and($output)->toContain("tenant {$owner->tenant_id} invariant 3: side=receivable, tenant_id={$owner->tenant_id}, partner_id={$customer->id}, currency_id={$ils}, difference=100.0000")
         ->and($output)->toContain("tenant {$owner->tenant_id} invariant 3: side=payable, tenant_id={$owner->tenant_id}, partner_id={$supplier->id}, currency_id={$ils}, difference=40.0000")
+        ->and(substr_count($output, 'invariant 3:'))->toBe(2);
+})->group('books-unchecked');
+
+it('query 3 finds an invoice whose total differs from its receivable line', function () {
+    $owner = Books::company();
+    [$customer, $supplier] = [Partner::factory()->customer()->create(), Partner::factory()->supplier()->create()];
+    $sale = Books::invoices()->approve(Books::invoice('sales', $customer, [Books::item('4101', '100.00')]));
+    $purchase = Books::invoices()->approve(Books::invoice('purchase', $supplier, [Books::item('5101', '40.00')]));
+    // A draft owes nothing yet; an invoice in USD is counted in USD.
+    Books::invoice('sales', $customer, [Books::item('4101', '70.00')]);
+    Books::invoices()->approve(Books::invoice('sales', $customer, [Books::item('4101', '10.00')], ['currency_id' => Books::cur('USD')->id, 'exchange_rate' => '3.7']));
+    [$code, $output] = check();
+    expect($code)->toBe(0)->and(trim($output))->toBe('');
+
+    DB::update('UPDATE invoices SET total = total + 5 WHERE id = ?', [$sale->id]);
+    DB::update('UPDATE invoices SET total = total - 1 WHERE id = ?', [$purchase->id]);
+    $ils = Books::cur('ILS')->id;
+
+    [$code, $output] = check();
+    expect($code)->toBe(1)
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 3: side=receivable, tenant_id={$owner->tenant_id}, partner_id={$customer->id}, currency_id={$ils}, difference=-5.0000")
+        ->and($output)->toContain("tenant {$owner->tenant_id} invariant 3: side=payable, tenant_id={$owner->tenant_id}, partner_id={$supplier->id}, currency_id={$ils}, difference=1.0000")
         ->and(substr_count($output, 'invariant 3:'))->toBe(2);
 })->group('books-unchecked');
 
