@@ -4,7 +4,7 @@ import { expect, onTestFinished, vi } from 'vitest';
 /**
  * Gives a question (ConfirmDialog) the closing animation jsdom does not have. Called before the question
  * opens, it returns `cancel(name)`: the question names the record, "إلغاء" is chosen, it still says the same
- * while it closes, and the animation ends, after which the dialog gives the focus back, as in a browser.
+ * while it closes and its confirm button does nothing any more, and the animation ends, after which the dialog gives the focus back, as in a browser.
  */
 export function slowQuestion(): (name: string) => Promise<void> {
   const real = window.getComputedStyle.bind(window);
@@ -24,6 +24,9 @@ export function slowQuestion(): (name: string) => Promise<void> {
     await waitFor(() => expect(dialog).toHaveAttribute('data-state', 'closed'));
     // Soft: the test goes on to the focus, so a failure says which of the two is wrong.
     expect.soft(dialog.textContent).toBe(words);
+    // The record is kept while the dialog fades: a late click must not run what was just cancelled.
+    fireEvent.click(within(dialog).getAllByRole('button', { hidden: true })[0]!);
+    expect.soft(within(dialog).getAllByRole('button', { hidden: true })[0]).not.toHaveAttribute('aria-busy', 'true');
     act(() => {
       for (const element of [dialog, dialog.parentElement!]) element.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'exit' }));
     });
