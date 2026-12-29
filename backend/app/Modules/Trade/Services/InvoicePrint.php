@@ -29,7 +29,7 @@ final class InvoicePrint
     /** The most invoices one print holds (screens S3, point 11). */
     public const MAX_INVOICES = 50;
 
-    /** The most lines one print holds, within the exporter's time limit and PHP's memory (decision 157). */
+    /** The most lines one print holds, within the exporter's time limit and PHP's memory (decision 158). */
     public const MAX_LINES = 5000;
 
     public function __construct(private readonly TenantContext $context, private readonly Exporter $exporter) {}

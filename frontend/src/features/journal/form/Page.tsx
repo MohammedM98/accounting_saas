@@ -23,7 +23,7 @@ import { useDeleteEntry, useEntryCurrencies, useJournalEntry, usePostEntry, useS
 import { EntryHeader } from './Header';
 import { EntryLines } from './Lines';
 import { PostDialog } from './PostDialog';
-import { emptyLine, entrySchema, NO_BRANCH, toForm, toPayload, toPreview, type EntryForm } from './schema';
+import { emptyLine, entrySchema, NO_BRANCH, takesPartner, toForm, toPayload, toPreview, type EntryForm, type FormLine } from './schema';
 import { EntryTotals } from './Totals';
 import { usePreview } from './usePreview';
 
@@ -37,8 +37,8 @@ import { usePreview } from './usePreview';
 // and the leave guard follow the form's changes (decision 93). Nothing is calculated here.
 
 const HEADER = ['entry_date', 'branch_id', 'reference', 'description'] as const;
-// The line fields the form shows; a refusal of any other (`partner_id` until PK-06) is said in the message area.
-const SHOWN = /^lines\.\d+\.(account_id|cost_center_id|description|currency_id|exchange_rate|debit|credit)$/;
+// The line fields the form shows (the partner only on a control account's line); a refusal of any other is said in the message area.
+const SHOWN = /^lines\.(\d+)\.(account_id|partner_id|cost_center_id|description|currency_id|exchange_rate|debit|credit)$/;
 
 // `post`: the posting asked on the new entry, opened once on its edit route.
 type Arrival = { post?: boolean } | null;
@@ -102,7 +102,7 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
   });
 
   // The last refusal, and the lines' errors as LinesEditor takes them (one object per answer).
-  const [refusal, setRefusal] = useState<unknown>(null);
+  const [refusal, setRefusal] = useState<{ error: unknown; rest: string[] } | null>(null);
   const [lineErrors, setLineErrors] = useState<Record<string, string[]> | undefined>(undefined);
   const [posting, setPosting] = useState(Boolean(arrival?.post));
   const [deleting, setDeleting] = useState(false);
@@ -129,7 +129,7 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
   const preview = usePreview(toPreview(entryDate, lines, currencies));
 
   const refuse = (error: unknown) => {
-    setRefusal(error);
+    setRefusal({ error, rest: unplaced(error, form.getValues('lines')) });
     if (!(error instanceof ApiError)) return;
     for (const name of HEADER) {
       const message = error.errors[name]?.[0];
@@ -197,7 +197,7 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
   };
 
   const invalid = HEADER.some((name) => form.formState.errors[name]?.type !== 'server' && form.formState.errors[name]);
-  const message = invalid ? <FailureAlert error={null}>{t('journal.form.summary')}</FailureAlert> : refusal ? <Refusal error={refusal} /> : null;
+  const message = invalid ? <FailureAlert error={null}>{t('journal.form.summary')}</FailureAlert> : refusal ? <Refusal {...refusal} /> : null;
 
   const saveLabel = save.isPending ? t('journal.form.saving') : t('journal.form.saveDraft');
   return (
@@ -260,11 +260,20 @@ function proposedBranch(branches: Branch[], id: number | null) {
   return id !== null && branches.some((branch) => branch.id === id) ? String(id) : NO_BRANCH;
 }
 
-/** A refusal: its message, then whatever it says of what the form has no place for (`lines`, a line's currency). */
-function Refusal({ error }: { error: unknown }) {
+/** What a refusal says of a field the form has no place for (`lines`, the partner of a line that shows none), read when it comes: the lines may change after. */
+function unplaced(error: unknown, lines: FormLine[]): string[] {
+  if (!(error instanceof ApiError)) return [];
+  const placed = (key: string) => {
+    if ((HEADER as readonly string[]).includes(key)) return true;
+    const [, n, field] = SHOWN.exec(key) ?? [];
+    return field !== undefined && (field !== 'partner_id' || takesPartner(lines[Number(n)]));
+  };
+  return [...new Set(Object.entries(error.errors).flatMap(([key, messages]) => (placed(key) ? [] : messages)))].filter((text) => text !== error.message);
+}
+
+/** A refusal: its message, then what `unplaced` found. */
+function Refusal({ error, rest }: { error: unknown; rest: string[] }) {
   if (!(error instanceof ApiError)) return <FailureAlert error={error} />;
-  const placed = (key: string) => (HEADER as readonly string[]).includes(key) || SHOWN.test(key);
-  const rest = [...new Set(Object.entries(error.errors).flatMap(([key, messages]) => (placed(key) ? [] : messages)))].filter((text) => text !== error.message);
   return (
     <FailureAlert error={error}>
       {rest.length > 0 ? (

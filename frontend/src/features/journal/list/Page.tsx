@@ -6,13 +6,14 @@ import { useShellDefaults } from '@/app/layout/AppShell';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable } from '@/components/shared/data-table/data-table';
+import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { ListPage } from '@/components/shared/layout/list-page';
 import { PageHeader } from '@/components/shared/page-header';
 import { StateBlock } from '@/components/shared/state-block';
 import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
-import { api, ApiError } from '@/lib/api';
+import { api, refusal } from '@/lib/api';
 import { useCan } from '@/lib/permissions';
 import { useActiveBranches } from '@/features/branches/api';
 import { useFiscalYears } from '@/features/fiscal-years/api';
@@ -20,23 +21,16 @@ import { journalEntriesQueryKey, useDeleteDraft, type JournalEntryRow } from './
 import { ENTRY_TYPES, entryColumns } from './columns';
 
 // S2-05 Journal entries list (docs/screens/S2.md), on ListPage like S1-08: PageHeader ("قيد جديد",
-// "تصدير"), FilterBar (dates, status, type, branch, account, search, all in the address) and DataTable
+// "تصدير"), FilterBar (dates, status, type, branch, account, partner, search, all in the address) and DataTable
 // (newest first, server sort and pages, the draft row's menu). The list opens on the shell's fiscal year
 // and branch, written into the address once both are known; "مسح التصفية" goes back to them. A draft
 // opens S2-06 for `journal.create`, anything else S2-07. The screen calculates nothing: every amount,
-// date and count is the API's. The partner filter joins with PK-06 (decision 119).
+// date and count is the API's.
 
 const SOURCE = { queryKey: journalEntriesQueryKey, endpoint: '/api/v1/journal-entries' };
 const BRANCH = 'filter[branch_id]';
 const FROM = 'filter[date_from]';
 const TO = 'filter[date_to]';
-
-/** The field's own message of a 422 (the export's row limit), else the server's message. */
-function refusal(error: unknown): string | undefined {
-  if (!(error instanceof ApiError) || error.status === 0) return undefined;
-  // A failure that is not the API's JSON (a 502 page) has no message: the screen's own words then.
-  return Object.values(error.errors)[0]?.[0] || error.message || undefined;
-}
 
 export function JournalListPage() {
   const { t } = useTranslation();
@@ -48,7 +42,8 @@ export function JournalListPage() {
   const branches = useActiveBranches();
   const years = useFiscalYears();
   const remove = useDeleteDraft();
-  const [asking, setAsking] = useState<JournalEntryRow | null>(null);
+  // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
+  const [asking, setAsking] = useState<{ entry: JournalEntryRow; open: boolean } | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const manage = can('journal.create');
@@ -104,7 +99,7 @@ export function JournalListPage() {
     manage
       ? {
           edit: (entry) => void navigate(`/journal-entries/${entry.id}/edit`),
-          remove: (entry) => !remove.isPending && setAsking(entry),
+          remove: (entry) => !remove.isPending && setAsking({ entry, open: true }),
         }
       : null,
   );
@@ -116,6 +111,7 @@ export function JournalListPage() {
     { kind: 'select', name: 'type', label: 'journal.list.type', options: ENTRY_TYPES.map((type) => ({ value: type, label: `journal.types.${type}` })) },
     { kind: 'select', name: 'branch_id', label: 'journal.list.branch', keepAll: true, options: (branches.data ?? []).map((branch) => ({ value: String(branch.id), text: branch.name })) },
     { kind: 'picker', name: 'account_id', label: 'journal.list.account', endpoint: '/api/v1/accounts', params: { 'filter[is_group]': '0' }, display: { code: 'code', name: 'name_ar' } },
+    { kind: 'picker', name: 'partner_id', label: 'journal.list.partner', endpoint: '/api/v1/partners', display: { code: 'code', name: 'name' } },
   ];
 
   // A filter beyond the shell's defaults: only then can "مسح التصفية" show more.
@@ -195,21 +191,22 @@ export function JournalListPage() {
             />
           )}
           <ConfirmDialog
-            open={asking !== null}
+            open={asking?.open === true}
             onOpenChange={(open) => {
               if (open) return;
-              setAsking(null);
+              setAsking((question) => question && { ...question, open: false });
               remove.reset();
             }}
             title={t('journal.list.deleteTitle')}
-            body={t('journal.list.deleteBody', { description: asking?.description ?? '' })}
+            body={t('journal.list.deleteBody', { description: asking?.entry.description ?? '' })}
             confirmLabel={t('journal.list.delete')}
             tone='error'
             onConfirm={async () => {
-              await remove.mutateAsync(asking!);
+              await remove.mutateAsync(asking!.entry);
               toast.show({ message: t('journal.list.deleted') });
             }}
             error={refusal(remove.error)}
+            returnFocus={() => rowOrFirst(t('journal.list.caption'), asking?.entry.id)}
           />
         </>
       }

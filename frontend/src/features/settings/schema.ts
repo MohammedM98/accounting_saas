@@ -52,9 +52,11 @@ export function companyForm({ company, settings }: Settings): CompanyForm {
   };
 }
 
-/** The defaults tab of S1-12 part 2: the first month and the switch; the tax pickers join in PK-06. */
+/** The defaults tab of S1-12 part 2: the two default taxes (an id, or none), the first month and the switch. */
 export const defaultsSchema = z.object({
   settings: z.object({
+    default_sales_tax_id: z.number().int().nullable(),
+    default_purchase_tax_id: z.number().int().nullable(),
     fiscal_year_start_month: z.number().int().min(1).max(12),
     require_two_factor: z.boolean(),
   }),
@@ -63,5 +65,6 @@ export const defaultsSchema = z.object({
 export type DefaultsValues = z.output<typeof defaultsSchema>;
 
 export function defaultsForm({ settings }: Settings): DefaultsValues {
-  return { settings: { fiscal_year_start_month: settings.fiscal_year_start_month, require_two_factor: settings.require_two_factor } };
+  const { default_sales_tax_id, default_purchase_tax_id, fiscal_year_start_month, require_two_factor } = settings;
+  return { settings: { default_sales_tax_id, default_purchase_tax_id, fiscal_year_start_month, require_two_factor } };
 }

@@ -9,10 +9,11 @@ import type { EntryPayload } from './schema';
 // The calls of S2-06 part 5 (decisions 118, 119). A draft's totals are null and its base amounts 0 until
 // posting (R-06): the form shows the preview's. Every write marks the journal stale, so S2-05 reads again.
 
-/** A line of `GET /api/v1/journal-entries/{id}`. `partner` joins with PK-06. */
+/** A line of `GET /api/v1/journal-entries/{id}`. */
 export type JournalLine = {
   line_no: number;
   account: { id: number; code: string; name_ar: string; is_control: boolean };
+  partner: { id: number; code: string; name: string } | null;
   cost_center: { id: number; code: string; name: string } | null;
   description: string | null;
   currency: { id: number; code: string; decimal_places: number };

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
+import { taxesQueryKey, type Tax } from '@/features/taxes/api';
 import { meQueryKey } from '@/lib/permissions';
 import type { CompanyValues, DefaultsValues } from './schema';
 
@@ -43,6 +44,19 @@ export function useSettings() {
   });
 }
 
+/**
+ * The company's active taxes, which name the two saved ids: `GET /api/v1/settings` gives ids only, and
+ * the API has no route for one tax. A default tax is always active (decision 103).
+ * shortcut: the first 100; a company with more shows an id past them as missing.
+ */
+export function useActiveTaxes() {
+  return useQuery({
+    queryKey: [...taxesQueryKey, 'active'],
+    queryFn: () => api.get<{ data: Tax[] }>('/api/v1/taxes?filter[is_active]=1&per_page=100'),
+    select: (answer) => answer.data,
+  });
+}
+
 /** A row of `GET /api/v1/document-sequences`; `example` is the server's (`SI-2026-00001`). */
 export type DocumentSequence = {
   id: number;
@@ -62,6 +76,8 @@ export function useSaveSettings() {
     onSuccess: (answer) => {
       queryClient.setQueryData(settingsQueryKey, answer);
       void queryClient.invalidateQueries({ queryKey: meQueryKey });
+      // S3-03's default badges follow the two default taxes.
+      void queryClient.invalidateQueries({ queryKey: taxesQueryKey });
     },
     // A refused base currency (`base_currency_locked`) means the lock changed since the tab opened.
     onError: () => queryClient.invalidateQueries({ queryKey: settingsQueryKey }),

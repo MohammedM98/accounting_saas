@@ -12,13 +12,16 @@ import type { JournalEntry } from './api';
 // `Lines.tsx` sets the rate from the latest one when the currency changes. A line sends the rate it holds.
 
 /** The picked account: a row of `GET /api/v1/accounts` carries `currency`, a saved line's account does not. */
-export type LineAccount = { id: number; code: string; name_ar: string; currency?: { id: number; code: string } | null };
+export type LineAccount = { id: number; code: string; name_ar: string; is_control: boolean; currency?: { id: number; code: string } | null };
 
 export type LineCurrency = { id: number; code: string; decimal_places: number };
 
 export type FormLine = {
   account_id: number | null;
   account: LineAccount | null;
+  /** The party of a line on a control account (V-15); empty on any other. */
+  partner_id: number | null;
+  partner: { id: number; code: string; name: string } | null;
   cost_center_id: number | null;
   cost_center: { id: number; code: string; name: string } | null;
   description: string;
@@ -35,6 +38,7 @@ export type EntryForm = { entry_date: string; branch_id: string; reference: stri
 
 export type PayloadLine = {
   account_id: number | null;
+  partner_id: number | null;
   cost_center_id: number | null;
   description: string | null;
   currency_id: number | null;
@@ -53,6 +57,8 @@ export const NO_BRANCH = 'none';
 export const emptyLine = (base: Currency | undefined): FormLine => ({
   account_id: null,
   account: null,
+  partner_id: null,
+  partner: null,
   cost_center_id: null,
   cost_center: null,
   description: '',
@@ -62,6 +68,9 @@ export const emptyLine = (base: Currency | undefined): FormLine => ({
   debit: '',
   credit: '',
 });
+
+/** The line shows its partner: its account is a control account (part 1.4). */
+export const takesPartner = (line: FormLine | undefined) => line?.account?.is_control === true;
 
 /** The line's currency: the active one chosen, else the one it keeps (switched off since), else the base. */
 export function lineCurrency(line: FormLine, currencies: Currency[]): MoneyCurrency & { id: number } {
@@ -79,7 +88,9 @@ export function toForm(entry: JournalEntry): EntryForm {
     description: entry.description,
     lines: entry.lines.map((line) => ({
       account_id: line.account.id,
-      account: { id: line.account.id, code: line.account.code, name_ar: line.account.name_ar },
+      account: { id: line.account.id, code: line.account.code, name_ar: line.account.name_ar, is_control: line.account.is_control },
+      partner_id: line.partner?.id ?? null,
+      partner: line.partner,
       cost_center_id: line.cost_center?.id ?? null,
       cost_center: line.cost_center,
       description: line.description ?? '',
@@ -103,6 +114,8 @@ export function toPayload(values: EntryForm, currencies: Currency[]): EntryPaylo
     description: values.description.trim(),
     lines: values.lines.map((line) => ({
       account_id: line.account_id,
+      // Only what the line shows: an account that is no control account takes no partner (V-15).
+      partner_id: takesPartner(line) ? line.partner_id : null,
       cost_center_id: line.cost_center_id,
       description: line.description.trim() || null,
       ...sides(line, currencies),

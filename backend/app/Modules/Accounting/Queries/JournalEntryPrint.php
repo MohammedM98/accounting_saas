@@ -23,7 +23,7 @@ final class JournalEntryPrint
     public function data(JournalEntry $entry): array
     {
         $company = Tenant::query()->findOrFail($this->context->id(), ['id', 'timezone', 'legal_name', 'tax_number']);
-        $entry->load(['branch', 'period', 'fiscalYear', 'creator', 'poster', 'lines.account', 'lines.costCenter', 'lines.currency']);
+        $entry->load(['branch', 'period', 'fiscalYear', 'creator', 'poster', 'lines.account', 'lines.partner', 'lines.costCenter', 'lines.currency']);
         $draft = $entry->status === JournalEntryStatus::Draft;
         $moment = fn (?CarbonInterface $at) => $at?->copy()->setTimezone($company->timezone)->format('d/m/Y H:i') ?? '';
 
@@ -48,10 +48,13 @@ final class JournalEntryPrint
                 'posted' => $entry->poster->name ?? '',
                 'posted_at' => $moment($entry->posted_at),
             ],
+            // The partner column is printed only for an entry that names a party (decision 157).
+            'partners' => $entry->lines->contains(fn (JournalLine $line) => $line->partner_id !== null),
             'lines' => $entry->lines->map(fn (JournalLine $line) => [
                 'no' => $line->line_no,
                 'code' => $line->account->code,
                 'account' => $line->account->name_ar,
+                'partner' => $line->partner->name ?? '',
                 'cost_center' => $line->costCenter->name ?? '',
                 'description' => $line->description ?? $entry->description,
                 'currency' => $line->currency->code,
