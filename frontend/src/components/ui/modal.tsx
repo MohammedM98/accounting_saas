@@ -21,7 +21,7 @@ const ModalOverlay = React.forwardRef<
       ref={forwardedRef}
       className={cn(
         // base
-        'fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-overlay p-4 backdrop-blur-[10px]',
+        'fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-overlay p-4 backdrop-blur-[10px]',
         // animation
         'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
         className,
@@ -57,13 +57,14 @@ const ModalContent = React.forwardRef<
       <ModalPortal>
         <ModalOverlay
           // Full screen on a phone: no padding, no blur behind an opaque sheet, and the top stays reachable when the keyboard shrinks the view.
-          className={cn(fullOnPhone && 'max-md:justify-start max-md:p-0 max-md:backdrop-blur-none', overlayClassName)}
+          className={cn(fullOnPhone && 'max-md:p-0 max-md:backdrop-blur-none', overlayClassName)}
         >
           <DialogPrimitive.Content
             ref={forwardedRef}
             className={cn(
               // base
-              'relative w-full max-w-[400px]',
+              // centred by its margins and never shrunk: one taller than the screen starts at the top and scrolls whole (S3-04's bank form)
+              'relative my-auto w-full max-w-[400px] shrink-0',
               'rounded-20 bg-bg-white-0 shadow-regular-md',
               // focus
               'focus:outline-hidden',

@@ -26,6 +26,8 @@ const RECORD_SCREENS: Record<string, { ability: Ability; to: (id: number) => str
   partners: { ability: 'partners.manage', to: (id) => `/partners/${id}/edit` },
   // S3-03: the tax's dialog is opened from its list.
   taxes: { ability: 'taxes.manage', to: () => '/taxes' },
+  // S3-04: the cash account's dialog is opened from its list.
+  cash_accounts: { ability: 'cash-accounts.manage', to: () => '/cash-accounts' },
 };
 
 /** The label's link: the record's screen for a user who holds its ability; none on a deletion or a row with no record. */
