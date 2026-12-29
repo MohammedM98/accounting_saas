@@ -19,6 +19,7 @@ use App\Modules\Trade\Enums\InvoiceType;
 use App\Modules\Trade\Invoices\ItemRules;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
+use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Posting\InvoiceEntryBuilder;
 use App\Support\Exceptions\ApiException;
 use App\Support\InvalidAmount;
@@ -107,8 +108,9 @@ final class InvoiceService
      * Approves a draft (R-04, rules 4.2 and 4.3): its number, its entry through PostingService and its state in one
      * transaction, run again whole when a deadlock rolls it back (decision 146). Every attempt reads the draft, its
      * lines and what they name again under its locks, checks them as a save does and copies the tax rates again, so
-     * what changed since the save is refused on the invoice's own field, before a number is taken. Nothing is written
-     * on $draft itself; the approved invoice is returned.
+     * what changed since the save is refused on the invoice's own field, before a number is taken (but a branch switched
+     * off, which PostingService refuses after it; the rollback gives the number back). Nothing is written on $draft
+     * itself; the approved invoice is returned.
      */
     public function approve(Invoice $draft): Invoice
     {
@@ -126,8 +128,8 @@ final class InvoiceService
                 'discount_amount', 'tax_id']))->all());
             $rates = $this->rules->check($invoice->type, $invoice->only(['partner_id', 'currency_id', 'exchange_rate']), $items);
             $totals = $this->totals($items, $rates, $invoice->prices_include_tax, $invoice->currency()->firstOrFail(), $invoice->exchange_rate);
-            if (Money::compare($totals->total, '0') <= 0) {
-                throw self::refused('items', 'invoice_lines_invalid'); // V-20
+            if (Money::compare($totals->total, '0') <= 0 || Money::compare($totals->baseTotal, '0') <= 0) {
+                throw self::refused('items', 'invoice_lines_invalid'); // V-20; an entry worth 0.00 in the base currency holds no total either
             }
             foreach ($lines->values() as $n => $line) {
                 $line->fill(['tax_rate' => $rates[$n], ...$totals->lines[$n]])->save();
@@ -136,6 +138,7 @@ final class InvoiceService
             self::fillTotals($invoice, $totals);
             $invoice->number = $this->sequence->next($invoice->type === InvoiceType::Sales ? 'sales_invoice' : 'purchase_invoice', $year->name);
             $entry = $this->book($invoice->load(['items.tax', 'partner']));
+            self::assertPartyAccount($invoice);
             $invoice->forceFill(['status' => InvoiceStatus::Approved, 'journal_entry_id' => $entry->id, 'approved_by' => self::userId(),
                 'approved_at' => now()])->save();
 
@@ -178,6 +181,20 @@ final class InvoiceService
             return $this->posting->postNew($this->entries->build($invoice));
         } catch (ApiException $e) {
             throw isset($e->errors['lines']) ? new ApiException($e->errorCode, $e->status, ['items' => $e->errors['lines']]) : $e;
+        }
+    }
+
+    /**
+     * The party still names the control account its line was booked on: PartnerService moves it while no booked line names
+     * the party (V-17), which another request may have done since this one read it (decision 155 (9)). A locking read, so it
+     * sees what is committed, after the lines, whose foreign key already holds the party's row FOR SHARE: no new lock order.
+     */
+    private static function assertPartyAccount(Invoice $invoice): void
+    {
+        $account = $invoice->type === InvoiceType::Sales ? 'receivable_account_id' : 'payable_account_id';
+        $now = Partner::query()->whereKey($invoice->partner_id)->sharedLock()->firstOrFail();
+        if ($now->{$account} !== $invoice->partner->{$account}) {
+            throw self::refused('partner_id', 'partner_account_mismatch');
         }
     }
 

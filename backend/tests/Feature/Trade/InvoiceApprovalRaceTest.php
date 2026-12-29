@@ -11,6 +11,7 @@ use App\Modules\Trade\Enums\InvoiceStatus;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
+use Illuminate\Database\Connection;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ use Tests\Support\StarterPlan;
 
 /*
 | PK-07-P3-04, V-24 and decision 146: two approvals of one draft at once make one entry and one number, and an
-| approval a deadlock rolled back runs again whole. The race runs real PHP processes (accounting:probe
+| approval a deadlock rolled back runs again whole; a party's account changed meanwhile is refused (decision 155 (9)). The race runs real PHP processes (accounting:probe
 | approve-invoice) that must see committed rows, and a deadlock is retried only by an outermost transaction, so
 | this file truncates instead of using RefreshDatabase's transaction, and empties the tables again after each test.
 */
@@ -53,6 +54,14 @@ afterEach(function () {
 function next(string $type): int
 {
     return (int) DocumentSequence::query()->where('document_type', $type)->where('series', '2026')->value('next_number');
+}
+
+/** Another request's connection to the same database: what it writes is committed at once. */
+function elsewhere(): Connection
+{
+    config(['database.connections.elsewhere' => config('database.connections.'.DB::getDefaultConnection())]);
+
+    return DB::connection('elsewhere');
 }
 
 it('V-24 two approvals of one draft at once make one', function () {
@@ -115,4 +124,40 @@ it('an approval a deadlock rolled back runs again and takes the same numbers', f
         ->and($draft->status)->toBe(InvoiceStatus::Draft) // each attempt reads the draft again; the one passed in is never written
         ->and(Invoice::query()->findOrFail($draft->id)->status)->toBe(InvoiceStatus::Approved)
         ->and(JournalWriteGuard::isOpen())->toBeFalse();
+});
+
+it('a retried approval reads again what another request changed since the first attempt', function () {
+    $draft = Books::invoice('purchase', Partner::factory()->supplier()->create(), [Books::item('1107', '100.00')]);
+    $other = Partner::factory()->supplier()->create();
+    $attempts = 0;
+    Event::listen('eloquent.created: '.JournalLine::class, function () use (&$attempts, $other) {
+        if (++$attempts === 1) {
+            // Another request makes 1107 a supplier's control account and commits; then this attempt is rolled back.
+            elsewhere()->table('partners')->where('id', $other->id)->update(['payable_account_id' => Books::acc('1107')->id]);
+            throw new RuntimeException('Deadlock found when trying to get lock; try restarting transaction');
+        }
+    });
+
+    Books::refused(fn () => Books::invoices()->approve($draft), 'validation_failed', 'items.0.account_id');
+    expect($attempts)->toBe(1)->and([next('purchase_invoice'), next('journal_entry')])->toBe([1, 1]);
+});
+
+it('a party moved to another control account during its approval is refused', function () {
+    $supplier = Partner::factory()->supplier()->create();
+    $draft = Books::invoice('purchase', $supplier, [Books::item('5101', '100.00')]);
+    // The entry's first line is the item's: the party has no booked line yet, so PartnerService would let its account change (V-17).
+    $moved = false;
+    Event::listen('eloquent.created: '.JournalLine::class, function () use (&$moved, $supplier) {
+        if (! $moved) {
+            $moved = elsewhere()->table('partners')->where('id', $supplier->id)->update(['payable_account_id' => Books::acc('2105')->id]) === 1;
+        }
+    });
+
+    Books::refused(fn () => Books::invoices()->approve($draft), 'partner_account_mismatch', 'partner_id');
+    expect($moved)->toBeTrue()->and([next('purchase_invoice'), next('journal_entry')])->toBe([1, 1]);
+
+    // Approved again it is booked on the party's new account.
+    $approved = Books::invoices()->approve($draft);
+    expect(JournalLine::query()->where('journal_entry_id', $approved->journal_entry_id)->where('partner_id', $supplier->id)->sole()->account_id)
+        ->toBe(Books::acc('2105')->id);
 });

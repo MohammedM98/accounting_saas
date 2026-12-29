@@ -13,7 +13,6 @@ use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\DocumentSequence;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
-use App\Modules\Trade\Enums\InvoiceStatus;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
 use App\Modules\Trade\Models\Partner;
@@ -373,6 +372,37 @@ it('V-20 refuses to approve a zero total', function () {
     expect(array_column(entryLines(Invoice::query()->whereKey($mixed)->sole()), 0))->toBe(['1102', '4101', '2103']);
 });
 
+it('refuses to approve an invoice worth nothing in the base currency', function () {
+    // 1.00 at 0.004 is 0.004 ILS, 0.00 on its two places: an entry of zero totals, which the books cannot hold.
+    $id = save(body(['currency_id' => Books::cur('USD')->id, 'exchange_rate' => '0.004'], [line('4101', '1', '1.00', ['tax_id' => null])]))
+        ->assertCreated()->assertJsonPath('data.base_total', '0.0000')->json('data.id');
+
+    refusedApproval($id, 'invoice_lines_invalid', ['items']);
+});
+
+it('an invoice whose prices include tax keeps its totals at approval', function () {
+    $id = save(body(['prices_include_tax' => true], [line('4101', '1', '116.00')]))->assertCreated()->json('data.id');
+
+    approve($id)->assertOk()->assertJsonPath('data.subtotal', '100.0000')->assertJsonPath('data.total', '116.0000');
+    expect(entryLines(Invoice::query()->whereKey($id)->sole()))->toBe([['1102', '116.0000', '0.0000', '116.0000', '0.0000'],
+        ['4101', '0.0000', '100.0000', '0.0000', '100.0000'], ['2103', '0.0000', '16.0000', '0.0000', '16.0000']]);
+});
+
+it('approves an invoice of 249 lines in a number of queries that grows with its lines only', function () {
+    $id = save(body(items: array_fill(0, 249, line('4101', '1', '10.00'))))->assertCreated()->json('data.id');
+    Auth::setUser(owner());
+
+    DB::enableQueryLog();
+    $invoice = Books::invoices()->approve(Invoice::query()->whereKey($id)->sole());
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    // A line per item, the tax and the party (decision 152 (2)); PostingService writes each with its guard and its audit row, three queries.
+    expect(JournalLine::query()->where('journal_entry_id', $invoice->journal_entry_id)->count())->toBe(251)
+        ->and($invoice->total)->toBe('2888.4000')
+        ->and($queries)->toBeLessThan(3 * 251 + 60);
+});
+
 it('the tax rate is copied again at approval', function () {
     $id = save(body(items: [line('4101'), line('4102', '1', '100.00', ['tax_id' => null])]))->assertCreated()->assertJsonPath('data.total', '1260.0000')->json('data.id');
     Tax::query()->whereKey(vat())->sole()->forceFill(['rate' => '17'])->save();
@@ -416,8 +446,6 @@ it('an account switched off after the save is refused on its item', function () 
     Books::acc('4102')->forceFill(['is_active' => false])->save();
 
     refusedApproval($id, 'account_inactive', ['items.1.account_id']);
-    expect(Invoice::query()->whereKey($id)->sole()->only(['status', 'number', 'journal_entry_id']))
-        ->toBe(['status' => InvoiceStatus::Draft, 'number' => null, 'journal_entry_id' => null]);
 });
 
 it('an account that became a control account since the save is refused, whatever was read before', function () {
@@ -478,9 +506,10 @@ it('an approval takes its locks in decision 94\'s order', function () {
 
     Locks::assertCompanyFirst($locks, 'invoices');
     $tables = array_map(fn (string $sql) => preg_match('/from `(\w+)`/', $sql, $m) === 1 ? $m[1].(str_ends_with($sql, 'for update') ? ' x' : ' s') : '', $locks);
-    expect(array_values(array_unique(array_diff($tables, ['cost_centers s', 'cash_accounts s', 'accounts s']))))
-        // Last, the new entry's own row, which no other transaction can hold (the models' guard of R-02).
-        ->toBe(['tenants s', 'invoices x', 'fiscal_years s', 'periods x', 'document_sequences x', 'journal_entries x']);
+    expect(array_values(array_unique(array_diff($tables, ['cost_centers s']))))
+        // Then the new entry's own row, which no other transaction can hold (the models' guard of R-02), and the party's,
+        // which the entry's lines hold already (their foreign key).
+        ->toBe(['tenants s', 'invoices x', 'fiscal_years s', 'periods x', 'document_sequences x', 'journal_entries x', 'partners s']);
 });
 
 it('refuses to approve a return until returns are built', function () {
