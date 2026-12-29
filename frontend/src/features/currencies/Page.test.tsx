@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
 import { lastDays } from '@/lib/date';
+import { slowQuestion } from '@/test/closing';
 import { meAnswers, type MeAnswer } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
@@ -402,6 +403,16 @@ describe('S2-03 Currencies and exchange rates', () => {
     expect(await screen.findByText('تم حذف السعر')).toBeInTheDocument();
     expect(sent).toEqual(['delete rate 1']);
     await waitFor(async () => expect(bodyRows(await rateTable())).toHaveLength(1));
+    await waitFor(async () => expect(await rateRow('3.66000000')).toHaveFocus());
+  });
+
+  it('a cancelled question keeps its words while it closes and gives the focus back to its own row', async () => {
+    api([rate(1, 2, '2026-03-10', '3.65000000'), rate(2, 2, '2026-03-11', '3.66000000')]);
+    open('/currencies/2/rates');
+    const cancel = slowQuestion();
+    fireEvent.click(within(await openMenu(await rateRow('3.65000000'))).getByRole('menuitem', { name: 'حذف' }));
+    await cancel('10/03/2026');
+    await waitFor(async () => expect(await rateRow('3.65000000')).toHaveFocus());
   });
 
   it('the date range filters the rates only; the currencies list never gets it', async () => {

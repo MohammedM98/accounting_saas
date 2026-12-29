@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
 import type { Me } from '@/lib/permissions';
+import { slowQuestion } from '@/test/closing';
 import { meAnswers, type MeAnswer } from '@/test/mocks/me';
 import { sequencesAnswer } from '@/test/mocks/settings';
 import { server } from '@/test/setup';
@@ -445,6 +446,18 @@ describe('S2-04 Fiscal years and periods', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: 'إقفال' }));
     expect(await screen.findByText('أُقفلت فترة كانون الثاني 2026')).toBeInTheDocument();
     expect(sent).toEqual(['lock كانون الثاني 2026']);
+  });
+
+  it("a cancelled question keeps its words while it closes and gives the focus back to its own row's menu", async () => {
+    const y2026 = year(3, '2026', 2026);
+    api({ years: [y2026], periods: periodsOf(y2026, 1) });
+    open('/fiscal-years/3');
+    const cancel = slowQuestion();
+    for (const [name, item] of [['كانون الثاني 2026', 'فتح'], ['شباط 2026', 'إقفال']] as const) {
+      fireEvent.click(within(await openMenu(await periodRow(name))).getByRole('menuitem', { name: item }));
+      await cancel(name);
+      await waitFor(async () => expect(actionsOf(await periodRow(name))).toHaveFocus());
+    }
   });
 
   it('"حذف السنة" asks first; a year with a locked period is refused with `has_history`, an unused one leaves', async () => {

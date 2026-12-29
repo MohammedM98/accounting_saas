@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable } from '@/components/shared/data-table/data-table';
+import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { ListPage } from '@/components/shared/layout/list-page';
 import { PageHeader } from '@/components/shared/page-header';
@@ -45,7 +46,8 @@ export function BranchesPage() {
   const action = useBranchAction();
   // The dialog form: `{}` for a new branch, the row for an edit.
   const [editing, setEditing] = useState<{ branch?: Branch } | null>(null);
-  const [asking, setAsking] = useState<Branch | null>(null);
+  // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
+  const [asking, setAsking] = useState<{ branch: Branch; open: boolean } | null>(null);
 
   const manage = can('branches.manage');
   // A choice made while an action runs is ignored, so each has its own answer; the menus stay in place.
@@ -68,7 +70,7 @@ export function BranchesPage() {
           makeDefault: (branch) => run(branch, 'make-default'),
           off: (branch) => run(branch, 'deactivate'),
           on: (branch) => run(branch, 'activate'),
-          remove: (branch) => !action.isPending && setAsking(branch),
+          remove: (branch) => !action.isPending && setAsking({ branch, open: true }),
         }
       : null,
   );
@@ -97,7 +99,7 @@ export function BranchesPage() {
     );
 
   // A refused row action other than a field's (`plan_limit_reached`, offline) at the top; the delete dialog says its own.
-  const failure = action.error && !asking && !(action.error instanceof ApiError && action.error.status === 422) ? action.error : null;
+  const failure = action.error && !asking?.open && !(action.error instanceof ApiError && action.error.status === 422) ? action.error : null;
 
   return (
     <ListPage
@@ -124,22 +126,23 @@ export function BranchesPage() {
           />
           {editing && <BranchDialog branch={editing.branch} onClose={() => setEditing(null)} />}
           <ConfirmDialog
-            open={asking !== null}
+            open={asking?.open === true}
             onOpenChange={(open) => {
               if (open) return;
-              setAsking(null);
+              setAsking((question) => question && { ...question, open: false });
               action.reset();
             }}
-            title={t('branches.list.deleteTitle', { name: asking?.name ?? '' })}
+            title={t('branches.list.deleteTitle', { name: asking?.branch.name ?? '' })}
             body={t('branches.list.deleteBody')}
             confirmLabel={t('branches.list.delete')}
             tone='error'
             onConfirm={async () => {
-              const branch = asking!;
+              const { branch } = asking!;
               await action.mutateAsync({ branch, action: 'delete' });
               toast.show({ message: t('branches.list.deleted', { name: branch.name }) });
             }}
             error={refusal(action.error)}
+            returnFocus={() => rowOrFirst(t('branches.list.caption'), asking?.branch.id)}
           />
         </>
       }

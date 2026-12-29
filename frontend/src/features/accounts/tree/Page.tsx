@@ -1,10 +1,11 @@
 import { RiAddLine, RiArrowLeftSLine, RiFileExcel2Line, RiFilePdf2Line } from '@remixicon/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable } from '@/components/shared/data-table/data-table';
+import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { TreePage } from '@/components/shared/layout/tree-page';
 import { PageHeader } from '@/components/shared/page-header';
@@ -54,11 +55,10 @@ export function AccountsTreePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const action = useAccountAction();
-  const [asking, setAsking] = useState<{ account: Account; action: 'deactivate' | 'delete' } | null>(null);
+  // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
+  const [asking, setAsking] = useState<{ account: Account; action: 'deactivate' | 'delete'; open: boolean } | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
-  // A row deleted or switched off leaves the list with its menu: the focus then goes to the tree's first row.
-  const gone = useRef(false);
 
   // The status opens on "نشط" (S2-01 part 6) when the address names none; the table waits for it, so
   // its first call carries it. "الكل" stays in the address as an empty value, so a return keeps it.
@@ -94,7 +94,7 @@ export function AccountsTreePage() {
       ...(manage && {
         addChild: (account: Account) => toForm(`/accounts/new?parent_id=${account.id}`),
         edit,
-        off: (account: Account) => !action.isPending && setAsking({ account, action: 'deactivate' }),
+        off: (account: Account) => !action.isPending && setAsking({ account, action: 'deactivate', open: true }),
         on: (account: Account) =>
           !action.isPending &&
           action.mutate(
@@ -104,7 +104,7 @@ export function AccountsTreePage() {
               onError: (error) => toast.show({ message: refusal(error) ?? t('accounts.tree.failed'), tone: 'warning' }),
             },
           ),
-        remove: (account: Account) => !action.isPending && setAsking({ account, action: 'delete' }),
+        remove: (account: Account) => !action.isPending && setAsking({ account, action: 'delete', open: true }),
       }),
       ...(ledger && { ledger: openLedger }),
     },
@@ -187,10 +187,10 @@ export function AccountsTreePage() {
               }}
             />
             <ConfirmDialog
-              open={asking !== null}
+              open={asking?.open === true}
               onOpenChange={(open) => {
                 if (open) return;
-                setAsking(null);
+                setAsking((question) => question && { ...question, open: false });
                 action.reset();
               }}
               title={t(asking?.action === 'delete' ? 'accounts.tree.deleteTitle' : 'accounts.tree.deactivateTitle', { name: named })}
@@ -200,15 +200,10 @@ export function AccountsTreePage() {
               onConfirm={async () => {
                 const { account, action: name } = asking!;
                 await action.mutateAsync({ account, action: name });
-                gone.current = true;
                 toast.show({ message: t(name === 'delete' ? 'accounts.tree.deleted' : 'accounts.tree.deactivated', { name: account.name_ar }) });
               }}
               error={refusal(action.error)}
-              returnFocus={() => {
-                const row = gone.current ? document.querySelector<HTMLElement>('tbody tr[tabindex]') : null;
-                gone.current = false;
-                return row;
-              }}
+              returnFocus={() => rowOrFirst(t('accounts.tree.caption'), asking?.account.id)}
             />
           </>
         )

@@ -5,13 +5,14 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { BASE_PLACES, isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable, type BulkAction, type ReportMeta } from '@/components/shared/data-table/data-table';
+import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
 import { ListPage } from '@/components/shared/layout/list-page';
 import { StatsStrip, StatsStripSkeleton, useStatsSwitch, type StatFigure } from '@/components/shared/layout/stats-strip';
 import { PageHeader } from '@/components/shared/page-header';
 import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
-import { api, ApiError } from '@/lib/api';
+import { api, refusal } from '@/lib/api';
 import { formatMoney } from '@/lib/money';
 import { useCan } from '@/lib/permissions';
 import { useActiveCurrencies } from '@/features/currencies/api';
@@ -31,13 +32,6 @@ const SOURCE_KEY = partnersQueryKey;
 const STATUS = 'filter[is_active]';
 const OVER_LIMIT = 'filter[over_limit]';
 
-/** The field's own message of a 422 (the export's row limit), else the server's message. */
-function refusal(error: unknown): string | undefined {
-  if (!(error instanceof ApiError) || error.status === 0) return undefined;
-  // A failure that is not the API's JSON (a 502 page) has no message: the screen's own words then.
-  return Object.values(error.errors)[0]?.[0] || error.message || undefined;
-}
-
 const kindOf = (value: string | null): Kind => (value === 'customer' || value === 'supplier' ? value : null);
 
 export function PartnersListPage() {
@@ -47,7 +41,8 @@ export function PartnersListPage() {
   const [address, setAddress] = useSearchParams();
   const currencies = useActiveCurrencies();
   const action = usePartnerAction();
-  const [asking, setAsking] = useState<{ partner: PartnerRow; action: 'deactivate' | 'delete' } | null>(null);
+  // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
+  const [asking, setAsking] = useState<{ partner: PartnerRow; action: 'deactivate' | 'delete'; open: boolean } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [answer, setAnswer] = useState<{ meta: (ReportMeta & PartnersMeta) | null; loading: boolean }>({ meta: null, loading: false });
   const [showStats, statsSwitch] = useStatsSwitch('partners');
@@ -98,9 +93,9 @@ export function PartnersListPage() {
     manage
       ? {
           edit: (partner) => void navigate(`/partners/${partner.id}/edit`),
-          off: (partner) => !action.isPending && setAsking({ partner, action: 'deactivate' }),
+          off: (partner) => !action.isPending && setAsking({ partner, action: 'deactivate', open: true }),
           on: (partner) => !action.isPending && run(partner, 'activate').catch((error: unknown) => toast.show({ message: refusal(error) ?? t('partners.list.failed'), tone: 'warning' })),
-          remove: (partner) => !action.isPending && setAsking({ partner, action: 'delete' }),
+          remove: (partner) => !action.isPending && setAsking({ partner, action: 'delete', open: true }),
         }
       : null,
   );
@@ -251,10 +246,10 @@ export function PartnersListPage() {
               }}
             />
             <ConfirmDialog
-              open={asking !== null}
+              open={asking?.open === true}
               onOpenChange={(open) => {
                 if (open) return;
-                setAsking(null);
+                setAsking((question) => question && { ...question, open: false });
                 action.reset();
               }}
               title={t(asking?.action === 'delete' ? 'partners.list.deleteTitle' : 'partners.list.deactivateTitle', { name: named })}
@@ -267,6 +262,7 @@ export function PartnersListPage() {
               tone={asking?.action === 'delete' ? 'error' : 'neutral'}
               onConfirm={() => run(asking!.partner, asking!.action)}
               error={refusal(action.error)}
+              returnFocus={() => rowOrFirst(title, asking?.partner.id)}
             />
           </>
         )

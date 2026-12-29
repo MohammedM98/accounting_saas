@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
+import { slowQuestion } from '@/test/closing';
 import { meAnswers, type MeAnswer } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
@@ -243,6 +244,24 @@ describe('S3-03 Taxes', () => {
     open();
     expect(await screen.findByRole('heading', { name: /لا تملك صلاحية/ })).toBeInTheDocument();
     expect(reads).toEqual([]);
+  });
+
+  it('a cancelled question keeps its words while it closes and gives the focus back to its own row', async () => {
+    api([VAT16, VAT0]);
+    open();
+    const cancel = slowQuestion();
+    await choose('VAT0', 'حذف');
+    await cancel('معفاة');
+    await waitFor(async () => expect(await rowOf('VAT0')).toHaveFocus());
+  });
+
+  it('after a delete the row leaves and the focus goes to the first row left', async () => {
+    api([VAT16, VAT0]);
+    open();
+    await choose('VAT0', 'حذف');
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'حذف' }));
+    await waitFor(async () => expect(bodyRows(await table())).toHaveLength(1));
+    await waitFor(async () => expect(await rowOf('VAT16')).toHaveFocus());
   });
 
   it('a used tax has no delete', async () => {

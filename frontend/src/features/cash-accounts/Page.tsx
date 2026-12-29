@@ -14,7 +14,7 @@ import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
 import { useActiveBranches } from '@/features/branches/api';
 import { useActiveCurrencies } from '@/features/currencies/api';
-import { ApiError } from '@/lib/api';
+import { refusal } from '@/lib/api';
 import { formatMoney } from '@/lib/money';
 import { useCan } from '@/lib/permissions';
 import { cashAccountsQueryKey, useCashAccountAction, type CashAccount, type CashAccountAction, type CashAccountsMeta } from './api';
@@ -33,12 +33,6 @@ const STATUS = 'filter[is_active]';
 const BRANCH = 'filter[branch_id]';
 
 type Meta = ReportMeta & CashAccountsMeta;
-
-/** The field's own message of a 422 (the row has no field to show it beside), else the server's message. */
-function refusal(error: unknown): string | undefined {
-  if (!(error instanceof ApiError) || error.status === 0) return undefined;
-  return Object.values(error.errors)[0]?.[0] || error.message || undefined;
-}
 
 export function CashAccountsPage() {
   const { t } = useTranslation();
