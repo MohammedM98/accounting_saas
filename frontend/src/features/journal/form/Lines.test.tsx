@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -10,7 +10,8 @@ import { server } from '@/test/setup';
 // S2-06 Journal entry form, part 2 (docs/screens/S2.md, PK-05-P4-03): the cost center, currency and rate
 // columns, the base columns and the totals from `POST …/preview`, the rounding line, `=` and the debit that
 // empties the credit, and the amount fields held to the line currency's places (decision 95). The preview is
-// mocked: what the screen shows is what it answered, even when its sums are wrong.
+// mocked: what the screen shows is what it answered, even when its sums are wrong. The partner column of a
+// control account's line (V-15, PK-06-P4-05) reads `GET /api/v1/partners`, mocked by its control account.
 
 beforeAll(() => {
   Element.prototype.hasPointerCapture ??= () => false;
@@ -23,6 +24,13 @@ const USD = { id: 2, code: 'USD', name_ar: 'دولار', decimal_places: 2, is_b
 const JOD = { id: 3, code: 'JOD', name_ar: 'دينار', decimal_places: 3, is_base: false };
 const account = (id: number, code: string, name_ar: string, currency: { id: number; code: string } | null) => ({ id, code, name_ar, currency, is_group: false, is_active: true, is_control: false, type: 'asset' });
 const ACCOUNTS = [account(11, '1101', 'الصندوق الرئيسي', null), account(41, '4101', 'المبيعات', null), account(12, '1102', 'صندوق الدولار', { id: 2, code: 'USD' }), account(13, '1103', 'صندوق الدينار', { id: 3, code: 'JOD' })];
+/** The two control accounts of a seeded chart, and the parties each one is named by. */
+const CONTROL = [{ ...account(21, '1121', 'ذمم العملاء', null), is_control: true }, { ...account(22, '2121', 'ذمم الموردين', null), is_control: true, type: 'liability' }];
+const PARTNERS = [
+  { id: 71, code: 'C-001', name: 'شركة الأمل', control: 21 },
+  { id: 72, code: 'C-002', name: 'مخبز السلام', control: 21 },
+  { id: 81, code: 'S-001', name: 'مورد الشمال', control: 22 },
+];
 
 type Preview = {
   lines: { line_no: number; base_debit: string; base_credit: string }[];
@@ -38,6 +46,7 @@ const preview = (extra: Partial<Preview> = {}): Preview => ({ lines: [], total_d
 const savedLine = (no: number, acc: (typeof ACCOUNTS)[number], currency: typeof ILS, rate: string, debit: string | null, credit: string | null) => ({
   line_no: no,
   account: { id: acc.id, code: acc.code, name_ar: acc.name_ar, is_control: false },
+  partner: null,
   cost_center: null,
   description: null,
   currency: { id: currency.id, code: currency.code, decimal_places: currency.decimal_places },
@@ -66,6 +75,8 @@ let rateDelay = 0;
 
 function api(answer: Preview) {
   rateDelay = 0;
+  const partnerReads: URLSearchParams[] = [];
+  const saves: { lines: Record<string, unknown>[] }[] = [];
   const previews: { lines: { currency_id: number | null; exchange_rate: string | null; debit: string | null; credit: string | null }[] }[] = [];
   server.use(
     http.get('*/api/v1/me', () => HttpResponse.json(meAnswers.owner)),
@@ -82,16 +93,31 @@ function api(answer: Preview) {
     http.get('*/api/v1/cost-centers', () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 100, total: 0 } })),
     http.get('*/api/v1/accounts', ({ request }) => {
       const search = new URL(request.url).searchParams.get('search') ?? '';
-      const rows = ACCOUNTS.filter((a) => !search || a.code.includes(search) || a.name_ar.includes(search));
+      const rows = [...ACCOUNTS, ...CONTROL].filter((a) => !search || a.code.includes(search) || a.name_ar.includes(search));
+      return HttpResponse.json({ data: rows, meta: { page: 1, per_page: 25, total: rows.length } });
+    }),
+    http.get('*/api/v1/partners', ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      partnerReads.push(query);
+      const rows = PARTNERS.filter((p) => String(p.control) === query.get('filter[control_account_id]'));
       return HttpResponse.json({ data: rows, meta: { page: 1, per_page: 25, total: rows.length } });
     }),
     http.get('*/api/v1/journal-entries/5', () => HttpResponse.json({ data: usdDraft })),
+    // V-15 as the server checks it: a line on a control account names a partner.
+    http.post('*/api/v1/journal-entries', async ({ request }) => {
+      const body = (await request.json()) as (typeof saves)[number];
+      saves.push(body);
+      const message = 'هذا حساب ذمم، فاختر العميل أو المورد';
+      const errors = Object.fromEntries(body.lines.flatMap((line, n) => (CONTROL.some((a) => a.id === line.account_id) && !line.partner_id ? [[`lines.${n}.partner_id`, [message]]] : [])));
+      if (Object.keys(errors).length > 0) return HttpResponse.json({ message, code: 'partner_required', errors }, { status: 422 });
+      return HttpResponse.json({ data: usdDraft }, { status: 201 });
+    }),
     http.post('*/api/v1/journal-entries/preview', async ({ request }) => {
       previews.push((await request.json()) as (typeof previews)[number]);
       return HttpResponse.json({ data: answer });
     }),
   );
-  return { previews };
+  return { previews, partnerReads, saves };
 }
 
 function open(path: string) {
@@ -102,7 +128,8 @@ function open(path: string) {
   );
 }
 
-const cell = (header: string, n: number) => screen.findByRole(header === 'الحساب' ? 'combobox' : 'textbox', { name: `${header}، السطر ${n}` });
+const PARTNER = 'العميل / المورد';
+const cell = (header: string, n: number) => screen.findByRole(header === 'الحساب' || header === PARTNER ? 'combobox' : 'textbox', { name: `${header}، السطر ${n}` });
 /** The table row of line n (row 0 is the header). */
 const row = async (n: number) => {
   await cell('الحساب', n);
@@ -309,5 +336,116 @@ describe('S2-06 Journal entry form, part 2', () => {
     // 150 counts this line's own 50: filling it would leave the entry 50 short.
     expect(credit).toHaveValue('');
     expect(await cell('مدين', 2)).toHaveValue('50.00');
+  });
+
+  /** The description a save asks for, then "حفظ كمسودة". */
+  const save = async () => {
+    fireEvent.change(await screen.findByLabelText(/^البيان/, { selector: 'input' }), { target: { value: 'تسوية ذمم' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'حفظ كمسودة' })[0]!);
+  };
+  const pickPartner = async (n: number, name: string) => {
+    fireEvent.click(await cell(PARTNER, n));
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }));
+  };
+
+  it('the partner shows under a control account and lists its parties', async () => {
+    const { partnerReads, saves } = api(preview());
+    open('/journal-entries/new');
+    await pick(1, 'المبيعات');
+    // No line needs it: its name is not in the header.
+    expect(screen.queryByRole('columnheader', { name: new RegExp(PARTNER) })).not.toBeInTheDocument();
+    await pick(2, 'ذمم العملاء');
+    // After the account, before the cost center (part 1.4), in the account's own cell so both amounts stay in
+    // view at 1280; only on the line that needs it.
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
+    expect(headers.slice(1, 3)).toEqual([`الحساب، ${PARTNER}`, 'مركز التكلفة']);
+    expect(screen.queryByRole('combobox', { name: `${PARTNER}، السطر 1` })).not.toBeInTheDocument();
+    const partner = await cell(PARTNER, 2);
+    expect(partner.closest('td')).toBe((await cell('الحساب', 2)).closest('td'));
+    expect(within(await row(1)).getAllByRole('cell')).toHaveLength(headers.length);
+    // Its keyboard place: Enter in the account goes to it (part 7).
+    const accountBox = await cell('الحساب', 2);
+    act(() => accountBox.focus());
+    fireEvent.keyDown(accountBox, { key: 'Enter' });
+    expect(partner).toHaveFocus();
+    // The active parties of the line's own account, asked of the server.
+    fireEvent.click(partner);
+    const list = await screen.findByRole('listbox');
+    await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(2));
+    expect(partnerReads[0]!.get('filter[control_account_id]')).toBe('21');
+    expect(partnerReads[0]!.get('filter[is_active]')).toBe('1');
+    fireEvent.click(within(list).getByRole('option', { name: /مخبز السلام/ }));
+    expect(partner).toHaveValue('مخبز السلام');
+    await save();
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]!.lines.map((line) => line.partner_id)).toEqual([null, 72]);
+  });
+
+  it("partner_required shows beside the line's partner", async () => {
+    const { saves } = api(preview());
+    open('/journal-entries/new');
+    await pick(1, 'المبيعات');
+    await pick(2, 'ذمم العملاء');
+    await save();
+    await waitFor(async () => expect(await cell(PARTNER, 2)).toHaveAccessibleDescription('هذا حساب ذمم، فاختر العميل أو المورد'));
+    expect(await cell(PARTNER, 2)).toHaveAttribute('aria-invalid', 'true');
+    expect(saves[0]!.lines[1]).toMatchObject({ account_id: 21, partner_id: null });
+  });
+
+  it("another account empties the line's partner, and each account lists its own parties", async () => {
+    const { partnerReads, saves } = api(preview());
+    open('/journal-entries/new');
+    await pick(1, 'ذمم العملاء');
+    await pickPartner(1, 'شركة الأمل');
+    expect(await cell(PARTNER, 1)).toHaveValue('شركة الأمل');
+    await pick(1, 'ذمم الموردين');
+    expect(await cell(PARTNER, 1)).toHaveValue('');
+    fireEvent.click(await cell(PARTNER, 1));
+    expect(await screen.findByRole('option', { name: /مورد الشمال/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /شركة الأمل/ })).not.toBeInTheDocument();
+    expect(partnerReads.at(-1)!.get('filter[control_account_id]')).toBe('22');
+    fireEvent.click(screen.getByRole('option', { name: /مورد الشمال/ }));
+    // Off the control accounts: the box leaves and nothing of the partner is sent.
+    await pick(1, 'المبيعات');
+    expect(screen.queryByRole('columnheader', { name: new RegExp(PARTNER) })).not.toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]!.lines[0]).toMatchObject({ account_id: 41, partner_id: null });
+  });
+
+  it("the same account picked again keeps the line's partner", async () => {
+    const { saves } = api(preview());
+    open('/journal-entries/new');
+    await pick(1, 'ذمم العملاء');
+    await pickPartner(1, 'شركة الأمل');
+    fireEvent.click(await cell('الحساب', 1));
+    fireEvent.click(await screen.findByRole('option', { name: /ذمم العملاء/ }));
+    expect(await cell(PARTNER, 1)).toHaveValue('شركة الأمل');
+    await save();
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]!.lines[0]).toMatchObject({ account_id: 21, partner_id: 71 });
+  });
+
+  it('a saved line shows its partner without asking for it', async () => {
+    const { partnerReads } = api(preview());
+    const lines = [{ ...savedLine(1, ACCOUNTS[1]!, ILS, '1.00000000', '50.0000', null), account: { id: 21, code: '1121', name_ar: 'ذمم العملاء', is_control: true }, partner: { id: 71, code: 'C-001', name: 'شركة الأمل' } }, usdDraft.lines[1]];
+    server.use(http.get('*/api/v1/journal-entries/5', () => HttpResponse.json({ data: { ...usdDraft, lines } })));
+    open('/journal-entries/5/edit');
+    expect(await cell(PARTNER, 1)).toHaveValue('شركة الأمل');
+    expect(partnerReads).toHaveLength(0);
+  });
+
+  it('a partner refused on a line that shows no partner is said in the message area', async () => {
+    // The account became a control account after the form read it: its line has no partner cell to mark.
+    api(preview());
+    open('/journal-entries/new');
+    await pick(1, 'المبيعات');
+    server.use(
+      http.post('*/api/v1/journal-entries', () =>
+        HttpResponse.json({ message: 'تحقق من الحقول', code: 'validation_failed', errors: { 'lines.0.partner_id': ['هذا حساب ذمم، فاختر العميل أو المورد'] } }, { status: 422 }),
+      ),
+    );
+    await save();
+    expect(await screen.findByRole('alert')).toHaveTextContent('هذا حساب ذمم، فاختر العميل أو المورد');
   });
 });

@@ -158,7 +158,7 @@ describe('S1-12 Company settings', () => {
     fireEvent.click(required);
     save();
     expect(await screen.findByText('تم الحفظ')).toBeInTheDocument();
-    expect(puts()[0]?.body).toEqual({ settings: { fiscal_year_start_month: 1, require_two_factor: true } });
+    expect(puts()[0]?.body).toEqual({ settings: { default_sales_tax_id: 1, default_purchase_tax_id: 1, fiscal_year_start_month: 1, require_two_factor: true } });
     expect(state.answer.settings.require_two_factor).toBe(true);
     // The owner has two-factor: they stay on the page.
     expect(screen.getByRole('switch', { name: /إلزام التحقق الثنائي/ })).toBeChecked();
@@ -227,23 +227,20 @@ describe('S1-12 Company settings', () => {
     expect(screen.getByRole('link', { name: 'السنوات المالية' })).toHaveAttribute('href', '/fiscal-years');
   });
 
-  it('the defaults tab shows the default branch with its link, the first month and the switch, without the tax pickers', async () => {
+  it('the defaults tab shows the default branch with its link, the first month and the switch, and saves only its own keys', async () => {
     const { puts } = api();
     open('/settings/defaults');
     const month = await screen.findByRole('combobox', { name: /^أول شهر في السنة المالية/ });
     expect(month).toHaveTextContent('كانون الثاني');
     expect(await screen.findByRole('link', { name: 'الفرع الرئيسي' })).toHaveAttribute('href', '/branches');
-    // The tax pickers show from PK-06 on.
-    expect(screen.queryByText(/ضريبة المبيعات الافتراضية/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/ضريبة المشتريات الافتراضية/)).not.toBeInTheDocument();
 
     await choose(month, 'نيسان');
     save();
     // The toast store outlives a test: an earlier test's "تم الحفظ" may still be closing.
     await waitFor(() => expect(puts()).toHaveLength(1));
     expect((await screen.findAllByText('تم الحفظ')).length).toBeGreaterThan(0);
-    // Only this tab's keys: the tax keys are refused until PK-06 and the branch is S1-11's (decision 69).
-    expect(puts()[0]?.body).toEqual({ settings: { fiscal_year_start_month: 4, require_two_factor: false } });
+    // Only this tab's keys: the branch is S1-11's (decision 69).
+    expect(puts()[0]?.body).toEqual({ settings: { default_sales_tax_id: 1, default_purchase_tax_id: 1, fiscal_year_start_month: 4, require_two_factor: false } });
   });
 
   it('an owner without two-factor sees why require_two_factor is refused (decision 70)', async () => {

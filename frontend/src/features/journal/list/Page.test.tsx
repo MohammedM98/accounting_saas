@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { range } from '@/test/range';
 import { Providers } from '@/app/providers';
 import { createRoutes } from '@/app/router';
+import { slowQuestion } from '@/test/closing';
 import { meAnswers } from '@/test/mocks/me';
 import { server } from '@/test/setup';
 
@@ -205,6 +206,15 @@ describe('S2-05 Journal entries list', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/journal-entries/1'));
   });
 
+  it('a cancelled delete keeps its words while it closes and gives the focus back to its own row', async () => {
+    api([posted(1), draft(2)]);
+    open(MARCH);
+    const cancel = slowQuestion();
+    fireEvent.click(within(await openMenu(await rowOf('مسودة رقم 2'))).getByRole('menuitem', { name: 'حذف' }));
+    await cancel('مسودة رقم 2');
+    await waitFor(async () => expect(await rowOf('مسودة رقم 2')).toHaveFocus());
+  });
+
   it('a draft row opens S2-06 at its edit route', async () => {
     api([draft(2)]);
     const router = open(MARCH);
@@ -305,5 +315,26 @@ describe('S2-05 Journal entries list', () => {
     await rowOf('JV-2026-00001');
     fireEvent.click(screen.getByRole('button', { name: 'تصدير' }));
     expect(await screen.findByText('تعذّر تصدير القيود')).toBeInTheDocument();
+  });
+
+  it('the partner filter lists the parties and narrows the list', async () => {
+    const { calls } = api([posted(1)]);
+    const searches: string[] = [];
+    const PARTNER = { id: 71, code: 'C-001', name: 'شركة الأمل' };
+    server.use(
+      http.get('*/api/v1/partners', ({ request }) => {
+        searches.push(new URL(request.url).search);
+        return HttpResponse.json({ data: [PARTNER], meta: { page: 1, per_page: 25, total: 1 } });
+      }),
+      http.get('*/api/v1/partners/71', () => HttpResponse.json({ data: PARTNER })),
+    );
+    const router = open(MARCH);
+    await rowOf('JV-2026-00001');
+    fireEvent.click(screen.getByRole('combobox', { name: 'العميل / المورد' }));
+    fireEvent.click(await screen.findByRole('option', { name: /شركة الأمل/ }));
+    await waitFor(() => expect(calls.at(-1)).toContain('filter[partner_id]=71'));
+    expect(new URLSearchParams(router.state.location.search).get('filter[partner_id]')).toBe('71');
+    // A switched-off party still has entries: the filter offers every party.
+    expect(searches.every((search) => !search.includes('is_active'))).toBe(true);
   });
 });

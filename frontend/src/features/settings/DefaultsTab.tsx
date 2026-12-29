@@ -1,8 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Controller, FormProvider, useForm, type FieldPath } from 'react-hook-form';
+import { Controller, FormProvider, useForm, useFormContext, type FieldPath } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { EntityPicker } from '@/components/shared/entity-picker';
 import { FormField } from '@/components/shared/form-field';
 import { FormFacts, FormSection } from '@/components/shared/layout/form-page';
 import { toast } from '@/components/shared/toast';
@@ -13,18 +14,19 @@ import * as Switch from '@/components/ui/switch';
 import { FailureAlert } from '@/features/auth/failure';
 import { useActiveBranches } from '@/features/branches/api';
 import { useCan, useMe } from '@/lib/permissions';
-import { fieldRefusals, useSaveSettings, type Settings } from './api';
+import type { Tax } from '@/features/taxes/api';
+import { fieldRefusals, useActiveTaxes, useSaveSettings, type Settings } from './api';
 import type { TabParts } from './CompanyTab';
 import { defaultsForm, defaultsSchema, type DefaultsValues } from './schema';
 
-// The defaults tab of S1-12 (part 1, item 6): the default branch as text with its link to S1-11 (it
-// moves only there, screens S1, point 15), the first month of the fiscal year and "إلزام التحقق
-// الثنائي". The two tax pickers show from PK-06 on (PK-06-P4-05); until then `PUT` refuses their keys
-// (decision 69), so this tab sends the two others only. Turning the switch on without two-factor of
+// The defaults tab of S1-12 (part 1, item 6): the default sales and purchase tax (an active tax, or none:
+// no tax proposed), the default branch as text with its link to S1-11 (it moves only there, screens S1,
+// point 15), the first month of the fiscal year and "إلزام التحقق الثنائي". Turning the switch on without two-factor of
 // one's own is refused by the server on the switch (decision 70); the hint says so beforehand.
 
 type Field = FieldPath<DefaultsValues>;
-const FIELDS: Field[] = ['settings.fiscal_year_start_month', 'settings.require_two_factor'];
+const TAXES = ['settings.default_sales_tax_id', 'settings.default_purchase_tax_id'] as const;
+const FIELDS: Field[] = [...TAXES, 'settings.fiscal_year_start_month', 'settings.require_two_factor'];
 
 export function DefaultsTab({ data, readOnly, children }: { data: Settings; readOnly: boolean; children: (parts: TabParts) => ReactNode }) {
   const { t } = useTranslation();
@@ -72,6 +74,11 @@ export function DefaultsTab({ data, readOnly, children }: { data: Settings; read
   const body = (
     <FormProvider {...form}>
       <fieldset disabled={locked} className='contents'>
+        <FormSection title={label('taxes')}>
+          {TAXES.map((name) => (
+            <TaxPicker key={name} name={name} locked={locked} />
+          ))}
+        </FormSection>
         <FormSection title={label('company')}>
           {/* Moved only by "جعله الافتراضي" in S1-11 (screens S1, point 15). */}
           <FormFacts
@@ -156,4 +163,42 @@ export function DefaultsTab({ data, readOnly, children }: { data: Settings; read
       else void submit(event);
     },
   });
+}
+
+/** One default tax: the saved id shows its tax's code and name, read with the active taxes. */
+function TaxPicker({ name, locked }: { name: (typeof TAXES)[number]; locked: boolean }) {
+  const { t } = useTranslation();
+  const { control, clearErrors } = useFormContext<DefaultsValues>();
+  const taxes = useActiveTaxes();
+  const key = name === 'settings.default_sales_tax_id' ? 'salesTax' : 'purchaseTax';
+  return (
+    <FormField name={name} label={t(`settings.defaults.${key}`)} hint={t(taxes.isError && !taxes.data ? 'settings.defaults.taxError' : `settings.defaults.${key}Hint`)}>
+      {(props) => (
+        <Controller
+          control={control}
+          name={name}
+          render={({ field }) => (
+            // The picker has no ref of its own: the form focuses its box through this one.
+            <div ref={(element) => field.ref({ focus: () => element?.querySelector('input')?.focus() })} className='sm:max-w-96'>
+              <EntityPicker<Tax>
+                {...props}
+                endpoint='/api/v1/taxes'
+                params={{ 'filter[is_active]': '1' }}
+                display={{ code: 'code', name: 'name' }}
+                placeholder={taxes.data ? t('settings.defaults.noTax') : ''}
+                // Until the taxes are read the id has no name to show; the form keeps it and saves it as it was.
+                value={taxes.data ? field.value : null}
+                selected={taxes.data?.find((tax) => tax.id === field.value)}
+                disabled={locked || !taxes.data}
+                onChange={(tax) => {
+                  clearErrors(name);
+                  field.onChange(tax?.id ?? null);
+                }}
+              />
+            </div>
+          )}
+        />
+      )}
+    </FormField>
+  );
 }

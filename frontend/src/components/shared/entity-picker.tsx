@@ -110,11 +110,7 @@ export function EntityPicker<E extends Entity>({
   // The record of an id the picker did not pick itself and the screen did not give; a removed one says so in the box.
   const known = [picked, selected].find((entity) => entity && id !== null && String(entity.id) === id) ?? null;
   const own = known !== null;
-  const one = useQuery({
-    queryKey: ['entity-picker', endpoint, 'one', id],
-    queryFn: () => api.get<{ data: E }>(`${endpoint}/${encodeURIComponent(id!)}`),
-    enabled: id !== null && !own,
-  });
+  const one = useEntity<E>(endpoint, own ? null : id);
   const current = id === null ? null : (known ?? one.data?.data ?? null);
   const missing = id !== null && !own && one.isError;
 
@@ -199,7 +195,7 @@ export function EntityPicker<E extends Entity>({
           <Input.Wrapper>
             {current && query === null && (
               <Input.InlineAffix>
-                <bdi dir='ltr' className='num text-text-sub-600'>
+                <bdi dir='ltr' className='num whitespace-nowrap text-text-sub-600'>
                   {text(current, display.code)}
                 </bdi>
               </Input.InlineAffix>
@@ -270,6 +266,15 @@ export function EntityPicker<E extends Entity>({
       </Popover.Content>
     </Popover.Root>
   );
+}
+
+/** One record by its id, as the picker reads it: a screen that needs a field of the picked record shares the picker's request. */
+export function useEntity<E extends Entity>(endpoint: string, id: string | null) {
+  return useQuery({
+    queryKey: ['entity-picker', endpoint, 'one', id],
+    queryFn: () => api.get<{ data: E }>(`${endpoint}/${encodeURIComponent(id!)}`),
+    enabled: id !== null,
+  });
 }
 
 function Row({ id, className, active, picked, code, name, onPick, onHover }: {

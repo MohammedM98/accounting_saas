@@ -6,9 +6,10 @@ import { api } from '@/lib/api';
 import type { Money } from '@/lib/money';
 import { ratesQueryKey, type Currency } from '@/features/currencies/api';
 import type { JournalPreview } from './api';
-import { emptyLine, lineCurrency, type EntryForm, type FormLine } from './schema';
+import { emptyLine, lineCurrency, takesPartner, type EntryForm, type FormLine } from './schema';
 
-// The lines of S2-06 (parts 1.4, 2 and 7): account, cost center, description, currency, the rate (only on a
+// The lines of S2-06 (parts 1.4, 2 and 7): account, partner (under the account, only on a line whose account is a control
+// account, from the active parties of that account; another account empties it, V-15), cost center, description, currency, the rate (only on a
 // line not in the base currency), debit and credit, then the base debit and credit the last preview gave.
 // Picking an account sets the line's currency to the account's, else the base; a new currency takes the
 // latest rate on or before the entry's date (`GET /api/v1/exchange-rates/latest`), or none, which the user
@@ -77,6 +78,11 @@ export function EntryLines({ currencies, preview, current, errors }: EntryLinesP
     };
     const accountPicked = (index: number) => {
       const account = getValues(`lines.${index}.account`);
+      // The partner was one of the old account's parties.
+      if (getValues(`lines.${index}.partner_id`) !== null) {
+        setValue(`lines.${index}.partner`, null);
+        setValue(`lines.${index}.partner_id`, null, dirty);
+      }
       if (!account || !('currency' in account) || !base) return;
       const own = account.currency ?? null;
       const id = String(own?.id ?? base.id);
@@ -141,6 +147,20 @@ export function EntryLines({ currencies, preview, current, errors }: EntryLinesP
       header: 'journal.form.account',
       width: 'lg',
       control: { type: 'picker', endpoint: '/api/v1/accounts', params: { 'filter[postable]': '1', 'filter[exclude_reserved]': '1' }, display: { code: 'code', name: 'name_ar' }, entity: 'account' },
+    },
+    {
+      key: 'partner_id',
+      header: 'journal.form.partner',
+      width: 'md',
+      visible: takesPartner,
+      under: true,
+      control: {
+        type: 'picker',
+        endpoint: '/api/v1/partners',
+        params: (line) => ({ 'filter[control_account_id]': String(line.account_id), 'filter[is_active]': '1' }),
+        display: { code: 'code', name: 'name' },
+        entity: 'partner',
+      },
     },
     {
       key: 'cost_center_id',

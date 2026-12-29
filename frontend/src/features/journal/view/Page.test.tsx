@@ -23,6 +23,7 @@ afterEach(cleanup);
 const line = (no: number, id: number, code: string, name: string, debit: string | null, credit: string | null) => ({
   line_no: no,
   account: { id, code, name_ar: name, is_control: false },
+  partner: null as { id: number; code: string; name: string } | null,
   cost_center: null,
   description: null,
   currency: { id: 1, code: 'ILS', decimal_places: 2 },
@@ -252,5 +253,29 @@ describe('S2-07 Journal entry view and print', () => {
     const header = headerRegion();
     expect(within(header).getAllByRole('button').map((b) => b.textContent)).toEqual(['طباعة', 'PDF']);
     expect(within(header).queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('an entry that names no party prints without the partner column', async () => {
+    api({ entries: [entry(7)] });
+    open('/journal-entries/7/print');
+    const sheet = await screen.findByRole('table', { name: 'سطور القيد' });
+    const headers = within(sheet).getAllByRole('columnheader').map((header) => header.textContent);
+    expect(headers.slice(0, 3)).toEqual(['#', 'الحساب', 'مركز التكلفة']);
+  });
+
+  it('each line shows its partner beside the account, on the screen and on the sheet', async () => {
+    const lines = [{ ...line(1, 21, '1102', 'ذمم العملاء', '1500.0000', null), partner: { id: 71, code: 'C-001', name: 'شركة الأمل' } }, line(2, 41, '4101', 'المبيعات', null, '1500.0000')];
+    api({ entries: [entry(7, { lines })] });
+    open('/journal-entries/7');
+    await heading('JV-2026-00007');
+    const tables = [...document.querySelectorAll('table')].filter((table) => within(table).queryAllByRole('columnheader', { hidden: true }).length > 0);
+    expect(tables.length).toBeGreaterThan(1);
+    for (const table of tables) {
+      const headers = within(table).getAllByRole('columnheader', { hidden: true }).map((header) => header.textContent);
+      expect(headers.slice(1, 4)).toEqual(['الحساب', 'العميل / المورد', 'مركز التكلفة']);
+      const [, first, second] = within(table).getAllByRole('row', { hidden: true });
+      expect(within(first!).getAllByRole('cell', { hidden: true })[2]).toHaveTextContent('شركة الأمل');
+      expect(within(second!).getAllByRole('cell', { hidden: true })[2]).toHaveTextContent('—');
+    }
   });
 });
