@@ -256,7 +256,8 @@ final class PostingService
 
     /**
      * The checks of posting after the date (R-01, R-05): LineRules (V-15's partner among them) with the checks of
-     * config/posting_checks.php, at least two lines, then the base amounts; balanced after the rounding line or refused;
+     * config/posting_checks.php, at least two lines, then the base amounts; balanced after the rounding line or refused,
+     * and above zero (0.01 at a rate of 0.30 is 0.00 in the base currency);
      * then no cash box below zero (V-29, 409), the last check before the entry is written and numbered.
      *
      * @param  array<string, mixed>  $head
@@ -271,6 +272,9 @@ final class PostingService
         $totals = $this->calculate($lines, $base);
         if (! $totals->balanced) {
             throw new ApiException('entry_unbalanced', 422, ['lines' => [__('errors.entry_unbalanced', [], 'ar')]]);
+        }
+        if (Money::isZero($totals->totalDebit) && Money::isZero($totals->totalCredit)) {
+            throw new ApiException('validation_failed', 422, ['lines' => [__('errors.entry_zero_total', [], 'ar')]]);
         }
         $this->cashBox->check($head['entry_date'], $lines);
 

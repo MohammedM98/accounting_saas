@@ -237,6 +237,7 @@ it('SB-08 every code of rules section 6 has its Arabic line in lang/ar/errors.ph
     unset($lines['base_currency_has_rates']); // the field message of validation_failed on a new base currency with stored rates, not a code (V-08, PK-04-P3-06)
     unset($lines['plan_inactive'], $lines['period_start'], $lines['period_end'], $lines['trial_extension'], $lines['subscription_not_running']); // field messages of validation_failed on the platform owner's subscription changes, not codes (PK-10-P3-01)
     unset($lines['confirm_name'], $lines['company_already_blocked'], $lines['company_not_blocked']); // field messages of validation_failed on the platform owner's block and unblock, not codes (PK-10-P3-07)
+    unset($lines['entry_zero_total']); // a message of validation_failed on posting, not a code (R-01, PK-05-FX-03)
     unset($lines['reverse_not_booked'], $lines['reverse_before_entry'], $lines['reverse_date_invalid']); // messages of validation_failed on a reversal, not codes (V-16, PK-05-P3-04)
     unset($lines['registration_plan'], $lines['registration_plan_trial'], $lines['plan_used']); // field messages of validation_failed on the platform owner's plan changes, not codes (PK-10-P3-08)
     unset($lines['cash_ledger_kept'], $lines['control_account_kept']); // field messages of validation_failed on a cash ledger and a partner's account, not codes (V-19, V-17, PK-06-P3-01)
