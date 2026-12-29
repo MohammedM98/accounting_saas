@@ -269,6 +269,12 @@ final class AbilityMap
             'DELETE /api/v1/invoices/{invoice}' => fn (User $caller) => self::needs(['invoices.create'], ['invoice' => self::invoiceOf($caller)]),
             // PK-07-P3-04: the approval on invoices.approve, on a new draft that can be approved.
             'POST /api/v1/invoices/{invoice}/approve' => fn (User $caller) => self::needs(['invoices.approve'], ['invoice' => self::invoiceOf($caller)]),
+            // PK-07-P3-05: the lists of S3-05, S3-07 and S3-10 with their strip, the Excel file, one invoice's print and the bulk print on invoices.view.
+            'GET /api/v1/invoices' => fn (User $caller) => self::needs(['invoices.view'], body: ['filter' => ['type' => 'sales', 'ids' => [$id = self::invoiceOf($caller)]]],
+                sees: fn (TestResponse $r) => $r->json('data.0.id') === $id && $r->json('meta.stats.count.value') === 0),
+            'GET /api/v1/invoices/export' => fn () => self::needs(['invoices.view'], body: ['format' => 'xlsx', 'filter' => ['type' => 'sales']]),
+            'GET /api/v1/invoices/print' => fn (User $caller) => self::needs(['invoices.view'], body: ['filter' => ['ids' => [self::invoiceOf($caller)]]]),
+            'GET /api/v1/invoices/{invoice}/export' => fn (User $caller) => self::needs(['invoices.view'], ['invoice' => self::invoiceOf($caller)], ['format' => 'pdf']),
             'POST /api/v1/invoices/preview' => fn (User $caller) => self::needs(['invoices.create'], body: self::invoiceForm($caller),
                 sees: fn (TestResponse $r) => $r->json('data.total') === '100.0000'),
             // PK-06-P3-05: the cash boxes and banks of S3-04, listed by cash-accounts.manage and the voucher and cheque pickers and

@@ -61,7 +61,7 @@ afterEach(function () {
 });
 
 /** A money field: a decimal(18,4) amount, by its name in any answer (database section 1, rules R-09); an invoice's quantity is decimal(18,4) too (decision 148 (1)). */
-const MONEY_KEY = '/^(debit|credit|base_debit|base_credit|total_debit|total_credit|difference|balance|opening_balance|closing_balance|page_opening_balance|period_debit|period_credit|trial_balance_difference|net_result|price_monthly|price_yearly|amount|receivable_balance|payable_balance|credit_limit|receivables_total|payables_total|cash_total|bank_total|cheques_in_hand_total|subtotal|discount_total|tax_total|total|base_total|paid_amount|returned_total|open_balance|unit_price|discount_amount|line_subtotal|tax_amount|line_total|quantity|returned_quantity|returnable_quantity|partner_balance)$/';
+const MONEY_KEY = '/^(debit|credit|base_debit|base_credit|total_debit|total_credit|difference|balance|opening_balance|closing_balance|page_opening_balance|period_debit|period_credit|trial_balance_difference|net_result|price_monthly|price_yearly|amount|receivable_balance|payable_balance|credit_limit|receivables_total|payables_total|cash_total|bank_total|cheques_in_hand_total|subtotal|discount_total|tax_total|total|base_total|paid_amount|returned_total|open_balance|unit_price|discount_amount|line_subtotal|tax_amount|line_total|quantity|returned_quantity|returnable_quantity|partner_balance|base_open_balance|invoiced|collected|overdue|due_soon|returned)$/';
 
 /** The fields that are no amount but hold a decimal string: the rates (decimal(18,8)), a tax rate (percent) and a percentage of the platform's dashboard. */
 const DECIMAL_NOT_MONEY = ['exchange_rate', 'latest_rate', 'rate', 'change', 'tax_rate'];
@@ -237,9 +237,10 @@ it('R-09 every money field of every resource is a four-decimal string', function
         'api/v1/periods' => ['filter' => ['fiscal_year_id' => $year]],
         'api/v1/partners' => ['include' => 'balance'],
         'api/v1/cash-accounts' => ['include' => 'balance'],
+        'api/v1/invoices' => ['filter' => ['type' => 'sales'] + $march],
         'api/v1/reports/general-ledger' => ['filter' => ['account_id' => $bank] + $march],
     ];
-    $files = '#^api/v1/(.+/export|settings/logo)$#';
+    $files = '#^api/v1/(.+/export|invoices/print|settings/logo)$#';
 
     $problems = $seen = [];
     $called = 0;
@@ -268,15 +269,21 @@ it('R-09 every money field of every resource is a four-decimal string', function
         'invoice_date' => '2026-03-10', 'currency_id' => Books::cur('USD')->id, 'exchange_rate' => '3.7055', 'items' => [['quantity' => '3',
             'unit_price' => '33.33', 'discount_amount' => '1.00', 'tax_id' => Tax::query()->where('code', 'VAT16')->value('id')]]])->assertOk();
     array_push($problems, ...moneyProblems($invoicePreview->json(), 'POST /api/v1/invoices/preview', $seen));
+    // The list of invoices gives each type its own strip (PK-07-P3-05).
+    foreach (['purchase', 'sales_return'] as $type) {
+        $list = callAs($owner, 'GET', '/api/v1/invoices?'.http_build_query(['filter' => ['type' => $type] + $march]))->assertOk();
+        array_push($problems, ...moneyProblems($list->json(), "GET /api/v1/invoices ({$type})", $seen));
+    }
 
     expect($problems)->toBe([])
-        ->and($called)->toBeGreaterThanOrEqual(27)
+        ->and($called)->toBeGreaterThanOrEqual(28)
         ->and(array_values(array_diff(['debit', 'credit', 'base_debit', 'base_credit', 'total_debit', 'total_credit', 'difference', 'balance',
             'opening_balance', 'closing_balance', 'page_opening_balance', 'period_debit', 'period_credit', 'trial_balance_difference',
             'net_result', 'price_monthly', 'price_yearly', 'amount', 'receivable_balance', 'payable_balance', 'credit_limit',
             'receivables_total', 'payables_total', 'cash_total', 'bank_total', 'cheques_in_hand_total', 'subtotal', 'discount_total', 'tax_total',
             'total', 'base_total', 'paid_amount', 'returned_total', 'open_balance', 'unit_price', 'discount_amount', 'line_subtotal', 'tax_amount',
-            'line_total', 'quantity', 'returned_quantity', 'returnable_quantity', 'partner_balance'], $seen)))->toBe([])
+            'line_total', 'quantity', 'returned_quantity', 'returnable_quantity', 'partner_balance', 'base_open_balance', 'invoiced', 'collected', 'overdue',
+            'due_soon', 'returned'], $seen)))->toBe([])
         ->and($preview->json('data.rounding_line.base_credit'))->toBe('0.0100');
 });
 
