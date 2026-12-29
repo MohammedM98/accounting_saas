@@ -3,19 +3,33 @@
 namespace App\Modules\Trade\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Trade\Http\Requests\ListInvoicesRequest;
 use App\Modules\Trade\Http\Requests\SaveInvoiceRequest;
 use App\Modules\Trade\Http\Resources\InvoiceDeletedResource;
+use App\Modules\Trade\Http\Resources\InvoiceListResource;
 use App\Modules\Trade\Http\Resources\InvoiceResource;
 use App\Modules\Trade\Models\Invoice;
+use App\Modules\Trade\Queries\InvoiceList;
 use App\Modules\Trade\Services\InvoiceService;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /**
- * The invoices and returns of S3-06, S3-08, S3-09 and S3-11: one invoice read on invoices.view; a draft saved,
+ * The invoices and returns of S3-05 to S3-11: the list of one type with its strip and one invoice read on invoices.view; a draft saved,
  * replaced and deleted on invoices.create, through InvoiceService only. Another company's invoice is a 404
  * (route binding in the company); one that is no draft answers 409 document_not_draft to PUT and DELETE (V-24).
  */
 final class InvoiceController extends Controller
 {
+    public function index(ListInvoicesRequest $request, InvoiceList $list): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Invoice::class);
+        $filters = $request->filters();
+        $page = $list->page($filters);
+
+        return InvoiceListResource::collection($page->items())->additional(['meta' => ['page' => $page->currentPage(),
+            'per_page' => $page->perPage(), 'total' => $page->total(), ...$list->stats($filters)]]);
+    }
+
     public function show(Invoice $invoice): InvoiceResource
     {
         $this->authorize('view', $invoice);

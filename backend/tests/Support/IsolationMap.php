@@ -274,6 +274,13 @@ final class IsolationMap
             'POST /api/v1/invoices/preview' => fn (TwoCompanies $c) => self::own(fn (TestResponse $r) => $r->json('data.items') === []
                 && $r->json('data.total') === '0.0000' && $r->json('data.partner_balance') === null && $r->json('data.proposed_due_date') === null,
                 AbilityMap::invoiceForm($c->a)),
+            // PK-07-P3-05: A's party is no filter of B, on the screen and in the file; A's invoice is not printed, alone or among the ticked ones.
+            'GET /api/v1/invoices' => fn (TwoCompanies $c) => self::refused('filter.partner_id', [],
+                ['filter' => ['type' => 'sales', 'partner_id' => self::partnerOfA($c)]]),
+            'GET /api/v1/invoices/export' => fn (TwoCompanies $c) => self::refused('filter.partner_id', [],
+                ['format' => 'xlsx', 'filter' => ['type' => 'sales', 'partner_id' => self::partnerOfA($c)]]),
+            'GET /api/v1/invoices/print' => fn (TwoCompanies $c) => self::refused('filter.ids', [], ['filter' => ['ids' => [self::invoiceOfA($c)]]]),
+            'GET /api/v1/invoices/{invoice}/export' => fn (TwoCompanies $c) => self::notFound(['invoice' => self::invoiceOfA($c)], ['format' => 'pdf']),
             // PK-05-P3-06: A's account or branch in a filter is no row of B (gate G3); A's entries are not found to post or reverse.
             'GET /api/v1/journal-entries' => fn (TwoCompanies $c) => self::refused('filter.account_id', [], ['filter' => ['account_id' => self::accountOfA($c, '1101')]]),
             'POST /api/v1/journal-entries/{journalEntry}/post' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => AbilityMap::entryOf($c->a, false)]),

@@ -1,9 +1,11 @@
 {{--
     The frame of every PDF of Exporter (docs/packages/PK-04.md section 1, decision 80): the company's
     name and logo, the title, the date of printing and the page numbers, right to left. A print view
-    extends it and fills "content" (and "styles" for its own rules). The page loads nothing from
+    extends it and fills "content" (and "styles" for its own rules; one of several documents empties
+    "header" and gives each its own). The page loads nothing from
     outside and runs no script: the policy below allows only the embedded fonts and logo, and the
-    inline styles. Every value is escaped by {{ }}; no value of a user goes into the style block.
+    inline styles. Every value is escaped by {{ }}; no value of a user goes into the style block:
+    the logo there is the server's own base64 of a checked image, written once however many headers a file has.
 --}}
 <!doctype html>
 <html lang="ar" dir="rtl">
@@ -32,6 +34,9 @@
         header h1 { margin: 1mm 0 0; font-size: 14pt; font-weight: 600; }
         header .side { display: flex; flex-direction: column; align-items: flex-end; gap: 1mm; color: #5c6670; font-size: 8pt; }
         header img { max-height: 16mm; max-width: 45mm; object-fit: contain; }
+        @if ($logo)
+        header .logo { content: url({{ $logo }}); }
+        @endif
         table { width: 100%; border-collapse: collapse; }
         thead { display: table-header-group; }
         tr { break-inside: avoid; }
@@ -43,18 +48,9 @@
     </style>
 </head>
 <body>
-    <header>
-        <div>
-            <div class="company">{{ $company }}</div>
-            <h1>{{ $title }}</h1>
-        </div>
-        <div class="side">
-            @if ($logo)
-                <img src="{{ $logo }}" alt="">
-            @endif
-            <div>{{ __('export.printed_at') }} <span class="ltr">{{ $printedAt }}</span></div>
-        </div>
-    </header>
+    @section('header')
+        @include('print.header')
+    @show
     <main>
         @yield('content')
     </main>
