@@ -267,12 +267,15 @@ it('SB-05 counts an export in one limiter only, by its format however it is sent
             : exportAs($owner, 'accounts/export', ['format' => 'pdf'])->assertOk();
     }
     tooMany(exportAs($owner, 'accounts/export?format=pdf'));
-    for ($i = 0; $i < 19; $i++) {
+    for ($i = 0; $i < 16; $i++) {
         $i % 2 === 0
             ? exportAs($owner, 'accounts/export?format=xlsx')->assertOk()
             : exportAs($owner, 'accounts/export', ['format' => 'xlsx'])->assertOk();
     }
-    exportAs($owner, 'accounts/export')->assertStatus(422); // no format: refused, and counted as an Excel
+    // No format or a bad one: refused, and counted as an Excel; the 429 below comes only when all four counted.
+    foreach (['accounts/export', 'accounts/export?format=csv', 'accounts/export?format[]=pdf', 'journal-entries/export?format=PDF'] as $refused) {
+        exportAs($owner, $refused)->assertStatus(422);
+    }
     tooMany(exportAs($owner, 'accounts/export?format=xlsx'));
     tooMany(exportAs($owner, 'accounts/export', ['format' => 'xlsx']));
 
@@ -283,6 +286,11 @@ it('SB-05 counts an export in one limiter only, by its format however it is sent
     }
     tooMany(exportAs($owner, 'accounts/export?format=xlsx'));
     exportAs($owner, 'accounts/export?format=pdf')->assertOk();
+    // A PDF asked of a route that has none is refused, and counts as a PDF: four of them end the minute's five.
+    for ($i = 0; $i < 4; $i++) {
+        exportAs($owner, 'partners/export?format=pdf')->assertStatus(422);
+    }
+    tooMany(exportAs($owner, 'partners/export?format=pdf'));
 });
 
 it('SB-05 the CSRF cookie, which starts a session, is limited to 120 a minute', function () {
