@@ -499,7 +499,7 @@ Check: A new upload goes through the attachment service and its Form Request, an
 Statement: No text from user input is put on screen as raw HTML; every response carries `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: same-origin`.
 Enforced in: frontend lint (forbids `dangerouslySetInnerHTML` and `innerHTML`); middleware (a security-headers middleware on every response); the web server configuration in PK-12 (HSTS).
 Error: None (a header, not a refusal).
-Test: `backend/tests/Feature/Security/HeadersTest.php` › `SB-10 sets every security header`: checks the headers on an API response and on the frontend's `index.html`; a Playwright test saves a partner named `<img src=x onerror=alert(1)>` and checks the page shows the text and runs no script.
+Test: `backend/tests/Feature/Security/HeadersTest.php` › `SB-10 sets every security header`: checks the headers on an API response and on the frontend's `index.html`; a Playwright test (`frontend/e2e/partner-markup.spec.ts` › `SB-10 a partner named as markup shows as text and runs no script`) saves a partner named `<img src=x onerror=alert(1)>` and checks the page shows the text and runs no script.
 Package: PK-00
 Check: The screen shows user text only through React text nodes, and the lint passes with no new exception.
 

@@ -4,6 +4,8 @@ use App\Modules\Core\Enums\TenantStatus;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\CashAccount;
+use App\Modules\Trade\Models\Partner;
 use App\Support\AuditLogger;
 use App\Support\Exceptions\ApiException;
 use App\Support\Rules\Amount;
@@ -32,6 +34,7 @@ use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\Arch\Scan;
+use Tests\Support\Books;
 use Tests\Support\Browser;
 use Tests\Support\TwoCompanies;
 
@@ -162,6 +165,34 @@ it('SB-08 no GET route of the API returns a secret-named field', function () {
         expect(secretFields('GET '.$route->uri(), is_array($json) ? $json : []))->toBe([], $route->uri());
     }
     expect(secretFields('GET api/v1/test/resource', getJson('api/v1/test/resource')->json()))->toBe([]);
+});
+
+it('SB-08 no GET route answers a signed-in owner with a secret-named field', function () {
+    $owner = Books::company(); // the walk above is a guest's: past the public list it reads 401 bodies alone
+    CashAccount::factory()->create();
+    $partner = Partner::factory()->create();
+    $party = Books::line('1102', '100.00', '0', ['partner_id' => $partner->id]);
+    $entry = Books::posting()->post(Books::draft([$party, Books::line('3101', '0', '100.00')]));
+    $march = ['account_id' => $party['account_id'], 'date_from' => '2026-03-01', 'date_to' => '2026-03-31'];
+
+    $plain = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($route) => str_starts_with($route->uri(), 'api/v1/') && in_array('GET', $route->methods(), true)
+            && ! str_starts_with($route->uri(), 'api/v1/test/') && $route->parameterNames() === [])
+        ->map(fn ($route) => $route->uri())->values()->all();
+    $read = [];
+    foreach ([...$plain, 'api/v1/partners?include=balance', 'api/v1/cash-accounts?include=balance', "api/v1/partners/{$partner->id}",
+        "api/v1/journal-entries/{$entry->id}", 'api/v1/reports/general-ledger?'.http_build_query(['filter' => $march])] as $uri) {
+        Auth::forgetGuards();
+        $response = actingAs($owner, 'web')->getJson($uri);
+        if ($response->isOk() && str_contains((string) $response->headers->get('Content-Type'), 'json')) {
+            $read[] = $uri;
+            expect(secretFields("GET {$uri}", (array) $response->json()))->toBe([], $uri);
+        }
+    }
+    // The routes PK-06 adds or changes were read, not refused.
+    expect(array_values(array_diff(['api/v1/partners', 'api/v1/taxes', 'api/v1/cash-accounts', 'api/v1/journal-entries', 'api/v1/accounts', 'api/v1/settings',
+        'api/v1/partners?include=balance', 'api/v1/cash-accounts?include=balance', "api/v1/partners/{$partner->id}", "api/v1/journal-entries/{$entry->id}"], $read)))->toBe([])
+        ->and(end($read))->toStartWith('api/v1/reports/general-ledger?');
 });
 
 it('SB-08 each status of conventions C4 has its shape', function (string $status, string $code) {

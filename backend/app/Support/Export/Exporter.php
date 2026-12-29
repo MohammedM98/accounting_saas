@@ -207,9 +207,15 @@ final class Exporter
             'Content-Disposition' => HeaderUtils::makeDisposition('attachment', $file, preg_replace('/[^A-Za-z0-9._-]+/', '-', $fallback) ?: 'export')];
     }
 
-    /** @param  array<int, string|null>  $values */
+    /**
+     * Each value as text. U+FFFE and U+FFFF become U+FFFD: XML refuses them, openspout does not escape them, and one
+     * in a name would leave a file no program opens.
+     *
+     * @param  array<int, string|null>  $values
+     */
     private static function row(array $values, ?Style $style = null): Row
     {
-        return new Row(array_values(array_map(fn (?string $value) => new StringCell((string) $value, $style), $values)));
+        return new Row(array_values(array_map(fn (?string $value) => new StringCell(
+            str_replace(["\u{FFFE}", "\u{FFFF}"], "\u{FFFD}", (string) $value), $style), $values)));
     }
 }
