@@ -88,8 +88,7 @@
         "audit": {
             "abandoned": "report",
             "ignore": {
-                "PKSA-4hy6-m98j-dz9f": "False positive (SEC-FX-06): GHSA-5wcm-3v2w-8362 affects >=12.45.0,<12.68.0 and >=13.0.0,<13.27.0; Packagist joins the ranges with '|' (OR), matching every version. The lock has 13.46.0. Remove once Packagist fixes the range.",
-                "PKSA-8qx3-n5y5-vvnd": "False positive (SEC-FX-06): GHSA-78fx-h6xr-vch4 (CVE-2025-27515) affects <10.48.29, >=11.0.0,<11.44.1 and >=12.0.0,<12.1.1; Packagist's '<11.44.1|>=12|<12.1.1' matches every version from 12. The lock has 13.46.0. Remove once Packagist fixes the range."
+                "PKSA-fzw3-cjhk-3239": "Not reachable (SEC-FX-07): GHSA-84qc-g7hh-cwgg is in openspout's ODS and XLSX readers; app/ only writes files, and tests/Arch/DependencyTest.php fails if it ever names a reader. The fixed 5.x releases need PHP 8.4 and we run 8.3. Remove with the move to PHP 8.4."
             }
         }
     },

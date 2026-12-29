@@ -297,6 +297,18 @@ it('a post whose base amount does not fit decimal(18,4) is refused with invalid_
     expect(JournalEntry::query()->sole()->status->value)->toBe('draft');
 });
 
+it('R-01 a post whose base amounts all round to 0.00 is refused on lines, never a 500', function () {
+    $owner = Books::company();
+    $draft = Books::draft([Books::usd('1111', '0.01', '0', '0.30'), Books::usd('3101', '0', '0.01', '0.30')]);
+
+    refusedOn(post($owner, $draft->id), 'validation_failed', 'lines');
+    expect(JournalEntry::query()->sole()->status->value)->toBe('draft')->and(JournalEntry::query()->sole()->number)->toBeNull();
+
+    // One side above zero is booked, with its rounding line.
+    $rounded = Books::draft([Books::usd('1111', '0.02', '0', '0.30'), Books::usd('3101', '0', '0.01', '0.30'), Books::usd('3101', '0', '0.01', '0.30')]);
+    post($owner, $rounded->id)->assertOk()->assertJsonPath('data.total_debit', '0.0100');
+});
+
 it('drafts_count counts a draft dated in March', function () {
     $owner = Books::company();
     save($owner, body([Books::line('1101', '100.00')], ['entry_date' => '2026-03-15']))->assertCreated();
