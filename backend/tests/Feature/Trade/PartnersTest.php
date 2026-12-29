@@ -18,9 +18,11 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
 use Tests\Support\Probe;
@@ -478,6 +480,8 @@ it('V-17 a post and a changed control account at once never cross', function () 
         Books::line('4202', '0', '100')]), [$first, $second]);
     $move = fn () => $service->update($first, form(['receivable_account_id' => Books::acc('1106')->id]));
 
+    Books::crowd($later);
+
     // The post first, kept open 1,500 ms: the change waits for it, then finds the booked line.
     [$posted, $waited] = Probe::beside('post', [(string) $draft->id],
         fn () => Books::refused($move, 'partner_has_postings', status: 409));
@@ -488,4 +492,18 @@ it('V-17 a post and a changed control account at once never cross', function () 
     [$moved, $waited] = Probe::beside('move-partner', ['C-002', '1106'],
         fn () => Books::refused(fn () => Books::posting()->post($later), 'partner_account_mismatch', 'lines.0.partner_id'));
     expect($moved)->toBe('moved C-002')->and($waited)->toBeGreaterThan(200)->and($later->refresh()->status->value)->toBe('draft');
+});
+
+it('a party\'s save a deadlock rolled back runs again', function () {
+    Books::company();
+    // A post holds its draft and then writes its lines; a party's save reads the lines and then their entry, so the two can meet.
+    $attempts = 0;
+    Event::listen('eloquent.created: '.Partner::class, function () use (&$attempts) {
+        if (++$attempts === 1) {
+            throw new RuntimeException('Deadlock found when trying to get lock; try restarting transaction');
+        }
+    });
+
+    app(PartnerService::class)->create(form());
+    expect($attempts)->toBe(2)->and(Partner::query()->pluck('code')->all())->toBe(['C-001']);
 });

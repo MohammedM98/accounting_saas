@@ -789,6 +789,8 @@ it('V-15 a draft posted while a party names its account leaves no line without i
     $name = fn () => app(PartnerService::class)->create(['code' => 'C-001', 'name' => 'شركة النور', 'is_customer' => true,
         'is_supplier' => false, 'receivable_account_id' => Books::acc('1106')->id]);
 
+    Books::crowd($later);
+
     // The post first, kept open 1,500 ms: the party's save waits for it, then finds a booked line on 1106 with no partner.
     [$posted, $waited] = Probe::beside('post', [(string) $draft->id],
         fn () => Books::refused($name, 'validation_failed', 'receivable_account_id'));
