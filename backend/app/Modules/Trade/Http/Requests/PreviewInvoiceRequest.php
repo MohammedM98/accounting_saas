@@ -10,6 +10,7 @@ use App\Modules\Trade\Enums\InvoiceType;
 use App\Modules\Trade\Invoices\ItemRules;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\Partner;
+use App\Modules\Trade\Services\ReturnLines;
 use App\Support\InvalidAmount;
 use App\Support\Money;
 use Illuminate\Foundation\Http\FormRequest;
@@ -20,7 +21,8 @@ use Illuminate\Foundation\Http\FormRequest;
  * not above zero, a price below zero, a discount that is no amount of the currency or above the line, an
  * unknown or switched-off tax) is left out of the totals (S3-06), and so is every line while the currency is
  * no active one of the company or a foreign currency has no usable rate (V-14). A date outside every year has
- * no period; an unknown party has no due date and no credit warning.
+ * no period; an unknown party has no due date and no credit warning. A return sends original_invoice_id and its lines
+ * (S3-11): an original it cannot return leaves out every line (decision 159 (9)).
  */
 final class PreviewInvoiceRequest extends FormRequest
 {
@@ -35,6 +37,7 @@ final class PreviewInvoiceRequest extends FormRequest
     {
         return [
             'type' => ['nullable'],
+            'original_invoice_id' => ['nullable'],
             'partner_id' => ['nullable'],
             'invoice_date' => ['nullable'],
             'currency_id' => ['nullable'],
@@ -42,6 +45,35 @@ final class PreviewInvoiceRequest extends FormRequest
             'prices_include_tax' => ['nullable'],
             'items' => ['present', 'array', 'list', 'max:'.ItemRules::MAX_LINES],
         ];
+    }
+
+    /** The type sent, or null when it is none. */
+    public function type(): ?InvoiceType
+    {
+        $type = $this->validated('type');
+
+        return InvoiceType::tryFrom(is_string($type) ? $type : '');
+    }
+
+    /** The invoice of the company the return names, when it can be returned. */
+    public function original(InvoiceType $type): ?Invoice
+    {
+        $original = Invoice::query()->find(LineRules::id($this->validated('original_invoice_id')));
+
+        return ReturnLines::accepts($type, $original) ? $original : null;
+    }
+
+    /**
+     * The lines as sent, an empty one for what is no object.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function lines(): array
+    {
+        /** @var list<mixed> $sent */
+        $sent = $this->validated('items');
+
+        return array_map(fn (mixed $line) => is_array($line) ? $line : [], $sent);
     }
 
     /** The invoice's currency when it is an active one of the company, else null (no line is read). */
@@ -79,9 +111,7 @@ final class PreviewInvoiceRequest extends FormRequest
         if ($currency === null) {
             return [];
         }
-        /** @var list<mixed> $sent */
-        $sent = $this->validated('items');
-        $lines = array_map(fn (mixed $line) => is_array($line) ? $line : [], $sent);
+        $lines = $this->lines();
         $taxIds = array_filter(array_map(fn (array $line) => LineRules::id($line['tax_id'] ?? null), $lines));
         $rates = $taxIds === [] ? collect() : Tax::query()->whereKey(array_values(array_unique($taxIds)))->where('is_active', true)->pluck('rate', 'id');
 
@@ -120,12 +150,6 @@ final class PreviewInvoiceRequest extends FormRequest
     public function partner(): ?Partner
     {
         return Partner::query()->find(LineRules::id($this->validated('partner_id')));
-    }
-
-    /** A sales invoice gets the credit warning (decision 146 (5)). */
-    public function isSales(): bool
-    {
-        return $this->validated('type') === InvoiceType::Sales->value;
     }
 
     /** invoice_date when it is a real Y-m-d date, else null. */

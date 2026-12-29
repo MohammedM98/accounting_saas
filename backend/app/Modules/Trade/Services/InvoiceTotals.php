@@ -9,7 +9,7 @@ namespace App\Modules\Trade\Services;
 final readonly class InvoiceTotals
 {
     /**
-     * @param  list<array{discount_amount: string, line_subtotal: string, tax_amount: string, line_total: string}>  $lines  in the order given
+     * @param  list<array{discount_amount: string, line_subtotal: string, tax_amount: string, line_total: string, ...}>  $lines  in the order given; a return's keep the fields ReturnLines gave them
      */
     public function __construct(
         public array $lines,

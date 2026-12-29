@@ -25,7 +25,6 @@ final class InvoiceCalculator
     public function calculate(array $items, bool $pricesIncludeTax, Currency $currency, string $rate, Currency $base): InvoiceTotals
     {
         $places = $currency->decimal_places;
-        $subtotal = $discountTotal = $taxTotal = $total = '0.0000';
         $lines = [];
 
         foreach ($items as $n => $item) {
@@ -50,8 +49,22 @@ final class InvoiceCalculator
             }
 
             $lines[] = ['discount_amount' => Money::format($discount), ...$line];
+        }
+
+        return $this->totals($lines, $currency, $rate, $base);
+    }
+
+    /**
+     * The totals of lines whose amounts are known: what calculate() worked out, or a return's shares (ReturnLines).
+     *
+     * @param  list<array{discount_amount: string, line_subtotal: string, tax_amount: string, line_total: string, ...}>  $lines
+     */
+    public function totals(array $lines, Currency $currency, string $rate, Currency $base): InvoiceTotals
+    {
+        $subtotal = $discountTotal = $taxTotal = $total = '0.0000';
+        foreach ($lines as $line) {
             $subtotal = Money::add($subtotal, $line['line_subtotal']);
-            $discountTotal = Money::add($discountTotal, $discount);
+            $discountTotal = Money::add($discountTotal, $line['discount_amount']);
             $taxTotal = Money::add($taxTotal, $line['tax_amount']);
             $total = Money::add($total, $line['line_total']);
         }

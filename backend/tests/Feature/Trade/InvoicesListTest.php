@@ -25,8 +25,8 @@ use function Pest\Laravel\travelTo;
 
 /*
 | The invoice lists of S3-05, S3-07 and S3-10 with their statistics, and the list's Excel file (docs/packages/PK-07.md section 1,
-| PK-07-P3-05). Invoices are approved by InvoiceService; a paid part is written raw until PK-08, and an approved return is the
-| factory's until PK-07-P3-06. The company of section 2 (Books), on 15/03/2026 in Asia/Hebron.
+| PK-07-P3-05). Invoices are approved by InvoiceService; a paid part is written raw until PK-08, and a return is of
+| one line's units at 1.00 each. The company of section 2 (Books), on 15/03/2026 in Asia/Hebron.
 */
 
 uses(RefreshDatabase::class);
@@ -78,7 +78,7 @@ function supplier(string $code = 'S-001'): Partner
  */
 function sold(string $total, string $date = '2026-03-10', array $head = [], ?string $paid = null, ?Partner $partner = null): Invoice
 {
-    $invoice = Books::invoices()->approve(Books::invoice('sales', $partner ?? customer(), [Books::item('4101', $total)], ['invoice_date' => $date, ...$head]));
+    $invoice = Books::invoices()->approve(Books::invoice('sales', $partner ?? customer(), [Books::item('4101', '1', ['quantity' => $total])], ['invoice_date' => $date, ...$head]));
 
     return $paid === null ? $invoice : paid($invoice, $paid);
 }
@@ -93,18 +93,13 @@ function paid(Invoice $invoice, string $amount, string $status = 'partially_paid
 /** @param  array<string, mixed>  $head */
 function bought(string $total, string $date = '2026-03-10', array $head = []): Invoice
 {
-    return Books::invoices()->approve(Books::invoice('purchase', supplier(), [Books::item('5101', $total)], ['invoice_date' => $date, ...$head]));
+    return Books::invoices()->approve(Books::invoice('purchase', supplier(), [Books::item('5101', '1', ['quantity' => $total])], ['invoice_date' => $date, ...$head]));
 }
 
-/** An approved return of $original from the factory, its totals set raw (PK-07-P3-06 approves returns); its number is outside the SR and PR series, which invariant 9 counts. */
-function returned(Invoice $original, string $total, string $date, string $number): Invoice
+/** An approved return of $total of $original, whose line is $total units at 1.00. */
+function returned(Invoice $original, string $total, string $date): Invoice
 {
-    $factory = Invoice::factory();
-    $return = ($original->type->value === 'sales' ? $factory->salesReturn($original) : $factory->purchaseReturn($original))
-        ->approved()->create(['invoice_date' => $date, 'number' => $number, 'created_by' => $original->created_by]);
-    $return->forceFill(['total' => $total, 'base_total' => $total])->save();
-
-    return $return;
+    return Books::invoices()->approve(Books::returnOf($original, [1 => $total], ['invoice_date' => $date]));
 }
 
 /** @return array{value: int|string, previous: int|string|null, change: string|null} */
@@ -289,9 +284,9 @@ it('Given two approved sales returns in March, when /returns?type=sales_return i
     $owner = Books::company();
     $original = sold('1000', '2026-02-10');
     $other = sold('500', '2026-02-11');
-    $first = returned($original, '208.80', '2026-03-12', 'X-2026-10001');
-    $second = returned($original, '100', '2026-03-13', 'X-2026-10002');
-    returned($other, '40', '2026-02-20', 'X-2026-10003');
+    $first = returned($original, '208.80', '2026-03-12');
+    $second = returned($original, '100', '2026-03-13');
+    returned($other, '40', '2026-02-20');
 
     $list = invoices($owner, ['date_from' => '2026-03-01', 'date_to' => '2026-03-31'], type: 'sales_return');
 
@@ -316,7 +311,7 @@ it('Given "مرتجع جديد" and a customer whose only invoice is a draft, wh
 
 it('Given an approved return, when a direct DELETE is sent for it, then it is refused with document_not_draft; Given a viewer, when the list opens, then it only reads', function () {
     $owner = Books::company();
-    $return = returned(sold('100'), '10', '2026-03-12', 'X-2026-10001');
+    $return = returned(sold('100'), '10', '2026-03-12');
 
     call($owner, 'DELETE', "/api/v1/invoices/{$return->id}")->assertConflict()->assertJsonPath('code', 'document_not_draft');
     expect(ids(invoices(User::factory()->role('viewer')->create(), type: 'sales_return')))->toBe([$return->id]);
@@ -393,11 +388,42 @@ it('filter[open] gives the oldest due date first and never a return', function (
     DB::table('invoices')->where('id', $settled->id)->update(['returned_total' => '40']); // nothing left open
     paid(sold('50', '2026-03-01'), '50', 'paid');
     Books::invoice('sales', customer(), [Books::item('4101', '10')]);
-    returned($april, '10', '2026-03-12', 'X-2026-10001');
+    returned($april, '10', '2026-03-12');
 
     expect(ids(invoices($owner, ['open' => '1'])))->toBe([$undated->id, $march->id, $april->id])
         ->and(ids(invoices($owner, ['open' => '1'], ['sort' => '-total'])))->toBe([$march->id, $april->id, $undated->id])
         ->and(ids(invoices($owner, ['open' => '1'], type: 'sales_return')))->toBe([]);
+});
+
+it('the open balance, overdue and the strip follow a partial and a full return', function () {
+    $owner = Books::company();
+    $usd = ['currency_id' => Books::cur('USD')->id, 'exchange_rate' => '3.7055'];
+    [$part, $full, $foreign] = [sold('100', '2026-03-01'), sold('40', '2026-03-01'), sold('100', '2026-03-01', $usd)];
+    [$soon, $gone] = [bought('30', '2026-03-10', ['due_date' => '2026-03-18']), bought('20', '2026-03-10', ['due_date' => '2026-03-18'])];
+    $march = ['date_from' => '2026-03-01', 'date_to' => '2026-03-31'];
+    expect(invoices($owner, $march)->json('meta.stats'))->toMatchArray(['invoiced' => figure('510.5500', '0.0000'), 'overdue' => figure('510.5500'), 'overdue_count' => figure(3)])
+        ->and(invoices($owner, type: 'purchase')->json('meta.stats.due_soon'))->toBe(figure('50.0000'));
+
+    Books::company('again@amal.test'); // the rows of another company change nothing
+    app(TenantContext::class)->set((int) $owner->tenant_id);
+    Auth::setUser($owner);
+    foreach ([[$part, '30'], [$full, '40'], [$foreign, '50'], [$soon, '10'], [$gone, '20']] as [$original, $total]) {
+        returned($original, $total, '2026-03-12');
+    }
+
+    $list = invoices($owner, $march, ['sort' => 'number']);
+    expect(array_map(fn (array $row) => [$row['status'], $row['returned_total'], $row['open_balance'], $row['base_open_balance'], $row['is_overdue']], (array) $list->json('data')))->toBe([
+        ['approved', '30.0000', '70.0000', '70.0000', true],
+        ['cancelled', '40.0000', '0.0000', '0.0000', false],
+        ['approved', '50.0000', '50.0000', '185.2800', true],
+    ])
+        // What was invoiced stays; what is overdue is what is still open.
+        ->and($list->json('meta.stats'))->toMatchArray(['count' => figure(3, 0), 'invoiced' => figure('510.5500', '0.0000'), 'overdue' => figure('255.2800'), 'overdue_count' => figure(2)])
+        ->and(ids(invoices($owner, ['overdue' => '1'])))->not->toContain($full->id)->toHaveCount(2)
+        ->and(ids(invoices($owner, ['open' => '1'])))->toBe([$part->id, $foreign->id])
+        ->and(ids(invoices($owner, ['status' => 'cancelled'])))->toBe([$full->id])
+        ->and(invoices($owner, type: 'purchase')->json('meta.stats.due_soon'))->toBe(figure('20.0000'))
+        ->and(invoices($owner, $march, type: 'sales_return')->json('meta.stats'))->toBe(['count' => figure(3, 0), 'returned' => figure('255.2800', '0.0000')]);
 });
 
 it('a USD invoice counts in base at its own rate, and a credit is below zero', function () {
@@ -464,7 +490,7 @@ it('a page of 25 invoices takes at most 3 queries', function () {
     foreach (range(1, 30) as $n) {
         sold((string) $n, head: ['branch_id' => Branch::query()->value('id')], partner: customer(sprintf('C-%03d', $n)));
     }
-    returned(Invoice::query()->firstOrFail(), '1', '2026-03-12', 'X-2026-10001');
+    returned(Invoice::query()->firstOrFail(), '1', '2026-03-12');
     $filters = ['type' => 'sales', 'date' => '2026-03-15', 'sort' => '-invoice_date', 'page' => 1, 'per_page' => 25, 'date_from' => '2026-03-01', 'date_to' => '2026-03-31'];
 
     foreach ([[], ['sort' => 'open_balance'], ['sort' => 'partner_name', 'search' => 'عميل'], ['open' => true, 'sort' => null], ['type' => 'sales_return']] as $with) {
@@ -499,8 +525,8 @@ it('exports the filtered list as the screen names its columns, amounts as text',
     Books::invoice('sales', customer(), [Books::item('4101', '5')], ['invoice_date' => '2026-02-01']);
     sold('9', '2026-01-05');
     $purchase = bought('580', head: ['reference' => 'F-889']);
-    returned($invoice, '100', '2026-03-12', 'X-2026-10001');
-    returned($purchase, '58', '2026-03-12', 'X-2026-20001');
+    returned($invoice, '100', '2026-03-12');
+    returned($purchase, '58', '2026-03-12');
     $export = fn (array $filter) => call($owner, 'GET', '/api/v1/invoices/export', ['format' => 'xlsx', 'filter' => $filter])->assertOk();
 
     $response = $export(['type' => 'sales', 'date_from' => '2026-02-01']);
@@ -510,7 +536,7 @@ it('exports the filtered list as the screen names its columns, amounts as text',
     expect(values($xlsx))->toBe([
         ['رقم الفاتورة', 'التاريخ', 'العميل', 'الاستحقاق', 'العملة', 'الإجمالي (بعملة الفاتورة)', 'الإجمالي (عملة الأساس)', 'المدفوع (بعملة الفاتورة)',
             'المتبقي (بعملة الفاتورة)', 'الحالة', 'متأخرة', 'الفرع'],
-        ['SI-2026-00001', '2026-03-01', 'عميل C-001', '2026-03-10', 'ILS', '1160.0000', '1160.0000', '400.0000', '760.0000', 'مدفوعة جزئياً', 'متأخرة', $branch->name],
+        ['SI-2026-00001', '2026-03-01', 'عميل C-001', '2026-03-10', 'ILS', '1160.0000', '1160.0000', '400.0000', '660.0000', 'مدفوعة جزئياً', 'متأخرة', $branch->name],
         ['مسودة', '2026-02-01', 'عميل C-001', '', 'ILS', '5.0000', '—', '0.0000', '—', 'مسودة', '', ''],
     ]);
     expect(sheet($xlsx)[1][5])->toBeInstanceOf(StringCell::class);
@@ -519,13 +545,13 @@ it('exports the filtered list as the screen names its columns, amounts as text',
     expect(values($export(['type' => 'purchase'])->streamedContent()))->toBe([
         ['رقم الفاتورة', 'رقم فاتورة المورد', 'التاريخ', 'المورد', 'الاستحقاق', 'العملة', 'الإجمالي (بعملة الفاتورة)', 'الإجمالي (عملة الأساس)',
             'المدفوع (بعملة الفاتورة)', 'المتبقي (بعملة الفاتورة)', 'الحالة', 'متأخرة', 'الفرع'],
-        [$purchase->number, 'F-889', '2026-03-10', 'مورد S-001', '', 'ILS', '580.0000', '580.0000', '0.0000', '580.0000', 'معتمدة', 'متأخرة', ''],
+        [$purchase->number, 'F-889', '2026-03-10', 'مورد S-001', '', 'ILS', '580.0000', '580.0000', '0.0000', '522.0000', 'معتمدة', 'متأخرة', ''],
     ])->and(values($export(['type' => 'sales_return'])->streamedContent()))->toBe([
         ['رقم المرتجع', 'التاريخ', 'العميل', 'الفاتورة الأصلية', 'العملة', 'الإجمالي (بعملة المرتجع)', 'الإجمالي (عملة الأساس)', 'الحالة', 'الفرع'],
-        ['X-2026-10001', '2026-03-12', 'عميل C-001', 'SI-2026-00001', 'ILS', '100.0000', '100.0000', 'معتمدة', ''],
+        ['SR-2026-00001', '2026-03-12', 'عميل C-001', 'SI-2026-00001', 'ILS', '100.0000', '100.0000', 'معتمدة', ''],
     ])->and(values($export(['type' => 'purchase_return'])->streamedContent()))->toBe([
         ['رقم المرتجع', 'التاريخ', 'المورد', 'الفاتورة الأصلية', 'رقم إشعار المورد', 'العملة', 'الإجمالي (بعملة المرتجع)', 'الإجمالي (عملة الأساس)', 'الحالة', 'الفرع'],
-        ['X-2026-20001', '2026-03-12', 'مورد S-001', $purchase->number, '', 'ILS', '58.0000', '58.0000', 'معتمدة', ''],
+        ['PR-2026-00001', '2026-03-12', 'مورد S-001', $purchase->number, '', 'ILS', '58.0000', '58.0000', 'معتمدة', ''],
     ]);
 
     // Excel only, never a page.

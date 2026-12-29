@@ -808,7 +808,7 @@ A row is one invoice line: a description, an account, a quantity, a price and a 
 | `discount_amount` | money | no | 0 | Not above `quantity × unit_price` |
 | `tax_id` | id | yes | NULL | → `taxes` |
 | `tax_rate` | percent | no | 0 | Copied from the tax when the line is saved and again at approval. Frozen after approval. A return line copies its original line's rate and keeps it |
-| `line_subtotal` | money | no | | Net of tax, in the invoice currency's places, by V-23: `round(quantity × unit_price − discount_amount)`; with `prices_include_tax`, `line_total − tax_amount`. A return line: `round(quantity × unit_price)` less its discount share, or `line_total − tax_amount` with `prices_include_tax` (V-25) |
+| `line_subtotal` | money | no | | Net of tax, in the invoice currency's places, by V-23: `round(quantity × unit_price − discount_amount)`; with `prices_include_tax`, `line_total − tax_amount`. A return line: its share of the gross less its discount share, or `line_total − tax_amount` with `prices_include_tax` (V-25) |
 | `tax_amount` | money | no | 0 | By V-23: `round(line_subtotal × tax_rate / 100)`; with `prices_include_tax`, `round(line_total × tax_rate / (100 + tax_rate))`. A return line takes its share of the original line's tax (V-25) |
 | `line_total` | money | no | | `line_subtotal + tax_amount`; with `prices_include_tax`, `round(quantity × unit_price − discount_amount)`; on a return line, less its discount share instead (V-25) |
 | `created_at` | ts | yes | NULL | |

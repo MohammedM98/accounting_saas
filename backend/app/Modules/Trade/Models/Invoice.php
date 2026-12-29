@@ -170,6 +170,12 @@ class Invoice extends Model
         return Money::sub(Money::sub($this->total, $this->paid_amount), $this->returned_total);
     }
 
+    /** A sales or purchase invoice that is approved, partly paid or paid: what a return, a receipt or a payment may name. */
+    public function isBooked(): bool
+    {
+        return ! $this->type->isReturn() && in_array($this->status, [InvoiceStatus::Approved, InvoiceStatus::PartiallyPaid, InvoiceStatus::Paid], true);
+    }
+
     /**
      * Overdue is calculated, never a state (screens S3 point 9): an approved or partly paid sales or purchase invoice with an
      * open balance above zero whose due date (else its date) is before $today, the company's today.

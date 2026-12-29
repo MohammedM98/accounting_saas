@@ -13,7 +13,6 @@ use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use LogicException;
 use Tests\Support\Books;
 
 /*
@@ -156,13 +155,31 @@ it('a purchase debits lines and vat_input and credits payables', function () {
         ->and($data->description)->toBe('فاتورة مشتريات PI-2026-00001');
 });
 
-it('makes no query, and refuses a return until returns are built', function () {
+it('a return mirrors its invoice\'s sides on the same accounts, debits first', function () {
+    $sale = invoice('sales', '1160.0000', [item('4101', '1000.0000', '160.0000')]);
+    $purchase = invoice('purchase', '580.0000', [item('5101', '500.0000', '80.0000')]);
+    foreach ([[$sale, 'salesReturn', 'SR-2026-00001', JournalEntryType::SalesReturn, 'مرتجع مبيعات SR-2026-00001', [['4101', '1000.0000', '0.0000'],
+        ['2103', '160.0000', '0.0000'], ['1102', '0.0000', '1160.0000']], [null, null, party('C-001')->id]],
+        [$purchase, 'purchaseReturn', 'PR-2026-00001', JournalEntryType::PurchaseReturn, 'مرتجع مشتريات PR-2026-00001', [['2101', '580.0000', '0.0000'],
+            ['5101', '0.0000', '500.0000'], ['1105', '0.0000', '80.0000']], [party('S-001')->id, null, null]]] as [$original, $kind, $number, $type, $description, $sides, $partners]) {
+        $return = Invoice::factory()->{$kind}($original)->create(['total' => $original->total]);
+        $line = $original->items()->sole();
+        InvoiceItem::factory()->for($return)->create([...$line->only(['account_id', 'unit_price', 'line_subtotal', 'tax_amount', 'line_total', 'tax_id']), 'original_item_id' => $line->id]);
+        $return->refresh()->load(['items.tax', 'partner'])->number = $number;
+
+        $data = app(InvoiceEntryBuilder::class)->build($return);
+
+        expect(sides($return))->toBe($sides)->and(array_column(array_values($data->lines), 'partner_id'))->toBe($partners)
+            ->and($data->type)->toBe($type)->and($data->description)->toBe($description)->and($data->source)->toBe($return);
+    }
+});
+
+it('makes no query', function () {
     $invoice = invoice('sales', '1160.0000', [item('4101', '1000.0000', '160.0000'), item('4102', '0.0000')]);
     $return = Invoice::factory()->salesReturn($invoice)->create()->load(['items.tax', 'partner']);
 
     DB::enableQueryLog();
     app(InvoiceEntryBuilder::class)->build($invoice);
+    app(InvoiceEntryBuilder::class)->build($return);
     expect(DB::getQueryLog())->toBe([]);
-
-    expect(fn () => app(InvoiceEntryBuilder::class)->build($return))->toThrow(LogicException::class);
 });
