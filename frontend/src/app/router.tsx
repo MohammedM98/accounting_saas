@@ -172,7 +172,7 @@ export function createRoutes(): RouteObject[] {
                 // S2-06; S2-05's "قيد جديد", its draft rows and menu open it.
                 ['/journal-entries/new', 'journal.create', <JournalFormPage />],
                 ['/journal-entries/:id/edit', 'journal.create', <JournalFormPage />],
-                // S3-06 (PK-07-P4-02) and S3-11 (PK-07-P4-07); S3-05's "جديد", its draft rows and menu open them.
+                // S3-06 (PK-07-P4-02) and S3-11 (PK-07-P4-09); S3-05's "جديد", its draft rows and menu open them.
                 ['/sales-invoices/new', 'invoices.create', null],
                 ['/sales-invoices/:id/edit', 'invoices.create', null],
                 ['/returns/new', 'invoices.create', null],

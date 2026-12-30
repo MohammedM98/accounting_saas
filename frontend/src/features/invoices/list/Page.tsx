@@ -2,9 +2,9 @@ import { RiAddLine, RiFileExcel2Line } from '@remixicon/react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { useNewKey, useShellFilters } from '@/app/layout/list-page';
+import { useListExport, useNewKey, useShellFilters } from '@/app/layout/list-page';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
-import { BASE_PLACES, isFilterParam } from '@/components/shared/data-table/columns';
+import { BASE_PLACES } from '@/components/shared/data-table/columns';
 import { DataTable, type ReportMeta } from '@/components/shared/data-table/data-table';
 import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
@@ -38,14 +38,14 @@ export function SalesInvoicesPage() {
   const { t } = useTranslation();
   const can = useCan();
   const navigate = useNavigate();
-  const [address, setAddress] = useSearchParams();
+  const [, setAddress] = useSearchParams();
   const { applied, narrowed, beyondRange, clear } = useShellFilters();
   const branches = useActiveBranches();
   const currencies = useActiveCurrencies();
   const remove = useDeleteInvoice();
   // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
   const [asking, setAsking] = useState<{ invoice: InvoiceRow; open: boolean } | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const { exporting, exportList } = useListExport('/api/v1/invoices/export', t('invoices.list.exportFailed'), SOURCE.params);
   const printing = useRef(false);
   const [answer, setAnswer] = useState<{ meta: (ReportMeta & SalesMeta) | null; loading: boolean }>({ meta: null, loading: true });
   const [refused, setRefused] = useState<Record<string, string[]> | null>(null);
@@ -55,7 +55,7 @@ export function SalesInvoicesPage() {
   useNewKey(manage ? NEW : undefined);
 
   const print = async (invoice: InvoiceRow) => {
-    if (printing.current) return;
+    if (printing.current) return toast.show({ message: t('invoices.list.printWait'), tone: 'information' });
     printing.current = true;
     // The server takes a moment to build the PDF, and the menu that asked is closed.
     toast.show({ message: t('invoices.list.printing', { number: invoice.number }), tone: 'information' });
@@ -91,21 +91,6 @@ export function SalesInvoicesPage() {
     { kind: 'toggle', name: 'overdue', label: 'invoices.list.overdueOnly' },
   ];
 
-  // The filtered list as the server builds the file; more than 10,000 rows is refused (validation_failed).
-  const exportXlsx = async () => {
-    if (exporting) return;
-    const query = new URLSearchParams({ format: 'xlsx', ...SOURCE.params });
-    for (const [name, value] of address) if (isFilterParam(name) && value !== '') query.set(name, value);
-    setExporting(true);
-    try {
-      await api.download(`/api/v1/invoices/export?${query}`);
-    } catch (error) {
-      toast.show({ message: refusal(error) ?? t('invoices.list.exportFailed'), tone: 'warning' });
-    } finally {
-      setExporting(false);
-    }
-  };
-
   // The strip: the API's figures, amounts in the base currency; the overdue one is of today, its count in the note.
   const stats = answer.meta?.stats;
   const unit = answer.meta?.currency_code;
@@ -126,6 +111,8 @@ export function SalesInvoicesPage() {
               (current) => {
                 const next = new URLSearchParams(current);
                 next.set('filter[overdue]', '1');
+                // The figure counts every state, so the state filter would hide what it shows.
+                next.delete('filter[status]');
                 return next;
               },
               { replace: true },
@@ -142,7 +129,7 @@ export function SalesInvoicesPage() {
         <PageHeader
           title={t('invoices.list.title')}
           mainAction={manage ? { label: newLabel, icon: RiAddLine, href: NEW } : undefined}
-          actions={[{ label: t('invoices.list.export'), icon: RiFileExcel2Line, onClick: () => void exportXlsx(), disabled: exporting }]}
+          actions={[{ label: t('invoices.list.export'), icon: RiFileExcel2Line, onClick: () => void exportList(), disabled: exporting }]}
         />
       }
       message={otherError && <FailureAlert error={null}>{otherError}</FailureAlert>}

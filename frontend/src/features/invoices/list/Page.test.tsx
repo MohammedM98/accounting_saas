@@ -372,11 +372,12 @@ describe('S3-05 Sales invoices list', () => {
     open(`${MARCH}&filter[status]=draft`);
     await table();
     fireEvent.click(screen.getByRole('button', { name: 'الصفحة التالية' }));
+    await waitFor(async () => expect(await rowOf('عميل رقم 26')).toBeInTheDocument());
     await tick('عميل رقم 26');
     Object.assign(state.invoices[25]!, { status: 'approved', number: 'SI-2026-00026' });
     fireEvent.click(within(await bar()).getByRole('button', { name: 'حذف المسودات' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'حذف المسودات' }));
-    expect(await rowOf('عميل رقم 25')).toBeInTheDocument();
+    await waitFor(async () => expect(await rowOf('عميل رقم 25')).toBeInTheDocument());
     expect(await bar()).toHaveTextContent('عميل رقم 26: الفاتورة ليست مسودة');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(document.body).not.toHaveFocus();
@@ -446,7 +447,7 @@ describe('S3-05 Sales invoices list', () => {
     const { calls } = api([approved(1, { is_overdue: true }), draft(2)]);
     const router = open(`${MARCH}&filter[status]=draft`);
     fireEvent.click(within(await strip()).getByRole('button', { name: 'المتأخر' }));
-    expect(await rowOf('SI-2026-00001')).toBeInTheDocument();
+    await waitFor(async () => expect(await rowOf('SI-2026-00001')).toBeInTheDocument());
     expect(calls.at(-1)).not.toContain('filter[status]');
     expect(router.state.location.search).not.toContain('status');
   });

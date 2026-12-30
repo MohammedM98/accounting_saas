@@ -22,13 +22,16 @@ export function invoiceBulkActions(type: InvoiceRow['type'], manage: boolean, fa
 
 async function deleteDrafts(ids: number[], failed: string) {
   const refused: { id: number; message: string }[] = [];
-  for (const id of ids) {
+  for (const [n, id] of ids.entries()) {
     try {
       await deleteInvoice(id);
     } catch (error) {
       // Gone already (another user deleted it): what was asked for is done (decision 164).
       if (error instanceof ApiError && error.status === 404) continue;
-      refused.push({ id, message: refusal(error) ?? failed });
+      const message = refusal(error) ?? failed;
+      // Too many requests: the ones after it would be refused too.
+      if (error instanceof ApiError && error.status === 429) return { failed: [...refused, ...ids.slice(n).map((left) => ({ id: left, message }))] };
+      refused.push({ id, message });
     }
   }
   return { failed: refused };

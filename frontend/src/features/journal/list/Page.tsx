@@ -1,10 +1,9 @@
 import { RiAddLine, RiFileExcel2Line } from '@remixicon/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router';
-import { useNewKey, useShellFilters } from '@/app/layout/list-page';
+import { Link, useNavigate } from 'react-router';
+import { useListExport, useNewKey, useShellFilters } from '@/app/layout/list-page';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
-import { isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable } from '@/components/shared/data-table/data-table';
 import { rowOrFirst } from '@/components/shared/data-table/row-focus';
 import { FilterBar, type FilterField } from '@/components/shared/filter-bar';
@@ -13,7 +12,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { StateBlock } from '@/components/shared/state-block';
 import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
-import { api, refusal } from '@/lib/api';
+import { refusal } from '@/lib/api';
 import { useCan } from '@/lib/permissions';
 import { useActiveBranches } from '@/features/branches/api';
 import { journalEntriesQueryKey, useDeleteDraft, type JournalEntryRow } from './api';
@@ -32,13 +31,12 @@ export function JournalListPage() {
   const { t } = useTranslation();
   const can = useCan();
   const navigate = useNavigate();
-  const [address] = useSearchParams();
   const { applied, narrowed, clear } = useShellFilters();
   const branches = useActiveBranches();
   const remove = useDeleteDraft();
   // The question stays while its dialog closes, so the closing dialog keeps its words and the focus its row.
   const [asking, setAsking] = useState<{ entry: JournalEntryRow; open: boolean } | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const { exporting, exportList } = useListExport('/api/v1/journal-entries/export', t('journal.list.exportFailed'));
 
   const manage = can('journal.create');
 
@@ -63,21 +61,6 @@ export function JournalListPage() {
     { kind: 'picker', name: 'partner_id', label: 'journal.list.partner', endpoint: '/api/v1/partners', display: { code: 'code', name: 'name' } },
   ];
 
-  // The filtered list as the server builds the file; more than 10,000 rows is refused (validation_failed).
-  const exportXlsx = async () => {
-    if (exporting) return;
-    const query = new URLSearchParams({ format: 'xlsx' });
-    for (const [name, value] of address) if (isFilterParam(name) && value !== '') query.set(name, value);
-    setExporting(true);
-    try {
-      await api.download(`/api/v1/journal-entries/export?${query}`);
-    } catch (error) {
-      toast.show({ message: refusal(error) ?? t('journal.list.exportFailed'), tone: 'warning' });
-    } finally {
-      setExporting(false);
-    }
-  };
-
   const newEntry = manage ? { label: t('journal.list.new'), icon: RiAddLine, href: '/journal-entries/new' } : undefined;
 
   return (
@@ -86,7 +69,7 @@ export function JournalListPage() {
         <PageHeader
           title={t('journal.list.title')}
           mainAction={newEntry}
-          actions={[{ label: t('journal.list.export'), icon: RiFileExcel2Line, onClick: () => void exportXlsx(), disabled: exporting }]}
+          actions={[{ label: t('journal.list.export'), icon: RiFileExcel2Line, onClick: () => void exportList(), disabled: exporting }]}
         />
       }
       toolbar={<FilterBar fields={fields} />}

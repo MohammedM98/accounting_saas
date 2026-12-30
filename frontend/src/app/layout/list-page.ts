@@ -1,12 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { isFilterParam } from '@/components/shared/data-table/columns';
+import { toast } from '@/components/shared/toast';
+import { api, refusal } from '@/lib/api';
 import { useActiveBranches } from '@/features/branches/api';
 import { useFiscalYears } from '@/features/fiscal-years/api';
 import { useShellDefaults } from './AppShell';
 
 // What the list screens of dated documents share around ListPage and DataTable (S2-05, S3-05 and the lists
-// that copy it): the shell's fiscal year and branch as the filters a list opens on, and the `n` key.
+// that copy it): the shell's fiscal year and branch as the filters a list opens on, "تصدير" and the `n` key.
 
 const BRANCH = 'filter[branch_id]';
 const FROM = 'filter[date_from]';
@@ -72,6 +74,29 @@ export function useShellFilters() {
     beyondRange: set.some(([name]) => ![BRANCH, FROM, TO].includes(name)),
     clear,
   };
+}
+
+/**
+ * "تصدير": the filtered list as the server builds the file, one at a time; more than 10,000 rows is refused
+ * (validation_failed). `params` are the list's fixed ones and win over the address; `failed` is said when the refusal has no words.
+ */
+export function useListExport(endpoint: string, failed: string, params: Record<string, string> = {}) {
+  const [address] = useSearchParams();
+  const [exporting, setExporting] = useState(false);
+  const exportList = async () => {
+    if (exporting) return;
+    const query = new URLSearchParams({ format: 'xlsx', ...params });
+    for (const [name, value] of address) if (isFilterParam(name) && value !== '' && !(name in params)) query.set(name, value);
+    setExporting(true);
+    try {
+      await api.download(`${endpoint}?${query}`);
+    } catch (error) {
+      toast.show({ message: refusal(error) ?? failed, tone: 'warning' });
+    } finally {
+      setExporting(false);
+    }
+  };
+  return { exporting, exportList };
 }
 
 /** `n` opens the list's "جديد" when the focus is not in a field, a dialog or a menu (screens, part 7); none, no key. */

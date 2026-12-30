@@ -344,10 +344,10 @@ const onResize = (tell: () => void) => {
   return () => window.removeEventListener('resize', tell);
 };
 
-/** The columns the window is too narrow for (`from`), as one string so an unchanged answer draws nothing again. No media queries: a wide screen. */
-function useFolded<Row>(columns: Column<Row>[]): string {
+/** The columns the window is too narrow for (`from`), the sorted one kept so its order can be seen and changed, as one string so an unchanged answer draws nothing again. No media queries: a wide screen. */
+function useFolded<Row>(columns: Column<Row>[], sorted: string | undefined): string {
   return useSyncExternalStore(onResize, () =>
-    typeof window.matchMedia !== 'function' ? '' : columns.filter((c) => c.from !== undefined && !window.matchMedia(`(min-width: ${c.from}px)`).matches).map((c) => c.key).join(' '),
+    typeof window.matchMedia !== 'function' ? '' : columns.filter((c) => c.from !== undefined && c.key !== sorted && !window.matchMedia(`(min-width: ${c.from}px)`).matches).map((c) => c.key).join(' '),
   );
 }
 
@@ -509,7 +509,7 @@ export function DataTable<Row extends { id: number | string }>({
   // The row whose menu is open: by a click on its button, or by Shift+F10 on the row.
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const byKeyboard = useRef(false);
-  const [hidden, toggleHidden] = useHiddenColumns(me.data?.user.id, `${source.endpoint}:${caption}`, useFolded(columns));
+  const [hidden, toggleHidden] = useHiddenColumns(me.data?.user.id, `${source.endpoint}:${caption}`, useFolded(columns, sorting[0]?.id));
   // Hiding the sorted column leaves no header to show or change the order: back to the list's own.
   const toggleColumn = (key: string) => {
     if (sorting[0]?.id === key && !hidden.includes(key)) {
@@ -602,10 +602,11 @@ export function DataTable<Row extends { id: number | string }>({
   const [ticked, setTicked] = useState<{ page: string; ids: Set<string> }>({ page: '', ids: new Set() });
   const tickedIds = ticked.page === pageKey ? ticked.ids : new Set<string>();
   const setTicks = (ids: Iterable<string>) => setTicked({ page: pageKey, ids: new Set(ids) });
-  // What the last bulk action could not do, on the page it ran on; other ticks replace it.
-  const [bulkReport, setBulkReport] = useState<{ page: string; report: BulkReport | null }>({ page: '', report: null });
+  // What the last bulk action could not do, on any page of this list (its rows may have been the last page's); other ticks replace it.
+  const listKey = JSON.stringify([pagination.pageSize, sort, filterKey]);
+  const [bulkReport, setBulkReport] = useState<{ list: string; report: BulkReport | null }>({ list: '', report: null });
   const tick = (ids: Iterable<string>) => {
-    setBulkReport({ page: '', report: null });
+    setBulkReport({ list: '', report: null });
     setTicks(ids);
   };
   // An open view or sheet belongs to the page it was opened on.
@@ -702,15 +703,15 @@ export function DataTable<Row extends { id: number | string }>({
   const toggleRow = (id: string) => tick(tickedIds.has(id) ? [...tickedIds].filter((k) => k !== id) : [...tickedIds, id]);
   const menuColumn = visible.find((c) => c.type === 'actions');
 
-  const reported = bulkReport.page === pageKey ? bulkReport.report : null;
+  const reported = bulkReport.list === listKey ? bulkReport.report : null;
   const bulkBar = selectable && (tickedRows.length > 0 || reported) && (
     <BulkBar
-      key={pageKey}
+      key={listKey}
       rows={tickedRows}
       actions={bulkActions!}
       label={nameOf}
       report={reported}
-      onReport={(next) => setBulkReport({ page: pageKey, report: next })}
+      onReport={(next) => setBulkReport({ list: listKey, report: next })}
       onClear={() => {
         tick([]);
         // The button leaves with the bar.
