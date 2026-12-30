@@ -281,3 +281,76 @@ it('prints an amount of ten digits and more whole', function () {
     // The smaller type of a long amount, which would leave the page at the usual size (docs/review/PK-07-P3-05/long-1.png).
     expect($long)->toBe([[true], [false]])->and($text)->toContain('1,250,000,000.00')->toContain('1,240,000,000.00')->toContain('198,400,000.00')->toContain('1,438,400,000.00');
 });
+
+/** A draft of $lines lines, long enough for as many pages as the test needs (about 25 lines a page). */
+function longDraft(Partner $partner, int $lines): Invoice
+{
+    return Books::invoice('sales', $partner, array_map(fn (int $n) => Books::item('4101', '10', ['description' => "بند {$n}"]), range(1, $lines)));
+}
+
+/**
+ * The foot of each page: its line of text that counts the pages, without the marks that keep a number left to right.
+ *
+ * @return list<string>
+ */
+function feet(string $pdf): array
+{
+    return array_map(fn (string $page) => str_replace(["\u{2066}", "\u{2069}"], '', implode('|', preg_grep('/صفحة/u', explode("\n", $page)) ?: [])), PdfText::pages($pdf));
+}
+
+it('every page of an invoice carries its number and its page of the pages, a draft the page alone', function () {
+    $owner = company();
+    $draft = longDraft(party(), 60);
+    $print = fn () => feet((string) get($owner, "{$draft->id}/export", ['format' => 'pdf'])->assertOk()->getContent());
+
+    expect($print())->toBe(['صفحة 1 من 3', 'صفحة 2 من 3', 'صفحة 3 من 3']);
+    Books::invoices()->approve($draft);
+    expect($print())->toBe(['SI-2026-00001 · صفحة 1 من 3', 'SI-2026-00001 · صفحة 2 من 3', 'SI-2026-00001 · صفحة 3 من 3'])
+        // Left to right as at the head, or an Arabic year's name would turn its parts around.
+        ->and(pdf($owner, $draft))->toContain("\u{2066}SI-2026-00001\u{2069}");
+});
+
+it('in one file each invoice and return counts its own pages', function () {
+    $owner = company();
+    $party = party();
+    $long = Books::invoices()->approve(longDraft($party, 60));
+    $short = Books::invoices()->approve(draft($party));
+    $draft = longDraft($party, 40);
+    $return = Invoice::factory()->salesReturn($short)->approved()->create(['created_by' => $owner->id]);
+    $prints = 0;
+    View::composer('print.invoice', function () use (&$prints): void {
+        $prints++;
+    });
+    $feet = fn (Invoice ...$invoices) => feet((string) get($owner, 'print', ['filter' => ['ids' => array_column($invoices, 'id')]])->assertOk()->getContent());
+
+    expect($feet($short, $long, $draft, $return))->toBe(['SI-2026-00002 · صفحة 1 من 1',
+        'SI-2026-00001 · صفحة 1 من 3', 'SI-2026-00001 · صفحة 2 من 3', 'SI-2026-00001 · صفحة 3 من 3',
+        'صفحة 1 من 2', 'صفحة 2 من 2', "{$return->number} · صفحة 1 من 1"])->and($prints)->toBe(2);
+    // One page each: nothing to count, so one print.
+    expect($feet($short, $return))->toHaveCount(2)->and($prints)->toBe(3);
+});
+
+it('leaves out the total of the pages when the first print cannot be read', function () {
+    $owner = company();
+    $ids = [draft()->id, draft(Partner::query()->firstOrFail())->id];
+    config(['export.chromium' => base_path('tests/Fixtures/bin/chromium-prints')]); // a PDF without pages
+    $pages = [];
+    View::composer('print.invoice', function (\Illuminate\View\View $view) use (&$pages): void {
+        $pages = $view->getData()['pages'];
+    });
+
+    get($owner, 'print', ['filter' => ['ids' => $ids]])->assertOk();
+
+    expect($pages)->toBe([null, null]);
+});
+
+it('a number with quotes or markup in its fiscal year\'s name stays text in the page\'s style', function () {
+    $owner = company();
+    $invoice = Books::invoices()->approve(draft());
+    $number = fn (string $number) => Invoice::query()->whereKey($invoice->id)->toBase()->update(['number' => $number]);
+    $number('SI-"}</style>\\-00001');
+    $feet = feet((string) get($owner, 'print', ['filter' => ['ids' => [$invoice->id]]])->assertOk()->getContent());
+    $number('SI-2026-00001'); // the books are checked after each test
+
+    expect($feet)->toBe(['SI-"}</style>\\-00001 · صفحة 1 من 1']);
+});

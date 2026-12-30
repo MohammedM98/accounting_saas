@@ -6,6 +6,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { RiCloseLine } from '@remixicon/react';
 
 import * as CompactButton from '@/components/ui/compact-button';
+import { bottomBar } from '@/lib/bottom-bar';
 import { cn } from '@/utils/cn';
 
 const DrawerRoot = DialogPrimitive.Root;
@@ -142,6 +143,7 @@ function DrawerFooter({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
+      ref={bottomBar}
       className={cn(
         'flex items-center gap-4 border-stroke-soft-200 p-5',
         className,

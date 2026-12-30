@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import * as CompactButton from '@/components/ui/compact-button';
+import { bottomBar } from '@/lib/bottom-bar';
 import { cn } from '@/utils/cn';
 
 // The list foundation (ui-prompts 1.3, R1): from top to bottom the page header, a refused action's
@@ -139,6 +140,7 @@ export function ListPage({ header, message, toolbar, actions, strip, table, bulk
       {bulk && (
         // Floats over the bottom of the table and follows the scroll while rows are ticked.
         <div
+          ref={bottomBar}
           data-region='bulk'
           role='toolbar'
           aria-label={t('foundations.bulk.label')}
