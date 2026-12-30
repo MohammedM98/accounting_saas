@@ -8,6 +8,8 @@ use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Posting\Checks\CashBoxNotNegative;
 use App\Modules\Accounting\Posting\EntryData;
+use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\UserService;
 use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Services\CashAccountService;
@@ -18,6 +20,7 @@ use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
@@ -227,6 +230,26 @@ it('a bank made a cash box while a payment out of it is under way: the payment l
     }
     expect($locked->output())->toStartWith('locked 1 ')->and($posted)->toBe('posted JV-2026-00001')->and($waited)->toBeGreaterThan(200)
         ->and(CashAccount::sole()->type->value)->toBe('bank');
+});
+
+it('a user\'s password change beside a cash box\'s save lands, and the box waits for it', function () {
+    box('1101');
+    $user = User::factory()->role('viewer')->create();
+    $startAt = (int) (microtime(true) * 1000) + 4000; // milliseconds
+    $until = fn (int $at) => usleep(max(0, $at - (int) (microtime(true) * 1000)) * 1000);
+    $box = Process::path(base_path())->timeout(60)->env(['DB_DATABASE' => DB::connection()->getDatabaseName()])->start([PHP_BINARY, 'artisan',
+        'accounting:probe', 'create-cash-box', (string) $user->tenant_id, '1101', "--start-at={$startAt}"]);
+    try {
+        // The change locks the users 500 ms before the save starts and writes its audit row, which needs the company row, 700 ms
+        // after. The save's own audit row needs its user: a change that had not taken the company row first would deadlock with it.
+        Event::listen('eloquent.updating: '.User::class, fn () => $until($startAt + 700));
+        $until($startAt - 500);
+        app(UserService::class)->update($user, ['password' => 'Layla-Pass-2027']);
+    } finally {
+        $created = $box->wait();
+    }
+    expect(Hash::check('Layla-Pass-2027', (string) $user->fresh()?->password))->toBeTrue()
+        ->and($created->output())->toMatch('/^created \d+ (\d{4,}|[4-9]\d\d)$/'); // it waited 400 ms or more
 });
 
 it('a cash account\'s save a deadlock rolled back runs again', function () {

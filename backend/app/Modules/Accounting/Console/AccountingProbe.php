@@ -46,7 +46,7 @@ use InvalidArgumentException;
  * company's first user), create-partner {code} {account code} ("created <id>", PartnerService::create of a
  * customer on that account), move-partner {code} {account code} ("moved <code>", PartnerService::update of the
  * party to that account), create-cash-box {account code} ("created <id>", CashAccountService::create of a cash box on
- * that account in its currency),
+ * that account in its currency, as the company's first user),
  * attach-invoice {invoice id} {file} ("attached <id>", AttachmentService::store) and delete-invoice
  * {invoice id} ("deleted <id>", InvoiceService::deleteDraft), both in the service's own transaction, held from its last write;
  * a refusal prints "refused <code>".
@@ -191,6 +191,8 @@ final class AccountingProbe extends Command
 
     private function createCashBox(string $account): int
     {
+        // The guard a request signs in on, so the audit row names its user and MySQL checks that key, as in a request.
+        Auth::guard('sanctum')->setUser(User::query()->orderBy('id')->firstOrFail());
         $ledger = Account::query()->where('code', $account)->firstOrFail();
 
         return app(CashAccountService::class)->create(['type' => 'cash', 'name' => $account, 'currency_id' => $ledger->currency_id, 'account_id' => $ledger->id])->id;

@@ -568,6 +568,24 @@ it('401 without a session', function () {
     getJson('/api/v1/users')->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
 });
 
+it('every user write takes the company row before the users (decision 162)', function () {
+    $owner = TwoCompanies::make()->a;
+    $user = member($owner);
+    app(TenantContext::class)->set((int) $owner->tenant_id);
+    $users = app(UserService::class);
+    $body = ['name' => 'ليلى', 'email' => 'layla@alamal.ps', 'role_id' => $user->role_id];
+
+    foreach ([
+        fn () => $users->create([...$body, 'password' => 'Layla-Pass-2026']),
+        fn () => $users->update($user, ['name' => 'ليلى حداد', 'password' => 'Layla-Pass-2027']),
+        fn () => $users->resetTwoFactor($user),
+        fn () => $users->deactivate($user),
+        fn () => $users->activate($user),
+    ] as $write) {
+        Locks::assertCompanyFirst(Locks::during($write), 'users');
+    }
+});
+
 it('takes the lock on the company\'s users before the owner and plan checks: a second connection waits until the first commits', function () {
     // Committed rows, so two connections see them: written on a connection outside the test's
     // transaction, and removed at the end.
