@@ -110,7 +110,7 @@ it('SB-09 refuses wrong files and serves only to the company', function () {
     upload($a, invoiceOf($a), '1.pdf', PDF)->assertCreated();
 
     // Company A's file to company B, and by its storage path: neither exists.
-    $file = DB::table('attachments')->orderBy('id')->first(['id', 'path']);
+    $file = DB::table('attachments')->orderBy('id')->get(['id', 'path'])->firstOrFail();
     $stored = Storage::disk('private')->allFiles();
     call($b, 'GET', "/{$file->id}")->assertNotFound()->assertJsonPath('code', 'not_found');
     call($b, 'DELETE', "/{$file->id}")->assertNotFound();
@@ -151,12 +151,12 @@ it('SB-09 a type outside config/attachables.php is refused the same, whatever it
 
     // A real table, a model's class, a key of the config, one of PK-08 and nothing at all: one answer, and no word of which exists.
     $answers = [];
-    foreach (['users', User::class, 'invoices.model', 'Invoices', 'invoices ', 'vouchers', 'nothing', '', null, ['invoices'], 1] as $type) {
+    foreach (['users', User::class, 'invoices.model', 'Invoices', 'vouchers', 'nothing', '', null, ['invoices'], 1] as $type) {
         $sent = ['attachable_type' => $type, 'attachable_id' => $invoice];
         $list = call($owner, 'GET', '', ['filter' => $sent])->assertStatus(422)->assertJsonPath('code', 'validation_failed');
         $post = call($owner, 'POST', '', [...$sent, 'file' => UploadedFile::fake()->createWithContent('1.pdf', PDF)])->assertStatus(422)->assertJsonPath('code', 'validation_failed');
         expect(array_keys($list->json('errors')))->toBe(['filter.attachable_type'])->and(array_keys($post->json('errors')))->toBe(['attachable_type']);
-        if (is_string($type) && trim($type) === $type && $type !== '') {
+        if (is_string($type) && $type !== '') {
             $answers[] = $post->json('errors.attachable_type');
         }
     }

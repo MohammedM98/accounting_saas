@@ -8,6 +8,7 @@ use App\Modules\Core\Services\AttachmentService;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
+use Closure;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Process\Pool;
@@ -39,15 +40,14 @@ beforeEach(function () {
     Storage::fake('private');
     StarterPlan::restore(); // DatabaseTruncation emptied plans too (decision 96)
     Books::company();
-    $this->storage = sys_get_temp_dir().'/pk07-'.bin2hex(random_bytes(8));
     foreach (['app/private', 'framework/cache/data', 'framework/views', 'logs'] as $folder) {
-        File::makeDirectory("{$this->storage}/{$folder}", recursive: true);
+        File::makeDirectory(storage($folder), recursive: true);
     }
-    File::put("{$this->storage}/scan.pdf", PDF);
+    File::put(storage('scan.pdf'), PDF);
 });
 
 afterEach(function () {
-    File::deleteDirectory($this->storage);
+    File::deleteDirectory(storage());
     app(TenantContext::class)->clear();
     Schema::withoutForeignKeyConstraints(function () {
         foreach (Schema::getTableListing(schemaQualified: false) as $table) {
@@ -58,6 +58,12 @@ afterEach(function () {
     });
     StarterPlan::restore(); // every database has the registration plan (decision 96)
 });
+
+/** The storage folder of the probes' processes, or $path in it. */
+function storage(string $path = ''): string
+{
+    return sys_get_temp_dir().'/pk07-attachments-'.getmypid().($path === '' ? '' : "/{$path}");
+}
 
 function draft(): Invoice
 {
@@ -76,11 +82,11 @@ function store(Invoice $invoice): Attachment
  * @param  list<list<string>>  $probes
  * @return list<string>
  */
-function race(Invoice $invoice, array $probes, string $storage): array
+function race(Invoice $invoice, array $probes): array
 {
     $startAt = (int) (microtime(true) * 1000) + 3000; // milliseconds
     $tenant = (string) app(TenantContext::class)->id();
-    $env = ['DB_DATABASE' => DB::connection()->getDatabaseName(), 'LARAVEL_STORAGE_PATH' => $storage];
+    $env = ['DB_DATABASE' => DB::connection()->getDatabaseName(), 'LARAVEL_STORAGE_PATH' => storage()];
     $pool = Process::pool(function (Pool $pool) use ($probes, $tenant, $startAt, $env) {
         foreach ($probes as $probe) {
             $pool->path(base_path())->timeout(60)->env($env)->command([PHP_BINARY, 'artisan', 'accounting:probe', $probe[0], $tenant,
@@ -110,9 +116,9 @@ function race(Invoice $invoice, array $probes, string $storage): array
 }
 
 /** @return list<string> the files the probes left */
-function left(string $storage): array
+function left(): array
 {
-    return array_map(fn ($file) => $file->getFilename(), array_values(File::allFiles("{$storage}/app/private")));
+    return array_map(fn ($file) => $file->getFilename(), array_values(File::allFiles(storage('app/private'))));
 }
 
 it('SB-09 two uploads at once never make an 11th file', function () {
@@ -121,46 +127,49 @@ it('SB-09 two uploads at once never make an 11th file', function () {
         store($draft);
     }
 
-    $probe = ['attach-invoice', (string) $draft->id, "{$this->storage}/scan.pdf"];
-    expect(race($draft, [$probe, $probe], $this->storage))->toBe(['attached', 'refused validation_failed'])
+    $probe = ['attach-invoice', (string) $draft->id, storage('scan.pdf')];
+    expect(race($draft, [$probe, $probe]))->toBe(['attached', 'refused validation_failed'])
         ->and(Attachment::query()->count())->toBe(10)
         // The refused one left no file, the kept one its own.
-        ->and(left($this->storage))->toBe([basename((string) Attachment::query()->orderByDesc('id')->value('path'))])
+        ->and(left())->toBe([basename((string) Attachment::query()->orderByDesc('id')->value('path'))])
         ->and(AuditLog::query()->where('auditable_type', 'attachments')->where('event', 'created')->count())->toBe(10);
 });
 
 it('an upload and the delete of its draft at once leave no file without a document', function () {
     $draft = draft();
 
-    $outcomes = race($draft, [['attach-invoice', (string) $draft->id, "{$this->storage}/scan.pdf"], ['delete-invoice', (string) $draft->id]], $this->storage);
+    $outcomes = race($draft, [['attach-invoice', (string) $draft->id, storage('scan.pdf')], ['delete-invoice', (string) $draft->id]]);
     // Whichever came first: the file goes with the draft, or finds no draft to go on.
     expect($outcomes)->toBeIn([['attached', 'deleted'], ['deleted', 'refused not_found']])
         ->and([Invoice::count(), Attachment::query()->count()])->toBe([0, 0])
-        ->and(left($this->storage))->toBe([]);
+        ->and(left())->toBe([]);
 });
 
-/** MySQL's message, once, when $event next fires: the attempt is rolled back and run again. */
-function deadlockOnce(string $event): object
+/**
+ * MySQL's message, once, when $event next fires: the attempt is rolled back and run again. Answers the attempts so far.
+ *
+ * @return Closure(): int
+ */
+function deadlockOnce(string $event): Closure
 {
-    $seen = new class
-    {
-        public int $attempts = 0;
-    };
-    Event::listen($event, function () use ($seen) {
-        if (++$seen->attempts === 1) {
+    $attempts = 0;
+    Event::listen($event, function () use (&$attempts) {
+        if (++$attempts === 1) {
             throw new RuntimeException('Deadlock found when trying to get lock; try restarting transaction');
         }
     });
 
-    return $seen;
+    return function () use (&$attempts): int {
+        return $attempts;
+    };
 }
 
 it('an upload a deadlock rolled back runs again and leaves one file', function () {
     $draft = draft();
-    $seen = deadlockOnce('eloquent.created: '.Attachment::class);
+    $attempts = deadlockOnce('eloquent.created: '.Attachment::class);
 
     $row = store($draft);
-    expect($seen->attempts)->toBe(2)->and(Attachment::query()->pluck('id')->all())->toBe([$row->id])
+    expect($attempts())->toBe(2)->and(Attachment::query()->pluck('id')->all())->toBe([$row->id])
         ->and(Storage::disk('private')->allFiles())->toBe([$row->path])
         ->and(AuditLog::query()->where('auditable_type', 'attachments')->count())->toBe(1);
 });
@@ -172,10 +181,10 @@ it('a deleted draft\'s files stay through a deadlock and go after the attempt th
     Event::listen('eloquent.deleted: '.Invoice::class, function () use (&$during, $path) {
         $during[] = Storage::disk('private')->exists($path);
     });
-    $seen = deadlockOnce('eloquent.deleted: '.Invoice::class);
+    $attempts = deadlockOnce('eloquent.deleted: '.Invoice::class);
 
     Books::invoices()->deleteDraft($draft);
-    expect($seen->attempts)->toBe(2)->and($during)->toBe([true, true])
+    expect($attempts())->toBe(2)->and($during)->toBe([true, true])
         ->and([Invoice::count(), Attachment::query()->count()])->toBe([0, 0])
         ->and(Storage::disk('private')->allFiles())->toBe([]);
 

@@ -14,6 +14,7 @@ use App\Modules\Accounting\Support\ControlAccounts;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\AttachmentService;
 use App\Modules\Trade\Enums\InvoiceStatus;
 use App\Modules\Trade\Enums\InvoiceType;
 use App\Modules\Trade\Invoices\ItemRules;
@@ -55,6 +56,7 @@ final class InvoiceService
         private readonly Sequence $sequence,
         private readonly InvoiceEntryBuilder $entries,
         private readonly PostingService $posting,
+        private readonly AttachmentService $attachments,
     ) {}
 
     /**
@@ -189,12 +191,13 @@ final class InvoiceService
         }
     }
 
-    /** Deletes a draft, its items first through their models (decision 148 (7)), then its head; attachments come with PK-07-P3-07. */
+    /** Deletes a draft, its items first through their models (decision 148 (7)), its files, then its head. */
     public function deleteDraft(Invoice $draft): void
     {
         DB::transaction(function () use ($draft): void {
             [$invoice] = self::lockDocuments($draft);
             $invoice->items()->get()->each(fn (InvoiceItem $item) => $item->delete());
+            $this->attachments->purge($invoice);
             $invoice->delete();
         }, PostingService::ATTEMPTS);
     }

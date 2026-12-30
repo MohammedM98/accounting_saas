@@ -90,7 +90,7 @@ function draftEntry(): JournalEntry
 /** @return list<string> every file on the private disk */
 function files(): array
 {
-    return Storage::disk('private')->allFiles();
+    return array_values(Storage::disk('private')->allFiles());
 }
 
 it('attaches to an approved invoice and a posted entry', function () {
@@ -109,7 +109,7 @@ it('attaches to an approved invoice and a posted entry', function () {
             ->assertJsonPath('data.uploaded_by', ['id' => member('owner')->id, 'name' => 'سامي']);
         listed($document)->assertOk()->assertExactJson(['data' => [$answer->json('data')]]);
 
-        $row = Attachment::query()->findOrFail($answer->json('data.id'));
+        $row = Attachment::query()->whereKey($answer->json('data.id'))->sole();
         expect([$row->attachable_type, $row->attachable_id])->toBe([$document->getTable(), $document->getKey()])
             ->and($row->path)->toMatch('#^tenants/'.app(TenantContext::class)->id().'/attachments/[A-Za-z0-9]{40}\.pdf$#')
             ->and(Storage::disk('private')->get($row->path))->toBe(PDF);
@@ -128,7 +128,7 @@ it('deletes only from a draft', function () {
         $kept = attach($draft, 'عقد.pdf')->json('data.id');
         ask('DELETE', "/{$gone}")->assertOk()->assertExactJson(['data' => ['deleted' => true]]);
         ask('DELETE', "/{$gone}")->assertNotFound();
-        $path = Attachment::query()->findOrFail($kept)->path;
+        $path = Attachment::query()->whereKey($kept)->sole()->path;
         expect(listed($draft)->json('data.*.id'))->toBe([$kept])
             ->and(AuditLog::query()->where('auditable_type', 'attachments')->where('auditable_id', $gone)->pluck('event')->all())->toBe(['created', 'deleted']);
 
@@ -171,7 +171,7 @@ it('deleting a draft invoice or entry removes its files after the commit', funct
 it('a delete rolled back keeps the files', function () {
     $invoice = draftInvoice();
     $entry = draftEntry();
-    $one = Attachment::query()->findOrFail(attach($invoice)->json('data.id'));
+    $one = Attachment::query()->whereKey(attach($invoice)->json('data.id'))->sole();
     attach($entry);
     $before = files();
 
@@ -213,17 +213,15 @@ it('an upload and a delete lock the document alone, before they read its files',
         $queries[] = strtolower($query->sql);
     });
 
-    $attachment = null;
-    $locks = Locks::during(function () use ($service, $draft, &$attachment) {
-        $attachment = $service->store($draft, UploadedFile::fake()->createWithContent('عقد.pdf', PDF));
-    });
+    $locks = Locks::during(fn () => $service->store($draft, UploadedFile::fake()->createWithContent('عقد.pdf', PDF)));
     // The count is a plain read after the lock: a gap lock on the new files would deadlock two documents' uploads.
-    expect($locks)->toHaveCount(1)->and($locks[0])->toContain('from `invoices`')->toEndWith('for update')
-        ->and($queries[0])->toBe($locks[0])->and($queries[1])->toContain('count(*)')->toContain('from `attachments`');
+    expect($locks)->toHaveCount(1)->and($locks[0] ?? '')->toContain('from `invoices`')->toEndWith('for update')
+        ->and($queries[0])->toBe($locks[0] ?? null)->and($queries[1])->toContain('count(*)')->toContain('from `attachments`');
 
-    $queries = [];
+    $attachment = Attachment::query()->sole();
+    $before = count($queries);
     $locks = Locks::during(fn () => $service->delete($attachment));
-    expect($locks)->toHaveCount(1)->and($locks[0])->toContain('from `invoices`')->toEndWith('for update')->and($queries[0])->toBe($locks[0]);
+    expect($locks)->toHaveCount(1)->and($locks[0] ?? '')->toContain('from `invoices`')->toEndWith('for update')->and($queries[$before] ?? '')->toBe($locks[0] ?? null);
 });
 
 it('the list asks the document\'s view ability', function () {
@@ -274,7 +272,7 @@ it('the response never holds the path', function () {
     $random = pathinfo($row->path, PATHINFO_FILENAME);
     foreach ([$created->getContent(), (string) $download->headers, $log->getContent(), $lost->getContent(), ask('DELETE', "/{$row->id}")->getContent(),
         json_encode(AuditLog::query()->where('auditable_type', 'attachments')->get())] as $answer) {
-        expect($answer)->not->toContain($random)->not->toContain('tenants/')->not->toContain('tenants\\/');
+        expect($answer)->not->toContain($random)->and($answer)->not->toContain('tenants/')->and($answer)->not->toContain('tenants\\/');
     }
 });
 
@@ -286,7 +284,7 @@ it('takes no field of the row from the request', function () {
         'size' => 1, 'uploaded_by' => $other->id])->assertCreated()->json('data.id');
 
     $row = Attachment::query()->sole();
-    expect($row->id)->toBe($id)->not->toBe(999_999)
+    expect($row->id)->toBe($id)->toBeLessThan(999_999)
         ->and($row->only(['tenant_id', 'disk', 'original_name', 'mime_type', 'size', 'uploaded_by']))->toBe(['tenant_id' => app(TenantContext::class)->id(),
             'disk' => 'private', 'original_name' => 'عقد.pdf', 'mime_type' => 'application/pdf', 'size' => strlen(PDF), 'uploaded_by' => member('owner')->id])
         ->and($row->path)->toStartWith('tenants/'.$row->tenant_id.'/attachments/');
