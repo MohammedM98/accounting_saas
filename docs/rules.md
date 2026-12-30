@@ -299,7 +299,7 @@ Package: PK-07
 
 Statement: A sales invoice or sales return names an active customer, and a purchase invoice or purchase return an active supplier. A return keeps its original invoice's partner, which is not checked for being active again, so goods can be returned by a party switched off since (PK-07 section 7 point 12, for the accountant).
 Enforced in: Form Request; the invoice service (checks again at approval, in case the partner changed).
-Error: 422 `partner_kind_mismatch`, field partner_id.
+Error: 422 `partner_kind_mismatch`, field partner_id; a partner that does not exist, or was deleted meanwhile, is `validation_failed` on the same field (decision 165).
 Test: `InvoicesTest.php` › `V-21 needs an active customer for sales and an active supplier for purchases`: a supplier-only partner on a sales invoice; a switched-off customer; switches the customer off between saving and approving.
 Package: PK-07
 

@@ -18,7 +18,7 @@ use Tests\Support\StarterPlan;
 use function Pest\Laravel\actingAs;
 
 /*
-| BE-FX-12, decision 166: an invoice or an entry saved on a party or a tax while a real process (accounting:probe delete-partner
+| BE-FX-12, decision 165: an invoice or an entry saved on a party or a tax while a real process (accounting:probe delete-partner
 | or delete-tax) deletes it. The row gone first and the transaction open 1,500 ms more: the save waits, finds it gone and
 | refuses it on its own field, as a moment later. The save first, between the delete's check of the history and the delete:
 | the delete is refused. Each used to answer the foreign key's 500. An account and a cost center are deleted under the company's

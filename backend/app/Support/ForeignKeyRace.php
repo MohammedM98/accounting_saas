@@ -6,7 +6,7 @@ use Closure;
 use Illuminate\Database\QueryException;
 
 /**
- * A draft saved on a row in the instant another request deletes it (decision 166). Each request looks first (the draft that
+ * A draft saved on a row in the instant another request deletes it (decision 165). Each request looks first (the draft that
  * the row is there, the delete that nothing names it) and the foreign key then waits for the other one's transaction, so it
  * alone sees what was committed: MySQL's errors 1452 and 1451, which would answer 500.
  */
