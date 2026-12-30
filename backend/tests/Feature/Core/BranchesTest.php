@@ -227,15 +227,15 @@ it('V-32 refuses a branch above the plan\'s limit', function () {
     $owner = nour();
     Subscriptions::onPlan($owner, Plan::factory()->create(['max_branches' => 2]));
 
-    // Decision 100's order: the company's tenants row FOR SHARE, then the branches FOR UPDATE.
-    Locks::assertCompanyFirst(Locks::during(fn () => call($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله'])->assertCreated()), 'branches');
+    // Decision 163: the company's tenants row FOR UPDATE, then the branches.
+    Locks::assertCompanyFirst(Locks::during(fn () => call($owner, 'POST', '/api/v1/branches', ['code' => 'RAM', 'name' => 'رام الله'])->assertCreated()), 'branches', 'for update');
 
     call($owner, 'POST', '/api/v1/branches', ['code' => 'HEB', 'name' => 'الخليل'])->assertStatus(409)
         ->assertJsonPath('code', 'plan_limit_reached');
     expect(defaults($owner))->toBe(['MAIN' => true, 'RAM' => false]);
 });
 
-it('every branch write takes the company row before the branches (decision 162)', function () {
+it('every branch write takes the company row FOR UPDATE before the branches (decision 163)', function () {
     $owner = nour();
     $main = mainOf($owner);
     $ram = branch($owner, 'RAM', 'رام الله');
@@ -251,7 +251,7 @@ it('every branch write takes the company row before the branches (decision 162)'
         fn () => $branches->activate($ram),
         fn () => $branches->delete($ram),
     ] as $write) {
-        Locks::assertCompanyFirst(Locks::during($write), 'branches');
+        Locks::assertCompanyFirst(Locks::during($write), 'branches', 'for update');
     }
 });
 
@@ -267,9 +267,9 @@ it('activating a switched-off user or branch counts', function () {
         'role_id' => inCompanyOf($owner, fn () => Role::where('key', 'accountant')->value('id')), 'branch_id' => mainOf($owner)->id,
         'password' => 'Long-Pass-2026!', 'password_confirmation' => 'Long-Pass-2026!'])->assertCreated();
 
-    // Switching either on would pass the limit; the company's row is locked first (decision 100).
+    // Switching either on would pass the limit; the company's row is locked first (decisions 100 and 163).
     Locks::assertCompanyFirst(Locks::during(fn () => call($owner, 'POST', "/api/v1/branches/{$hebron->id}/activate")
-        ->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached')), 'branches');
+        ->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached')), 'branches', 'for update');
     Locks::assertCompanyFirst(Locks::during(fn () => call($owner, 'POST', "/api/v1/users/{$clerk->id}/activate")
         ->assertStatus(409)->assertJsonPath('code', 'plan_limit_reached')), 'users');
     expect(inCompanyOf($owner, fn () => [$hebron->refresh()->is_active, $clerk->refresh()->is_active]))->toBe([false, false]);
