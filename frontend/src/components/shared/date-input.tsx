@@ -19,13 +19,19 @@ export type DateInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' 
   /** `YYYY-MM-DD`, "" when empty. */
   value: string;
   onChange: (value: string) => void;
+  /**
+   * Gives a text that is no date as it was typed, not "": the form of an optional date refuses it, where
+   * "" would save the document without the date the user believes is there.
+   */
+  keepTyped?: boolean;
   size?: 'medium' | 'small' | 'xsmall';
 };
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TYPED = /^(\d{1,2})\/(\d{1,2})\/([1-9]\d{3})$/;
 
-const show = (value: string) => (ISO.test(value) ? formatDate(value) : '');
+/** The date as the field writes it; a text that is no date is shown only where the field keeps one (`keepTyped`). */
+const show = (value: string, kept = false) => (ISO.test(value) ? formatDate(value) : kept ? value : '');
 const two = (n: number) => String(n).padStart(2, '0');
 const iso = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 
@@ -45,12 +51,12 @@ function toDate(value: string): Date | undefined {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
 }
 
-export function DateInput({ value, onChange, size, onBlur, disabled, readOnly, ref, ...rest }: DateInputProps) {
+export function DateInput({ value, onChange, keepTyped = false, size, onBlur, disabled, readOnly, ref, ...rest }: DateInputProps) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   // The text as typed; set again from `value` whenever the form changes it from outside.
-  const [text, setText] = useState(() => show(value));
+  const [text, setText] = useState(() => show(value, keepTyped));
   // `sent` is the last date this field gave: when the form's value catches up with it (a router's
   // address can take a render), the text being typed is kept.
   const [given, setGiven] = useState(value);
@@ -59,7 +65,7 @@ export function DateInput({ value, onChange, size, onBlur, disabled, readOnly, r
     setGiven(value);
     if (value !== sent) {
       setSent(value);
-      setText(show(value));
+      setText(show(value, keepTyped));
     }
   }
 
@@ -76,11 +82,11 @@ export function DateInput({ value, onChange, size, onBlur, disabled, readOnly, r
   const change = (event: ChangeEvent<HTMLInputElement>) => {
     const typed = westernDigits(event.target.value);
     setText(typed);
-    give(parse(typed));
+    give(parse(typed) || (keepTyped ? typed.trim() : ''));
   };
   // A finished date is written out in full: 1/3/2026 becomes 01/03/2026.
   const blur = (event: FocusEvent<HTMLInputElement>) => {
-    if (value) setText(show(value));
+    if (ISO.test(value)) setText(show(value));
     onBlur?.(event);
   };
   const pick = (date: Date | undefined) => {

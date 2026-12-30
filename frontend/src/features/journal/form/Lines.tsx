@@ -2,9 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, type KeyboardEvent } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { LinesEditor, type LineColumn } from '@/components/shared/lines-editor';
-import { api } from '@/lib/api';
 import type { Money } from '@/lib/money';
-import { ratesQueryKey, type Currency } from '@/features/currencies/api';
+import { latestRate, type Currency } from '@/features/currencies/api';
 import type { JournalPreview } from './api';
 import { emptyLine, lineCurrency, takesPartner, type EntryForm, type FormLine } from './schema';
 
@@ -42,11 +41,6 @@ export function EntryLines({ currencies, preview, current, errors }: EntryLinesP
       const opposite = side === 'debit' ? 'credit' : 'debit';
       if (getValues(`lines.${index}.${opposite}`)) setValue(`lines.${index}.${opposite}`, '', dirty);
     };
-    const latest = (id: string, date: string) =>
-      queryClient.fetchQuery({
-        queryKey: [...ratesQueryKey, 'latest', id, date],
-        queryFn: () => api.get<{ data: { rate: Money } | null }>(`/api/v1/exchange-rates/latest?${new URLSearchParams({ currency_id: id, date }).toString()}`),
-      });
     /**
      * The latest rate of the entry's date onto the line, while it still has that currency and its rate is
      * `kept` (empty, or the one filled before); a rate typed meanwhile stays. No rate: the field stays for
@@ -57,7 +51,8 @@ export function EntryLines({ currencies, preview, current, errors }: EntryLinesP
       const date = getValues('entry_date');
       const currency = currencies.find((c) => String(c.id) === id);
       if (!currency || currency.is_base || !date) return;
-      latest(id, date)
+      queryClient
+        .fetchQuery(latestRate(id, date))
         .then((answer) => {
           const now = getValues(`lines.${index}.exchange_rate`);
           if (answer.data && getValues(`lines.${index}.currency_id`) === id && (now || null) === kept) setValue(`lines.${index}.exchange_rate`, answer.data.rate, dirty);
@@ -71,7 +66,7 @@ export function EntryLines({ currencies, preview, current, errors }: EntryLinesP
     /** A new date: each rate that is still the latest of the old date (or empty) becomes the new date's. */
     const dateChanged = (previous: string) => {
       getValues('lines').forEach((line, index) => {
-        const filled = queryClient.getQueryData<{ data: { rate: Money } | null }>([...ratesQueryKey, 'latest', line.currency_id, previous])?.data?.rate ?? null;
+        const filled = queryClient.getQueryData<{ data: { rate: Money } | null }>(latestRate(line.currency_id, previous).queryKey)?.data?.rate ?? null;
         const rate = line.exchange_rate || null;
         if (rate === null || rate === filled) fillRate(index, rate);
       });

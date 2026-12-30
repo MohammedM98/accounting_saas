@@ -14,7 +14,7 @@ import { cn } from '@/utils/cn';
 import { valueAt } from './data-table/columns';
 import { EntityPicker, type Entity } from './entity-picker';
 import { usePhone } from './layout/form-page';
-import { MoneyInput, type Currency } from './money-input';
+import { DecimalInput, MoneyInput, type Currency } from './money-input';
 
 // LinesEditor (ui-prompts UI-4, R2 "a document form is usable from the keyboard"): the rows of a
 // document inside the screen's React Hook Form. The screen gives the column list; each column is a
@@ -28,6 +28,8 @@ import { MoneyInput, type Currency } from './money-input';
 export type LineControl<Line> =
   /** Text; `ltr` for codes, numbers, rates and percentages, kept as typed strings. */
   | { type: 'text'; ltr?: boolean }
+  /** A quantity: a decimal string, up to four decimals, with the phone's number keys. */
+  | { type: 'decimal' }
   /** `strictPlaces`: at most the currency's decimal places (decision 95). */
   | { type: 'money'; currency: (line: Line) => Currency; strictPlaces?: boolean }
   /** `label`: a translation key. */
@@ -371,8 +373,9 @@ function Shown({ column, line, value }: { column: LineColumn<Line>; line: Line; 
     const option = control.options.find((o) => o.value === String(value));
     return <bdi className={box}>{option ? t(option.label) : String(value)}</bdi>;
   }
+  const ltr = control.type === 'decimal' || (control.type === 'text' && control.ltr);
   return (
-    <bdi dir={control.type === 'text' && control.ltr ? 'ltr' : undefined} className={cn(box, control.type === 'text' && control.ltr && 'num')}>
+    <bdi dir={ltr ? 'ltr' : undefined} className={cn(box, ltr && 'num')}>
       {String(value)}
     </bdi>
   );
@@ -395,6 +398,7 @@ function Control({ column, line, size, value, onChange, onBlur, onPick, attribut
   if (control.type === 'money') {
     return <MoneyInput {...attributes} size={size} value={(value as Money | null) ?? ''} onChange={onChange} onBlur={onBlur} currency={control.currency(line)} strictPlaces={control.strictPlaces} />;
   }
+  if (control.type === 'decimal') return <DecimalInput {...attributes} size={size} value={(value as string | null) ?? ''} onChange={onChange} onBlur={onBlur} />;
   if (control.type === 'picker') {
     const selected = control.entity ? ((line[control.entity] as Entity | null | undefined) ?? null) : null;
     return (

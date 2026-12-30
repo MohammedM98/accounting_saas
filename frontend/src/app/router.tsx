@@ -21,6 +21,7 @@ import { CashAccountsPage } from '@/features/cash-accounts/Page';
 import { CostCentersPage } from '@/features/cost-centers/Page';
 import { CurrenciesPage } from '@/features/currencies/Page';
 import { FiscalYearsPage } from '@/features/fiscal-years/Page';
+import { InvoiceFormPage } from '@/features/invoices/form/Page';
 import { SalesInvoicesPage } from '@/features/invoices/list/Page';
 import { JournalFormPage } from '@/features/journal/form/Page';
 import { JournalListPage } from '@/features/journal/list/Page';
@@ -172,9 +173,10 @@ export function createRoutes(): RouteObject[] {
                 // S2-06; S2-05's "قيد جديد", its draft rows and menu open it.
                 ['/journal-entries/new', 'journal.create', <JournalFormPage />],
                 ['/journal-entries/:id/edit', 'journal.create', <JournalFormPage />],
-                // S3-06 (PK-07-P4-02) and S3-11 (PK-07-P4-09); S3-05's "جديد", its draft rows and menu open them.
-                ['/sales-invoices/new', 'invoices.create', null],
-                ['/sales-invoices/:id/edit', 'invoices.create', null],
+                // S3-06; S3-05's "جديد", its draft rows and menu open it.
+                ['/sales-invoices/new', 'invoices.create', <InvoiceFormPage />],
+                ['/sales-invoices/:id/edit', 'invoices.create', <InvoiceFormPage />],
+                // S3-11 (PK-07-P4-09), opened from S3-05's row menu.
                 ['/returns/new', 'invoices.create', null],
                 // S3-02 (PK-06-P4-02); S3-01's "جديد", its rows and menu open it.
                 ['/partners/new', 'partners.manage', <PartnerFormPage />],

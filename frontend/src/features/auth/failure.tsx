@@ -37,3 +37,19 @@ export function FailureAlert({ error, children }: { error: unknown; children?: R
     </Alert.Root>
   );
 }
+
+/** A refused document form: the server's message, then what it says of fields the form has no place for. */
+export function RefusalAlert({ error, rest }: { error: unknown; rest: string[] }) {
+  const lines = [...(error instanceof ApiError && error.message ? [error.message] : []), ...rest];
+  return (
+    <FailureAlert error={error}>
+      {rest.length > 0 ? (
+        <span className='flex flex-col gap-1'>
+          {lines.map((text) => (
+            <span key={text}>{text}</span>
+          ))}
+        </span>
+      ) : undefined}
+    </FailureAlert>
+  );
+}

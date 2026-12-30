@@ -43,7 +43,7 @@ function normalise(typed: string): string {
  * "1250.5000" → "1250.50" (only zeros are dropped, never a digit), "007" → "7.00", "-0" → "0.00";
  * "", "-" and "." are no amount.
  */
-function fit(value: string, places: number): string {
+export function fit(value: string, places: number): string {
   const m = /^(-?)(\d*)(?:\.(\d*))?$/.exec(value);
   if (!m) return value;
   if (!m[2] && !m[3]) return '';
@@ -98,6 +98,37 @@ export function MoneyInput({ value, onChange, currency, negative = false, strict
         />
       </Input.Wrapper>
       <Input.Affix>{currency.code}</Input.Affix>
+    </Input.Root>
+  );
+}
+
+export type DecimalInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'size' | 'type' | 'className'> & {
+  /** A decimal string, "" when empty. */
+  value: string;
+  onChange: (value: string) => void;
+  /** The most decimals taken: four for a quantity, eight for a rate. */
+  places?: number;
+  size?: 'medium' | 'small' | 'xsmall';
+};
+
+/** A quantity or a rate: typed and given back as MoneyInput's amount, with no currency and shown as typed. */
+export function DecimalInput({ value, onChange, places = 4, size, ...rest }: DecimalInputProps) {
+  return (
+    <Input.Root dir='ltr' size={size} hasError={rest['aria-invalid'] === true || rest['aria-invalid'] === 'true'}>
+      <Input.Wrapper>
+        <Input.Input
+          autoComplete='off'
+          {...rest}
+          type='text'
+          inputMode='decimal'
+          value={value}
+          onChange={(event) => {
+            const next = normalise(event.target.value);
+            if (amountForm(false, places).test(next)) onChange(next);
+          }}
+          className='num text-end'
+        />
+      </Input.Wrapper>
     </Input.Root>
   );
 }

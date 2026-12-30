@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { accountsQueryKey } from '@/features/accounts/tree/api';
 import type { Money } from '@/lib/money';
-import { currenciesQueryKey, type Currency } from '@/features/currencies/api';
 import { journalEntriesQueryKey } from '../list/api';
 import type { EntryPayload } from './schema';
 
@@ -57,15 +56,6 @@ export function useJournalEntry(id: string | undefined) {
     queryKey: entryQueryKey(id ?? ''),
     queryFn: () => api.get<{ data: JournalEntry }>(`/api/v1/journal-entries/${id}`).then((answer) => answer.data),
     enabled: id !== undefined,
-  });
-}
-
-/** The active currencies with their places and the base flag: the same call as S2-02's select. */
-export function useEntryCurrencies() {
-  return useQuery({
-    queryKey: [...currenciesQueryKey, 'active'],
-    queryFn: () => api.get<{ data: Currency[] }>('/api/v1/currencies?filter[is_active]=1&per_page=100'),
-    select: (answer) => answer.data,
   });
 }
 
