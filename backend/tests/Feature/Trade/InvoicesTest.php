@@ -505,8 +505,8 @@ it('20 lines of 33.33 USD at 3.7055 are approved with 0.09 on the rounding accou
     expect(entryLines(Invoice::query()->whereKey($id)->sole()))->toBe([['1102', '666.6000', '0.0000', '2470.0900', '0.0000'],
         ...array_fill(0, 20, ['4101', '0.0000', '33.3300', '0.0000', '123.5000']), ['5302', '0.0000', '0.0900', '0.0000', '0.0900']])
         ->and([$entry->total_debit, $entry->total_credit])->toBe(['2470.0900', '2470.0900'])
-        ->and($entry->lines()->get()->last()?->only(['line_no', 'partner_id', 'currency_id', 'exchange_rate']))
-        ->toBe(['line_no' => 22, 'partner_id' => null, 'currency_id' => Books::cur('ILS')->id, 'exchange_rate' => '1.00000000'])
+        ->and($entry->lines()->where('line_no', 22)->sole()->only(['partner_id', 'currency_id', 'exchange_rate']))
+        ->toBe(['partner_id' => null, 'currency_id' => Books::cur('ILS')->id, 'exchange_rate' => '1.00000000'])
         ->and(JournalLine::query()->where('partner_id', party('C-001')->id)->selectRaw('SUM(debit - credit) AS own, SUM(base_debit - base_credit) AS base')->toBase()->first())
         ->toEqual((object) ['own' => '666.6000', 'base' => '2470.0900'])
         ->and(Artisan::call('books:check'))->toBe(0);

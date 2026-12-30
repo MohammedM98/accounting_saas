@@ -193,8 +193,8 @@ it('an invoice of 249 random lines is never refused for rounding, and no differe
     $base = (new Currency)->forceFill(['id' => 1, 'code' => 'BAS', 'decimal_places' => $places]);
     $foreign = (new Currency)->forceFill(['id' => 2, 'code' => 'USD', 'decimal_places' => 2]);
     $partner = (new Partner)->forceFill(['id' => 7, 'receivable_account_id' => 1102, 'payable_account_id' => 2101]);
-    $taxes = [null, (new Tax)->forceFill(['id' => 1, 'sales_account_id' => 2103, 'purchase_account_id' => 1105]),
-        (new Tax)->forceFill(['id' => 2, 'sales_account_id' => 2105, 'purchase_account_id' => 1106])];
+    $taxes = [null, (new Tax)->forceFill(['id' => 1, 'rate' => '16', 'sales_account_id' => 2103, 'purchase_account_id' => 1105]),
+        (new Tax)->forceFill(['id' => 2, 'rate' => '5', 'sales_account_id' => 2105, 'purchase_account_id' => 1106])];
     $kinds = ['sales', 'purchase', 'sales_return', 'purchase_return'];
     $above = 0;
 
@@ -206,7 +206,7 @@ it('an invoice of 249 random lines is never refused for rounding, and no differe
         $rows = $used = [];
         foreach (range(1, 249) as $no) {
             $used[] = $tax = $same === null ? $taxes[mt_rand(0, 2)] : null;
-            $rows[] = ['quantity' => '1', 'unit_price' => bcdiv((string) ($same ?? mt_rand(1, 999999)), '100', 2), 'tax_rate' => [null => null, 1 => '16', 2 => '5'][$tax?->id]];
+            $rows[] = ['quantity' => '1', 'unit_price' => bcdiv((string) ($same ?? mt_rand(1, 999999)), '100', 2), 'tax_rate' => $tax?->rate];
         }
         $totals = (new InvoiceCalculator)->calculate($rows, $seed % 2 === 0, $foreign, $rate, $base);
         $invoice = (new Invoice)->forceFill(['type' => $kinds[$seed % 4], 'number' => "SI-{$seed}", 'invoice_date' => '2026-03-10', 'currency_id' => 2,
