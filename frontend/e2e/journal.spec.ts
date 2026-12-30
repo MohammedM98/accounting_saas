@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, newBrowser, newFiscalYear, register } from './support/page';
+import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, listOf, newBrowser, newFiscalYear, register } from './support/page';
 
 // PK-05-P6-06: F6 from the journal entry to the period lock (docs/tests.md section 8) in a browser
 // against the real backend. The company registers and its year 2026 is created; S2-08 takes a cost
@@ -33,12 +33,6 @@ test.afterAll(async () => {
   // `page` is unset when beforeAll failed before it: its own error is the one to read.
   await page?.context().close();
 });
-
-/** The body rows of a named table, or the items of the named list that stands for it on a phone. */
-function listOf(scope: Page | Locator, name: string) {
-  // Both are drawn, one hidden by the width (display: none), which getByRole leaves out.
-  return scope.getByRole('table', { name }).locator('tbody').getByRole('row').or(scope.getByRole('list', { name }).getByRole('listitem'));
-}
 
 /** The lines of S2-06: the table's rows, or the phone's cards. */
 const formLine = (n: number) => listOf(page, 'سطور القيد').nth(n - 1);

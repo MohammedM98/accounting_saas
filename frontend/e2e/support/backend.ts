@@ -11,7 +11,18 @@ export function resetBackend(): void {
   if (!process.env.DB_DATABASE?.endsWith('_e2e')) {
     throw new Error('Set DB_DATABASE=accounting_e2e for the backend and for Playwright (docs/tests.md section 8).');
   }
-  for (const args of [['migrate:fresh', '--seed', '--force'], ['cache:clear']]) {
-    execFileSync('php', ['artisan', ...args], { cwd: BACKEND, stdio: 'pipe' });
-  }
+  artisan('migrate:fresh', '--seed', '--force');
+  clearLimits();
+}
+
+/**
+ * An empty cache, so the limiters of SB-05 count from nothing again: a spec whose one user makes in seconds
+ * the calls a person spreads over minutes (120 a minute) asks for it before each test. The limits stay as they are.
+ */
+export function clearLimits(): void {
+  artisan('cache:clear');
+}
+
+function artisan(...args: string[]): void {
+  execFileSync('php', ['artisan', ...args], { cwd: BACKEND, stdio: 'pipe' });
 }

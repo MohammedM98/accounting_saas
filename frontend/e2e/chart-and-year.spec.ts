@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, newBrowser, register } from './support/page';
+import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, listOf, newBrowser, register } from './support/page';
 
 // PK-04-P6-02: F2 from the settings to the users (plan B11) in a browser against the real backend
 // (docs/tests.md section 8): the company registers and lands on S1-12; its link opens the seeded chart
@@ -37,12 +37,6 @@ function rowOf(scope: Page | Locator, text: string | RegExp) {
     .getByRole('row')
     .filter({ hasText: text })
     .or(scope.getByRole('listitem').filter({ hasText: text }));
-}
-
-/** The body rows of a named table, or the items of the named list that stands for it on a phone. */
-function listOf(scope: Page | Locator, name: string) {
-  // Both are drawn, one hidden by the width (display: none), which getByRole leaves out.
-  return scope.getByRole('table', { name }).locator('tbody').getByRole('row').or(scope.getByRole('list', { name }).getByRole('listitem'));
 }
 
 /** An answer of the API to this browser, waited for while `act` runs. */

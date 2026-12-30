@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { stepAt, totp } from './totp';
 
 // Helpers shared by the specs: fields by name, the page's language, the phone's width, the session,
@@ -9,6 +9,12 @@ import { stepAt, totp } from './totp';
 /** A field by its accessible name. */
 export function field(page: Page, name: string) {
   return page.getByRole('textbox', { name, exact: true });
+}
+
+/** The body rows of a named table, or the items of the named list that stands for it on a phone. */
+export function listOf(scope: Page | Locator, name: string) {
+  // Both are drawn, one hidden by the width (display: none), which getByRole leaves out.
+  return scope.getByRole('table', { name }).locator('tbody').getByRole('row').or(scope.getByRole('list', { name }).getByRole('listitem'));
 }
 
 /** A `GET` of the API with the browser's session; the Referer makes the request stateful for Sanctum. */
