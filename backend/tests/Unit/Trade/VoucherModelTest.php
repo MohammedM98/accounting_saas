@@ -380,7 +380,7 @@ it('R-12 a draft voucher holds its party, its other account, its cash account an
         $branch = DB::table('branches')->insertGetId(['tenant_id' => $a->id, 'code' => 'B9', 'name' => 'فرع']);
         $byParty = Voucher::factory()->create(['branch_id' => $branch]);
         $byAccount = Voucher::factory()->payment()->create(['partner_id' => null, 'counter_account_id' => Account::factory()]);
-        $held = [$byParty->partner, $byParty->cashAccount, Branch::findOrFail($branch), $byAccount->counterAccount];
+        $held = [$byParty->partner()->sole(), $byParty->cashAccount()->sole(), Branch::query()->whereKey($branch)->sole(), $byAccount->counterAccount()->sole()];
         $guard = app(ReferenceGuard::class);
 
         foreach ($held as $model) {
