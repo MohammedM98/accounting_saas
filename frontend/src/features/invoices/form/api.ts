@@ -22,6 +22,7 @@ export type InvoiceItem = {
 /** `GET /api/v1/invoices/{id}`, and the answer of `POST`, `PUT` and `…/approve`: what the form reads of it. */
 export type Invoice = {
   id: number;
+  type: 'sales' | 'purchase' | 'sales_return' | 'purchase_return';
   number: string | null;
   status: InvoiceStatus;
   invoice_date: string;

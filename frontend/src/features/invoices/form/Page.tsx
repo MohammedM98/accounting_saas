@@ -23,9 +23,10 @@ import { proposedBranch, useActiveBranches, type Branch } from '@/features/branc
 import { useActiveCurrencies, type Currency } from '@/features/currencies/api';
 import { findSaved, unanswered, useApproveInvoice, useDeleteDraft, useInvoice, useSaveInvoice, type Invoice } from './api';
 import { ApproveDialog } from './ApproveDialog';
+import { useBrought } from './brought';
 import { InvoiceHeader } from './Header';
 import { InvoiceLines } from './Lines';
-import { invoiceSchema, newLine, toForm, toPayload, type InvoiceForm, type InvoicePartner, type InvoicePayload } from './schema';
+import { invoiceSchema, newLine, samePayload, toForm, toPayload, type InvoiceForm, type InvoicePartner, type InvoicePayload } from './schema';
 
 // S3-06 Sales invoice form, part 1 (docs/screens/S3.md, PK-07-P4-02) on DocumentFormPage like S2-06: the
 // header (`Header.tsx`), the lines (`Lines.tsx`), the notes, "حفظ كمسودة" (POST, then the edit route; PUT on
@@ -41,8 +42,16 @@ const ITEM = /^items\.(\d+)\.(\w+)$/;
 /** The line fields the form shows; a refusal of any other is said at the top with its line. */
 const SHOWN = ['description', 'account_id', 'quantity', 'unit_price'];
 
-/** What the history brings: the approval asked on a new invoice, or what "عميل جديد" kept and the new customer. */
-type Arrival = { approve?: true; kept?: InvoiceForm; lost?: InvoicePayload[]; partner?: InvoicePartner } | null;
+/**
+ * What the history brings: the approval asked on a new invoice, or the typed values that "عميل جديد" kept, with
+ * the new customer, or that were left of a draft someone else deleted. `name` is the values' own, see `SAVED`.
+ */
+type Arrival = { approve?: true; kept?: InvoiceForm; lost?: InvoicePayload[]; name?: string; gone?: true; partner?: InvoicePartner } | null;
+
+/** The kept values saved since, by name: the back button reaches their place in the history and must not bring them back as unsaved. */
+const SAVED = 'invoice-form.saved';
+const newName = () => String(Date.now());
+const savedNames = () => (sessionStorage.getItem(SAVED) ?? '').split(' ');
 
 export function InvoiceFormPage() {
   const { t } = useTranslation();
@@ -52,11 +61,13 @@ export function InvoiceFormPage() {
   const branches = useActiveBranches();
   const me = useMe();
   // The form was shown, so a draft that stops being one is news to its user.
-  const [shown, setShown] = useState(false);
+  const [opened, setOpened] = useState<string | null>(null);
+  const shown = opened === (id ?? 'new');
   const failed = invoice.error ?? currencies.error ?? branches.error;
-  // An edit waits for a fresh read, even after its own save: a cached copy is never saved back.
-  const ready = currencies.data && branches.data && me.data && (id === undefined || (invoice.data && invoice.isFetchedAfterMount));
+  // An edit waits for a fresh read that succeeded, even after its own save: a cached copy is never saved back.
+  const ready = currencies.data && branches.data && me.data && (id === undefined || (invoice.data && invoice.isFetchedAfterMount && (shown || !invoice.isError)));
 
+  if (invoice.data && invoice.data.type !== 'sales') return <ErrorPage variant='not_found' />;
   if (invoice.data && invoice.data.status !== 'draft') return <Booked invoice={invoice.data} shown={shown} userId={me.data?.user.id} />;
   if (failed && !ready) {
     return (
@@ -75,7 +86,7 @@ export function InvoiceFormPage() {
       </div>
     );
   }
-  if (!shown) setShown(true);
+  if (!shown) setOpened(id ?? 'new');
   return <InvoiceFormBody key={id ?? 'new'} invoice={id === undefined ? undefined : invoice.data} currencies={currencies.data} branches={branches.data} reread={invoice.refetch} />;
 }
 
@@ -90,13 +101,14 @@ function Booked({ invoice, shown, userId }: { invoice: Invoice; shown: boolean; 
   return <Navigate replace to={`/invoices/${invoice.id}`} />;
 }
 
-type BodyProps = { invoice: Invoice | undefined; currencies: Currency[]; branches: Branch[]; reread: () => Promise<{ data: Invoice | undefined }> };
+type BodyProps = { invoice: Invoice | undefined; currencies: Currency[]; branches: Branch[]; reread: () => Promise<{ data: Invoice | undefined; error: unknown }> };
 
 function InvoiceFormBody({ invoice, currencies, branches, reread }: BodyProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { pathname, state } = useLocation();
-  const arrival = state as Arrival;
+  const brings = state as Arrival;
+  const arrival = brings?.name && savedNames().includes(brings.name) ? null : brings;
   const [address] = useSearchParams();
   const can = useCan();
   const me = useMe().data;
@@ -128,17 +140,19 @@ function InvoiceFormBody({ invoice, currencies, branches, reread }: BodyProps) {
         },
   });
   const { isDirty, isSubmitting, errors } = form.formState;
+  const brought = useBrought(form, currencies);
 
   // The last refusal, and the lines' errors as LinesEditor takes them (one object per answer).
-  const [refusal, setRefusal] = useState<{ error: unknown; rest: string[] } | null>(null);
+  const [refusal, setRefusal] = useState<{ error: unknown; rest: string[] } | null>(arrival?.gone ? { error: null, rest: [t('invoices.form.gone')] } : null);
   const [lineErrors, setLineErrors] = useState<Record<string, string[]> | undefined>(undefined);
   // What was sent by a `POST` that got no answer: looked for on the server before another is sent.
   const [lost, setLost] = useState<InvoicePayload[]>(arrival?.lost ?? []);
-  // The draft was deleted by someone else: the next save makes a new one.
-  const [gone, setGone] = useState(false);
+  // The name of the values on the form, until they are saved.
+  const [name, setName] = useState(() => arrival?.name ?? newName());
   const [approving, setApproving] = useState(Boolean(arrival?.approve));
   const [deleting, setDeleting] = useState(false);
-  const [settled] = useState(arrival?.kept ? arrival.kept.partner_id : (invoice?.partner.id ?? null));
+  // A save asked while a customer's currency or a rate is still on its way: it runs when that is in.
+  const [waiting, setWaiting] = useState(false);
 
   // A move this form makes (after a save, a delete, to S3-02) waits for a render with the guard off.
   const [going, setGoing] = useState<{ to: string; state?: Arrival; replace?: boolean } | null>(null);
@@ -155,35 +169,53 @@ function InvoiceFormBody({ invoice, currencies, branches, reread }: BodyProps) {
   useEffect(() => {
     if (!arrival || going) return;
     void navigate('.', { replace: true, state: null });
-    if (arrival.kept) form.reset(arrival.kept, { keepDefaultValues: true });
+    if (arrival.kept) {
+      form.reset(arrival.kept, { keepDefaultValues: true });
+      brought.recall(arrival.kept);
+    }
     if (arrival.partner) {
       form.setValue('partner', arrival.partner);
       form.setValue('partner_id', arrival.partner.id, { shouldDirty: true });
+      brought.customer(arrival.partner.id);
     }
+    // Not again for a new `brought`, which every render gives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrival, going, navigate, form]);
+
+  useEffect(() => {
+    if (arrival?.kept || arrival?.partner) return;
+    const values = form.getValues();
+    if (invoice) brought.recall(values);
+    else if (values.partner_id !== null) brought.customer(values.partner_id, true);
+    // Once, for the form as it opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Part 7: a new invoice starts on the customer, or on the first line when the customer is known.
   const isNew = !invoice;
+  const settled = !arrival?.kept;
   useEffect(() => {
-    if (!isNew) return;
+    // The lines are drawn anew from what the history kept: the focus waits until that is taken.
+    if (!isNew || !settled) return;
     const known = form.getValues('partner_id') !== null;
     document.querySelector<HTMLElement>(known ? 'main [data-region="lines"] input' : 'main [data-field="partner_id"] input')?.focus();
-  }, [isNew, form]);
+  }, [isNew, settled, form]);
 
   // From the click: the resolver runs before the mutation is pending, and the form is never sent twice (part 4).
-  const busy = isSubmitting || save.isPending || approve.isPending || remove.isPending || going !== null;
+  const busy = waiting || isSubmitting || save.isPending || approve.isPending || remove.isPending || going !== null;
   const mayApprove = can('invoices.approve');
-  const draft = gone ? undefined : invoice;
 
   const refuse = (error: unknown, note?: string) => {
     const errors = error instanceof ApiError ? error.errors : {};
+    // The refusal's own words, which RefusalAlert says first.
+    const said = error instanceof ApiError ? error.message : null;
     const rest = Object.entries(errors).flatMap(([key, messages]) => {
       if ((HEADER as readonly string[]).includes(key)) return [];
       const [, n, name] = ITEM.exec(key) ?? [];
       if (n === undefined) return messages;
       return SHOWN.includes(name!) ? [] : messages.map((message) => t('invoices.form.lineError', { n: Number(n) + 1, message }));
     });
-    setRefusal({ error, rest: [...(note ? [note] : []), ...new Set(rest.filter((text) => !(error instanceof ApiError) || text !== error.message))] });
+    setRefusal({ error, rest: [...(note ? [note] : []), ...new Set(rest.filter((text) => text !== said))] });
     for (const name of HEADER) {
       const message = errors[name]?.[0];
       if (message) form.setError(name, { type: 'server', message });
@@ -195,8 +227,8 @@ function InvoiceFormBody({ invoice, currencies, branches, reread }: BodyProps) {
   const changedElsewhere = async (error: unknown) => {
     if (!(error instanceof ApiError)) return false;
     if (error.status === 404) {
-      setGone(true);
-      setRefusal({ error: null, rest: [t('invoices.form.gone')] });
+      // Deleted: what was typed goes on as a new invoice.
+      setGoing({ to: '/sales-invoices/new', state: { kept: form.getValues(), name, gone: true }, replace: true });
       return true;
     }
     // Approved meanwhile, maybe by this form whose answer was lost: read again, the page opens S3-09.
@@ -210,14 +242,20 @@ function InvoiceFormBody({ invoice, currencies, branches, reread }: BodyProps) {
     setRefusal(null);
     setLineErrors(undefined);
     const body = toPayload(values);
-    let id = draft?.id;
+    let id = invoice?.id;
+    let sent = false;
     try {
       if (id === undefined && lost.length > 0) id = (await findSaved(lost, me!.user.id)) ?? undefined;
-      return await save.mutateAsync({ id, body });
+      sent = true;
+      const saved = await save.mutateAsync({ id, body });
+      sessionStorage.setItem(SAVED, [...savedNames().slice(-50), name].join(' '));
+      setName(newName());
+      return saved;
     } catch (error) {
       if (await changedElsewhere(error)) return null;
-      const unsure = id === undefined && unanswered(error);
-      if (unsure) setLost((sent) => [...sent, body]);
+      // A found draft may hold the content its own lost answer was for: that is looked for next time too.
+      const unsure = !invoice && unanswered(error);
+      if (unsure && sent) setLost((before) => [...before, body]);
       refuse(error, unsure ? t('invoices.form.lost') : undefined);
       return null;
     }
@@ -227,26 +265,47 @@ function InvoiceFormBody({ invoice, currencies, branches, reread }: BodyProps) {
     const saved = await persist(values);
     if (!saved) return;
     toast.show({ message: t('invoices.form.saved') });
-    if (draft) form.reset(toForm(saved));
+    if (invoice) form.reset(toForm(saved));
     else setGoing({ to: `/sales-invoices/${saved.id}/edit`, replace: true });
   });
 
   const askApprove = form.handleSubmit(async (values) => {
-    if (draft && !isDirty) return setApproving(true);
+    if (invoice && !isDirty) {
+      // What is approved is what is on the screen: another user may have changed the draft since it was read.
+      const { data, error } = await reread();
+      if (error) return (await changedElsewhere(error)) ? undefined : refuse(error);
+      if (!data || data.status !== 'draft') return;
+      const same = samePayload(toPayload(toForm(data)), toPayload(values));
+      setLineErrors(undefined);
+      setRefusal(same ? null : { error: null, rest: [t('invoices.form.changedMeanwhile')] });
+      if (same) return setApproving(true);
+      form.reset(toForm(data));
+      return brought.recall(toForm(data));
+    }
     const saved = await persist(values);
     if (!saved) return;
-    if (!draft) return setGoing({ to: `/sales-invoices/${saved.id}/edit`, state: { approve: true }, replace: true });
+    if (!invoice) return setGoing({ to: `/sales-invoices/${saved.id}/edit`, state: { approve: true }, replace: true });
     form.reset(toForm(saved));
     setApproving(true);
   });
 
+  /** From the click: nothing is sent before the currency and the rate the last choice brings are in, or said to be missing. */
+  const whenReady = async (send: () => Promise<void>) => {
+    if (!brought.waiting()) return send();
+    setWaiting(true);
+    if (await brought.ready()) await send();
+    setWaiting(false);
+  };
+  const onSave = () => void whenReady(saveDraft);
+  const onApprove = () => void whenReady(askApprove);
+
   const confirmApprove = async () => {
-    if (!draft) return;
+    if (!invoice) return;
     setRefusal(null);
     setLineErrors(undefined);
     try {
       // The answer, or the reading after a lost one, is no draft: the page opens S3-09 and says its number.
-      await approve.mutateAsync(draft.id);
+      await approve.mutateAsync(invoice.id);
     } catch (error) {
       if (!(await changedElsewhere(error))) refuse(error, unanswered(error) ? t('invoices.form.approveLost') : undefined);
     }
@@ -267,7 +326,7 @@ function InvoiceFormBody({ invoice, currencies, branches, reread }: BodyProps) {
   const newCustomer = () => {
     // What S3-02 hands back: the values as they are now, whatever is half typed.
     const query = new URLSearchParams({ kind: 'customer', returnTo: pathname });
-    setGoing({ to: `/partners/new?${query.toString()}`, state: { kept: form.getValues(), lost } });
+    setGoing({ to: `/partners/new?${query.toString()}`, state: { kept: form.getValues(), lost, name } });
   };
 
   const invalid = errors.items !== undefined || HEADER.some((name) => errors[name] && errors[name].type !== 'server');
@@ -276,13 +335,13 @@ function InvoiceFormBody({ invoice, currencies, branches, reread }: BodyProps) {
   return (
     <FormProvider {...form}>
       <DocumentFormPage
-        header={<PageHeader title={t(invoice ? 'invoices.form.title' : 'invoices.form.newTitle')} status={draft && <StatusBadge kind='invoice' state='draft' />} autoFocus={Boolean(invoice)} />}
+        header={<PageHeader title={t(invoice ? 'invoices.form.title' : 'invoices.form.newTitle')} status={invoice && <StatusBadge kind='invoice' state='draft' />} autoFocus={Boolean(invoice)} />}
         unsaved={isDirty}
         leaveGuard={isDirty && going === null}
         busy={busy}
         main={
           mayApprove && (
-            <Button.Root type='button' variant='primary' mode='filled' size='small' disabled={busy} aria-busy={approve.isPending || undefined} onClick={() => void askApprove()}>
+            <Button.Root type='button' variant='primary' mode='filled' size='small' disabled={busy} aria-busy={approve.isPending || undefined} onClick={onApprove}>
               {approve.isPending ? t('invoices.form.approving') : t('invoices.form.approve')}
             </Button.Root>
           )
@@ -292,15 +351,18 @@ function InvoiceFormBody({ invoice, currencies, branches, reread }: BodyProps) {
             <Button.Root type='submit' variant='neutral' mode='stroke' size='small' disabled={busy} aria-busy={save.isPending || undefined}>
               {save.isPending ? t('invoices.form.saving') : t('invoices.form.saveDraft')}
             </Button.Root>
-            {draft && <HeaderMenu menu={[{ label: t('invoices.form.deleteDraft'), icon: RiDeleteBinLine, tone: 'error', disabled: busy, onClick: () => setDeleting(true) }]} />}
+            {invoice && <HeaderMenu menu={[{ label: t('invoices.form.deleteDraft'), icon: RiDeleteBinLine, tone: 'error', disabled: busy, onClick: () => setDeleting(true) }]} />}
           </>
         }
         message={message}
-        onSubmit={(event) => void saveDraft(event)}
-        shortcuts={busy ? undefined : { save: () => void saveDraft(), post: mayApprove ? () => void askApprove() : undefined }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave();
+        }}
+        shortcuts={busy ? undefined : { save: onSave, post: mayApprove ? onApprove : undefined }}
         fields={
           <fieldset disabled={busy} className='contents'>
-            <InvoiceHeader branches={branches} currencies={currencies} invoice={invoice} settled={settled} onNewCustomer={newCustomer} />
+            <InvoiceHeader branches={branches} currencies={currencies} invoice={invoice} brought={brought} onNewCustomer={newCustomer} />
           </fieldset>
         }
         lines={

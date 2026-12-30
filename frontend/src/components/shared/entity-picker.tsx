@@ -279,12 +279,13 @@ export function EntityPicker<E extends Entity>({
 }
 
 /** One record by its id, as the picker reads it: a screen that needs a field of the picked record shares the picker's request. */
+export const entityQuery = <E extends Entity>(endpoint: string, id: string | null) => ({
+  queryKey: ['entity-picker', endpoint, 'one', id],
+  queryFn: () => api.get<{ data: E }>(`${endpoint}/${encodeURIComponent(id!)}`),
+});
+
 export function useEntity<E extends Entity>(endpoint: string, id: string | null) {
-  return useQuery({
-    queryKey: ['entity-picker', endpoint, 'one', id],
-    queryFn: () => api.get<{ data: E }>(`${endpoint}/${encodeURIComponent(id!)}`),
-    enabled: id !== null,
-  });
+  return useQuery({ ...entityQuery<E>(endpoint, id), enabled: id !== null });
 }
 
 function Row({ id, className, active, picked, code, name, onPick, onHover }: {

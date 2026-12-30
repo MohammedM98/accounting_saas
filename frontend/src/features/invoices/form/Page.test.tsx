@@ -134,10 +134,10 @@ function api({ me = meAnswers.owner as JsonBodyType, invoices = [] as Invoice[],
       const body = (await request.json()) as Body;
       bodies.push(body);
       const answer = update?.();
-      if (answer) return reply(answer);
+      if (answer && answer !== 'lost') return reply(answer);
       const saved = stored(Number(params.id), body);
       state.invoices = state.invoices.map((i) => (i.id === saved.id ? saved : i));
-      return HttpResponse.json({ data: { ...saved } });
+      return reply(answer) ?? HttpResponse.json({ data: { ...saved } });
     }),
     http.delete('*/api/v1/invoices/:id', ({ params }) => {
       sent.push(`delete ${String(params.id)}`);
@@ -456,8 +456,10 @@ describe('S3-06 Sales invoice form, part 1', () => {
     state.invoices = [];
     fireEvent.click(button('حفظ كمسودة'));
     expect(await screen.findByText(/حُذفت هذه المسودة/)).toBeInTheDocument();
-    expect(await cell('البيان', 1)).toHaveValue('تعديل');
-    expect(router.state.location.pathname).toBe('/sales-invoices/5/edit');
+    // It goes on as a new invoice, whose reload or return from S3-02 cannot end on the deleted draft's 404.
+    await at(router, '/sales-invoices/new');
+    await waitFor(async () => expect(await cell('البيان', 1)).toHaveValue('تعديل'));
+    expect(screen.getByText('تغييرات غير محفوظة')).toBeInTheDocument();
     fireEvent.click(button('حفظ كمسودة'));
     await at(router, '/sales-invoices/11/edit');
     expect(sent).toEqual(['update 5', 'create']);
@@ -612,9 +614,249 @@ describe('S3-06 Sales invoice form, part 1', () => {
     expect(sent).toEqual([]);
   });
 
-  it("another company's invoice is the 404 page, and a failed load offers a retry", async () => {
-    api();
-    open('/sales-invoices/77/edit');
+  it("another company's invoice and a purchase invoice are the 404 page, and a failed load offers a retry", async () => {
+    api({ invoices: [invoice(5), invoice(7, { type: 'purchase' })] });
+    for (const id of [77, 7]) {
+      open(`/sales-invoices/${id}/edit`);
+      expect(await screen.findByRole('heading', { name: 'الصفحة غير موجودة' })).toBeInTheDocument();
+      cleanup();
+    }
+    let failing = true;
+    server.use(http.get('*/api/v1/invoices/5', () => (failing ? HttpResponse.json({ message: 'خطأ' }, { status: 409 }) : undefined)));
+    open('/sales-invoices/5/edit');
+    const again = await screen.findByRole('button', { name: 'إعادة المحاولة' });
+    failing = false;
+    fireEvent.click(again);
+    await draftForm();
+  });
+
+  // What the reviews found (each seen failing before its fix).
+
+  it('two answers lost in a row, the save and the one after it, still leave one draft', async () => {
+    let updates = 0;
+    const { sent, state } = api({ create: () => 'lost', update: () => ((updates += 1) === 1 ? 'lost' : undefined) });
+    const router = open('/sales-invoices/new');
+    await fill();
+    for (const price of ['400', '500']) {
+      fireEvent.click(button('حفظ كمسودة'));
+      await screen.findByText(/قد تكون المسودة حُفظت/);
+      await waitFor(() => expect(button('حفظ كمسودة')).toBeEnabled());
+      await type(cell('سعر الوحدة', 1), price);
+    }
+    fireEvent.click(button('حفظ كمسودة'));
+    await at(router, '/sales-invoices/11/edit');
+    expect(sent).toEqual(['create', 'update 11', 'update 11']);
+    expect(state.invoices).toHaveLength(1);
+  });
+
+  it('a lost draft is found though the server dropped an invisible mark at the end of a text', async () => {
+    const { sent, state } = api({ create: () => 'lost' });
+    const router = open('/sales-invoices/new');
+    await fill();
+    await type(cell('البيان', 1), 'استشارة\u200f');
+    fireEvent.click(button('حفظ كمسودة'));
+    await screen.findByText(/قد تكون المسودة حُفظت/);
+    (state.invoices[0]!.items as Item[])[0]!.description = 'استشارة';
+    fireEvent.click(button('حفظ كمسودة'));
+    await at(router, '/sales-invoices/11/edit');
+    expect(sent).toEqual(['create', 'update 11']);
+  });
+
+  const currencyBox = () => screen.getByRole('combobox', { name: 'العملة' });
+  const dollars = (extra: Record<string, unknown> = {}) => invoice(5, { partner: DOLLAR, currency: { id: 2, code: 'USD', decimal_places: 2 }, exchange_rate: '3.70000000', ...extra });
+
+  it('a customer with no currency of its own brings the base one, on a saved draft too', async () => {
+    api({ invoices: [invoice(5), { ...dollars(), id: 6 }], rates: { 2: '3.70000000' } });
+    open('/sales-invoices/5/edit');
+    await draftForm();
+    await choose(field('العميل'), 'مؤسسة الريان');
+    await waitFor(() => expect(currencyBox()).toHaveTextContent('USD'));
+    await choose(field('العميل'), 'شركة النور');
+    await waitFor(() => expect(currencyBox()).toHaveTextContent('ILS'));
+    cleanup();
+    open('/sales-invoices/6/edit');
+    await draftForm();
+    await choose(field('العميل'), 'شركة النور');
+    await waitFor(() => expect(currencyBox()).toHaveTextContent('ILS'));
+  });
+
+  it('a new customer with no currency brings the base one in place of what the customer before it brought', async () => {
+    api({ rates: { 2: '3.70000000' } });
+    server.use(
+      http.post('*/api/v1/partners', () => HttpResponse.json({ data: { ...NEWCOMER, currency: null } }, { status: 201 })),
+      http.get('*/api/v1/partners/9', () => HttpResponse.json({ data: { ...NEWCOMER, currency: null } })),
+    );
+    const router = open('/sales-invoices/new');
+    await choose(field('العميل'), 'مؤسسة الريان');
+    await waitFor(() => expect(currencyBox()).toHaveTextContent('USD'));
+    fireEvent.click(await field('العميل'));
+    fireEvent.click(await screen.findByRole('option', { name: 'عميل جديد' }));
+    await at(router, '/partners/new');
+    fireEvent.change(await field('الرمز'), { target: { value: 'C-009' } });
+    fireEvent.change(await field('الاسم'), { target: { value: 'مكتبة الأمل' } });
+    fireEvent.click(button('حفظ'));
+    await at(router, '/sales-invoices/new');
+    await waitFor(() => expect(currencyBox()).toHaveTextContent('ILS'));
+    // Its customer is known, so the typing goes on at the first line.
+    await waitFor(async () => expect(await cell('البيان', 1)).toHaveFocus());
+  });
+
+  it('a save waits for the currency of the customer just chosen, and a currency chosen by hand meanwhile stays', async () => {
+    const { bodies } = api({ rates: { 2: '3.70000000', 3: '5.20000000' } });
+    let answer = () => {};
+    server.use(
+      http.get('*/api/v1/partners/2', async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return HttpResponse.json({ data: DOLLAR });
+      }),
+    );
+    open('/sales-invoices/new');
+    await fill('مؤسسة الريان');
+    fireEvent.click(button('حفظ كمسودة'));
+    await waitFor(() => expect(button('حفظ كمسودة')).toBeDisabled());
+    expect(bodies).toEqual([]);
+    answer();
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ partner_id: 2, currency_id: 2, exchange_rate: '3.70' });
+    cleanup();
+
+    open('/sales-invoices/new');
+    await choose(field('العميل'), 'مؤسسة الريان');
+    fireEvent.keyDown(currencyBox(), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'JOD' }));
+    await waitFor(async () => expect(await field('سعر الصرف')).toHaveValue('5.20'));
+    answer();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(currencyBox()).toHaveTextContent('JOD');
+  });
+
+  it('a customer whose currency cannot be read is said beside the currency, and the waiting save stops there', async () => {
+    const { bodies } = api();
+    let answer = () => {};
+    server.use(
+      http.get('*/api/v1/partners/2', async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return HttpResponse.json(MISSING.body, { status: 404 });
+      }),
+    );
+    open('/sales-invoices/new');
+    await fill('مؤسسة الريان');
+    fireEvent.click(button('حفظ كمسودة'));
+    answer();
+    await waitFor(() => expect(currencyBox()).toHaveAccessibleDescription(/تعذّرت قراءة عملة العميل/));
+    expect(bodies).toEqual([]);
+    // The user has seen the currency: saving again sends it.
+    await waitFor(() => expect(button('حفظ كمسودة')).toBeEnabled());
+    fireEvent.click(button('حفظ كمسودة'));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ currency_id: 1 });
+  });
+
+  it("a saved draft keeps its rate when the latest one moved; a new date brings that date's rate before the save", async () => {
+    const { bodies } = api({ invoices: [dollars()], rates: { '2 2026-03-15': '3.75000000', '2 2026-03-20': '3.80000000' } });
+    open('/sales-invoices/5/edit');
+    await draftForm();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(await field('سعر الصرف')).toHaveValue('3.70');
+    expect(screen.queryByText('تغييرات غير محفوظة')).not.toBeInTheDocument();
+    cleanup();
+
+    const again = api({ invoices: [dollars()], rates: { '2 2026-03-15': '3.70000000', '2 2026-03-20': '3.80000000' } });
+    open('/sales-invoices/5/edit');
+    await draftForm();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    fireEvent.change(await field('تاريخ الفاتورة'), { target: { value: '20/03/2026' } });
+    fireEvent.click(button('حفظ كمسودة'));
+    await waitFor(() => expect(again.bodies).toHaveLength(1));
+    expect(again.bodies[0]).toMatchObject({ invoice_date: '2026-03-20', exchange_rate: '3.80' });
+    expect(bodies).toEqual([]);
+  });
+
+  it('a draft another user changed is shown again before it is approved, never approved unseen', async () => {
+    const { sent, state } = api({ invoices: [invoice(5)] });
+    open('/sales-invoices/5/edit');
+    await draftForm();
+    state.invoices = [invoice(5, { items: [item(1, { unit_price: '1000.0000' })] })];
+    fireEvent.click(button('اعتماد'));
+    expect(await screen.findByText(/غيّر مستخدم آخر هذه المسودة/)).toBeInTheDocument();
+    expect(await cell('سعر الوحدة', 1)).toHaveValue('1000.00');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await waitFor(() => expect(button('اعتماد')).toBeEnabled());
+    fireEvent.click(button('اعتماد'));
+    await confirm('اعتماد');
+    await waitFor(() => expect(sent).toEqual(['approve 5']));
+  });
+
+  it('a draft read before is not opened from memory when reading it again fails', async () => {
+    const { state } = api({ invoices: [invoice(5)] });
+    const router = open('/sales-invoices/5/edit');
+    await draftForm();
+    await act(() => router.navigate('/sales-invoices'));
+    state.invoices = [];
+    await act(() => router.navigate('/sales-invoices/5/edit'));
     expect(await screen.findByRole('heading', { name: 'الصفحة غير موجودة' })).toBeInTheDocument();
+  });
+
+  it('Ctrl+S in a line gives the focus back to the same cell', async () => {
+    const { sent } = api({ invoices: [invoice(5)] });
+    open('/sales-invoices/5/edit');
+    await draftForm();
+    const price = await cell('سعر الوحدة', 1);
+    price.focus();
+    fireEvent.change(price, { target: { value: '400' } });
+    fireEvent.keyDown(price, { key: 's', ctrlKey: true });
+    await waitFor(() => expect(sent).toEqual(['update 5']));
+    await screen.findByText('تم حفظ المسودة');
+    await waitFor(async () => expect(await cell('سعر الوحدة', 1)).toHaveFocus());
+  });
+
+  it('the back button after "عميل جديد" and a save does not bring the saved invoice back as a new one', async () => {
+    api();
+    const router = open('/sales-invoices/new');
+    await fill();
+    fireEvent.click(await field('العميل'));
+    fireEvent.click(await screen.findByRole('option', { name: 'عميل جديد' }));
+    await at(router, '/partners/new');
+    fireEvent.change(await field('الرمز'), { target: { value: 'C-009' } });
+    fireEvent.change(await field('الاسم'), { target: { value: 'مكتبة الأمل' } });
+    fireEvent.click(button('حفظ'));
+    await at(router, '/sales-invoices/new');
+    await waitFor(async () => expect(await field('العميل')).toHaveValue('مكتبة الأمل'));
+    await type(field('سعر الصرف'), '5');
+    fireEvent.click(button('حفظ كمسودة'));
+    await at(router, '/sales-invoices/11/edit');
+    await draftForm();
+    await act(() => router.navigate(-2));
+    await at(router, '/sales-invoices/new');
+    expect(await field('العميل')).toHaveValue('');
+    expect(await cell('البيان', 1)).toHaveValue('');
+    expect(screen.queryByText('تغييرات غير محفوظة')).not.toBeInTheDocument();
+  });
+
+  it('a number left half typed is sent whole, and a lone point is no quantity', async () => {
+    const { bodies } = api();
+    open('/sales-invoices/new');
+    await fill();
+    await type(cell('الكمية', 1), '.');
+    fireEvent.click(button('حفظ كمسودة'));
+    await waitFor(async () => expect(await cell('الكمية', 1)).toHaveAccessibleDescription('أدخل الكمية'));
+    await type(cell('الكمية', 1), '.5');
+    fireEvent.change(await cell('سعر الوحدة', 1), { target: { value: '7.' } });
+    fireEvent.click(button('حفظ كمسودة'));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]!.items[0]).toMatchObject({ quantity: '0.5', unit_price: expect.stringMatching(/^7(\.00)?$/) as string });
+  });
+
+  it("the server's word on the currency goes when another is chosen", async () => {
+    api({ invoices: [invoice(5)], update: () => refused('validation_failed', 422, { currency_id: ['العملة معطَّلة'] }) });
+    open('/sales-invoices/5/edit');
+    await draftForm();
+    fireEvent.click(button('حفظ كمسودة'));
+    await waitFor(() => expect(currencyBox()).toHaveAccessibleDescription(/العملة معطَّلة/));
+    await waitFor(() => expect(currencyBox()).toBeEnabled());
+    fireEvent.keyDown(currencyBox(), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'USD' }));
+    await waitFor(() => expect(currencyBox()).not.toHaveAccessibleDescription(/العملة معطَّلة/));
   });
 });

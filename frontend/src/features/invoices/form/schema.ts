@@ -94,6 +94,9 @@ export function toForm(invoice: Invoice): InvoiceForm {
   };
 }
 
+/** A number left half typed, written whole: ".5" is "0.5", "7." is "7", and a lone point is none. */
+const whole = (value: string) => (/^\.|\.$/.test(value) ? fit(value, 0) : value);
+
 export function toPayload(values: InvoiceForm): InvoicePayload {
   return {
     partner_id: values.partner_id,
@@ -102,15 +105,15 @@ export function toPayload(values: InvoiceForm): InvoicePayload {
     branch_id: values.branch_id === NO_BRANCH ? null : Number(values.branch_id),
     currency_id: Number(values.currency_id),
     // The base currency's rate is the server's; one sent for it is not read.
-    exchange_rate: values.exchange_rate || null,
+    exchange_rate: whole(values.exchange_rate) || null,
     prices_include_tax: values.prices_include_tax,
     notes: values.notes.trim() || null,
     items: values.items.map((line) => ({
       description: line.description.trim(),
       account_id: line.account_id,
       cost_center_id: line.cost_center_id,
-      quantity: line.quantity,
-      unit_price: line.unit_price,
+      quantity: whole(line.quantity),
+      unit_price: whole(line.unit_price),
       discount_amount: line.discount_amount,
       tax_id: line.tax_id,
     })),
@@ -119,10 +122,16 @@ export function toPayload(values: InvoiceForm): InvoicePayload {
 
 const AMOUNTS = ['exchange_rate', 'quantity', 'unit_price', 'discount_amount'];
 
-/** Two bodies of one content: "3" is "3.0000", no discount is a zero one, and the base currency's rate is 1. */
+// The marks the server drops at a text's ends beside the spaces: they show nothing (a direction mark of a pasted text).
+const UNSEEN = /^[\s\p{Default_Ignorable_Code_Point}\u2800]+|[\s\p{Default_Ignorable_Code_Point}\u2800]+$/gu;
+
+/** Two bodies of one content: "3" is "3.0000", no discount is a zero one, the base currency's rate is 1, and a text's unseen ends do not count. */
 export function samePayload(a: InvoicePayload, b: InvoicePayload): boolean {
   const plain = (body: InvoicePayload) =>
-    JSON.stringify(body, (key, value: unknown) => (AMOUNTS.includes(key) ? fit((value as string | null) ?? (key === 'exchange_rate' ? '1' : '0'), 0) : value));
+    JSON.stringify(body, (key, value: unknown) => {
+      if (AMOUNTS.includes(key)) return fit((value as string | null) ?? (key === 'exchange_rate' ? '1' : '0'), 0);
+      return typeof value === 'string' ? value.replace(UNSEEN, '') || null : value;
+    });
   return plain(a) === plain(b);
 }
 
@@ -141,14 +150,14 @@ export function invoiceSchema(t: TFunction, baseId: number | undefined) {
     needed(values.partner_id, m('customerRequired'), context, ['partner_id']);
     needed(values.invoice_date, m('dateRequired'), context, ['invoice_date']);
     if (values.due_date && !ISO.test(values.due_date)) context.addIssue({ code: 'custom', message: m('dueDateInvalid'), path: ['due_date'] });
-    if (values.currency_id !== String(baseId)) needed(values.exchange_rate, m('rateRequired'), context, ['exchange_rate']);
+    if (values.currency_id !== String(baseId)) needed(whole(values.exchange_rate), m('rateRequired'), context, ['exchange_rate']);
     long(values.notes, 5000, m('notesLong'), ['notes']);
     values.items.forEach((line, n) => {
       needed(line.description.trim(), m('descriptionRequired'), context, ['items', n, 'description']);
       long(line.description, 255, m('descriptionLong'), ['items', n, 'description']);
       needed(line.account_id, m('accountRequired'), context, ['items', n, 'account_id']);
-      needed(line.quantity, m('quantityRequired'), context, ['items', n, 'quantity']);
-      needed(line.unit_price, m('priceRequired'), context, ['items', n, 'unit_price']);
+      needed(whole(line.quantity), m('quantityRequired'), context, ['items', n, 'quantity']);
+      needed(whole(line.unit_price), m('priceRequired'), context, ['items', n, 'unit_price']);
     });
   });
 }

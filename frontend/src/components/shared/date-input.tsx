@@ -30,7 +30,8 @@ export type DateInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TYPED = /^(\d{1,2})\/(\d{1,2})\/([1-9]\d{3})$/;
 
-const show = (value: string) => (ISO.test(value) ? formatDate(value) : '');
+/** The date as the field writes it; a text that is no date is shown only where the field keeps one (`keepTyped`). */
+const show = (value: string, kept = false) => (ISO.test(value) ? formatDate(value) : kept ? value : '');
 const two = (n: number) => String(n).padStart(2, '0');
 const iso = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 
@@ -55,7 +56,7 @@ export function DateInput({ value, onChange, keepTyped = false, size, onBlur, di
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   // The text as typed; set again from `value` whenever the form changes it from outside.
-  const [text, setText] = useState(() => show(value));
+  const [text, setText] = useState(() => show(value, keepTyped));
   // `sent` is the last date this field gave: when the form's value catches up with it (a router's
   // address can take a render), the text being typed is kept.
   const [given, setGiven] = useState(value);
@@ -64,7 +65,7 @@ export function DateInput({ value, onChange, keepTyped = false, size, onBlur, di
     setGiven(value);
     if (value !== sent) {
       setSent(value);
-      setText(show(value));
+      setText(show(value, keepTyped));
     }
   }
 

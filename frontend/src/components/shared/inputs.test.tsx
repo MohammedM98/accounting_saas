@@ -253,6 +253,17 @@ describe('shared inputs', () => {
     expect(onChange).toHaveBeenLastCalledWith('');
   });
 
+  it('a kept text that is no date is shown when its form comes back, with `keepTyped`', () => {
+    render(
+      <Providers>
+        <DateInput aria-label='مع' keepTyped value='31/02/2026' onChange={() => {}} />
+        <DateInput aria-label='بلا' value='31/02/2026' onChange={() => {}} />
+      </Providers>,
+    );
+    expect(screen.getByRole('textbox', { name: 'مع' })).toHaveValue('31/02/2026');
+    expect(screen.getByRole('textbox', { name: 'بلا' })).toHaveValue('');
+  });
+
   it('an optional date keeps a text that is no date for its form to refuse, with `keepTyped`', () => {
     const onChange = vi.fn();
     function Optional() {

@@ -52,15 +52,18 @@ export function DocumentFormPage({ header, unsaved = false, main, actions, messa
   const { t } = useTranslation();
   const phone = usePhone();
   const form = useRef<HTMLFormElement>(null);
-  const held = useRef<HTMLElement | null>(null);
+  const held = useRef<{ box: HTMLElement; label: string | null } | null>(null);
   useLayoutEffect(() => {
     if (busy) {
       const focused = document.activeElement;
-      held.current = focused instanceof HTMLElement && form.current?.contains(focused) ? focused : null;
+      held.current = focused instanceof HTMLElement && form.current?.contains(focused) ? { box: focused, label: focused.getAttribute('aria-label') } : null;
       return;
     }
     if (!held.current) return;
-    (form.current?.querySelector<HTMLElement>(REFUSED) ?? held.current).focus();
+    const { box, label } = held.current;
+    // The lines are drawn anew from a saved answer: the cell of the same name takes the place of the one that went.
+    const back = box.isConnected || !label ? box : form.current?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`);
+    (form.current?.querySelector<HTMLElement>(REFUSED) ?? back)?.focus();
     held.current = null;
   }, [busy]);
 
