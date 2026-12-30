@@ -16,14 +16,14 @@ import * as Button from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
 import { lastDays } from '@/lib/date';
 import { useCan, useMe } from '@/lib/permissions';
-import { FailureAlert } from '@/features/auth/failure';
-import { useActiveBranches, type Branch } from '@/features/branches/api';
-import type { Currency } from '@/features/currencies/api';
-import { useDeleteEntry, useEntryCurrencies, useJournalEntry, usePostEntry, useSaveEntry, type JournalEntry } from './api';
+import { FailureAlert, RefusalAlert } from '@/features/auth/failure';
+import { proposedBranch, useActiveBranches, type Branch } from '@/features/branches/api';
+import { useActiveCurrencies, type Currency } from '@/features/currencies/api';
+import { useDeleteEntry, useJournalEntry, usePostEntry, useSaveEntry, type JournalEntry } from './api';
 import { EntryHeader } from './Header';
 import { EntryLines } from './Lines';
 import { PostDialog } from './PostDialog';
-import { emptyLine, entrySchema, NO_BRANCH, takesPartner, toForm, toPayload, toPreview, type EntryForm, type FormLine } from './schema';
+import { emptyLine, entrySchema, takesPartner, toForm, toPayload, toPreview, type EntryForm, type FormLine } from './schema';
 import { EntryTotals } from './Totals';
 import { usePreview } from './usePreview';
 
@@ -48,7 +48,7 @@ export function JournalFormPage() {
   const { id } = useParams();
   const arrival = useLocation().state as Arrival;
   const entry = useJournalEntry(id);
-  const currencies = useEntryCurrencies();
+  const currencies = useActiveCurrencies();
   const branches = useActiveBranches();
   const me = useMe();
   const failed = entry.error ?? currencies.error ?? branches.error;
@@ -197,7 +197,7 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
   };
 
   const invalid = HEADER.some((name) => form.formState.errors[name]?.type !== 'server' && form.formState.errors[name]);
-  const message = invalid ? <FailureAlert error={null}>{t('journal.form.summary')}</FailureAlert> : refusal ? <Refusal {...refusal} /> : null;
+  const message = invalid ? <FailureAlert error={null}>{t('journal.form.summary')}</FailureAlert> : refusal ? <RefusalAlert {...refusal} /> : null;
 
   const saveLabel = save.isPending ? t('journal.form.saving') : t('journal.form.saveDraft');
   return (
@@ -255,11 +255,6 @@ function EntryFormBody({ entry, currencies, branches, arrival }: { entry: Journa
   );
 }
 
-/** The proposed branch, when it is an active one; otherwise none, so the select never hides what is sent. */
-function proposedBranch(branches: Branch[], id: number | null) {
-  return id !== null && branches.some((branch) => branch.id === id) ? String(id) : NO_BRANCH;
-}
-
 /** What a refusal says of a field the form has no place for (`lines`, the partner of a line that shows none), read when it comes: the lines may change after. */
 function unplaced(error: unknown, lines: FormLine[]): string[] {
   if (!(error instanceof ApiError)) return [];
@@ -269,21 +264,4 @@ function unplaced(error: unknown, lines: FormLine[]): string[] {
     return field !== undefined && (field !== 'partner_id' || takesPartner(lines[Number(n)]));
   };
   return [...new Set(Object.entries(error.errors).flatMap(([key, messages]) => (placed(key) ? [] : messages)))].filter((text) => text !== error.message);
-}
-
-/** A refusal: its message, then what `unplaced` found. */
-function Refusal({ error, rest }: { error: unknown; rest: string[] }) {
-  if (!(error instanceof ApiError)) return <FailureAlert error={error} />;
-  return (
-    <FailureAlert error={error}>
-      {rest.length > 0 ? (
-        <span className='flex flex-col gap-1'>
-          <span>{error.message}</span>
-          {rest.map((text) => (
-            <span key={text}>{text}</span>
-          ))}
-        </span>
-      ) : undefined}
-    </FailureAlert>
-  );
 }

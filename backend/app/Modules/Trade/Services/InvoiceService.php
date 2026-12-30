@@ -24,6 +24,7 @@ use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Posting\InvoiceEntryBuilder;
 use App\Modules\Trade\Support\InvoiceState;
 use App\Support\Exceptions\ApiException;
+use App\Support\ForeignKeyRace;
 use App\Support\InvalidAmount;
 use App\Support\Money;
 use App\Support\Sequence;
@@ -61,14 +62,14 @@ final class InvoiceService
 
     /**
      * Saves a new draft, or replaces a draft's head and every line. The totals are InvoiceCalculator's;
-     * every total sent is ignored (V-23).
+     * every total sent is ignored (V-23). A party or a tax deleted meanwhile is refused on its field (ForeignKeyRace).
      *
      * @param  array<string, mixed>  $head  partner_id, invoice_date, due_date, currency_id, exchange_rate, prices_include_tax, branch_id, reference, notes; a return: original_invoice_id, invoice_date, branch_id, reference, notes
      * @param  array<int, array<string, mixed>>  $items  description, account_id, cost_center_id, quantity, unit_price, discount_amount, tax_id; a return: original_item_id, quantity
      */
     public function saveDraft(string $type, array $head, array $items, ?Invoice $draft = null): Invoice
     {
-        return DB::transaction(function () use ($type, $head, $items, $draft): Invoice {
+        return ForeignKeyRace::settle(fn () => DB::transaction(function () use ($type, $head, $items, $draft): Invoice {
             $this->lockCompany();
             $kind = InvoiceType::tryFrom($type) ?? throw self::refused('type');
             [$invoice, $original] = self::lockDocuments($draft, $kind->isReturn() ? LineRules::id($head['original_invoice_id'] ?? null) : 0);
@@ -114,7 +115,7 @@ final class InvoiceService
             }
 
             return $invoice;
-        }, PostingService::ATTEMPTS);
+        }, PostingService::ATTEMPTS));
     }
 
     /**

@@ -55,7 +55,7 @@ function renderUi(ui: ReactNode) {
 }
 
 /** A form's field: holds the id, as React Hook Form would. */
-function Field({ onPick, initial = null, createAction }: { onPick?: (a: Account | null) => void; initial?: number | null; createAction?: { label: string; to: string } }) {
+function Field({ onPick, initial = null, createAction }: { onPick?: (a: Account | null) => void; initial?: number | null; createAction?: { label: string; to: string | (() => void) } }) {
   const [value, setValue] = useState<number | null>(initial);
   return (
     <EntityPicker<Account>
@@ -149,6 +149,31 @@ describe('EntityPicker', () => {
     expect(screen.queryAllByRole('option', { name: /^\d{4} / })).toHaveLength(0);
     // The screen's create action stays reachable from the keyboard.
     expect(screen.getByRole('option', { name: 'حساب جديد' })).toBeInTheDocument();
+  });
+
+  it('a chosen Latin name reads left to right, so a narrow box cuts its end and not its start', async () => {
+    const names: Account[] = [
+      { id: 1, code: 'C-1', name_ar: 'Al-Quds Trading Ltd.' },
+      { id: 2, code: 'C-2', name_ar: 'شركة Alpha' },
+    ];
+    server.use(http.get('*/api/v1/accounts/:id', ({ params }) => HttpResponse.json({ data: names.find((n) => String(n.id) === params.id) })));
+    const { unmount } = renderUi(<Field initial={1} />);
+    await waitFor(() => expect(box()).toHaveValue('Al-Quds Trading Ltd.'));
+    expect(box()).toHaveAttribute('dir', 'ltr');
+    unmount();
+    renderUi(<Field initial={2} />);
+    await waitFor(() => expect(box()).toHaveValue('شركة Alpha'));
+    expect(box()).not.toHaveAttribute('dir');
+  });
+
+  it('runs a create action given as a function, with the list closed', async () => {
+    server.use(...accountsEndpoint());
+    const create = vi.fn();
+    renderUi(<Field createAction={{ label: 'حساب جديد', to: create }} />);
+    fireEvent.click(box());
+    fireEvent.click(await screen.findByRole('option', { name: 'حساب جديد' }));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(box()).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('shows a failed search with a retry that works from the keyboard', async () => {

@@ -79,6 +79,12 @@ export function useCurrencySwitch() {
 const refresh = (queryClient: ReturnType<typeof useQueryClient>) =>
   Promise.all([queryClient.invalidateQueries({ queryKey: ratesQueryKey }), queryClient.invalidateQueries({ queryKey: currenciesQueryKey })]);
 
+/** The latest rate of a currency on or before a date, or null: a query, for the document forms that propose it. */
+export const latestRate = (currencyId: string, date: string) => ({
+  queryKey: [...ratesQueryKey, 'latest', currencyId, date],
+  queryFn: () => api.get<{ data: { rate: Money } | null }>(`/api/v1/exchange-rates/latest?${new URLSearchParams({ currency_id: currencyId, date }).toString()}`),
+});
+
 /** `POST /api/v1/exchange-rates` for the currency, or `PUT /api/v1/exchange-rates/{id}` with its date and rate. */
 export function useSaveRate(currencyId: number, id: number | undefined) {
   const queryClient = useQueryClient();

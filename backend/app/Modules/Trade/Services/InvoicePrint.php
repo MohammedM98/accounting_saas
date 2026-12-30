@@ -10,6 +10,7 @@ use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
 use App\Support\AmountInWords;
 use App\Support\Export\Exporter;
+use App\Support\Export\PrintText;
 use App\Support\Money;
 use App\Support\TenantContext;
 use Illuminate\Http\Response;
@@ -100,15 +101,6 @@ final class InvoicePrint
     }
 
     /**
-     * $text as the inside of a CSS string: every character but an ASCII letter, digit or hyphen is escaped, since a number holds
-     * the fiscal year's name, which a user writes.
-     */
-    private static function css(string $text): string
-    {
-        return (string) preg_replace_callback('/[^A-Za-z0-9-]/u', fn (array $char) => sprintf('\\%06X', mb_ord($char[0])), $text);
-    }
-
-    /**
      * The view's data of each invoice; every relation is read once for all of them.
      *
      * @param  Collection<int, int>  $ids
@@ -149,8 +141,7 @@ final class InvoicePrint
         return [
             'title' => $text('titles.'.($sale && filled($company->tax_number) ? 'tax' : $invoice->type->value)),
             'draft' => $draft,
-            // Isolated left to right, as the head shows it: an Arabic year's name would turn its parts around.
-            'foot' => $invoice->number === null ? null : self::css("\u{2066}{$invoice->number}\u{2069}"),
+            'foot' => PrintText::foot($invoice->number),
             // A line with no value is left out, never an empty label.
             'company' => array_filter(['legal_name' => $company->legal_name, 'tax_number' => $taxNumbers ? $company->tax_number : null,
                 'address' => $settings['company_address'] ?? null, 'phone' => $settings['company_phone'] ?? null], filled(...)),

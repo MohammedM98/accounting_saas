@@ -21,6 +21,7 @@ use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\AttachmentService;
 use App\Support\Exceptions\ApiException;
+use App\Support\ForeignKeyRace;
 use App\Support\InvalidAmount;
 use App\Support\Money;
 use App\Support\Sequence;
@@ -58,13 +59,14 @@ final class PostingService
     /**
      * Saves a new manual draft, or replaces an existing draft's head and every line. The sides are never
      * compared (V-11); base amounts stay 0 and the period unset until posting (database, point 6).
+     * A party deleted meanwhile is refused on its field (ForeignKeyRace).
      *
      * @param  array<string, mixed>  $head  entry_date, branch_id, description, reference
      * @param  array<int, array<string, mixed>>  $lines  account_id, partner_id, cost_center_id, description, currency_id, exchange_rate, debit, credit
      */
     public function saveDraft(array $head, array $lines, ?JournalEntry $draft = null): JournalEntry
     {
-        return $this->write(function () use ($head, $lines, $draft): JournalEntry {
+        return ForeignKeyRace::settle(fn () => $this->write(function () use ($head, $lines, $draft): JournalEntry {
             $this->lockCompany(); // a draft waits for a change of the base currency (V-09), whose lines it reads
             $entry = $draft === null ? new JournalEntry : self::lockDraft($draft);
             self::yearAndPeriod($head['entry_date'] ?? null, lockPeriod: false);
@@ -85,7 +87,7 @@ final class PostingService
             }
 
             return $entry;
-        });
+        }));
     }
 
     /** Deletes a draft, its lines first through their models (decision 98), its files, then its head. */
@@ -177,13 +179,13 @@ final class PostingService
     }
 
     /**
-     * The base amounts, totals and rounding line the lines would post with; writes nothing.
+     * The base amounts, totals and rounding line the lines would post with as a manual entry; writes nothing.
      *
      * @param  array<int, array<string, mixed>>  $lines
      */
     public function preview(array $lines): EntryTotals
     {
-        return $this->calculate($lines, self::baseCurrency());
+        return $this->calculate($lines, self::baseCurrency(), JournalEntryType::Manual);
     }
 
     /**
@@ -192,10 +194,10 @@ final class PostingService
      *
      * @param  array<int, array<string, mixed>>  $lines
      */
-    private function calculate(array $lines, Currency $base): EntryTotals
+    private function calculate(array $lines, Currency $base, JournalEntryType $type): EntryTotals
     {
         try {
-            return $this->calculator->calculate(array_values($lines), $base, self::roundingAccountId());
+            return $this->calculator->calculate(array_values($lines), $base, self::roundingAccountId(), $type);
         } catch (InvalidAmount) {
             throw new ApiException('invalid_amount', 422, ['lines' => [__('errors.invalid_amount', [], 'ar')]]);
         }
@@ -280,7 +282,7 @@ final class PostingService
         if (count($lines) < 2) {
             throw new ApiException('entry_too_few_lines', 422, ['lines' => [__('errors.entry_too_few_lines', [], 'ar')]]);
         }
-        $totals = $this->calculate($lines, $base);
+        $totals = $this->calculate($lines, $base, $type);
         if (! $totals->balanced) {
             throw new ApiException('entry_unbalanced', 422, ['lines' => [__('errors.entry_unbalanced', [], 'ar')]]);
         }

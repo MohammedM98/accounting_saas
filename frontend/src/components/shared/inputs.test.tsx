@@ -7,7 +7,7 @@ import * as Input from '@/components/ui/input';
 import type { Money } from '@/lib/money';
 import { DateInput } from './date-input';
 import { FormField } from './form-field';
-import { MoneyInput } from './money-input';
+import { DecimalInput, MoneyInput } from './money-input';
 
 // PK-00-P4-14: FormField, MoneyInput, DateInput (ui-prompts UI-4).
 
@@ -251,6 +251,69 @@ describe('shared inputs', () => {
     // A year needs its four digits.
     fireEvent.change(input, { target: { value: '01/03/0999' } });
     expect(onChange).toHaveBeenLastCalledWith('');
+  });
+
+  it('a kept text that is no date is shown when its form comes back, with `keepTyped`', () => {
+    render(
+      <Providers>
+        <DateInput aria-label='مع' keepTyped value='31/02/2026' onChange={() => {}} />
+        <DateInput aria-label='بلا' value='31/02/2026' onChange={() => {}} />
+      </Providers>,
+    );
+    expect(screen.getByRole('textbox', { name: 'مع' })).toHaveValue('31/02/2026');
+    expect(screen.getByRole('textbox', { name: 'بلا' })).toHaveValue('');
+  });
+
+  it('an optional date keeps a text that is no date for its form to refuse, with `keepTyped`', () => {
+    const onChange = vi.fn();
+    function Optional() {
+      const [value, setValue] = useState('');
+      return (
+        <DateInput
+          aria-label='تاريخ الاستحقاق'
+          keepTyped
+          value={value}
+          onChange={(next) => {
+            onChange(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+    render(
+      <Providers>
+        <Optional />
+      </Providers>,
+    );
+    const input = screen.getByLabelText('تاريخ الاستحقاق');
+    fireEvent.change(input, { target: { value: '31/02/2026' } });
+    expect(onChange).toHaveBeenLastCalledWith('31/02/2026');
+    fireEvent.blur(input);
+    expect(input).toHaveValue('31/02/2026');
+    fireEvent.change(input, { target: { value: '1/3/2026' } });
+    expect(onChange).toHaveBeenLastCalledWith('2026-03-01');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(onChange).toHaveBeenLastCalledWith('');
+  });
+
+  it('a quantity or a rate is typed as a decimal string, Arabic digits read as 0-9, and anything else refused', () => {
+    const onChange = vi.fn();
+    render(
+      <Providers>
+        <DecimalInput aria-label='الكمية' value='2' onChange={onChange} />
+        <DecimalInput aria-label='سعر الصرف' places={8} value='' onChange={onChange} />
+      </Providers>,
+    );
+    const quantity = screen.getByLabelText('الكمية');
+    expect(quantity).toHaveAttribute('inputmode', 'decimal');
+    expect(quantity.closest('[dir="ltr"]')).not.toBeNull();
+    fireEvent.change(quantity, { target: { value: '٢٫٥' } });
+    expect(onChange).toHaveBeenLastCalledWith('2.5');
+    onChange.mockClear();
+    for (const value of ['2x', '-2', '2.12345', '1.250,50']) fireEvent.change(quantity, { target: { value } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('سعر الصرف'), { target: { value: '3.70551234' } });
+    expect(onChange).toHaveBeenLastCalledWith('3.70551234');
   });
 
   it('date input picks from a calendar with Levantine months and weeks from Saturday', async () => {

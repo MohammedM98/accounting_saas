@@ -578,6 +578,24 @@ it('the base amounts of partial returns round per entry', function () {
         ->and($sale->status->value)->toBe('cancelled')->and(baseBalance('C-001', '1102'))->toBe('0.0100');
 });
 
+it('a partial return of a long foreign invoice is never refused for rounding', function () {
+    // At 3.7055, 33.33 USD is 123.504315 (123.50) and 66.67 is 247.045685 (247.05): 14 of each are 5,187.70 on both sides.
+    $sale = sold([...array_fill(0, 14, line('4101', '1', '33.33', ['tax_id' => null])), ...array_fill(0, 14, line('4101', '1', '66.67', ['tax_id' => null]))], usd('3.7055'));
+    expect($sale->base_total)->toBe('5187.7000')->and(array_column(entry($sale), 0))->not->toContain('5302');
+
+    // The 14 lines of 33.33: 466.62 USD is 1,729.06, against 14 × 123.50 = 1,729.00. The 0.06 is rounding: 15 lines allow 0.075.
+    $first = approved(saved(returning($sale, array_fill(1, 14, '1'))));
+    expect(entry($first))->toBe([...array_fill(0, 14, ['4101', null, 'USD', '3.70550000', '33.3300', '0.0000', '123.5000', '0.0000']),
+        ['1102', 'C-001', 'USD', '3.70550000', '0.0000', '466.6200', '0.0000', '1729.0600'], ['5302', null, 'ILS', '1.00000000', '0.0600', '0.0000', '0.0600', '0.0000']])
+        ->and(baseBalance('C-001', '1102'))->toBe('3458.6400');
+
+    // The rest, 933.38 USD, is 3,458.64 against 14 × 247.05 = 3,458.70: 0.06 on the other side, and the party owes nothing.
+    $second = approved(saved(returning($sale, array_fill(15, 14, '1'))));
+    expect(array_slice(entry($second), 14))->toBe([['1102', 'C-001', 'USD', '3.70550000', '0.0000', '933.3800', '0.0000', '3458.6400'],
+        ['5302', null, 'ILS', '1.00000000', '0.0000', '0.0600', '0.0000', '0.0600']])
+        ->and(baseBalance('C-001', '1102'))->toBe('0.0000')->and($sale->refresh()->status->value)->toBe('cancelled');
+});
+
 it('a return to a customer switched off since is approved', function () {
     $sale = sold([line('4101', '2', '100.00')]);
     party('C-001')->forceFill(['is_active' => false, 'is_customer' => false, 'is_supplier' => true,

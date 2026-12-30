@@ -4,6 +4,7 @@
     three signature lines; the frame adds the company, logo and page numbers. A draft has no number
     and carries the watermark «مسودة» on every page. Every amount is the API's string, nothing summed here.
 --}}
+@use(App\Support\Export\PrintText)
 @extends('print.layout')
 
 @section('styles')
@@ -17,7 +18,8 @@
     .info span:first-child, .description span:first-child { color: #5c6670; font-size: 8pt; }
     .description { margin-bottom: 3mm; }
     .info + table { margin-top: 2mm; }
-    .num { text-align: end; white-space: nowrap; }
+    td.num { white-space: nowrap; }
+    .num { text-align: end; }
     .lines td, .lines th { font-size: 8pt; }
     tfoot { display: table-row-group; } /* the grand total once, after the last line, not repeated under every page */
     tfoot td { font-weight: 600; border-top: 0.75pt solid #9aa5ad; border-bottom: none; }
@@ -50,16 +52,16 @@
     {{-- S2-07 part 3: date to reference, the description across the width, then who created and posted it. --}}
     @foreach ([$info, null, $authors] as $block)
         @if ($block === null)
-            <div class="description"><span>{{ __('export.journal_entry.description') }}</span><span>{{ $description }}</span></div>
+            <div class="description"><span>{{ __('export.journal_entry.description') }}</span><span>{{ PrintText::whole($description) }}</span></div>
         @else
             <div class="info">
                 @foreach ($block as $key => $value)
-                    <div><span>{{ __("export.journal_entry.info.{$key}") }}</span><span @class(['ltr' => in_array($key, ['date', 'reference', 'created_at', 'posted_at'], true)])>{{ $value === '' ? '—' : $value }}</span></div>
+                    <div><span>{{ __("export.journal_entry.info.{$key}") }}</span><span @class(['ltr' => in_array($key, ['date', 'reference', 'created_at', 'posted_at'], true)])>{{ $value === '' ? '—' : PrintText::whole($value) }}</span></div>
                 @endforeach
             </div>
         @endif
     @endforeach
-    <table class="lines">
+    <table class="lines dense">
         <thead>
             <tr>
                 @foreach (__('export.journal_entry.headers') as $header)
@@ -77,7 +79,7 @@
                         <td>{{ $line['partner'] }}</td>
                     @endif
                     <td>{{ $line['cost_center'] }}</td>
-                    <td>{{ $line['description'] }}</td>
+                    <td>{{ PrintText::whole($line['description']) }}</td>
                     <td class="ltr">{{ $line['currency'] }}</td>
                     <td class="num"><span class="ltr">{{ $line['rate'] }}</span></td>
                     <td class="num"><span class="ltr">{{ $line['debit'] }}</span></td>
