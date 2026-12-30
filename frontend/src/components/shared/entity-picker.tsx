@@ -189,6 +189,9 @@ export function EntityPicker<E extends Entity>({
     </p>
   ) : null;
 
+  // The chosen name, shown while nothing is typed, whose first letter is Latin.
+  const latin = current && query === null && /^[^\p{L}]*\p{Script=Latin}/u.test(text(current, display.name));
+
   const rowClass = (i: number) =>
     cn('flex min-h-9 max-md:min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-paragraph-sm text-text-strong-950', i === at && 'bg-bg-weak-50');
 
@@ -225,8 +228,8 @@ export function EntityPicker<E extends Entity>({
               onKeyDown={onKeyDown}
               onBlur={leave}
               // A chosen Latin name reads from its first letter: cut in a narrow box, it loses its end, not its start.
-              dir={current && query === null ? 'auto' : undefined}
-              className={current && query === null ? 'text-right' : undefined}
+              dir={latin ? 'ltr' : undefined}
+              className={latin ? 'text-end' : undefined}
             />
             <Input.Icon as={RiArrowDownSLine} aria-hidden />
           </Input.Wrapper>

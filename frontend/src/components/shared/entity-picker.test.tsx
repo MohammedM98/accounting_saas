@@ -151,6 +151,21 @@ describe('EntityPicker', () => {
     expect(screen.getByRole('option', { name: 'حساب جديد' })).toBeInTheDocument();
   });
 
+  it('a chosen Latin name reads left to right, so a narrow box cuts its end and not its start', async () => {
+    const names: Account[] = [
+      { id: 1, code: 'C-1', name_ar: 'Al-Quds Trading Ltd.' },
+      { id: 2, code: 'C-2', name_ar: 'شركة Alpha' },
+    ];
+    server.use(http.get('*/api/v1/accounts/:id', ({ params }) => HttpResponse.json({ data: names.find((n) => String(n.id) === params.id) })));
+    const { unmount } = renderUi(<Field initial={1} />);
+    await waitFor(() => expect(box()).toHaveValue('Al-Quds Trading Ltd.'));
+    expect(box()).toHaveAttribute('dir', 'ltr');
+    unmount();
+    renderUi(<Field initial={2} />);
+    await waitFor(() => expect(box()).toHaveValue('شركة Alpha'));
+    expect(box()).not.toHaveAttribute('dir');
+  });
+
   it('runs a create action given as a function, with the list closed', async () => {
     server.use(...accountsEndpoint());
     const create = vi.fn();
