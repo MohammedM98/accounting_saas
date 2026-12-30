@@ -21,6 +21,7 @@ import { CashAccountsPage } from '@/features/cash-accounts/Page';
 import { CostCentersPage } from '@/features/cost-centers/Page';
 import { CurrenciesPage } from '@/features/currencies/Page';
 import { FiscalYearsPage } from '@/features/fiscal-years/Page';
+import { SalesInvoicesPage } from '@/features/invoices/list/Page';
 import { JournalFormPage } from '@/features/journal/form/Page';
 import { JournalListPage } from '@/features/journal/list/Page';
 import { JournalViewPage } from '@/features/journal/view/Page';
@@ -36,7 +37,8 @@ import { UsersListPage } from '@/features/users/list/Page';
 
 // A screen not built yet: its title, from the navigation item it stands for. Each screen's step
 // replaces its route's element (ui-prompts 1.4) and keeps the guard.
-function Pending() {
+// `screen`: the item of a route of its own that no path of the navigation holds (`/invoices/:id`).
+function Pending({ screen }: { screen?: string }) {
   const { t } = useTranslation();
   const location = useLocation();
   const entries = [...companyNavigation, ...platformNavigation];
@@ -46,7 +48,7 @@ function Pending() {
     entries.find((entry) => isCurrent({ pathname: location.pathname, search: '' }, entry.to.split('?')[0] ?? entry.to));
   return (
     <div className='flex flex-col gap-1'>
-      <h1 className='text-title-h6 text-text-strong-950'>{t(`shell.nav.items.${item?.key ?? 'dashboard'}`)}</h1>
+      <h1 className='text-title-h6 text-text-strong-950'>{t(`shell.nav.items.${screen ?? item?.key ?? 'dashboard'}`)}</h1>
       <p className='text-paragraph-sm text-text-sub-600'>{t('shell.page.pending')}</p>
     </div>
   );
@@ -131,7 +133,7 @@ const devRoutes: RouteObject[] = showDevPages
   : [];
 
 // The screens built so far, by their navigation path; the others are Pending.
-const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/cost-centers': <CostCentersPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/journal-entries': <JournalListPage />, '/partners': <PartnersListPage />, '/taxes': <TaxesPage />, '/cash-accounts': <CashAccountsPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage />, '/reports/general-ledger': <GeneralLedgerPage />, '/subscription': <SubscriptionPage /> };
+const BUILT: Record<string, ReactNode> = { '/accounts': <AccountsTreePage />, '/users': <UsersListPage />, '/roles': <RolesPage />, '/branches': <BranchesPage />, '/cost-centers': <CostCentersPage />, '/currencies': <CurrenciesPage />, '/fiscal-years': <FiscalYearsPage />, '/journal-entries': <JournalListPage />, '/sales-invoices': <SalesInvoicesPage />, '/partners': <PartnersListPage />, '/taxes': <TaxesPage />, '/cash-accounts': <CashAccountsPage />, '/settings': <SettingsScreen />, '/audit-log': <AuditLogPage />, '/reports/general-ledger': <GeneralLedgerPage />, '/subscription': <SubscriptionPage /> };
 // A screen whose tabs are routes of their own (S1-12).
 const TABBED: Record<string, string> = { '/settings': '/settings/:tab?' };
 
@@ -170,7 +172,10 @@ export function createRoutes(): RouteObject[] {
                 // S2-06; S2-05's "قيد جديد", its draft rows and menu open it.
                 ['/journal-entries/new', 'journal.create', <JournalFormPage />],
                 ['/journal-entries/:id/edit', 'journal.create', <JournalFormPage />],
+                // S3-06 (PK-07-P4-02) and S3-11 (PK-07-P4-07); S3-05's "جديد", its draft rows and menu open them.
                 ['/sales-invoices/new', 'invoices.create', null],
+                ['/sales-invoices/:id/edit', 'invoices.create', null],
+                ['/returns/new', 'invoices.create', null],
                 // S3-02 (PK-06-P4-02); S3-01's "جديد", its rows and menu open it.
                 ['/partners/new', 'partners.manage', <PartnerFormPage />],
                 ['/partners/:id/edit', 'partners.manage', <PartnerFormPage />],
@@ -212,6 +217,15 @@ export function createRoutes(): RouteObject[] {
               element: (
                 <RequireAbility ability='journal.view'>
                   <JournalPrintPage />
+                </RequireAbility>
+              ),
+            },
+            // S3-09 (PK-07-P4-05), opened from S3-05's rows.
+            {
+              path: '/invoices/:id',
+              element: (
+                <RequireAbility ability='invoices.view'>
+                  <Pending screen='sales-invoices' />
                 </RequireAbility>
               ),
             },

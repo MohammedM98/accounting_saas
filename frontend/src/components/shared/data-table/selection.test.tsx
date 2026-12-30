@@ -236,6 +236,8 @@ describe('DataTable row actions, totals and columns', () => {
       expect(headers()).toEqual(['رقم الفاتورة', 'العميل', 'الإجمالي (ILS)']);
       fireEvent.keyDown(screen.getByRole('button', { name: 'الأعمدة' }), { key: 'Enter' });
       fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'الحالة' }));
+      // The menu stays open for another choice, and hides the page while it does.
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
       await waitFor(() => expect(headers()).toEqual(['رقم الفاتورة', 'العميل', 'الإجمالي (ILS)', 'الحالة']));
       width = 1280;
       act(() => void window.dispatchEvent(new Event('resize')));

@@ -1,6 +1,7 @@
 import { RiLockLine } from '@remixicon/react';
 import { useTranslation } from 'react-i18next';
 import * as Badge from '@/components/ui/status-badge';
+import { cn } from '@/utils/cn';
 
 // StatusBadge (conventions C6, ui-prompts UI-4): the state of a document or a record, as its word
 // from `ar.json` (glossary C9, screens S3 1.2, S5 1.3) in the soft colour of its meaning. The word
@@ -109,10 +110,12 @@ export type StatusBadgeProps = {
     state: StatusState<K>;
     /** The calculated "متأخرة", beside an invoice's state (S3 1.2). */
     overdue?: K extends 'invoice' ? boolean : never;
+    /** "متأخرة" under the state, not beside it, in a list's narrow column. */
+    stacked?: boolean;
   };
 }[StatusKind];
 
-export function StatusBadge({ kind, state, overdue = false }: StatusBadgeProps) {
+export function StatusBadge({ kind, state, overdue = false, stacked = false }: StatusBadgeProps) {
   const { t } = useTranslation();
   // An audit event is a record of what happened, not a state to act on: every one is quiet but a
   // failed sign-in, whatever colour the same word has on a document.
@@ -125,7 +128,7 @@ export function StatusBadge({ kind, state, overdue = false }: StatusBadgeProps) 
   );
   if (!overdue) return badge;
   return (
-    <span className='inline-flex items-center gap-1.5'>
+    <span className={cn('inline-flex', stacked ? 'flex-col items-start gap-0.5' : 'items-center gap-1.5')}>
       {badge}
       <Badge.Root variant='light' status='failed'>
         <Badge.Dot />
