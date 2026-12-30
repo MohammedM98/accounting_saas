@@ -19,6 +19,9 @@ it('keeps each document number of a text whole and escapes the rest', function (
         ->and($whole('سند PV-2026/2027-00012 و RV-سنة 2026-00003'))->toBe('سند '.$number('PV-2026/2027-00012').' و '.$number('RV-سنة 2026-00003'))
         ->and($whole('SI-<b>"&-00001 <i>'))->toBe($number('SI-&lt;b&gt;&quot;&amp;-00001').' &lt;i&gt;')
         ->and($whole('تحصيل INV-778 بتاريخ 2026-03-05، هاتف 02-2951234'))->toBe('تحصيل INV-778 بتاريخ 2026-03-05، هاتف 02-2951234')
+        // An outside reference and the number after it are two things: one box would print them in the wrong order.
+        ->and($whole('تحصيل PV-12 هاتف 02-2951234'))->toBe('تحصيل PV-12 هاتف 02-2951234')
+        ->and($whole('سند PV-12 عن SI-2026-00001'))->toBe('سند PV-12 عن '.$number('SI-2026-00001'))
         // Past 20 characters it may break where it does not fit, never pushing the amounts beside it off the page.
         ->and($whole('SI-السنة المالية 2026-00001'))->toBe('<bdi class="number long-number">SI-السنة المالية 2026-00001</bdi>')
         ->and($whole(null))->toBe('');

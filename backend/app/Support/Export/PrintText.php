@@ -17,11 +17,12 @@ final class PrintText
     /**
      * $text escaped for HTML, each document number in it one box, read left to right, that goes to the next line whole: the
      * browser may break a line after a hyphen. One past WHOLE, whose year has a long name, breaks when it is wider than its
-     * place, as on the screens (frontend DocText), or it would push the amounts beside it off the page.
+     * place, as on the screens (frontend DocText), or it would push the amounts beside it off the page. A year's name that
+     * holds a space is known only when it begins with a letter: `PV-12 هاتف 02-2951234` is a reference and a phone number.
      */
     public static function whole(?string $text): HtmlString
     {
-        $numbers = '/(\b(?:'.implode('|', DocumentSequences::PREFIXES).')-.{1,20}?-\d{5,})/u';
+        $numbers = '/(\b(?:'.implode('|', DocumentSequences::PREFIXES).')-(?:\S{1,20}?|\pL.{0,19}?)-\d{5,})/u';
         // The one group of $numbers puts each number at an odd place.
         $parts = preg_split($numbers, (string) $text, flags: PREG_SPLIT_DELIM_CAPTURE) ?: [(string) $text];
 

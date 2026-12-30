@@ -51,14 +51,20 @@ afterEach(function () {
     StarterPlan::restore(); // every database has the registration plan (decision 96)
 });
 
-/** @return array<string, mixed> SaveInvoiceRequest's body: a sales invoice of the party $party, one line with $item */
+/**
+ * @param  array<string, mixed>  $item
+ * @return array<string, mixed> SaveInvoiceRequest's body: a sales invoice of the party $party, one line with $item
+ */
 function invoice(string $party, array $item = []): array
 {
     return ['type' => 'sales', 'partner_id' => Partner::query()->where('code', $party)->value('id'), 'invoice_date' => '2026-03-10',
         'currency_id' => Books::cur('ILS')->id, 'items' => [Books::item('4101', '5.00', $item)]];
 }
 
-/** @return array<string, mixed> SaveJournalEntryRequest's body, $line on its first line */
+/**
+ * @param  array<string, mixed>  $line
+ * @return array<string, mixed> SaveJournalEntryRequest's body, $line on its first line
+ */
 function entry(string $account, array $line): array
 {
     return [...Books::head(), 'lines' => [Books::line($account, '5.00', '0', $line), Books::line('3101', '0', '5.00')]];
