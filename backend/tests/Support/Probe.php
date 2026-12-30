@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
 
-/** One accounting:probe process beside this test's own connection: the races of a post and a party's save (V-15, V-17). */
+/** One accounting:probe process beside this test's own connection. */
 final class Probe
 {
     /**

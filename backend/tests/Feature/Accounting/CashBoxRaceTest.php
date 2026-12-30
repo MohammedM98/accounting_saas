@@ -12,6 +12,8 @@ use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Services\CashAccountService;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +56,11 @@ afterEach(function () {
     StarterPlan::restore(); // every database has the registration plan (decision 96)
 });
 
-/** SaveCashAccountRequest's fields of a cash box on $ledger in ILS, the ledger limited to ILS. */
+/**
+ * SaveCashAccountRequest's fields of a cash box on $ledger in ILS, the ledger limited to ILS.
+ *
+ * @return array{type: string, name: string, account_id: int, currency_id: int|null}
+ */
 function box(string $ledger = '1101'): array
 {
     $account = Books::acc($ledger);
@@ -71,27 +77,29 @@ function move(string $amount, bool $in, string $date, string $ledger = '1101'): 
 }
 
 /**
- * Runs accounting:probe once per command, each in its own process, all started while this connection holds the cash
- * box, then let go: each has passed its own checks before the box and waits for it, or for the other. The first
- * to end keeps its transaction open 300 ms. Returns each outcome, sorted.
+ * Runs accounting:probe once per command, each in its own process, all started while this connection holds the row
+ * of $held (the cash box unless said), then let go: each has passed its own checks before that row and waits for it, or for
+ * the other. The first to end keeps its transaction open 300 ms. Returns each outcome, sorted.
  *
  * @param  list<list<string>>  $commands  the action, then its arguments
+ * @param  Builder<covariant Model>|null  $held
  * @return list<string>
  */
-function together(array $commands): array
+function together(array $commands, ?Builder $held = null): array
 {
+    $held ??= CashAccount::query();
     $tenant = (string) app(TenantContext::class)->id();
     $startAt = (int) (microtime(true) * 1000) + 4000; // milliseconds
     $database = DB::connection()->getDatabaseName();
     $pool = Process::pool(function (Pool $pool) use ($commands, $tenant, $startAt, $database) {
-        foreach ($commands as [$action, $entry, $date]) {
+        foreach ($commands as $command) {
             $pool->path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])->command([PHP_BINARY, 'artisan',
-                'accounting:probe', $action, $tenant, $entry, ...($date === '' ? [] : [$date]), '--hold=300', "--start-at={$startAt}"]);
+                'accounting:probe', $command[0], $tenant, ...array_slice($command, 1), '--hold=300', "--start-at={$startAt}"]);
         }
     })->start();
     try {
-        DB::transaction(function () use ($startAt) {
-            CashAccount::query()->lockForUpdate()->sole();
+        DB::transaction(function () use ($held, $startAt) {
+            $held->lockForUpdate()->sole();
             usleep(max(0, $startAt + 1000 - (int) (microtime(true) * 1000)) * 1000);
         });
     } finally {
@@ -113,36 +121,13 @@ function together(array $commands): array
 
 it('two posts on one cash box in one month at once both land', function () {
     CashAccount::create(box());
-    Books::posting()->post(Books::draft([Books::line('1101', '500.00'), Books::line('3101', '0', '500.00')]));
-    // Two drafts paying 100.00 each out of the box in March: each post's check reads the other's draft lines.
-    $drafts = [Books::draft([Books::line('3101', '100.00'), Books::line('1101', '0', '100.00')], ['entry_date' => '2026-03-12']),
-        Books::draft([Books::line('3101', '100.00'), Books::line('1101', '0', '100.00')], ['entry_date' => '2026-03-13'])];
-    $tenant = (string) app(TenantContext::class)->id();
-    $march = Period::query()->where('number', 3)->value('id');
+    Books::posting()->post(move('500.00', true, '2026-03-10'));
+    // Two drafts paying 100.00 each out of the box in March: each post's check reads the other's draft lines. Both hold their draft and wait for March.
+    $drafts = [move('100.00', false, '2026-03-12'), move('100.00', false, '2026-03-13')];
 
-    // This connection holds March FOR UPDATE until both probes hold their drafts and wait for it, then lets them go.
-    $startAt = (int) (microtime(true) * 1000) + 3000; // milliseconds
-    $database = DB::connection()->getDatabaseName();
-    $pool = Process::pool(function (Pool $pool) use ($drafts, $tenant, $startAt, $database) {
-        foreach ($drafts as $draft) {
-            $pool->path(base_path())->timeout(60)->env(['DB_DATABASE' => $database])
-                ->command([PHP_BINARY, 'artisan', 'accounting:probe', 'post', $tenant, (string) $draft->id, "--start-at={$startAt}"]);
-        }
-    })->start();
-    try {
-        DB::transaction(function () use ($march, $startAt) {
-            DB::table('periods')->where('id', $march)->lockForUpdate()->first(['id']);
-            usleep(max(0, $startAt + 1000 - (int) (microtime(true) * 1000)) * 1000);
-        });
-    } finally {
-        $results = $pool->wait(); // never leave a probe running into the next test
-    }
-
-    foreach ($results as $result) {
-        expect($result->successful())->toBeTrue($result->errorOutput().$result->output())
-            ->and($result->output())->toStartWith('posted JV-2026-');
-    }
-    expect(JournalEntry::query()->where('status', JournalEntryStatus::Posted)->count())->toBe(3);
+    expect(together(array_map(fn (JournalEntry $draft) => ['post', (string) $draft->id], $drafts), Period::query()->where('number', 3)))
+        ->toBe(['posted JV-2026-00002', 'posted JV-2026-00003'])
+        ->and(JournalEntry::query()->where('status', JournalEntryStatus::Posted)->count())->toBe(3);
 });
 
 it('two credits of 300 from a box of 500 at once: one is refused', function (string $second) {
@@ -150,7 +135,7 @@ it('two credits of 300 from a box of 500 at once: one is refused', function (str
     Books::posting()->post(move('500.00', true, '2026-03-10'));
     $drafts = [move('300.00', false, '2026-03-12'), move('300.00', false, $second)];
 
-    expect(together(array_map(fn (JournalEntry $draft) => ['post', (string) $draft->id, ''], $drafts)))
+    expect(together(array_map(fn (JournalEntry $draft) => ['post', (string) $draft->id], $drafts)))
         ->toBe(['posted JV-2026-00002', 'refused cash_box_negative'])
         ->and(CashBoxNotNegative::lowestDay($box->account_id, '2026-04-30'))->toBe('200.0000')
         ->and(JournalEntry::query()->where('status', JournalEntryStatus::Draft)->sole()->number)->toBeNull();
@@ -245,7 +230,7 @@ it('a bank made a cash box while a payment out of it is under way: the payment l
 });
 
 it('a cash account\'s save a deadlock rolled back runs again', function () {
-    // A post holds its draft and then the box; a box's save holds the box and then reads the draft, so the two can meet (decision 144).
+    // A write that holds a row the save needs, and then needs the company row for its audit row, can meet it (decision 162 (4)).
     $attempts = 0;
     Event::listen('eloquent.created: '.CashAccount::class, function () use (&$attempts) {
         if (++$attempts === 1) {

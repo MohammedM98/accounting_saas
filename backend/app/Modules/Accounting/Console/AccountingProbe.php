@@ -33,7 +33,7 @@ use InvalidArgumentException;
 /**
  * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
  * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test,
- * JournalEntriesTest, TaxLockOrderTest, PartnersTest, InvoiceApprovalRaceTest, ReturnApprovalRaceTest and AttachmentRaceTest can race real parallel transactions.
+ * JournalEntriesTest, TaxLockOrderTest, PartnersTest, CashBoxRaceTest, InvoiceApprovalRaceTest, ReturnApprovalRaceTest and AttachmentRaceTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
@@ -45,7 +45,8 @@ use InvalidArgumentException;
  * company's first tax), approve-invoice {invoice id} ("approved <number>", InvoiceService::approve as the
  * company's first user), create-partner {code} {account code} ("created <id>", PartnerService::create of a
  * customer on that account), move-partner {code} {account code} ("moved <code>", PartnerService::update of the
- * party to that account),
+ * party to that account), create-cash-box {account code} ("created <id>", CashAccountService::create of a cash box on
+ * that account in its currency),
  * attach-invoice {invoice id} {file} ("attached <id>", AttachmentService::store) and delete-invoice
  * {invoice id} ("deleted <id>", InvoiceService::deleteDraft), both in the service's own transaction, held from its last write;
  * a refusal prints "refused <code>".

@@ -122,11 +122,11 @@ final class CashAccountService
         });
     }
 
-    /** A row points at $box, or a booked line sits on its ledger (a locking read: the snapshot may predate the lock). */
+    /** A row points at $box, or a booked line sits on its ledger. */
     private function inUse(CashAccount $box): bool
     {
         return $this->references->usedKeys([$box]) !== []
-            || AccountPostings::booked()->sharedLock()->where('journal_lines.account_id', $box->account_id)->exists();
+            || AccountPostings::booked()->where('journal_lines.account_id', $box->account_id)->exists();
     }
 
     /**
@@ -177,11 +177,10 @@ final class CashAccountService
     }
 
     /**
-     * Runs $write in one transaction, after the company's tenants row FOR UPDATE, as AccountService does (decision 162):
-     * it waits for every post under way, a document's too, and holds off the next one. Saves on one ledger run one after
-     * the other for the same reason; the unique key would answer a second one as the check does. MySQL can still
-     * roll it back for a deadlock with a write that holds a branch or a currency and then needs the company row for
-     * its audit row; it then runs again.
+     * Runs $write in one transaction under the company's tenants row FOR UPDATE (see the class). Saves on one ledger so run
+     * one after the other; the unique key would answer a second one as the check does. MySQL can still roll it back for a
+     * deadlock with a write that holds a row this one needs (a draft's line being deleted, a branch, a currency) and then
+     * needs the company row for its audit row; it then runs again.
      *
      * @template T of CashAccount|null
      *
