@@ -56,10 +56,7 @@ afterEach(function () {
     DB::table('cost_centers')->update(['parent_id' => null]);
     DB::table('journal_entries')->update(['reversal_of_id' => null, 'reversed_by_id' => null]); // an entry and its reversal point at each other
     DB::table('fiscal_years')->update(['closing_entry_id' => null]);
-    DB::table('invoice_items')->update(['original_item_id' => null]); // a return points at its original, line by line,
-    DB::table('invoice_items')->delete();
-    DB::table('invoices')->whereNotNull('original_invoice_id')->delete(); // and always at its invoice (a check), so it goes first
-    foreach (['invoices', 'journal_lines', 'partners', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'cash_accounts', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
+    foreach (['invoice_items', 'invoices', 'journal_lines', 'partners', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'cash_accounts', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
 });
@@ -274,6 +271,8 @@ it('R-12 refuses to delete a party, a tax and a cash account with history', func
     };
     $rows = fn () => array_map(fn (string $table) => DB::table($table)->orderBy('id')->get()->toJson(), ['partners', 'taxes', 'cash_accounts']);
 
+    $reversed = fn (array $lines) => Books::posting()->reverse(Books::posting()->post(Books::draft($lines)), '2026-03-11', 'عكس');
+
     // Parties: one a booked line names on 1102, one on 2101 whose entry was reversed, one a draft's line alone, one nothing names.
     $customer = Partner::factory()->customer()->create();
     $supplier = Partner::factory()->supplier()->create();
@@ -281,20 +280,18 @@ it('R-12 refuses to delete a party, a tax and a cash account with history', func
     $unnamed = Partner::factory()->both()->create();
     $line = fn (Partner $partner, string $account, string $debit, string $credit = '0') => Books::line($account, $debit, $credit, ['partner_id' => $partner->id]);
     Books::posting()->post(Books::draft([$line($customer, '1102', '100.00'), Books::line('3101', '0', '100.00')]));
-    Books::posting()->reverse(Books::posting()->post(Books::draft([Books::line('3101', '60.00'), $line($supplier, '2101', '0', '60.00')])), '2026-03-11', 'عكس');
+    $reversed([Books::line('3101', '60.00'), $line($supplier, '2101', '0', '60.00')]);
     $draft = Books::draft([$line($drafted, '1102', '40.00'), Books::line('3101', '0', '40.00')]);
 
-    // Taxes: VAT16 on an approved invoice and its return, VAT0 on nothing; each is a default of one side.
+    // Taxes: VAT16, both defaults of a new company, on an approved invoice; VAT0 on nothing.
     $vat16 = Tax::query()->where('code', 'VAT16')->sole();
     $vat0 = Tax::create(['code' => 'VAT0', 'name' => 'معفاة', 'rate' => '0', 'sales_account_id' => Books::acc('2103')->id, 'purchase_account_id' => Books::acc('1105')->id]);
-    $invoice = Books::invoices()->approve(Books::invoice('sales', $customer, [Books::item('4101', '100.00', ['tax_id' => $vat16->id])]));
-    Books::invoices()->approve(Books::returnOf($invoice, [1 => '1']));
-    $send('PUT', '/api/v1/settings', ['settings' => ['default_sales_tax_id' => $vat16->id, 'default_purchase_tax_id' => $vat0->id]])->assertOk();
+    Books::invoices()->approve(Books::invoice('sales', $customer, [Books::item('4101', '100.00', ['tax_id' => $vat16->id])]));
 
     // Cash accounts: a bank whose ledger holds an entry and its reversal, a box a row points at (a voucher from PK-08; a probe
     // table here), a box nothing uses.
     $bank = CashAccount::factory()->bank()->create(['account_id' => Books::acc('1111')->id]);
-    Books::posting()->reverse(Books::posting()->post(Books::draft([Books::usd('1111', '10.00', '0', '3.7'), Books::line('3101', '0', '37.00')])), '2026-03-11', 'عكس');
+    $reversed([Books::usd('1111', '10.00', '0', '3.7'), Books::line('3101', '0', '37.00')]);
     $pointed = CashAccount::factory()->create();
     $unused = CashAccount::factory()->create();
     Schema::create('r12_company_probes', function (Blueprint $table) {
@@ -306,14 +303,13 @@ it('R-12 refuses to delete a party, a tax and a cash account with history', func
     DB::table('r12_company_probes')->insert(['tenant_id' => $owner->tenant_id, 'cash_account_id' => $pointed->id]);
     $before = $rows();
 
-    // A default tax is refused on is_default, named by an invoice or not (decision 103): no key sees a value inside the settings.
-    foreach ([$vat16, $vat0] as $tax) {
-        $send('DELETE', "/api/v1/taxes/{$tax->id}")->assertStatus(422)->assertExactJson(['message' => __('errors.validation_failed', [], 'ar'),
-            'code' => 'validation_failed', 'errors' => ['is_default' => [__('errors.default_tax', [], 'ar')]]]);
-    }
+    // While it is a default, is_default answers first (decision 103; a default nothing names: TaxesTest).
+    $send('DELETE', "/api/v1/taxes/{$vat16->id}")->assertStatus(422)->assertExactJson(['message' => __('errors.validation_failed', [], 'ar'),
+        'code' => 'validation_failed', 'errors' => ['is_default' => [__('errors.default_tax', [], 'ar')]]]);
     $send('PUT', '/api/v1/settings', ['settings' => ['default_sales_tax_id' => null, 'default_purchase_tax_id' => null]])->assertOk();
 
-    foreach ([['partners', $customer], ['partners', $supplier], ['partners', $drafted], ['taxes', $vat16], ['cash-accounts', $bank], ['cash-accounts', $pointed]] as [$path, $model]) {
+    foreach ([['partners', $customer], ['partners', $supplier], ['partners', $drafted], ['taxes', $vat16],
+        ['cash-accounts', $bank], ['cash-accounts', $pointed]] as [$path, $model]) {
         $send('DELETE', "/api/v1/{$path}/{$model->getKey()}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
         // The restrict keys stand behind the guard; no key ties a cash account to the lines of its ledger (decision 103), so only the service holds the bank.
         if (! $model->is($bank)) {

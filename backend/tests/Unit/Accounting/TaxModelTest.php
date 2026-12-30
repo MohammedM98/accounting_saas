@@ -110,7 +110,7 @@ it('V-18 the database refuses a rate of 100.0001', function () {
         ->and(collect(Schema::getColumns('taxes'))->pluck('type', 'name')->get('rate'))->toBe('decimal(7,4)');
 });
 
-it('an account of another company is refused by the composite key', function () {
+it('V-18 an account of another company is refused by the composite key', function () {
     $a = Tenant::factory()->create();
     $b = Tenant::factory()->create();
     $theirs = DB::table('taxes')->where('id', insertTax($b->id, 'VAT16'))->sole();

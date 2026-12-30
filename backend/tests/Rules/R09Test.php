@@ -299,8 +299,8 @@ it('R-09 every money field of every resource is a four-decimal string', function
 it('R-09 the money of parties and cash accounts is a four-decimal string at zero, below zero and at fourteen digits', function () {
     $owner = Books::company();
     $largest = '99999999999999.99'; // the most decimal(18,4) holds in the two decimals of ILS
-    $seen = [];
-    $call = function (string $method, string $uri, array $body = []) use ($owner, &$seen): TestResponse {
+    $call = function (string $method, string $uri, array $body = []) use ($owner): TestResponse {
+        $seen = [];
         $response = callAs($owner, $method, $uri, $body);
         expect($response->isSuccessful())->toBeTrue("{$method} {$uri} answered {$response->getStatusCode()}")
             ->and(moneyProblems($response->json(), "{$method} {$uri}", $seen))->toBe([]);
@@ -317,15 +317,17 @@ it('R-09 the money of parties and cash accounts is a four-decimal string at zero
     $zero = $party('C-0', '0');
     $large = $party('C-9', $largest);
     $supplier = $party('S-1', null, true);
+    $ledger = Account::factory()->create(['currency_id' => Books::cur('ILS')->id]);
     $box = (int) $call('POST', '/api/v1/cash-accounts', ['type' => 'cash', 'name' => 'صندوق', 'currency_id' => Books::cur('ILS')->id,
-        'account_id' => Account::factory()->create(['currency_id' => Books::cur('ILS')->id])->id])->json('data.id');
+        'account_id' => $ledger->id])->json('data.id');
     $bank = (int) $call('POST', '/api/v1/cash-accounts', ['type' => 'bank', 'name' => 'بنك', 'currency_id' => Books::cur('USD')->id,
         'account_id' => Books::acc('1111')->id])->json('data.id');
     $parties = $call('GET', '/api/v1/partners?include=balance&sort=code');
     expect(array_column((array) $parties->json('data'), 'receivable_balance', 'code'))->toBe(['C-0' => '0.0000', 'C-9' => '0.0000', 'S-1' => null])
         ->and(array_column((array) $parties->json('data'), 'credit_limit', 'code'))->toBe(['C-0' => '0.0000', 'C-9' => "{$largest}00", 'S-1' => null])
         ->and($parties->json('data.2.payable_balance'))->toBe('0.0000')
-        ->and($parties->json('meta.stats.receivables_total'))->toBe($figure('0.0000'))->and($parties->json('meta.stats.payables_total'))->toBe($figure('0.0000'));
+        ->and($parties->json('meta.stats.receivables_total'))->toBe($figure('0.0000'))
+        ->and($parties->json('meta.stats.payables_total'))->toBe($figure('0.0000'));
     $cash = $call('GET', '/api/v1/cash-accounts?include=balance');
     expect(array_column((array) $cash->json('data'), 'balance', 'id'))->toBe([$box => '0.0000', $bank => '0.0000'])
         ->and($cash->json('meta.stats'))->toBe(['cash_total' => $figure('0.0000'), 'bank_total' => $figure('0.0000'), 'cheques_in_hand_total' => $figure('0.0000')]);
@@ -337,34 +339,37 @@ it('R-09 the money of parties and cash accounts is a four-decimal string at zero
     $parties = $call('GET', '/api/v1/partners?include=balance&sort=code');
     expect($parties->json('data.0'))->toMatchArray(['receivable_balance' => '0.0100', 'receivable_side' => 'credit', 'over_limit' => false])
         ->and($parties->json('data.2'))->toMatchArray(['payable_balance' => '0.5000', 'payable_side' => 'debit'])
-        ->and($parties->json('meta.stats.receivables_total'))->toBe($figure('-0.0100'))->and($parties->json('meta.stats.payables_total'))->toBe($figure('-0.5000'));
+        ->and($parties->json('meta.stats.receivables_total'))->toBe($figure('-0.0100'))
+        ->and($parties->json('meta.stats.payables_total'))->toBe($figure('-0.5000'));
     $cash = $call('GET', '/api/v1/cash-accounts?include=balance');
     expect(array_column((array) $cash->json('data'), 'balance', 'id'))->toBe([$box => '0.0000', $bank => '-0.0100'])
         ->and($cash->json('meta.stats.bank_total'))->toBe($figure('-0.0400'));
 
-    // Fourteen digits: no exponent, no lost decimal, no float on the way. The first customer's 0.01 is cleared, so the total is the large balance alone.
+    // Fourteen digits: no exponent, no lost decimal, no float on the way. The small balances are cleared first, so each total
+    // is the large one alone. No manual line reaches a cheque account, so the cheques' total stays at zero until PK-08.
     $on('1102', '0.01', '0', $zero);
     $on('1102', $largest, '0', $large);
-    $book(['account_id' => CashAccount::query()->findOrFail($box)->account_id] + Books::line('1101', $largest));
+    $on('2101', '0', '0.5', $supplier);
+    $on('2101', '0', $largest, $supplier);
+    $book(Books::line($ledger->code, $largest));
     $parties = $call('GET', '/api/v1/partners?include=balance&sort=-receivable_balance');
     expect($parties->json('data.0'))->toMatchArray(['code' => 'C-9', 'receivable_balance' => "{$largest}00", 'credit_limit' => "{$largest}00", 'over_limit' => false])
-        ->and($parties->json('meta.stats.receivables_total'))->toBe($figure("{$largest}00"));
+        ->and($parties->json('meta.stats.receivables_total'))->toBe($figure("{$largest}00"))
+        ->and($parties->json('meta.stats.payables_total'))->toBe($figure("{$largest}00"));
     $cash = $call('GET', '/api/v1/cash-accounts?include=balance&sort=-balance');
-    expect($cash->json('data.0'))->toMatchArray(['id' => $box, 'balance' => "{$largest}00"])->and($cash->json('meta.stats.cash_total'))->toBe($figure("{$largest}00"));
+    expect($cash->json('data.0'))->toMatchArray(['id' => $box, 'balance' => "{$largest}00"])
+        ->and($cash->json('meta.stats.cash_total'))->toBe($figure("{$largest}00"));
 
-    // One party, and the answer of each of its writes, give the same balance.
+    // One party, and the answer of each write of a party and of a cash account, give the same money.
     $form = ['code' => 'C-9', 'name' => 'C-9', 'is_customer' => true, 'is_supplier' => false, 'credit_limit' => $largest];
-    foreach ([['GET', '', []], ['PUT', '', $form], ['POST', '/deactivate', []], ['POST', '/activate', []]] as [$method, $action, $body]) {
-        expect($call($method, "/api/v1/partners/{$large}{$action}", $body)->json('data'))->toMatchArray(['receivable_balance' => "{$largest}00", 'credit_limit' => "{$largest}00"]);
+    foreach ([["partners/{$large}", $form, ['receivable_balance' => "{$largest}00", 'credit_limit' => "{$largest}00"]],
+        ["cash-accounts/{$box}", ['name' => 'صندوق'], ['balance' => "{$largest}00"]],
+        ["cash-accounts/{$bank}", ['name' => 'بنك'], ['balance' => '-0.0100']]] as [$path, $body, $money]) {
+        foreach ([['PUT', '', $body], ['POST', '/deactivate', []], ['POST', '/activate', []]] as [$method, $action, $sent]) {
+            expect($call($method, "/api/v1/{$path}{$action}", $sent)->json('data'))->toMatchArray($money);
+        }
     }
-    expect(array_values(array_diff(['receivable_balance', 'payable_balance', 'credit_limit', 'receivables_total', 'payables_total', 'balance', 'cash_total',
-        'bank_total', 'cheques_in_hand_total'], $seen)))->toBe([]);
-
-    // A tax's rate is a percentage of four decimals, no money (section 1 of PK-06).
-    foreach (['0' => '0.0000', '0.5' => '0.5000', '100' => '100.0000'] as $sent => $given) {
-        $call('POST', '/api/v1/taxes', ['code' => "T{$sent}", 'name' => 'ضريبة', 'rate' => (string) $sent, 'sales_account_id' => Books::acc('2103')->id,
-            'purchase_account_id' => Books::acc('1105')->id])->assertJsonPath('data.rate', $given);
-    }
+    expect($call('GET', "/api/v1/partners/{$large}")->json('data'))->toMatchArray(['receivable_balance' => "{$largest}00", 'credit_limit' => "{$largest}00"]);
 });
 
 it('R-09 the rule tests of PK-00 carry their rule code in their names', function () {

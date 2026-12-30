@@ -149,7 +149,7 @@ it('the database refuses a negative credit limit', function () {
             ]);
 });
 
-it('a journal line naming another company\'s partner is refused by the composite key', function () {
+it('V-15 a journal line naming another company\'s partner is refused by the composite key', function () {
     $a = Tenant::factory()->create();
     $b = Tenant::factory()->create();
     $theirs = insertPartner($b->id, 'C-001');

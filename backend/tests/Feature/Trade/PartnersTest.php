@@ -359,7 +359,7 @@ it('another company\'s party answers 404', function () {
     expect(Partner::withoutGlobalScopes()->whereKey($id)->value('name'))->not->toBe('شركة النور');
 });
 
-it('a party whose control account was switched off since is still edited on that account', function () {
+it('V-17 a party whose control account was switched off since is still edited on that account', function () {
     $owner = Books::company();
     $id = call($owner, 'POST', '/api/v1/partners', form(['receivable_account_id' => Books::acc('1106')->id]))->assertCreated()->json('data.id');
     Books::acc('1106')->forceFill(['is_active' => false])->save();
