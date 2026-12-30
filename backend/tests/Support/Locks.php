@@ -24,13 +24,14 @@ final class Locks
     }
 
     /**
-     * The company's tenants row FOR SHARE is the first lock, and a FOR UPDATE on $table follows it.
+     * The company's tenants row is the first lock, FOR SHARE unless $mode says 'for update', and a FOR UPDATE on $table follows it.
      *
      * @param  list<string>  $locks
+     * @param  non-empty-string  $mode
      */
-    public static function assertCompanyFirst(array $locks, string $table): void
+    public static function assertCompanyFirst(array $locks, string $table, string $mode = 'lock in share mode'): void
     {
-        expect($locks[0] ?? '')->toStartWith('select `id` from `tenants`')->toEndWith('lock in share mode')
+        expect($locks[0] ?? '')->toStartWith('select `id` from `tenants`')->toEndWith($mode)
             ->and($locks[1] ?? '')->toContain("from `{$table}`")->toEndWith('for update');
     }
 }

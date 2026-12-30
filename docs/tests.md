@@ -369,7 +369,7 @@ jobs:
   races:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    # Ten runs in a row of the whole list take about an hour, over the limit, so three jobs share it.
+    # Ten runs in a row of the whole list take about an hour, over the limit, so four jobs share it.
     strategy:
       fail-fast: false
       matrix:
@@ -377,6 +377,7 @@ jobs:
           - R03Test R07Test FiscalYearsTest PeriodsTest
           - JournalEntriesTest PartnersTest TaxLockOrderTest
           - CashBoxRaceTest InvoicesTest InvoiceApprovalRaceTest ReturnApprovalRaceTest AttachmentRaceTest VouchersTest ChequesTest ImportTest
+          - BranchRaceTest PostingServicePostTest
     services:
       mysql:
         image: mysql:8.0

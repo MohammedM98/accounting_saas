@@ -10,8 +10,8 @@ use App\Support\Exceptions\ApiException;
 
 /**
  * The plan's limits (V-32, plans.max_users and max_branches; rules section 7, point 16), inside the
- * caller's transaction. The caller takes lockCompany() first, then its own lock on the users or
- * branches, then asks (decision 94's order, decision 100). The company's tenants row is taken FOR
+ * caller's transaction. The caller takes lockCompany() first (BranchService the same row FOR UPDATE, decision 163),
+ * then its own lock on the users or branches, then asks (decision 94's order, decision 100). The company's tenants row is taken FOR
  * SHARE: it waits for SubscriptionService, which takes it FOR UPDATE, so an added user and a paid
  * period on a lower plan never both pass, while the shared lock that every insert of the company's
  * rows takes for its tenant_id key never waits for it. The count comes after the caller's lock, so

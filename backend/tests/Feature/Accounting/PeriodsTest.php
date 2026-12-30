@@ -2,22 +2,26 @@
 
 namespace Tests\Feature\Accounting\Periods;
 
+use App\Modules\Accounting\Enums\PeriodStatus;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\RegistrationService;
 use App\Support\TenantContext;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Books;
 use Tests\Support\StarterPlan;
 
 use function Pest\Laravel\actingAs;
@@ -220,6 +224,63 @@ it('two locks of January at once leave one locked row and one refusal', function
         ->and(statuses($owner))->toBe(['locked', ...array_fill(0, 11, 'open')])
         ->and(inCo($owner, fn () => Period::query()->where('number', 1)->value('locked_by')))->toBe($owner->id)
         ->and(inCo($owner, fn () => AuditLog::query()->where('event', 'locked')->count()))->toBe(1);
+});
+
+/**
+ * Locks January of 2026 over the API while accounting:probe runs each of $commands: the lock holds the year from 500 ms before
+ * the first starts, and writes its audit row, which needs the company row, 700 ms after. Each runs once (--attempts=1), so a
+ * deadlock fails it. Returns each outcome, all of which waited for the lock.
+ *
+ * @param  list<list<string>>  $commands  the action, then its arguments, each started 300 ms after the one before
+ * @return list<string>
+ */
+function besideLock(User $owner, array $commands): array
+{
+    $startAt = (int) (microtime(true) * 1000) + 4000; // milliseconds
+    $until = fn (int $at) => usleep(max(0, $at - (int) (microtime(true) * 1000)) * 1000);
+    $probes = array_map(fn (array $command, int $n) => Process::path(base_path())->timeout(60)->env(['DB_DATABASE' => DB::connection()->getDatabaseName()])
+        ->start([PHP_BINARY, 'artisan', 'accounting:probe', $command[0], (string) $owner->tenant_id, ...array_slice($command, 1),
+            '--attempts=1', '--start-at='.($startAt + 300 * $n)]), $commands, array_keys($commands));
+    try {
+        Event::listen('eloquent.creating: '.AuditLog::class, fn () => $until($startAt + 700));
+        $until($startAt - 500);
+        lock($owner, 1)->assertOk();
+    } finally {
+        $results = array_map(fn ($probe) => $probe->wait(), $probes); // never leave a probe running into the next test
+    }
+
+    return array_map(function (ProcessResult $result): string {
+        if (! $result->successful() || preg_match('/^(\S+ \S+) (\d+)$/m', $result->output(), $line) !== 1) {
+            throw new RuntimeException('accounting:probe failed: '.$result->errorOutput().$result->output());
+        }
+        expect((int) $line[2])->toBeGreaterThan(200);
+
+        return $line[1];
+    }, $results);
+}
+
+it('a year closed, deleted or created while a period of it is locked waits for the lock (decision 163)', function (string $outcome, string ...$command) {
+    $owner = company();
+
+    expect(besideLock($owner, [array_values($command)]))->toBe([$outcome])
+        ->and(inCo($owner, fn () => Period::query()->where('status', PeriodStatus::Locked)->count()))->toBe(1);
+})->with([
+    'close' => ['refused year_close_blocked', 'close', '2026'], // eleven periods are still open
+    'delete' => ['refused has_history', 'delete-year', '2026'], // decision 86
+    'create' => ['created 2', 'create-year', '2027', '2027-01-01', '2027-12-31'],
+]);
+
+it('a period locked beside a post and a cash box\'s save: neither is rolled back (decision 163)', function () {
+    $owner = company();
+    Auth::setUser($owner);
+    $draft = inCo($owner, function () {
+        Books::acc('1107')->forceFill(['currency_id' => Books::cur('ILS')->id])->save();
+
+        return Books::draft([Books::line('1101', '100.00'), Books::line('3101', '0', '100.00')]);
+    });
+
+    expect(besideLock($owner, [['post', (string) $draft->id], ['create-cash-box', '1107']]))->toBe(['posted JV-2026-00001', 'created 1'])
+        ->and(statuses($owner))->toBe(['locked', ...array_fill(0, 11, 'open')]);
 });
 
 // The list, the rules around it, and who may call.
