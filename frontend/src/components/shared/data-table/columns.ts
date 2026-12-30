@@ -19,6 +19,15 @@ export type Column<Row> = {
   type: ColumnType;
   /** Sends sort=key, then sort=-key. */
   sortable?: boolean;
+  /** The server's name for the sort, when it is not the key ('partner_name' for 'partner.name'). */
+  sortKey?: string;
+  /**
+   * The least window width, in px, that shows the column: below it the column folds away, so a list with many
+   * amounts keeps them in view. "الأعمدة" shows it at any width, and the user's choice then wins (decision 165).
+   */
+  from?: number;
+  /** text: takes the room the other columns leave (128 px at least) and cuts a longer value with an ellipsis, whole in its tooltip. */
+  truncate?: boolean;
   width?: 'xs' | 'sm' | 'md' | 'lg' | 'fill';
   /** money: the base currency of /me, named in the header; or one per row, named beside each figure. */
   currency?: 'base' | ((row: Row) => Currency);
@@ -29,8 +38,10 @@ export type Column<Row> = {
   status?: StatusKind;
   /** status: several states of the row at once, a badge each (a party both customer and supplier); the column's key is then only its name. */
   states?: (row: Row) => string[];
-  /** status with `states`: the badges one above the other, so the column stays narrow (S3-03's two defaults). */
+  /** status with `states` or `overdue`: the badges one above the other, so the column stays narrow (S3-03's two defaults). */
   stacked?: boolean;
+  /** status of an invoice: the API's field that adds the badge "متأخرة" to the state (`is_overdue`). */
+  overdue?: string;
   /** text: the value is a key, shown as the translation `<named>.<value>` (the Arabic name of a document type). */
   named?: string;
   /** text: shown, as a translation key, when the value is empty ("النظام" for a row with no user); none, a dash. */
