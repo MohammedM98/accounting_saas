@@ -18,6 +18,7 @@ use App\Modules\Trade\Models\InvoiceItem;
 use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -484,11 +485,38 @@ it('the USD invoice adds a rounding line of 0.01', function () {
 });
 
 it('an entry posting refuses as a whole is answered on items', function () {
-    $usd = ['currency_id' => Books::cur('USD')->id, 'exchange_rate' => '3.7055'];
-    // 20 lines of 33.33 USD: 2,470.09 against 20 × 123.50 = 2,470.00, more than the 0.05 of R-01 (PK-07 section 7 point 20).
-    $long = save(body($usd, array_fill(0, 20, line('4101', '1', '33.33', ['tax_id' => null]))))->assertCreated()->json('data.id');
+    // The total is 99,999,999,999,999.99 in ILS, the most an amount holds; its lines, each rounded up (1.00 at 1.005 is 1.01), pass it by 0.02.
+    // Rounding alone no longer refuses an invoice (decision 165), so the base sum past decimal(18,4) shows it (decision 156).
+    $usd = ['currency_id' => Books::cur('USD')->id, 'exchange_rate' => '1.005'];
+    $huge = save(body($usd, [line('4101', '1', '99502487562185.04', ['tax_id' => null]), ...array_fill(0, 4, line('4101', '1', '1.00', ['tax_id' => null]))]))
+        ->assertCreated()->assertJsonPath('data.base_total', '99999999999999.9900')->json('data.id');
 
-    refusedApproval($long, 'entry_unbalanced', ['items']);
+    refusedApproval($huge, 'invalid_amount', ['items']);
+});
+
+it('20 lines of 33.33 USD at 3.7055 are approved with 0.09 on the rounding account', function () {
+    $usd = ['currency_id' => Books::cur('USD')->id, 'exchange_rate' => '3.7055'];
+    $id = save(body($usd, array_fill(0, 20, line('4101', '1', '33.33', ['tax_id' => null]))))->assertCreated()->json('data.id');
+
+    approve($id)->assertOk()->assertJsonPath('data.total', '666.6000')->assertJsonPath('data.base_total', '2470.0900');
+
+    // 666.60 × 3.7055 = 2,470.0863; 33.33 × 3.7055 = 123.504315, and 20 × 123.50 = 2,470.00. The 21 lines allow 0.105 (decision 165).
+    $entry = JournalEntry::query()->sole();
+    expect(entryLines(Invoice::query()->whereKey($id)->sole()))->toBe([['1102', '666.6000', '0.0000', '2470.0900', '0.0000'],
+        ...array_fill(0, 20, ['4101', '0.0000', '33.3300', '0.0000', '123.5000']), ['5302', '0.0000', '0.0900', '0.0000', '0.0900']])
+        ->and([$entry->total_debit, $entry->total_credit])->toBe(['2470.0900', '2470.0900'])
+        ->and($entry->lines()->get()->last()?->only(['line_no', 'partner_id', 'currency_id', 'exchange_rate']))
+        ->toBe(['line_no' => 22, 'partner_id' => null, 'currency_id' => Books::cur('ILS')->id, 'exchange_rate' => '1.00000000'])
+        ->and(JournalLine::query()->where('partner_id', party('C-001')->id)->selectRaw('SUM(debit - credit) AS own, SUM(base_debit - base_credit) AS base')->toBase()->first())
+        ->toEqual((object) ['own' => '666.6000', 'base' => '2470.0900'])
+        ->and(Artisan::call('books:check'))->toBe(0);
+});
+
+it('a long invoice in the base currency gets no rounding line', function () {
+    $id = save(body(items: array_fill(0, 20, line('4101', '1', '33.33'))))->assertCreated()->json('data.id');
+
+    approve($id)->assertOk()->assertJsonPath('data.base_total', '773.2000'); // 20 × (33.33 + 5.33)
+    expect(array_count_values(array_column(entryLines(Invoice::query()->whereKey($id)->sole()), 0)))->toBe(['1102' => 1, '4101' => 20, '2103' => 1]);
 });
 
 it('a base total past decimal(18,4) is refused on items, never a 500', function () {

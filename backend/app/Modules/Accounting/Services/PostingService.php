@@ -177,13 +177,13 @@ final class PostingService
     }
 
     /**
-     * The base amounts, totals and rounding line the lines would post with; writes nothing.
+     * The base amounts, totals and rounding line the lines would post with as a manual entry; writes nothing.
      *
      * @param  array<int, array<string, mixed>>  $lines
      */
     public function preview(array $lines): EntryTotals
     {
-        return $this->calculate($lines, self::baseCurrency());
+        return $this->calculate($lines, self::baseCurrency(), JournalEntryType::Manual);
     }
 
     /**
@@ -192,10 +192,10 @@ final class PostingService
      *
      * @param  array<int, array<string, mixed>>  $lines
      */
-    private function calculate(array $lines, Currency $base): EntryTotals
+    private function calculate(array $lines, Currency $base, JournalEntryType $type): EntryTotals
     {
         try {
-            return $this->calculator->calculate(array_values($lines), $base, self::roundingAccountId());
+            return $this->calculator->calculate(array_values($lines), $base, self::roundingAccountId(), $type);
         } catch (InvalidAmount) {
             throw new ApiException('invalid_amount', 422, ['lines' => [__('errors.invalid_amount', [], 'ar')]]);
         }
@@ -280,7 +280,7 @@ final class PostingService
         if (count($lines) < 2) {
             throw new ApiException('entry_too_few_lines', 422, ['lines' => [__('errors.entry_too_few_lines', [], 'ar')]]);
         }
-        $totals = $this->calculate($lines, $base);
+        $totals = $this->calculate($lines, $base, $type);
         if (! $totals->balanced) {
             throw new ApiException('entry_unbalanced', 422, ['lines' => [__('errors.entry_unbalanced', [], 'ar')]]);
         }

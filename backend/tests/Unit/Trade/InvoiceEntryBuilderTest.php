@@ -4,11 +4,15 @@ namespace Tests\Unit\Trade\InvoiceEntryBuilder;
 
 use App\Modules\Accounting\Enums\JournalEntryType;
 use App\Modules\Accounting\Models\CostCenter;
+use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\Tax;
+use App\Modules\Accounting\Services\EntryCalculator;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Posting\InvoiceEntryBuilder;
+use App\Modules\Trade\Services\InvoiceCalculator;
+use App\Support\Money;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -183,3 +187,43 @@ it('makes no query', function () {
     app(InvoiceEntryBuilder::class)->build($return);
     expect(DB::getQueryLog())->toBe([]);
 });
+
+it('an invoice of 249 random lines is never refused for rounding, and no difference passes half a unit a line', function (int $places) {
+    // The whole way of an approval but the database: InvoiceCalculator's totals, this builder, EntryCalculator's limit (decision 165).
+    $base = (new Currency)->forceFill(['id' => 1, 'code' => 'BAS', 'decimal_places' => $places]);
+    $foreign = (new Currency)->forceFill(['id' => 2, 'code' => 'USD', 'decimal_places' => 2]);
+    $partner = (new Partner)->forceFill(['id' => 7, 'receivable_account_id' => 1102, 'payable_account_id' => 2101]);
+    $taxes = [null, (new Tax)->forceFill(['id' => 1, 'sales_account_id' => 2103, 'purchase_account_id' => 1105]),
+        (new Tax)->forceFill(['id' => 2, 'sales_account_id' => 2105, 'purchase_account_id' => 1106])];
+    $kinds = ['sales', 'purchase', 'sales_return', 'purchase_return'];
+    $above = 0;
+
+    foreach (range(1, 100) as $seed) {
+        mt_srand($seed);
+        $rate = mt_rand(0, 9).'.'.str_pad((string) mt_rand(1, 99999999), 8, '0', STR_PAD_LEFT);
+        // Every third invoice repeats one price, so its lines are all off the same way: the worst that rounding makes.
+        $same = $seed % 3 === 0 ? mt_rand(100, 99999) : null;
+        $rows = $used = [];
+        foreach (range(1, 249) as $no) {
+            $used[] = $tax = $same === null ? $taxes[mt_rand(0, 2)] : null;
+            $rows[] = ['quantity' => '1', 'unit_price' => bcdiv((string) ($same ?? mt_rand(1, 999999)), '100', 2), 'tax_rate' => [null => null, 1 => '16', 2 => '5'][$tax?->id]];
+        }
+        $totals = (new InvoiceCalculator)->calculate($rows, $seed % 2 === 0, $foreign, $rate, $base);
+        $invoice = (new Invoice)->forceFill(['type' => $kinds[$seed % 4], 'number' => "SI-{$seed}", 'invoice_date' => '2026-03-10', 'currency_id' => 2,
+            'exchange_rate' => $rate, 'total' => $totals->total]);
+        $invoice->setRelation('partner', $partner)->setRelation('items', collect($totals->lines)->map(fn (array $line, int $n) => (new InvoiceItem)
+            ->forceFill(['account_id' => 4101, 'line_subtotal' => $line['line_subtotal'], 'tax_amount' => $line['tax_amount']])->setRelation('tax', $used[$n])));
+
+        $data = (new InvoiceEntryBuilder)->build($invoice);
+        $entry = (new EntryCalculator)->calculate(array_values($data->lines), $base, 5302, $data->type);
+
+        $size = str_starts_with($entry->difference, '-') ? Money::negate($entry->difference) : $entry->difference;
+        $halves = Money::mul($size, (string) (2 * 10 ** $places)); // the difference counted in halves of the smallest unit
+        expect([$seed, $entry->balanced, Money::compare($halves, (string) count($data->lines)) <= 0])->toBe([$seed, true, true])
+            ->and($entry->lines[$invoice->type->isReturn() === $invoice->type->isSales() ? count($data->lines) - 1 : 0])->toContain(Money::format($totals->baseTotal));
+        $above += Money::compare($size, '0.05') > 0 ? 1 : 0;
+    }
+
+    // The old limit would have refused some of them, so the seeds do reach past it.
+    expect($above)->toBeGreaterThan(0);
+})->with([2, 3]);
