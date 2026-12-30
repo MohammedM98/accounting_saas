@@ -17,6 +17,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\AttachmentService;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\Partner;
+use App\Modules\Trade\Services\CashAccountService;
 use App\Modules\Trade\Services\InvoiceService;
 use App\Modules\Trade\Services\PartnerService;
 use App\Support\Exceptions\ApiException;
@@ -105,6 +106,7 @@ final class AccountingProbe extends Command
                     'approve-invoice' => 'approved '.$this->approveInvoice((int) $first),
                     'create-partner' => 'created '.$this->createPartner($first, $second),
                     'move-partner' => 'moved '.$this->movePartner($first, $second),
+                    'create-cash-box' => 'created '.$this->createCashBox($first),
                     default => throw new InvalidArgumentException('Unknown action.'),
                 };
                 usleep((int) $this->option('hold') * 1000);
@@ -184,6 +186,13 @@ final class AccountingProbe extends Command
     private function movePartner(string $code, string $account): string
     {
         return app(PartnerService::class)->update(Partner::query()->where('code', $code)->firstOrFail(), self::customer($code, $account))->code;
+    }
+
+    private function createCashBox(string $account): int
+    {
+        $ledger = Account::query()->where('code', $account)->firstOrFail();
+
+        return app(CashAccountService::class)->create(['type' => 'cash', 'name' => $account, 'currency_id' => $ledger->currency_id, 'account_id' => $ledger->id])->id;
     }
 
     /** @return array<string, mixed> SavePartnerRequest's fields of a customer whose receivable account is $account, a code */
