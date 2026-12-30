@@ -115,6 +115,8 @@ describe('S2-07 Journal entry view and print', () => {
     const banner = document.querySelector<HTMLElement>('[data-region="banners"]')!;
     expect(banner).toHaveTextContent('أنشأ هذا القيد مستند: فاتورة مبيعات SI-2026-00003، ويُعكس من المستند نفسه');
     expect(within(banner).getByRole('link', { name: /SI-2026-00003/ })).toHaveAttribute('href', '/invoices/5');
+    // The name comes before the number: the link takes its direction from its own first letter, not forced left to right.
+    expect(within(banner).getByText('فاتورة مبيعات SI-2026-00003')).not.toHaveAttribute('dir', 'ltr');
   });
 
   it('Given a manual entry reversed once, when it is reversed again, then it is refused with already_reversed', async () => {

@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\JournalEntryStatus;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\Invoice;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -44,7 +45,7 @@ final class JournalEntryResource extends JsonResource
             'fiscal_year' => $this->fiscalYear ? ['id' => $this->fiscalYear->id, 'name' => $this->fiscalYear->name] : null,
             'source_type' => $this->source_type,
             'source_id' => $this->source_id,
-            'source_number' => null, // shortcut: the source documents' numbers come with their tables (PK-07, PK-08)
+            'source_number' => $this->sourceNumber(),
             'reversal_of' => $this->reversalOf ? ['id' => $this->reversalOf->id, 'number' => $this->reversalOf->number] : null,
             'reversed_by' => $this->reversedBy ? ['id' => $this->reversedBy->id, 'number' => $this->reversedBy->number] : null,
             'total_debit' => $draft ? null : $this->total_debit,
@@ -55,5 +56,15 @@ final class JournalEntryResource extends JsonResource
             'can' => ['update' => $can('update'), 'post' => $can('post'), 'reverse' => $can('reverse'), 'delete' => $can('delete')],
             'lines' => $this->lines->map(fn (JournalLine $line) => (new JournalLineResource($line))->toArray($request))->all(),
         ];
+    }
+
+    /**
+     * The number of the invoice or return behind the entry, read inside the company; null for any other source. It answers to
+     * journal.view alone: the entry's description holds the same number, and only the link to the document needs its ability (S2-07).
+     */
+    private function sourceNumber(): ?string
+    {
+        // shortcut: invoices only; vouchers and cheque events come with their tables (PK-08)
+        return $this->source_type === 'invoices' ? Invoice::query()->find($this->source_id, ['id', 'number'])?->number : null;
     }
 }

@@ -169,9 +169,9 @@ function EntryBody({ entry }: { entry: EntryView }) {
 
 type Row = JournalLine & { id: number };
 
-/** A banner of part 1.2: its words, then the number as a link (plain when the user may not open it). */
+/** A banner of part 1.2: its words, then the number as a link (plain when the user may not open it), after its document's name if it has one. */
 function Banner({ text, to, link, after }: { text: string; to?: string; link: string; after?: string }) {
-  const number = <bdi dir='ltr'>{link}</bdi>;
+  const number = <bdi>{link}</bdi>;
   return (
     <Alert.Root variant='lighter' status='information' size='small'>
       <Alert.Icon as={RiInformationLine} />

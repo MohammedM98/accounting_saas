@@ -11,6 +11,7 @@ use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Permission;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -152,4 +153,15 @@ it('SB-03 every id of the entry form and of the ledger filters is read inside th
                 ->assertJsonPath('code', 'validation_failed')->assertJsonValidationErrors(["filter.{$filter}"]);
         }
     }
+});
+
+it('SB-02 a reader of entries alone sees the source invoice\'s number, as the description says it, and nothing more of the invoice', function () {
+    Books::company();
+    $invoice = Books::invoices()->approve(Books::invoice('sales', Partner::factory()->customer()->create(), [Books::item('4101', '100.00')]));
+    $reader = holding('entries only', ['journal.view']);
+
+    Auth::forgetGuards();
+    actingAs($reader)->getJson("/api/v1/journal-entries/{$invoice->journal_entry_id}")->assertOk()
+        ->assertJsonPath('data.source_number', 'SI-2026-00001')->assertJsonPath('data.description', 'فاتورة مبيعات SI-2026-00001');
+    actingAs($reader)->getJson("/api/v1/invoices/{$invoice->id}")->assertForbidden();
 });
