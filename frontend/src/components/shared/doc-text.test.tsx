@@ -56,4 +56,17 @@ describe('bottomBar', () => {
     dialog();
     form();
   });
+
+  it('still follows the scroll of a bar left after another one leaves', () => {
+    const box = { top: 822, bottom: 949 };
+    const report = document.createElement('div');
+    report.getBoundingClientRect = () => box as DOMRect;
+    const leave = bottomBar(report)!;
+    bar(420, 490)();
+    expect(room()).toBe('0px');
+    Object.assign(box, { top: 640, bottom: 767 });
+    window.dispatchEvent(new Event('scroll'));
+    expect(room()).toBe('128px');
+    leave();
+  });
 });

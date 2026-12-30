@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -218,5 +218,49 @@ describe('DataTable row actions, totals and columns', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'الأعمدة' }), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'العميل' }));
     await waitFor(() => expect(asked.at(-1)).toContain('sort=number'));
+  });
+
+  it('columns fold below their width until the user ticks one, and the choice then wins over the width', async () => {
+    let width = 1280;
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0), media: query, addEventListener() {}, removeEventListener() {} }));
+    try {
+      server.use(http.get('*/api/v1/invoices', ({ request }) => answer(new URL(request.url))));
+      const folding = columns.map((column) => ({ ...column, ...(column.key === 'partner.name' && { from: 1440 }), ...(column.key === 'status' && { from: 1800 }) }));
+      renderIn(<DataTable caption='dev.components.table.caption' columns={folding} source={{ ...source, queryKey: ['invoices', 'fold'] }} empty={empty} />);
+      await screen.findByText(range('1–25', '30'));
+      const headers = () => screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+      expect(headers()).toEqual(['رقم الفاتورة', 'الإجمالي (ILS)']);
+      // A wider window brings them back, each at its own width.
+      width = 1500;
+      act(() => void window.dispatchEvent(new Event('resize')));
+      expect(headers()).toEqual(['رقم الفاتورة', 'العميل', 'الإجمالي (ILS)']);
+      fireEvent.keyDown(screen.getByRole('button', { name: 'الأعمدة' }), { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'الحالة' }));
+      // The menu stays open for another choice, and hides the page while it does.
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      await waitFor(() => expect(headers()).toEqual(['رقم الفاتورة', 'العميل', 'الإجمالي (ILS)', 'الحالة']));
+      width = 1280;
+      act(() => void window.dispatchEvent(new Event('resize')));
+      expect(headers()).toEqual(['رقم الفاتورة', 'العميل', 'الإجمالي (ILS)', 'الحالة']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('the column the list is sorted by does not fold', async () => {
+    let width = 1500;
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0), media: query, addEventListener() {}, removeEventListener() {} }));
+    try {
+      server.use(http.get('*/api/v1/invoices', ({ request }) => answer(new URL(request.url))));
+      const folding = columns.map((column) => ({ ...column, ...(column.key === 'partner.name' && { from: 1440, sortable: true }) }));
+      renderIn(<DataTable caption='dev.components.table.caption' columns={folding} source={{ ...source, queryKey: ['invoices', 'fold-sorted'] }} empty={empty} />);
+      await screen.findByText(range('1–25', '30'));
+      fireEvent.click(screen.getByRole('button', { name: /العميل/ }));
+      width = 1280;
+      act(() => void window.dispatchEvent(new Event('resize')));
+      expect(screen.getByRole('columnheader', { name: /العميل/ })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -56,10 +56,15 @@ export async function expectNoHorizontalScroll(page: Page) {
 
 /** The sidebar: on a phone it is the drawer, opened by the top bar's toggle. */
 export async function sidebar(page: Page) {
+  // A drawer on its way out hides the toggle and still shows its links: wait until it is gone.
+  await expect(page.locator('[role="dialog"][data-state="closed"]')).toHaveCount(0);
   const toggle = page.getByRole('button', { name: 'فتح القائمة' });
   if (await toggle.isVisible()) await toggle.click();
   return page.getByRole('navigation', { name: 'القائمة الرئيسية' });
 }
+
+/** The home of data entry: the sales invoices (S3-05), opened on the user's branch, which the list writes into the address. */
+export const INVOICES_HOME = /\/sales-invoices\?filter%5Bbranch_id%5D=\d+$/;
 
 // The items of S1-06 part 1, section by section.
 export const sales = ['فواتير المبيعات', 'مرتجعات المبيعات', 'العملاء'];
