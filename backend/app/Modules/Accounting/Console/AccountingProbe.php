@@ -29,7 +29,7 @@ use InvalidArgumentException;
 /**
  * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
  * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test,
- * JournalEntriesTest, TaxLockOrderTest, InvoiceApprovalRaceTest and ReturnApprovalRaceTest and AttachmentRaceTest can race real parallel transactions.
+ * JournalEntriesTest, TaxLockOrderTest, InvoiceApprovalRaceTest, ReturnApprovalRaceTest and AttachmentRaceTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting

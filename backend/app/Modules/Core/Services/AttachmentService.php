@@ -92,11 +92,12 @@ final class AttachmentService
             }, self::ATTEMPTS);
         } catch (Throwable $e) {
             // A connection lost at the commit may have saved the row, so its file stays: a row never points at nothing.
-            if (! $this->causedByLostConnection($e)) {
+            // Asked of the driver's own error: a QueryException's message holds the row's values, the user's file name among them.
+            if (! $this->causedByLostConnection($e instanceof QueryException ? $e->getPrevious() ?? $e : $e)) {
                 Storage::disk('private')->delete($path);
             }
 
-            // Its message holds the row's values, the path among them, and goes to the log.
+            // Nor does that message go to the log: the path is in it.
             throw $e instanceof QueryException ? new RuntimeException('The attachment row could not be saved: '.json_encode(array_slice($e->errorInfo ?? [], 0, 2))) : $e;
         }
     }

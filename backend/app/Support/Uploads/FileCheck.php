@@ -67,7 +67,11 @@ final class FileCheck implements ValidationRule
         if (! isset($types[$type])) {
             return null; // before getimagesize sees it: that unpacks a compressed Flash file whole
         }
-        $whole = $type === 'application/pdf' ? self::isPdf($path) : self::fits($file, PHP_INT_MAX);
+        $whole = match (true) {
+            $type === 'application/pdf' => self::isPdf($path),
+            isset(self::IMAGES[$type]) => self::fits($file, PHP_INT_MAX),
+            default => true, // any other type a caller lists has its own reader (PK-11's .xlsx)
+        };
 
         return $whole ? $types[$type] : null;
     }

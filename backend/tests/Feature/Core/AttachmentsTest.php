@@ -245,8 +245,9 @@ it('the log never holds the path, and tells of a file the disk kept or lost', fu
 
     // The insert refused by MySQL: its message holds every value of the row.
     Event::listen('eloquent.creating: '.Attachment::class, fn (Attachment $new) => $new->setAttribute('uploaded_by', 999_999));
-    attach($draft)->assertStatus(500);
-    expect($logged)->toHaveCount(1)->and($logged[0])->toContain('23000');
+    // The user's file name is one of them, and is no lost connection: no file stays.
+    attach($draft, 'Broken pipe.pdf')->assertStatus(500);
+    expect($logged)->toHaveCount(1)->and($logged[0])->toContain('23000')->and(files())->toBe([$row->path]);
 
     // The file lost from the disk, then one the disk does not let go (a folder in its place).
     Storage::disk('private')->delete($row->path);
@@ -254,7 +255,7 @@ it('the log never holds the path, and tells of a file the disk kept or lost', fu
     Storage::disk('private')->put("{$row->path}/x", 'x');
     ask('DELETE', "/{$id}")->assertOk();
     expect($logged)->toHaveCount(3)->and($logged[1])->toContain("{$id}")->and($logged[2])->toContain("{$id}")
-        ->and(implode($logged))->not->toContain("tenants/{$row->tenant_id}/")->and(implode($logged))->not->toContain('عقد');
+        ->and(implode($logged))->not->toContain("tenants/{$row->tenant_id}/")->and(implode($logged))->not->toContain('عقد')->and(implode($logged))->not->toContain('Broken pipe');
 });
 
 it('an upload and a delete lock the document alone, before they read its files', function () {
