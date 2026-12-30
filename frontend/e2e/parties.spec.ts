@@ -151,7 +151,7 @@ test('adds a cash box and a bank on their own accounts', async () => {
   await dialog.getByRole('combobox', { name: 'الحساب في الشجرة' }).fill('1101');
   await expect(page.getByRole('status').filter({ hasText: '1101' })).toBeVisible();
   await choose(dialog, 'العملة', /USD/);
-  await dialog.getByRole('combobox', { name: 'الحساب في الشجرة' }).fill('');
+  await dialog.getByRole('combobox', { name: 'الحساب في الشجرة' }).click();
   await expect(page.getByRole('option')).toHaveCount(1);
   await pick(page, 'الحساب في الشجرة', '1111', dialog);
   await save(dialog, `أُضيف «${BANK}»`);
