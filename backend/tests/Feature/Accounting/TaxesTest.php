@@ -8,6 +8,7 @@ use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Queries\AuditLogQuery;
+use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -132,8 +133,20 @@ it('Given a revenue account chosen as the sales account by a direct POST, when i
     expect(Tax::count())->toBe(1);
 });
 
-it('Given VAT16 on an approved invoice line, when it is deleted, then it is refused with has_history; when its rate is changed to 17, then the approved line still holds 16.0000')
-    ->todo('PK-07: no invoice_items table until the invoices exist');
+it('Given VAT16 on an approved invoice line, when it is deleted, then it is refused with has_history; when its rate is changed to 17, then the approved line still holds 16.0000', function () {
+    $owner = Books::company();
+    $id = tax('VAT16')->id;
+    clearDefaults($owner); // a default tax is refused on is_default first (decision 103)
+    $invoice = Books::invoice('sales', Partner::factory()->customer()->create(), [Books::item('4101', '100.00', ['tax_id' => $id])]);
+    Books::invoices()->approve($invoice);
+
+    call($owner, 'DELETE', "/api/v1/taxes/{$id}")->assertStatus(409)->assertJsonPath('code', 'has_history');
+    call($owner, 'PUT', "/api/v1/taxes/{$id}", taxForm(['code' => 'VAT16', 'rate' => '17']))->assertOk()->assertJsonPath('data.rate', '17.0000');
+
+    call($owner, 'GET', "/api/v1/invoices/{$invoice->id}")->assertOk()->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.items.0.tax_rate', '16.0000')->assertJsonPath('data.items.0.tax_amount', '16.0000')->assertJsonPath('data.total', '116.0000');
+    expect(DB::table('invoice_items')->where('tax_id', $id)->pluck('tax_rate')->all())->toBe(['16.0000']);
+});
 
 it('Given a data-entry user, when they open /taxes, then the 403 page shows (refused)', function () {
     Books::company();
@@ -154,6 +167,21 @@ it('Given a data-entry user, when they open /taxes, then the 403 page shows (ref
 });
 
 // The cases this step adds.
+
+it('in_use is true once an invoice line names the tax', function () {
+    $owner = Books::company();
+    $vat0 = call($owner, 'POST', '/api/v1/taxes', taxForm())->assertCreated()->assertJsonPath('data.in_use', false)->json('data.id');
+    $inUse = fn () => array_column((array) call($owner, 'GET', '/api/v1/taxes')->assertOk()->json('data'), 'in_use', 'code');
+    expect($inUse())->toBe(['VAT0' => false, 'VAT16' => false]);
+
+    // A draft's line is enough, on the tax it names alone; a write of the tax answers it too.
+    $invoice = Books::invoice('sales', Partner::factory()->customer()->create(), [Books::item('4101', '100.00', ['tax_id' => $vat0])]);
+    expect($inUse())->toBe(['VAT0' => true, 'VAT16' => false]);
+    call($owner, 'POST', "/api/v1/taxes/{$vat0}/deactivate")->assertOk()->assertJsonPath('data.in_use', true);
+
+    Books::invoices()->deleteDraft($invoice);
+    expect($inUse())->toBe(['VAT0' => false, 'VAT16' => false]);
+});
 
 it('refuses switching off or deleting a default tax on is_default', function () {
     $owner = Books::company();

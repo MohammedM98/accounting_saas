@@ -16,6 +16,7 @@ use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Services\PartnerService;
 use App\Support\TenantContext;
@@ -418,6 +419,14 @@ it('V-16 reverses once and never a document\'s entry', function () {
         [Books::line('1101', '50.00'), Books::line('4101', '0', '50.00')], source: document('invoices', 7)));
     reverse($owner, $invoice->id)->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
     reverse($owner, $invoice->id, '2026-03-01')->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
+    // A real one: an approved invoice's entry and its return's, which also offer no reversal.
+    $sale = Books::invoices()->approve(Books::invoice('sales', Partner::factory()->customer()->create(), [Books::item('4101', '60.00')]));
+    $return = Books::invoices()->approve(Books::returnOf($sale, [1 => '1']));
+    foreach ([$sale, $return] as $document) {
+        reverse($owner, (int) $document->journal_entry_id)->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
+        actingAs($owner)->getJson("/api/v1/journal-entries/{$document->journal_entry_id}")->assertOk()
+            ->assertJsonPath('data.status', 'posted')->assertJsonPath('data.can.reverse', false);
+    }
     // A date before the original's is validation_failed on entry_date, from the request; a locked period is period_locked.
     $march = booked('80.00', '2026-03-15');
     refusedOn(reverse($owner, $march->id, '2026-03-14'), 'validation_failed', 'entry_date');
@@ -819,4 +828,72 @@ it('V-15 a post a deadlock rolled back reads the control accounts again', functi
 
     Books::refused(fn () => Books::posting()->post($draft), 'partner_required', 'lines.0.partner_id');
     expect($attempts)->toBe(1)->and($draft->refresh()->status->value)->toBe('draft');
+});
+
+// PK-07-P3-08: the number of the document behind an entry (S2-07, "المستند المصدر").
+
+it('source_number names the invoice of an entry, and is null without one', function () {
+    $owner = Books::company();
+    [$customer, $supplier] = [Partner::factory()->customer()->create(), Partner::factory()->supplier()->create()];
+    $approve = fn (Invoice $draft) => Books::invoices()->approve($draft);
+    $sale = $approve(Books::invoice('sales', $customer, [Books::item('4101', '100.00')]));
+    $purchase = $approve(Books::invoice('purchase', $supplier, [Books::item('5201', '80.00')], ['reference' => 'S-77']));
+    $documents = [[$sale, 'SI-2026-00001'], [$purchase, 'PI-2026-00001'],
+        [$approve(Books::returnOf($sale, [1 => '1'])), 'SR-2026-00001'], [$approve(Books::returnOf($purchase, [1 => '1'])), 'PR-2026-00001']];
+    $source = function (int $id) use ($owner) {
+        $data = (array) actingAs($owner)->getJson("/api/v1/journal-entries/{$id}")->assertOk()->json('data');
+
+        return [$data['source_type'], $data['source_id'], $data['source_number']];
+    };
+
+    foreach ($documents as [$document, $number]) {
+        expect($source((int) $document->journal_entry_id))->toBe(['invoices', $document->id, $number]);
+    }
+
+    // A draft, a manual entry, its reversal and an opening entry have no document.
+    $draft = Books::draft([Books::line('1101', '5.00'), Books::line('3101', '0', '5.00')]);
+    $manual = booked();
+    $reversal = reverse($owner, $manual->id)->assertCreated()->assertJsonPath('data.source_number', null)->json('data.id');
+    $opening = Books::posting()->postNew(new EntryData(JournalEntryType::Opening, '2026-03-10', 'أرصدة افتتاحية',
+        [Books::line('1101', '30.00'), Books::line('3101', '0', '30.00')]));
+    foreach ([$draft->id, $manual->id, $reversal, $opening->id] as $id) {
+        expect($source($id))->toBe([null, null, null]);
+    }
+
+    // A closing entry's source is its year, not the invoice that has the year's id.
+    $year = FiscalYear::query()->sole();
+    expect($year->id)->toBe($sale->id);
+    $closing = Books::posting()->postClosing($year, [Books::line('4101', '1.00'), Books::line('3103', '0', '1.00')]);
+    expect($source($closing->id))->toBe(['fiscal_years', $year->id, null]);
+});
+
+it('source_number never names another company\'s invoice', function () {
+    Books::company('owner@other.test');
+    $theirs = Books::invoices()->approve(Books::invoice('sales', Partner::factory()->customer()->create(), [Books::item('4101', '100.00')]));
+    $owner = Books::company();
+
+    // An entry of this company whose source is the other's invoice, as no service writes it.
+    $entry = Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-10', 'فاتورة مبيعات',
+        [Books::line('1101', '50.00'), Books::line('4101', '0', '50.00')], source: $theirs));
+    actingAs($owner)->getJson("/api/v1/journal-entries/{$entry->id}")->assertOk()->assertJsonPath('data.source_id', $theirs->id)
+        ->assertJsonPath('data.source_number', null);
+});
+
+it('a list of invoices\' entries takes at most 3 queries too', function () {
+    Books::company();
+    $customer = Partner::factory()->customer()->create();
+    $ids = array_map(fn () => Books::invoices()->approve(Books::invoice('sales', $customer, [Books::item('4101', '1.00')]))->id, range(1, 6));
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $list = app(JournalEntryList::class);
+    $rows = JournalEntryListResource::collection($list->page(['sort' => '-entry_date', 'page' => 1, 'per_page' => 25])->items())->resolve();
+    $list->currencyCode();
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    // The row gives the source's type and id; its description names the document, and the entry itself gives source_number (S2-05, S2-07).
+    expect($queries)->toBeLessThanOrEqual(3)->and(array_column($rows, 'source_id'))->toEqualCanonicalizing($ids)
+        ->and($rows[0])->not->toHaveKey('source_number')
+        ->and(array_column($rows, 'description'))->toContain('فاتورة مبيعات SI-2026-00001');
 });
