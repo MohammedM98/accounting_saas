@@ -9,6 +9,7 @@ use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Accounting\Posting\EntryData;
 use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\User;
+use App\Support\Money;
 use App\Support\TenantContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -134,4 +135,28 @@ it('R-01 postNew of a document cannot skip the balance', function () {
 
     $entry = Books::posting()->postNew(invoiceEntry([Books::line('1101', '100.00'), Books::line('4101', '0', '100.00')]));
     expect($entry->type)->toBe(JournalEntryType::SalesInvoice)->and([$entry->total_debit, $entry->total_credit])->toBe(['100.0000', '100.0000']);
+});
+
+it('R-01 the limit grows with the lines of an invoice\'s or a return\'s entry only', function () {
+    // 20 lines: 100.00 USD at 3.70 (370.00), 18 credits of 1.00 and one of 352.00 less $apart. Half an agora a line is 0.10.
+    $lines = fn (string $apart) => [Books::usd('1111', '100.00', '0', '3.70'), ...array_fill(0, 18, Books::line('4101', '0', '1.00')),
+        Books::line('4101', '0', Money::sub('352.00', $apart))];
+    $post = fn (JournalEntryType $type, string $apart) => Books::posting()->postNew(new EntryData($type, '2026-03-10', 'قيد مستند', $lines($apart)));
+
+    foreach ([JournalEntryType::SalesInvoice, JournalEntryType::PurchaseInvoice, JournalEntryType::SalesReturn, JournalEntryType::PurchaseReturn] as $type) {
+        $entry = $post($type, '0.10');
+        $rounding = $entry->lines()->where('account_id', Books::acc('5302')->id)->sole();
+        expect([$rounding->line_no, $rounding->base_debit, $rounding->base_credit, $entry->total_debit, $entry->total_credit])
+            ->toBe([21, '0.0000', '0.1000', '370.0000', '370.0000']);
+        Books::refused(fn () => $post($type, '0.11'), 'entry_unbalanced', 'lines');
+    }
+
+    // Every other entry keeps 0.05, however many lines: posted from a draft, by the preview, or as another document's.
+    foreach ([JournalEntryType::Opening, JournalEntryType::Receipt, JournalEntryType::Payment, JournalEntryType::Cheque] as $type) {
+        Books::refused(fn () => $post($type, '0.06'), 'entry_unbalanced', 'lines');
+    }
+    $manual = Books::draft($lines('0.06'));
+    postThroughApi($manual)->assertStatus(422)->assertJsonPath('code', 'entry_unbalanced');
+    expect(Books::posting()->preview($lines('0.06'))->balanced)->toBeFalse()->and(Books::posting()->preview($lines('0.05'))->balanced)->toBeTrue()
+        ->and(Books::posting()->post(Books::draft($lines('0.05')))->total_credit)->toBe('370.0000');
 });

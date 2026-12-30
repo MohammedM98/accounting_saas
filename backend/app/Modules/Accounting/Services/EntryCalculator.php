@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Services;
 
+use App\Modules\Accounting\Enums\JournalEntryType;
 use App\Modules\Accounting\Models\Currency;
 use App\Support\InvalidAmount;
 use App\Support\Money;
@@ -15,13 +16,13 @@ use App\Support\Money;
  */
 final class EntryCalculator
 {
-    /** The largest base difference that is rounding, not an error (conventions C2). */
-    public const ROUNDING_LIMIT = '0.05';
+    /** The largest base difference that is rounding, not an error (conventions C2); an invoice's or a return's grows, see roundingLimit(). */
+    private const ROUNDING_LIMIT = '0.05';
 
     /**
      * @param  list<array<string, mixed>>  $lines  currency_id, exchange_rate, debit, credit, each as sent (see the class)
      */
-    public function calculate(array $lines, Currency $base, int $roundingAccountId): EntryTotals
+    public function calculate(array $lines, Currency $base, int $roundingAccountId, JournalEntryType $type): EntryTotals
     {
         $places = $base->decimal_places;
         $totalDebit = $totalCredit = '0.0000';
@@ -43,7 +44,7 @@ final class EntryCalculator
         $debitSide = str_starts_with($difference, '-');
         $size = $debitSide ? Money::negate($difference) : $difference;
         $rounding = null;
-        if ($foreign && ! Money::isZero($difference) && Money::compare($size, self::ROUNDING_LIMIT) <= 0) {
+        if ($foreign && ! Money::isZero($difference) && Money::compare($size, self::roundingLimit($type, count($lines), $places)) <= 0) {
             $rounding = [
                 'account_id' => $roundingAccountId,
                 'base_debit' => $debitSide ? $size : '0.0000',
@@ -52,6 +53,22 @@ final class EntryCalculator
         }
 
         return new EntryTotals($out, $totalDebit, $totalCredit, $difference, $rounding, $rounding !== null || Money::isZero($difference));
+    }
+
+    /**
+     * Decision 167: each line's base amount is off by half the base currency's smallest unit at most, so an invoice or a
+     * return that balances in its own currency never differs by more than that for each of its lines. Every other entry,
+     * a manual one above all, whose amounts a user types, keeps ROUNDING_LIMIT.
+     */
+    private static function roundingLimit(JournalEntryType $type, int $lines, int $places): string
+    {
+        $grows = [JournalEntryType::SalesInvoice, JournalEntryType::PurchaseInvoice, JournalEntryType::SalesReturn, JournalEntryType::PurchaseReturn];
+        if (! in_array($type, $grows, true)) {
+            return self::ROUNDING_LIMIT;
+        }
+        $grown = Money::mul((string) $lines, '0.'.str_repeat('0', $places).'5');
+
+        return Money::compare($grown, self::ROUNDING_LIMIT) > 0 ? $grown : self::ROUNDING_LIMIT;
     }
 
     /** An empty side is zero; anything else goes to Money as sent, so a float or int is refused there. */
