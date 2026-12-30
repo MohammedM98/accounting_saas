@@ -16,7 +16,7 @@ use App\Modules\Trade\Models\Partner;
  * the lines whose account passed its own checks, keyed by their position, and merges what it refuses.
  *
  * It takes no lock: decision 94's order has no place for accounts or partners, and a line insert takes
- * both shared through its foreign keys. The control accounts are ControlAccounts' (one query a request).
+ * both shared through its foreign keys. The control accounts are ControlAccounts' (one query a write).
  */
 final class PartnerOnControlAccount
 {

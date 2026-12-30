@@ -20,6 +20,7 @@ use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Services\InvoiceService;
 use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\AssertionFailedError;
@@ -157,6 +158,22 @@ final class Books
         DB::table('journal_lines')->where('journal_entry_id', $entry->id)->where('line_no', $no)->update(['account_id' => self::acc($account)->id]);
 
         return $entry;
+    }
+
+    /**
+     * 600 more drafts like $draft, written straight to the tables, and MySQL's statistics read again: among so many drafts
+     * and so few posted entries MySQL would start a read of the booked lines from the posted entries, and lock no draft.
+     */
+    public static function crowd(JournalEntry $draft): void
+    {
+        $row = fn (string $table, string $key) => DB::table($table)->where($key, $draft->id)->get()->map(fn (object $row) => Arr::except((array) $row, 'id'));
+        $head = $row('journal_entries', 'id')->sole();
+        $lines = $row('journal_lines', 'journal_entry_id');
+        DB::table('journal_entries')->insert(array_fill(0, 600, $head));
+        foreach (DB::table('journal_entries')->where('id', '>', $draft->id)->where('status', 'draft')->pluck('id')->chunk(200) as $ids) {
+            DB::table('journal_lines')->insert($ids->crossJoin($lines)->map(fn (array $pair) => [...$pair[1], 'journal_entry_id' => $pair[0]])->all());
+        }
+        DB::select('analyze table journal_entries, journal_lines');
     }
 
     /** Locks periods 1 to $through of 2026, in order, as the owner. */

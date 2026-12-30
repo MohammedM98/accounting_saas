@@ -77,4 +77,16 @@ final class AccountPostings
                 ->on('journal_entries.tenant_id', '=', 'journal_lines.tenant_id'))
             ->whereIn('journal_entries.status', [JournalEntryStatus::Posted->value, JournalEntryStatus::Reversed->value]);
     }
+
+    /**
+     * booked() for a locking exists(): the lines are read and locked first, then their entry, drafts too, so the read waits
+     * for a post of one of those drafts, and that post for this transaction. Left to its statistics, MySQL may start from
+     * the posted entries and lock no draft (V-15, V-17).
+     *
+     * @return Builder<JournalLine>
+     */
+    public static function bookedLocked(): Builder
+    {
+        return self::booked()->sharedLock()->selectRaw('/*+ JOIN_FIXED_ORDER() */ 1');
+    }
 }
