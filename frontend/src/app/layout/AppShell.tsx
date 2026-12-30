@@ -202,7 +202,7 @@ export function AppShell() {
   const fiscalYears = useFiscalYears(Boolean(me && !me.user.is_platform_owner && !blocked));
   const yearList = fiscalYears.data?.data.length ? fiscalYears.data.data : undefined;
 
-  // The drawer closes when a link in it moves to another page.
+  // The drawer closes when the page changes under it (Back too); a link in it closes it wherever it leads, below.
   const [drawerPath, setDrawerPath] = useState(location.pathname);
   if (drawerPath !== location.pathname) {
     setDrawerPath(location.pathname);
@@ -281,6 +281,8 @@ export function AppShell() {
           side='start'
           aria-describedby={undefined}
           className='max-w-72 bg-bg-weak-50'
+          // The link of the current page, or of the same path under another query ("العملاء", "الموردون"), too.
+          onClick={(event) => event.target instanceof Element && event.target.closest('a') && setDrawerOpen(false)}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             opener.current?.focus();

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -326,6 +326,38 @@ describe('S2-02 Account form', () => {
     // The reveal is taken once: a later return to this entry (Back, a reload) opens the tree as usual.
     await waitFor(() => expect(router.state.location.state).toBeNull());
     expect(row).toHaveAttribute('data-marked', 'true');
+  });
+
+  it('a save never takes back a user who opened another screen while the parents were read', async () => {
+    api();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let read = 0;
+    server.use(
+      http.get('*/api/v1/accounts/2', async () => {
+        read = 1;
+        await held;
+        read = 2;
+        return HttpResponse.json({ message: 'غير موجود', code: 'not_found' }, { status: 404 });
+      }),
+    );
+    const router = open('/accounts/new?parent_id=5');
+    await type('رمز الحساب', '1111');
+    await type('اسم الحساب', 'بنك فلسطين');
+    save();
+    expect(await screen.findByText(/^أُضيف الحساب\s*\S*بنك فلسطين/)).toBeInTheDocument();
+    await waitFor(() => expect(read).toBe(1));
+
+    const visited: string[] = [];
+    router.subscribe((state) => void visited.push(state.location.pathname));
+    fireEvent.click(screen.getAllByRole('link', { name: 'فواتير المبيعات' })[0]!);
+    await heading('فواتير المبيعات');
+    release();
+    await waitFor(() => expect(read).toBe(2));
+    // The answer reaches the page and the form's own steps after it run.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(visited).not.toContain('/accounts');
+    expect(router.state.location.pathname).toBe('/sales-invoices');
   });
 
   it('an account saved under a switched-off group goes back to S2-01 on "الكل", where its parent shows', async () => {

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -109,6 +109,11 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
   // A save stays busy until the form has left for S2-01, so a second Ctrl+S sends nothing.
   const [returning, setReturning] = useState(false);
   const busy = save.isPending || returning;
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => void (shown.current = false);
+  }, []);
 
   // An empty form opens on the code, or on the parent when the address names none (part 4); a refused
   // field takes the focus once the fieldset is enabled again.
@@ -141,6 +146,8 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
           }
           setReturning(true);
           const parents = await parentsOf(queryClient, saved);
+          // The user opened another screen while the parents were read: they stay there.
+          if (!shown.current) return;
           const reveal: Reveal = { open: parents.ids, mark: String(saved.id) };
           // The tree opens on "نشط"; a switched-off account, or one under a switched-off group, under "الكل".
           void navigate(`/accounts?${new URLSearchParams({ 'filter[is_active]': saved.is_active && !parents.switchedOff ? '1' : '' })}`, { state: { reveal } });

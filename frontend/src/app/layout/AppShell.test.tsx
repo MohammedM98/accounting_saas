@@ -436,6 +436,18 @@ describe('the app shell', () => {
     expect(toggle).toHaveFocus();
   });
 
+  it('a link of the drawer closes it, on the same path and on the current page too', async () => {
+    as('owner');
+    const router = open('/returns?type=sales_return');
+    await sidebar();
+    for (const [name, type] of [['مرتجعات المشتريات', 'purchase_return'], ['مرتجعات المشتريات', 'purchase_return']] as const) {
+      fireEvent.click(screen.getByRole('button', { name: 'فتح القائمة' }));
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'القائمة الرئيسية' })).getByRole('link', { name }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(router.state.location.search).toBe(`?type=${type}`);
+    }
+  });
+
   it('the section of the current page stays open', async () => {
     as('owner');
     open('/vouchers');
