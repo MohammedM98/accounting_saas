@@ -415,6 +415,37 @@ describe('the page foundations', () => {
     expect(fireEvent.keyDown(field, { key: 's', ctrlKey: true, repeat: true })).toBe(false);
   });
 
+  it('the document form gives the focus back after sending: to the first refused field, else to where it was', () => {
+    const page = (busy: boolean, refused: boolean) =>
+      withProviders(
+        <DocumentFormPage
+          header={<h1>فاتورة</h1>}
+          busy={busy}
+          fields={
+            <fieldset disabled={busy}>
+              <input aria-label='التاريخ' aria-invalid={refused || undefined} />
+              <input aria-label='المرجع' />
+            </fieldset>
+          }
+          lines={<table />}
+          notes={<p>ملاحظات</p>}
+          onSubmit={() => {}}
+        />,
+      );
+    const { container, rerender } = render(page(false, false));
+    expect(regions(container)).toEqual(['header', 'fields', 'lines', 'notes']);
+    const send = (refused: boolean) => {
+      screen.getByLabelText('المرجع').focus();
+      rerender(page(true, false));
+      (document.activeElement as HTMLElement).blur();
+      rerender(page(false, refused));
+    };
+    send(false);
+    expect(screen.getByLabelText('المرجع')).toHaveFocus();
+    send(true);
+    expect(screen.getByLabelText('التاريخ')).toHaveFocus();
+  });
+
   it('the settings page switches tabs with Left and Right mirrored', async () => {
     const tabs = [
       { key: 'company', label: 'بيانات الشركة' },

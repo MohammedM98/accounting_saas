@@ -224,6 +224,9 @@ export function EntityPicker<E extends Entity>({
               onClick={(event) => show(event.currentTarget)}
               onKeyDown={onKeyDown}
               onBlur={leave}
+              // A chosen Latin name reads from its first letter: cut in a narrow box, it loses its end, not its start.
+              dir={current && query === null ? 'auto' : undefined}
+              className={current && query === null ? 'text-right' : undefined}
             />
             <Input.Icon as={RiArrowDownSLine} aria-hidden />
           </Input.Wrapper>

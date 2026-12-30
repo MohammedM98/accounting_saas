@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { cn } from '@/utils/cn';
 import { BottomDock, HeaderRow, LeaveGuard, usePhone } from './form-page';
 import { pageColumn } from './list-page';
 
@@ -80,8 +81,9 @@ export function DocumentFormPage({ header, unsaved = false, main, actions, messa
     </span>
   );
 
+  // On a phone every control scrolls clear of the bar at the bottom, as in FormPage.
   return (
-    <form ref={form} noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={pageColumn}>
+    <form ref={form} noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={cn(pageColumn, 'max-md:**:scroll-mb-24')}>
       <HeaderRow header={header} mark={mark} main={main} actions={actions} phone={phone} />
       {message && <div data-region='message'>{message}</div>}
       <div data-region='fields' className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
