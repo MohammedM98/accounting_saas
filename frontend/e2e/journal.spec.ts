@@ -181,7 +181,7 @@ const ledger = () => listOf(page, 'حركات الحساب');
 /** S2-07 of JV-2026-00001, kept by the ledger test for the reversal. */
 let entryUrl = '';
 /** The ledger's line of an entry, by its number exactly (a reversal's description names the entry it reverses). */
-const entryRow = (number: string) => ledger().filter({ has: page.getByText(number, { exact: true }) });
+const entryRow = (number: string) => ledger().filter({ has: page.getByText(number, { exact: true }), hasNotText: `عكس القيد ${number}` });
 
 test('the ledger shows the running balance', async () => {
   // The cash box's line opens its ledger for the entry's date.
