@@ -2,6 +2,7 @@ import { RiAddLine, RiFileExcel2Line } from '@remixicon/react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useNewKey } from '@/app/layout/list-page';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { BASE_PLACES, isFilterParam } from '@/components/shared/data-table/columns';
 import { DataTable, type BulkAction, type ReportMeta } from '@/components/shared/data-table/data-table';
@@ -71,19 +72,7 @@ export function PartnersListPage() {
     );
   }, [hasStatus, staleLimit, setAddress]);
 
-  // `n` opens the kind's "جديد" when the focus is not in a field, a dialog or a menu (part 7).
-  useEffect(() => {
-    if (!manage) return;
-    const onKey = (event: KeyboardEvent) => {
-      // The key itself, so the Arabic layout (ى) and Caps Lock open it too.
-      if ((event.code !== 'KeyN' && event.key.toLowerCase() !== 'n') || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.defaultPrevented) return;
-      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]')) return;
-      event.preventDefault();
-      void navigate(newHref);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [manage, navigate, newHref]);
+  useNewKey(manage ? newHref : undefined);
 
   const run = (partner: PartnerRow, name: PartnerAction) =>
     action.mutateAsync({ partner, action: name }).then(() => toast.show({ message: t(`partners.list.${name}d`, { name: partner.name }) }));

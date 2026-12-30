@@ -268,7 +268,7 @@ it('reverseForDocument sets the new source and refuses a manual entry', function
 });
 
 it('an invoice\'s entry whose rounding line is above 0.05 is reversed line for line', function () {
-    // 20 credits of 33.33 USD at 3.7055, 123.50 each, against 666.60 USD, 2,470.09: a rounding credit of 0.09 (decision 165).
+    // 20 credits of 33.33 USD at 3.7055, 123.50 each, against 666.60 USD, 2,470.09: a rounding credit of 0.09 (decision 167).
     $invoice = invoiceEntry([Books::usd('1111', '666.60', '0', '3.7055'), ...array_fill(0, 20, Books::usd('4101', '0', '33.33', '3.7055'))]);
     $swapped = array_map(fn (array $row) => [$row['line_no'], $row['account_id'], $row['credit'], $row['debit'], $row['base_credit'], $row['base_debit']], rows($invoice));
 

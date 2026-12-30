@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { ACCOUNTANT, accounting, addUser, allSections, cash, DATA_ENTRY, emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, me, newBrowser, type Person, purchases, register, reports, sales, sidebar, signIn, signOut, turnOnTwoFactor } from './support/page';
+import { INVOICES_HOME, ACCOUNTANT, accounting, addUser, allSections, cash, DATA_ENTRY, emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, me, newBrowser, type Person, purchases, register, reports, sales, sidebar, signIn, signOut, turnOnTwoFactor } from './support/page';
 import { stepAt, totp } from './support/totp';
 
 // PK-02-P6-02: flow F1 with two-factor and the users step of F2 (plan B11) in a browser against the
@@ -13,14 +13,14 @@ import { stepAt, totp } from './support/totp';
 test.beforeAll(() => resetBackend());
 
 // S1-06 part 1 on the backend's own abilities (shell.spec.ts checks it on a stubbed /me).
-const sectionsOf: Record<string, { home: string; sections: string[]; items: string[] }> = {
+const sectionsOf: Record<string, { home: string | RegExp; sections: string[]; items: string[] }> = {
   accountant: {
     home: '/dashboard',
     sections: allSections,
     items: ['لوحة التحكم', ...sales, ...purchases, ...cash, 'الصناديق والحسابات البنكية', ...accounting, ...reports, 'سجل التدقيق', 'استيراد البيانات'],
   },
   entry: {
-    home: '/sales-invoices',
+    home: INVOICES_HOME,
     sections: ['المبيعات', 'المشتريات', 'النقد والشيكات'],
     items: [...sales, ...purchases, ...cash],
   },

@@ -1,7 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { addUser, COMPANY, DATA_ENTRY, emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, me, newBrowser, OWNER, register, sidebar, signIn, turnOnTwoFactor } from './support/page';
+import { INVOICES_HOME, addUser, COMPANY, DATA_ENTRY, emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, me, newBrowser, OWNER, register, sidebar, signIn, turnOnTwoFactor } from './support/page';
 
 // PK-03-P6-02: F2 to the settings and the audit log (plan B11) in a browser against the real backend
 // (docs/tests.md section 8): the company registers and lands on S1-12; the owner saves the company
@@ -241,7 +241,7 @@ test('require two-factor sends a user to the two-factor tab', async ({ page, bro
     // Once they turn it on and have seen the recovery codes, «متابعة» opens their home and sections.
     await turnOnTwoFactor(entry);
     await entry.getByRole('button', { name: 'متابعة', exact: true }).click();
-    await expect(entry).toHaveURL('/sales-invoices');
+    await expect(entry).toHaveURL(INVOICES_HOME);
     const nav = await sidebar(entry);
     await expect(nav.getByRole('link', { name: 'فواتير المبيعات' })).toBeVisible();
     expect((await get(entry, '/api/v1/branches')).status()).toBe(200);

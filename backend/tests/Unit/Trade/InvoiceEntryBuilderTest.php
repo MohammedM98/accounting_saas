@@ -189,7 +189,7 @@ it('makes no query', function () {
 });
 
 it('an invoice of 249 random lines is never refused for rounding, and no difference passes half a unit a line', function (int $places) {
-    // The whole way of an approval but the database: InvoiceCalculator's totals, this builder, EntryCalculator's limit (decision 165).
+    // The whole way of an approval but the database: InvoiceCalculator's totals, this builder, EntryCalculator's limit (decision 167).
     $base = (new Currency)->forceFill(['id' => 1, 'code' => 'BAS', 'decimal_places' => $places]);
     $foreign = (new Currency)->forceFill(['id' => 2, 'code' => 'USD', 'decimal_places' => 2]);
     $partner = (new Partner)->forceFill(['id' => 7, 'receivable_account_id' => 1102, 'payable_account_id' => 2101]);

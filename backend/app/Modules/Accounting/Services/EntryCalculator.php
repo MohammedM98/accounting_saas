@@ -56,7 +56,7 @@ final class EntryCalculator
     }
 
     /**
-     * Decision 165: each line's base amount is off by half the base currency's smallest unit at most, so an invoice or a
+     * Decision 167: each line's base amount is off by half the base currency's smallest unit at most, so an invoice or a
      * return that balances in its own currency never differs by more than that for each of its lines. Every other entry,
      * a manual one above all, whose amounts a user types, keeps ROUNDING_LIMIT.
      */

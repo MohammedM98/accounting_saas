@@ -14,7 +14,7 @@ use App\Support\Money;
 | places, half up (conventions C2); rate 1 for a base-currency line (V-08); totals and difference
 | before the rounding line, balanced after it; a rounding line only for a foreign entry whose sides
 | differ by no more than the entry's limit (R-01): 0.05, and for an invoice or a return half of the base
-| currency's smallest unit a line when that is more (decision 165). No database: the currencies are built in memory.
+| currency's smallest unit a line when that is more (decision 167). No database: the currencies are built in memory.
 */
 
 const ILS = 1;

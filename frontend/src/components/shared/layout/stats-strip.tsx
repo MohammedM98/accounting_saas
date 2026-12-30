@@ -31,6 +31,21 @@ export type StatFigure = {
   onSelect?: () => void;
 };
 
+/** A figure of `meta.stats` (screens S3, 1.1), as the API gives it: `previous` is null when it has no comparison. */
+export type StatValue = { value: string | number; previous: string | number | null; change: string | null };
+
+/**
+ * The comparison of a figure that is better when it grows: the API's change with its sign and "%", green up and
+ * red down; none for a figure as of today, or a list with no range to compare.
+ */
+export function growth({ previous, change }: StatValue): StatFigure['comparison'] {
+  if (previous === null) return undefined;
+  if (change === null) return { change, tone: 'neutral' };
+  const moved = /[1-9]/.test(change);
+  const down = change.startsWith('-');
+  return { change: `${moved && !down ? '+' : ''}${change}%`, tone: !moved ? 'neutral' : down ? 'bad' : 'good' };
+}
+
 const BADGE_COLOR = { good: 'green', bad: 'red', neutral: 'gray' } as const;
 
 const tray = 'grid grid-cols-2 gap-1.5 lg:grid-cols-4 rounded-2xl bg-bg-weak-50 p-1.5 ring-1 ring-stroke-soft-200 ring-inset';

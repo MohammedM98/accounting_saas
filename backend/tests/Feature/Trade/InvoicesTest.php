@@ -486,7 +486,7 @@ it('the USD invoice adds a rounding line of 0.01', function () {
 
 it('an entry posting refuses as a whole is answered on items', function () {
     // The total is 99,999,999,999,999.99 in ILS, the most an amount holds; its lines, each rounded up (1.00 at 1.005 is 1.01), pass it by 0.02.
-    // Rounding alone no longer refuses an invoice (decision 165), so the base sum past decimal(18,4) shows it (decision 156).
+    // Rounding alone no longer refuses an invoice (decision 167), so the base sum past decimal(18,4) shows it (decision 156).
     $usd = ['currency_id' => Books::cur('USD')->id, 'exchange_rate' => '1.005'];
     $huge = save(body($usd, [line('4101', '1', '99502487562185.04', ['tax_id' => null]), ...array_fill(0, 4, line('4101', '1', '1.00', ['tax_id' => null]))]))
         ->assertCreated()->assertJsonPath('data.base_total', '99999999999999.9900')->json('data.id');
@@ -500,7 +500,7 @@ it('20 lines of 33.33 USD at 3.7055 are approved with 0.09 on the rounding accou
 
     approve($id)->assertOk()->assertJsonPath('data.total', '666.6000')->assertJsonPath('data.base_total', '2470.0900');
 
-    // 666.60 × 3.7055 = 2,470.0863; 33.33 × 3.7055 = 123.504315, and 20 × 123.50 = 2,470.00. The 21 lines allow 0.105 (decision 165).
+    // 666.60 × 3.7055 = 2,470.0863; 33.33 × 3.7055 = 123.504315, and 20 × 123.50 = 2,470.00. The 21 lines allow 0.105 (decision 167).
     $entry = JournalEntry::query()->sole();
     expect(entryLines(Invoice::query()->whereKey($id)->sole()))->toBe([['1102', '666.6000', '0.0000', '2470.0900', '0.0000'],
         ...array_fill(0, 20, ['4101', '0.0000', '33.3300', '0.0000', '123.5000']), ['5302', '0.0000', '0.0900', '0.0000', '0.0900']])
