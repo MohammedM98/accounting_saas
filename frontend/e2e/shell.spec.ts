@@ -68,6 +68,16 @@ async function signedIn(page: Page, answer: object | 'offline') {
   await page.route('**/api/v1/fiscal-years?*', (route) =>
     route.fulfill({ json: { data: [], meta: { next_year: { start_date: '2026-01-01', end_date: '2026-12-31', name: '2026' } } } }),
   );
+  // And the sales invoices, the home of data entry (PK-07-P4-01): a company with none yet.
+  const figure = { value: '0.0000', previous: null, change: null };
+  await page.route('**/api/v1/invoices?*', (route) =>
+    route.fulfill({
+      json: {
+        data: [],
+        meta: { page: 1, per_page: 25, total: 0, currency_code: 'ILS', stats: { count: { ...figure, value: 0 }, invoiced: figure, collected: figure, overdue: figure, overdue_count: { ...figure, value: 0 } } },
+      },
+    }),
+  );
 }
 
 // The navigation of S1-06 part 1 that each role may open: the section headings in order, then the
@@ -92,7 +102,8 @@ const roles: { who: string; me: object; home: string; sections: string[]; items:
     // S1-06 part 8: no cash accounts, no accounting, reports or settings; home is the sales invoices.
     who: 'data_entry',
     me: companyMe(3, 'data_entry', 'مدخل بيانات', dataEntry),
-    home: '/sales-invoices',
+    // On the shell's branch, "الكل" for a user without one, which the list writes into the address (S3-05).
+    home: '/sales-invoices?filter%5Bbranch_id%5D=',
     sections: ['المبيعات', 'المشتريات', 'النقد والشيكات'],
     items: [...sales, ...purchases, ...cash],
   },
