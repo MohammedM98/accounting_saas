@@ -7,6 +7,7 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Posting\Checks\CashBoxNotNegative;
 use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Accounting\Queries\AccountTree;
+use App\Modules\Accounting\Services\PostingService;
 use App\Modules\Accounting\Support\ControlAccounts;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Trade\Enums\CashAccountType;
@@ -28,8 +29,9 @@ use Illuminate\Support\Facades\DB;
  * booked lines on its ledger already end a day below zero (section 7 point 12), checked on create and
  * on an update that moves it or makes it a box. A cash box's bank fields are stored empty. Once used (a
  * row points at it or a booked line sits on its ledger) its type, currency and ledger stay. The company
- * row FOR SHARE, then the ledger account FOR UPDATE (every journal line insert on it waits for that, so
- * no post lands between the check and the save), then the cash account: AccountService's order.
+ * row FOR UPDATE, then the ledger account, then the cash account: AccountService's order. Every post holds
+ * the company row FOR SHARE from its first query, so no post is under way between a check here and its save,
+ * and the next one finds the box (decision 162).
  */
 final class CashAccountService
 {
@@ -120,11 +122,11 @@ final class CashAccountService
         });
     }
 
-    /** A row points at $box, or a booked line sits on its ledger (a locking read: the snapshot may predate the lock). */
+    /** A row points at $box, or a booked line sits on its ledger. */
     private function inUse(CashAccount $box): bool
     {
         return $this->references->usedKeys([$box]) !== []
-            || AccountPostings::booked()->sharedLock()->where('journal_lines.account_id', $box->account_id)->exists();
+            || AccountPostings::booked()->where('journal_lines.account_id', $box->account_id)->exists();
     }
 
     /**
@@ -175,9 +177,9 @@ final class CashAccountService
     }
 
     /**
-     * Runs $write in one transaction, after the company's tenants row FOR SHARE (decision 94's order, as
-     * PartnerService::write). Two saves on one ledger at once both pass the check; the unique key
-     * answers the second as the check would.
+     * Runs $write in one transaction under the company's tenants row FOR UPDATE (see the class). Saves on one ledger so run
+     * one after the other; the unique key would answer a second one as the check does. MySQL can still roll it back for a
+     * deadlock (a period lock beside a post, the delete of a draft, a file of an entry on the ledger); it then runs again.
      *
      * @template T of CashAccount|null
      *
@@ -188,10 +190,10 @@ final class CashAccountService
     {
         try {
             return DB::transaction(function () use ($write): ?CashAccount {
-                Tenant::query()->sharedLock()->findOrFail($this->context->id(), ['id']);
+                Tenant::query()->lockForUpdate()->findOrFail($this->context->id(), ['id']);
 
                 return $write();
-            });
+            }, PostingService::ATTEMPTS);
         } catch (UniqueConstraintViolationException $e) {
             if (! str_contains($e->getMessage(), 'cash_accounts_tenant_id_account_id_unique')) {
                 throw $e;

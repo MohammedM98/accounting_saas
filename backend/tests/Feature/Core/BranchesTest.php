@@ -235,6 +235,26 @@ it('V-32 refuses a branch above the plan\'s limit', function () {
     expect(defaults($owner))->toBe(['MAIN' => true, 'RAM' => false]);
 });
 
+it('every branch write takes the company row before the branches (decision 162)', function () {
+    $owner = nour();
+    $main = mainOf($owner);
+    $ram = branch($owner, 'RAM', 'رام الله');
+    app(TenantContext::class)->set((int) $owner->tenant_id);
+    $branches = app(BranchService::class);
+
+    foreach ([
+        fn () => $branches->create(['code' => 'HEB', 'name' => 'الخليل']),
+        fn () => $branches->update($ram, ['code' => 'RAM', 'name' => 'فرع رام الله']),
+        fn () => $branches->makeDefault($ram),
+        fn () => $branches->makeDefault($main),
+        fn () => $branches->deactivate($ram),
+        fn () => $branches->activate($ram),
+        fn () => $branches->delete($ram),
+    ] as $write) {
+        Locks::assertCompanyFirst(Locks::during($write), 'branches');
+    }
+});
+
 it('activating a switched-off user or branch counts', function () {
     $owner = nour();
     Subscriptions::onPlan($owner, Plan::factory()->create(['max_users' => 2, 'max_branches' => 2]));

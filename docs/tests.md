@@ -369,6 +369,14 @@ jobs:
   races:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # Ten runs in a row of the whole list take about an hour, over the limit, so three jobs share it.
+    strategy:
+      fail-fast: false
+      matrix:
+        tests:
+          - R03Test R07Test FiscalYearsTest PeriodsTest
+          - JournalEntriesTest PartnersTest TaxLockOrderTest
+          - CashBoxRaceTest InvoicesTest InvoiceApprovalRaceTest ReturnApprovalRaceTest AttachmentRaceTest VouchersTest ChequesTest ImportTest
     services:
       mysql:
         image: mysql:8.0
@@ -391,7 +399,7 @@ jobs:
           # The race tests that exist so far (the list grows with the packages). Pest has no --repeat,
           # so each run is a fresh process; any failing run fails the job.
           filter=""
-          for t in R03Test R07Test JournalEntriesTest PartnersTest InvoicesTest InvoiceApprovalRaceTest ReturnApprovalRaceTest AttachmentRaceTest VouchersTest ChequesTest ImportTest; do
+          for t in ${{ matrix.tests }}; do
             if [ -n "$(find tests -name "$t.php")" ]; then filter="${filter:+$filter|}$t"; fi
           done
           if [ -z "$filter" ]; then echo "No race test exists yet."; exit 0; fi

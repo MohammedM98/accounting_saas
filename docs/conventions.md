@@ -54,7 +54,7 @@ Modules: `Core`, `Accounting`, `Trade`, `Reports`, `Platform`.
 - Every company-owned model uses the trait `BelongsToTenant`: a global scope adds `where tenant_id = current`, and `save` fills `tenant_id` and refuses a row of another company. `tenant_id` is never accepted from input.
 - A record of another company answers `404`, never `403`, so its existence is not revealed.
 - `exists` and `unique` validation rules always include the company.
-- Row locks are taken in one order (decision 94): the company's `tenants` row (`FOR UPDATE` when the action changes company-wide state, `FOR SHARE` for a post or reversal), the documents changed by id, the fiscal year, the periods by number, cash accounts by id, the `document_sequences` row.
+- Row locks are taken in one order (decision 94): the company's `tenants` row (`FOR UPDATE` when the action changes company-wide state, `FOR SHARE` for a post or reversal, and for every write that locks the company's users or branches, before them, decision 162), the documents changed by id, the fiscal year, the periods by number, cash accounts by id, the `document_sequences` row.
 - Queued jobs carry the company id and set `TenantContext` before they run (job middleware `WithTenant`); they carry ids, not company models. The one exception is a job of a public route that runs before any company is known (the password-reset link, `SendPasswordResetLink`): it carries the email it was given, reads the user through `User::forSignIn()` and runs without `WithTenant`.
 - The platform owner's routes live under `/api/v1/platform`, use their own middleware, and never set a company context.
 

@@ -10,6 +10,7 @@ use App\Modules\Core\Models\User;
 use App\Modules\Core\Queries\AuditLogQuery;
 use App\Modules\Trade\Models\Partner;
 use App\Support\TenantContext;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -101,6 +102,39 @@ it('V-18 refuses bad rates and accounts', function () {
     call($owner, 'POST', '/api/v1/taxes', taxForm(['code' => 'T100', 'rate' => '100.0000']))->assertCreated()->assertJsonPath('data.rate', '100.0000');
     call($owner, 'POST', '/api/v1/taxes', taxForm(['rate' => '0']))->assertCreated()->assertJsonPath('data.rate', '0.0000');
     expect(Tax::query()->orderBy('code')->pluck('code')->all())->toBe(['T100', 'VAT0', 'VAT16']);
+});
+
+it('V-18 an edit is checked as a creation, and TaxService checks the accounts on its own', function () {
+    $owner = Books::company();
+    $vat = tax('VAT16');
+    $kept = taxForm(['code' => 'VAT16', 'rate' => '16']);
+    $wrong = ['sales_account_id' => '4101', 'purchase_account_id' => '5101']; // a revenue account, an expense account
+
+    foreach ($wrong as $field => $code) {
+        $body = [$field => Books::acc($code)->id] + $kept;
+        refusedOnFields(call($owner, 'PUT', "/api/v1/taxes/{$vat->id}", $body), 'tax_account_invalid', [$field]);
+        Books::refused(fn () => app(TaxService::class)->update($vat, $body), 'tax_account_invalid', $field);
+        Books::refused(fn () => app(TaxService::class)->create(['code' => 'VAT0'] + $body), 'tax_account_invalid', $field);
+    }
+    foreach (['-1', '101'] as $rate) {
+        refusedOnFields(call($owner, 'PUT', "/api/v1/taxes/{$vat->id}", ['rate' => $rate] + $kept), 'tax_rate_invalid', ['rate']);
+    }
+
+    expect(Tax::sole()->only(['rate', 'sales_account_id', 'purchase_account_id']))
+        ->toBe(['rate' => '16.0000', 'sales_account_id' => Books::acc('2103')->id, 'purchase_account_id' => Books::acc('1105')->id]);
+});
+
+it('V-18 the database refuses a rate of 101', function () {
+    Books::company();
+    $vat = DB::table('taxes')->where('id', tax('VAT16')->id);
+
+    foreach (['101', '100.0001', '-1'] as $rate) {
+        expect(fn () => $vat->update(['rate' => $rate]))->toThrow(QueryException::class, 'taxes_rate_check');
+    }
+    // The model and the service, which leaves the rate to the form, are stopped by the same check.
+    expect(fn () => tax('VAT16')->update(['rate' => '101']))->toThrow(QueryException::class, 'taxes_rate_check')
+        ->and(fn () => app(TaxService::class)->create(taxForm(['rate' => '101'])))->toThrow(QueryException::class, 'taxes_rate_check')
+        ->and(Tax::sole()->rate)->toBe('16.0000');
 });
 
 // The acceptance examples of S3-03 part 8 by name.

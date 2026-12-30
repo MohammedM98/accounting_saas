@@ -17,10 +17,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The users of the current company (S1-08, S1-09). Every write is one transaction that first locks
- * the company's users (SELECT … FOR UPDATE; a write that may add an active user takes the company's
- * tenants row FOR SHARE before them, through PlanLimits, decision 100), then checks V-32: the registering owner (is_owner)
- * keeps the role owner and stays active, an active owner always remains, and the plan allows one more
+ * The users of the current company (S1-08, S1-09). Every write is one transaction that first takes the
+ * company's tenants row FOR SHARE (decisions 100 and 162), then its users FOR UPDATE, then checks V-32:
+ * the registering owner (is_owner) keeps the role owner and stays active, an active owner always remains, and the plan allows one more
  * user (PlanLimits). A new password or a switch-off ends that user's sessions (SB-07).
  */
 final class UserService
@@ -52,7 +51,6 @@ final class UserService
     public function create(array $data): User
     {
         return $this->write(function () use ($data): User {
-            $this->limits->lockCompany(); // the company's row first, then its users, then the count (decision 100)
             $this->lockUsers();
             $this->limits->assertCanAddUser();
             $user = new User($data);
@@ -118,7 +116,6 @@ final class UserService
     public function activate(User $user): User
     {
         return $this->write(function () use ($user): User {
-            $this->limits->lockCompany(); // the company's row first, then its users, then the count (decision 100)
             $this->lockUsers();
             if ($user->refresh()->is_active) {
                 return $user;
@@ -189,12 +186,16 @@ final class UserService
 
     /**
      * The company's users, locked until the transaction ends, so two writes check V-32 (and PK-10's
-     * count of active users) one after the other.
+     * count of active users) one after the other. The company's row comes first: this write's audit row
+     * needs it, and a save that holds it FOR UPDATE needs its own user for its audit row, so the other way
+     * round the two deadlock (decision 162).
      *
      * @return Collection<int, User>
      */
     private function lockUsers(): Collection
     {
+        $this->limits->lockCompany();
+
         return User::query()->lockForUpdate()->get(['id', 'role_id', 'is_active']);
     }
 

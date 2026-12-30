@@ -4,6 +4,7 @@ namespace Tests\Feature\Trade\CashAccounts;
 
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Services\AccountService;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Queries\AuditLogQuery;
@@ -12,8 +13,10 @@ use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Services\CashAccountService;
 use App\Support\Money;
 use App\Support\TenantContext;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -134,6 +137,70 @@ it('V-19 ties one cash account to one asset account in its currency', function (
     $refused('1101', 'cash_ledger_taken');
 
     expect(CashAccount::query()->pluck('account_id')->all())->toBe([Books::acc('1101')->id]);
+});
+
+it('V-19 CashAccountService refuses a wrong ledger and a taken one on its own', function () {
+    company();
+    $ils = Books::cur('ILS')->id;
+    $service = app(CashAccountService::class);
+    $box = $service->create(form('1101'));
+    $other = $service->create(form('1108', ['name' => 'صندوق المحل']));
+    foreach (['2104', '1110', '1107'] as $code) {
+        Books::acc($code)->forceFill(['currency_id' => $ils, 'is_active' => $code !== '1107'])->save();
+    }
+
+    // A liability, a group, a switched-off account, one of another currency and one that does not exist; each by a creation and by a move.
+    foreach ([...array_map(fn (string $code) => Books::acc($code)->id, ['2104', '1110', '1107', '1111']), 999999] as $id) {
+        Books::refused(fn () => $service->create(form('1101', ['account_id' => $id])), 'cash_ledger_invalid', 'account_id');
+        if ($id !== 999999) {
+            Books::refused(fn () => $service->update($other, form('1108', ['account_id' => $id])), 'cash_ledger_invalid', 'account_id');
+        }
+    }
+    Books::refused(fn () => $service->create(form('1101', ['type' => 'bank'])), 'cash_ledger_taken', 'account_id');
+    Books::refused(fn () => $service->update($other, form('1101')), 'cash_ledger_taken', 'account_id');
+
+    expect(CashAccount::query()->orderBy('id')->pluck('account_id', 'id')->all())
+        ->toBe([$box->id => Books::acc('1101')->id, $other->id => Books::acc('1108')->id]);
+});
+
+it('V-19 the database refuses a second cash account on one ledger', function () {
+    company();
+    $service = app(CashAccountService::class);
+    $box = $service->create(form('1101'));
+    $other = $service->create(form('1108', ['name' => 'صندوق المحل']));
+    $second = ['tenant_id' => $box->tenant_id, 'type' => 'bank', 'name' => 'بنك', 'account_id' => $box->account_id, 'currency_id' => $box->currency_id];
+    $key = 'cash_accounts_tenant_id_account_id_unique';
+
+    expect(fn () => DB::table('cash_accounts')->insert($second))->toThrow(UniqueConstraintViolationException::class, $key)
+        ->and(fn () => DB::table('cash_accounts')->where('id', $other->id)->update(['account_id' => $box->account_id]))
+        ->toThrow(UniqueConstraintViolationException::class, $key)
+        // The model too, called without the service.
+        ->and(fn () => CashAccount::create($second))->toThrow(UniqueConstraintViolationException::class, $key)
+        ->and(CashAccount::query()->orderBy('id')->pluck('account_id')->all())->toBe([Books::acc('1101')->id, Books::acc('1108')->id]);
+});
+
+it('V-19 the ledger\'s currency cannot change under the cash account', function () {
+    $owner = company();
+    saved($owner, '1101');
+    saved($owner, '1111', ['type' => 'bank', 'name' => 'بنك فلسطين']);
+
+    // Neither to the other currency nor to any currency: from the account form, and from AccountService without it. No line is booked, so V-03 is not what refuses.
+    foreach (['1101' => 'USD', '1111' => 'ILS'] as $code => $wanted) {
+        $account = Books::acc((string) $code);
+        foreach ([Books::cur($wanted)->id, null] as $currency) {
+            $body = $account->only(['parent_id', 'code', 'name_ar', 'name_en', 'type', 'normal_balance', 'is_group']) + ['currency_id' => $currency];
+            call($owner, 'PUT', "/api/v1/accounts/{$account->id}", $body)->assertStatus(422)->assertJsonPath('code', 'validation_failed')
+                ->assertJsonPath('errors.currency_id.0', __('errors.cash_ledger_kept', [], 'ar'));
+            Books::refused(fn () => app(AccountService::class)->update($account->fresh() ?? $account, $body), 'validation_failed', 'currency_id');
+        }
+    }
+    // Nor does the cash account's own currency leave its ledger's.
+    $box = CashAccount::query()->where('type', 'cash')->sole();
+    call($owner, 'PUT', "/api/v1/cash-accounts/{$box->id}", form('1101', ['currency_id' => Books::cur('USD')->id]))
+        ->assertStatus(422)->assertJsonPath('code', 'cash_ledger_invalid');
+
+    expect([Books::acc('1101')->currency_id, $box->refresh()->currency_id, Books::acc('1111')->currency_id])
+        ->toBe([Books::cur('ILS')->id, Books::cur('ILS')->id, Books::cur('USD')->id]);
 });
 
 // The acceptance examples of S3-04 part 8 by name.
@@ -380,7 +447,7 @@ it('switches a cash account off and on and audits each write by its name', funct
     expect(array_unique(array_column((array) $logged->json('data'), 'label')))->toBe(['صندوق المحل']);
 });
 
-it('every cash account write takes the company row FOR SHARE first', function () {
+it('every cash account write takes the company row FOR UPDATE first', function () {
     company();
     $service = app(CashAccountService::class);
     $box = $service->create(form('1101'));
@@ -393,7 +460,7 @@ it('every cash account write takes the company row FOR SHARE first', function ()
     ];
     foreach ($writes as $write => $fn) {
         $locks = Locks::during($fn);
-        expect($locks[0] ?? '')->toStartWith('select `id` from `tenants`', $write)->toEndWith('lock in share mode')
+        expect($locks[0] ?? '')->toStartWith('select `id` from `tenants`', $write)->toEndWith('for update')
             ->and($locks[1] ?? '')->toEndWith('for update');
     }
 });
