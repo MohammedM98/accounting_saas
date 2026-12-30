@@ -367,6 +367,36 @@ describe('S3-05 Sales invoices list', () => {
     await waitFor(() => expect(screen.queryByRole('toolbar', { name: 'إجراءات على الصفوف المحددة' })).toBeNull());
   });
 
+  it('the report of a bulk delete stays, with the focus, when the last page empties', async () => {
+    const { state } = api(Array.from({ length: 26 }, (_, n) => draft(n + 1)));
+    open(`${MARCH}&filter[status]=draft`);
+    await table();
+    fireEvent.click(screen.getByRole('button', { name: 'الصفحة التالية' }));
+    await tick('عميل رقم 26');
+    Object.assign(state.invoices[25]!, { status: 'approved', number: 'SI-2026-00026' });
+    fireEvent.click(within(await bar()).getByRole('button', { name: 'حذف المسودات' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'حذف المسودات' }));
+    expect(await rowOf('عميل رقم 25')).toBeInTheDocument();
+    expect(await bar()).toHaveTextContent('عميل رقم 26: الفاتورة ليست مسودة');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it('a bulk delete the server stops for too many requests asks for no more, and reports the drafts left', async () => {
+    const { sent, state } = api([draft(1), draft(2), draft(3)]);
+    open(MARCH);
+    for (const name of ['عميل رقم 1', 'عميل رقم 2', 'عميل رقم 3']) await tick(name);
+    let asked = 0;
+    server.use(http.delete('*/api/v1/invoices/:id', () => (++asked === 2 ? HttpResponse.json({ message: 'محاولات كثيرة', code: 'too_many_requests' }, { status: 429 }) : undefined)));
+    fireEvent.click(within(await bar()).getByRole('button', { name: 'حذف المسودات' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'حذف المسودات' }));
+    expect(await screen.findByText('تمّ 1، وتعذّر 2')).toBeInTheDocument();
+    expect(sent).toEqual(['delete 1']);
+    expect(asked).toBe(2);
+    expect(state.invoices).toHaveLength(2);
+    expect(await bar()).toHaveTextContent('2 محددة');
+  });
+
   it('prints and exports the ticked rows, and a print refused as a whole says its message once', async () => {
     const { sent } = api([approved(1), approved(2), draft(3)]);
     const saved = files();
@@ -410,6 +440,38 @@ describe('S3-05 Sales invoices list', () => {
     await waitFor(async () => expect(bodyRows(await table())).toHaveLength(1));
     expect(calls.at(-1)).toContain('filter[overdue]=1');
     expect(screen.getByRole('switch', { name: 'المتأخرة فقط' })).toBeChecked();
+  });
+
+  it('the figure "المتأخر" leaves the state filter, which it does not follow: the list shows what it counts', async () => {
+    const { calls } = api([approved(1, { is_overdue: true }), draft(2)]);
+    const router = open(`${MARCH}&filter[status]=draft`);
+    fireEvent.click(within(await strip()).getByRole('button', { name: 'المتأخر' }));
+    expect(await rowOf('SI-2026-00001')).toBeInTheDocument();
+    expect(calls.at(-1)).not.toContain('filter[status]');
+    expect(router.state.location.search).not.toContain('status');
+  });
+
+  it('a type in the address never changes what the file holds', async () => {
+    const { sent } = api([approved(1)]);
+    files();
+    open(`${MARCH}&filter[type]=purchase`);
+    await table();
+    fireEvent.click(screen.getByRole('button', { name: 'تصدير' }));
+    await waitFor(() => expect(sent).toEqual(['export ?format=xlsx&filter[type]=sales&filter[date_from]=2026-03-01&filter[date_to]=2026-03-31']));
+  });
+
+  it('a second print asked while the first is being built says to wait', async () => {
+    const { sent } = api([approved(1), approved(2)]);
+    files();
+    let answer = () => {};
+    server.use(http.get('*/api/v1/invoices/:id/export', async () => (await new Promise<void>((done) => (answer = done)), undefined)));
+    open(MARCH);
+    fireEvent.click(within(await openMenu(await rowOf('عميل رقم 1'))).getByRole('menuitem', { name: 'طباعة' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    fireEvent.click(within(await openMenu(await rowOf('عميل رقم 2'))).getByRole('menuitem', { name: 'طباعة' }));
+    expect(await screen.findByText('انتظر حتى تجهز الفاتورة السابقة')).toBeInTheDocument();
+    answer();
+    await waitFor(() => expect(sent).toEqual(['pdf 1 ?format=pdf']));
   });
 
   it('a range the server refuses says so beside its dates', async () => {

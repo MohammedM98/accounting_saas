@@ -246,4 +246,21 @@ describe('DataTable row actions, totals and columns', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('the column the list is sorted by does not fold', async () => {
+    let width = 1500;
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0), media: query, addEventListener() {}, removeEventListener() {} }));
+    try {
+      server.use(http.get('*/api/v1/invoices', ({ request }) => answer(new URL(request.url))));
+      const folding = columns.map((column) => ({ ...column, ...(column.key === 'partner.name' && { from: 1440, sortable: true }) }));
+      renderIn(<DataTable caption='dev.components.table.caption' columns={folding} source={{ ...source, queryKey: ['invoices', 'fold-sorted'] }} empty={empty} />);
+      await screen.findByText(range('1–25', '30'));
+      fireEvent.click(screen.getByRole('button', { name: /العميل/ }));
+      width = 1280;
+      act(() => void window.dispatchEvent(new Event('resize')));
+      expect(screen.getByRole('columnheader', { name: /العميل/ })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
