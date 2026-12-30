@@ -24,9 +24,12 @@ test('PK-06-P6-04 review: the drawer', async ({ page }, info) => {
   await go('العملاء');
   const ask = page.getByRole('alertdialog');
   await expect(ask).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The question hides the rest of the page from roles, so the drawer is looked for among the hidden too.
+  await expect(page.getByRole('dialog', { includeHidden: true })).toHaveCount(0);
   await expect(ask.locator(':focus')).toHaveCount(1);
   await shoot(page, info, 'leave-from-the-drawer');
   await ask.getByRole('button', { name: 'إلغاء' }).click();
   await expect(field(page, 'الاسم')).toHaveValue('مطبعة الأمل');
+  // The focus is on the page again: on the link of the sidebar, or the title when the drawer took its link away.
+  await expect(info.project.name.includes('390') ? page.getByRole('heading', { level: 1 }) : page.getByRole('link', { name: 'العملاء', exact: true })).toBeFocused();
 });

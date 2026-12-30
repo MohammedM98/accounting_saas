@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { clearLimits, resetBackend } from './support/backend';
-import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, listOf, newBrowser, newFiscalYear, register, sidebar } from './support/page';
+import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, listOf, newBrowser, newFiscalYear, pick, register, sidebar } from './support/page';
 
 // PK-06-P6-04: the setup before F3 and F4 (docs/tests.md section 8) in a browser against the real backend.
 // A new company limits 1101 to ILS and adds 1111 in USD (S2-02), and puts a cash box and a bank on them
@@ -60,12 +60,6 @@ async function choose(scope: Page | Locator, label: string, name: string | RegEx
   await option(name).click();
 }
 
-/** A searched picker: typed, then the option of that code. */
-async function pick(scope: Page | Locator, label: string, code: string) {
-  await scope.getByRole('combobox', { name: label, exact: true }).fill(code);
-  await option(new RegExp(code)).click();
-}
-
 /** A screen, from the sidebar as a user opens it (`page.goto` would load the whole app again, and hide what one screen leaves to the next). */
 async function open(item: string) {
   await (await sidebar(page)).getByRole('link', { name: item, exact: true }).click();
@@ -106,6 +100,7 @@ async function writeEntry(date: string, description: string, debit: string, cred
   await page.getByRole('link', { name: 'قيد جديد' }).first().click();
   await page.getByRole('textbox', { name: /^التاريخ/ }).fill(date);
   await field(page, 'البيان').fill(description);
+  await expect(partner(1)).toHaveCount(0);
   await pick(page, 'الحساب، السطر 1', debit);
   await amount('مدين', 1).fill(value);
   await pick(page, 'الحساب، السطر 2', credit);
@@ -145,18 +140,20 @@ test('adds a cash box and a bank on their own accounts', async () => {
   const dialog = page.getByRole('dialog', { name: 'صندوق أو حساب بنكي جديد' });
   await add.click();
   await dialog.getByRole('textbox', { name: 'الاسم', exact: true }).fill(BOX);
-  await pick(dialog, 'الحساب في الشجرة', '1101');
+  await pick(page, 'الحساب في الشجرة', '1101', dialog);
   await save(dialog, `أُضيف «${BOX}»`);
   await expect(dialog).toBeHidden();
 
-  // The bank in USD, whose list offers its own account alone: 1101 is the box's now (V-19).
+  // The bank in USD: 1101 is the box's now (V-19), and of the free accounts its own is the one in USD.
   await add.click();
   await choose(dialog, 'النوع', 'حساب بنكي');
   await dialog.getByRole('textbox', { name: 'الاسم', exact: true }).fill(BANK);
   await dialog.getByRole('combobox', { name: 'الحساب في الشجرة' }).fill('1101');
   await expect(page.getByRole('status').filter({ hasText: '1101' })).toBeVisible();
   await choose(dialog, 'العملة', /USD/);
-  await pick(dialog, 'الحساب في الشجرة', '1111');
+  await dialog.getByRole('combobox', { name: 'الحساب في الشجرة' }).fill('');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await pick(page, 'الحساب في الشجرة', '1111', dialog);
   await save(dialog, `أُضيف «${BANK}»`);
   await expect(dialog).toBeHidden();
 

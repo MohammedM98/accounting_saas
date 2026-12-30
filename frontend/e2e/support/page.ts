@@ -17,6 +17,12 @@ export function listOf(scope: Page | Locator, name: string) {
   return scope.getByRole('table', { name }).locator('tbody').getByRole('row').or(scope.getByRole('list', { name }).getByRole('listitem'));
 }
 
+/** A searched picker: typed, then the option of that code. The list is drawn outside `scope`. */
+export async function pick(page: Page, label: string, code: string, scope: Page | Locator = page) {
+  await scope.getByRole('combobox', { name: label, exact: true }).fill(code);
+  await page.getByRole('option', { name: new RegExp(code) }).click();
+}
+
 /** A `GET` of the API with the browser's session; the Referer makes the request stateful for Sanctum. */
 export function get(page: Page, path: string) {
   return page.request.get(path, { headers: { Accept: 'application/json', Referer: page.url() } });
