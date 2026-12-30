@@ -13,6 +13,7 @@ use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Modules\Trade\Rules\PartnerCodeFree;
 use App\Support\Exceptions\ApiException;
+use App\Support\ForeignKeyRace;
 use App\Support\ReferenceGuard;
 use App\Support\TenantContext;
 use Closure;
@@ -79,16 +80,16 @@ final class PartnerService
         return $this->setActive($partner, true);
     }
 
-    /** Refused with has_history while anything points at the party (R-12). */
+    /** Refused with has_history while anything points at the party (R-12), a draft saved meanwhile too (ForeignKeyRace). */
     public function delete(Partner $partner): void
     {
-        $this->write(function () use ($partner): Partner {
+        ForeignKeyRace::settle(fn () => $this->write(function () use ($partner): Partner {
             $partner = Partner::query()->lockForUpdate()->findOrFail($partner->id);
             $this->references->assertUnused($partner);
             $partner->delete();
 
             return $partner;
-        });
+        }));
     }
 
     private function setActive(Partner $partner, bool $active): Partner

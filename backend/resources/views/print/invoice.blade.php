@@ -3,9 +3,10 @@
     the company, the party, the lines, the totals, the words of a sales total, the notes, the footer and the
     signatures. Each document has a page name of its own: its margins hold its number and the page of its own pages, counted by
     a counter of that name (decision 164), and the mark of a draft. The number in the style block is escaped for CSS by
-    InvoicePrint. A document's empty link to itself makes Chromium name in the file the page the document starts on.
+    PrintText::foot. A document's empty link to itself makes Chromium name in the file the page the document starts on.
     Nothing is calculated here.
 --}}
+@use(App\Support\Export\PrintText)
 @extends('print.layout')
 
 @section('styles')
@@ -64,7 +65,7 @@
                     <dl>
                         @foreach ($document[$block] as $key => $value)
                             <dt>{{ __("export.invoice.{$block}.{$key}") }}</dt>
-                            <dd><span @class(['ltr' => in_array($key, ['tax_number', 'number', 'date', 'due_date', 'original', 'reference', 'supplier_invoice', 'supplier_note'], true)])>{{ $value }}</span></dd>
+                            <dd><span @class(['ltr' => in_array($key, ['tax_number', 'number', 'date', 'due_date', 'original', 'reference', 'supplier_invoice', 'supplier_note'], true)])>{{ PrintText::whole($value) }}</span></dd>
                         @endforeach
                     </dl>
                 @endforeach
@@ -81,7 +82,7 @@
                     @foreach ($document['lines'] as $line)
                         <tr>
                             @foreach ($line as $key => $value)
-                                <td @class(['num' => $loop->index >= 2])><span @class(['ltr' => $key !== 'description'])>{{ $value }}</span></td>
+                                <td @class(['num' => $loop->index >= 2])><span @class(['ltr' => $key !== 'description'])>{{ $key === 'description' ? PrintText::whole($value) : $value }}</span></td>
                             @endforeach
                         </tr>
                     @endforeach
@@ -101,7 +102,7 @@
                 @endif
             </div>
             @if ($document['notes'])
-                <div class="text"><b>{{ __('export.invoice.notes') }}</b>{{ $document['notes'] }}</div>
+                <div class="text"><b>{{ __('export.invoice.notes') }}</b>{{ PrintText::whole($document['notes']) }}</div>
             @endif
             <div class="close">
                 <div class="signatures">

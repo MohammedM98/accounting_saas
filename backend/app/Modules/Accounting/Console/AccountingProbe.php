@@ -31,12 +31,13 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use InvalidArgumentException;
 
 /**
  * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
  * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test,
- * JournalEntriesTest, TaxLockOrderTest, PartnersTest, CashBoxRaceTest, InvoiceApprovalRaceTest, ReturnApprovalRaceTest, AttachmentRaceTest and BranchRaceTest can race real parallel transactions.
+ * JournalEntriesTest, TaxLockOrderTest, PartnersTest, CashBoxRaceTest, InvoiceApprovalRaceTest, ReturnApprovalRaceTest, AttachmentRaceTest, BranchRaceTest and DeletedRowRaceTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
@@ -53,13 +54,15 @@ use InvalidArgumentException;
  * attach-invoice {invoice id} {file} ("attached <id>", AttachmentService::store) and delete-invoice
  * {invoice id} ("deleted <id>", InvoiceService::deleteDraft), both in the service's own transaction, held from its last write,
  * rename-branch {code} ("renamed <code>", BranchService::update) and delete-branch {code} ("deleted <code>", BranchService::delete),
- * both in the service's own transaction, held before its audit row;
+ * delete-partner {code} and delete-tax {code} the same with PartnerService and TaxService,
+ * all in the service's own transaction, held before its audit row;
  * a refusal prints "refused <code>".
  */
 final class AccountingProbe extends Command
 {
     protected $signature = 'accounting:probe {action} {tenant} {args*}
         {--hold=0 : milliseconds to keep the transaction open before it commits}
+        {--guarded : keep the delete of a party or a tax open before it, not after}
         {--start-at=0 : unix time in milliseconds to wait for, so parallel probes start together}
         {--attempts= : times the transaction runs when a deadlock rolls it back (PostingService::ATTEMPTS); 1 shows a deadlock as a failure}';
 
@@ -95,8 +98,8 @@ final class AccountingProbe extends Command
     {
         $asked = hrtime(true);
         try {
-            if (in_array($action, ['rename-branch', 'delete-branch'], true)) {
-                return $this->branch($action, $first).' '.intdiv(hrtime(true) - $asked, 1_000_000);
+            if (in_array($action, ['rename-branch', 'delete-branch', 'delete-partner', 'delete-tax'], true)) {
+                return $this->beforeAudit($action, $first).' '.intdiv(hrtime(true) - $asked, 1_000_000);
             }
             if (in_array($action, ['attach-invoice', 'delete-invoice'], true)) {
                 return $this->files($action, (int) $first, $second).' '.intdiv(hrtime(true) - $asked, 1_000_000);
@@ -152,21 +155,29 @@ final class AccountingProbe extends Command
     }
 
     /**
-     * A save or the delete of the branch $code, in BranchService's own transaction, so a deadlock ends it as it ends a request.
-     * Held before its audit row: the branch is written and the row's user, a lock of the users, still to come.
+     * A save of the branch $code, or the delete of the row $code, in its service's own transaction, so a deadlock ends it as it
+     * ends a request. Held before its audit row: the row is written and the audit row's user, a lock of the users, still to come;
+     * with --guarded held before a party or a tax is deleted, once nothing was found to name it.
      */
-    private function branch(string $action, string $code): string
+    private function beforeAudit(string $action, string $code): string
     {
         Auth::guard('sanctum')->setUser(User::query()->orderBy('id')->firstOrFail());
-        $branch = Branch::query()->where('code', $code)->firstOrFail();
-        AuditLog::creating(fn () => usleep((int) $this->option('hold') * 1000));
-        if ($action === 'delete-branch') {
-            app(BranchService::class)->delete($branch);
-
-            return "deleted {$code}";
+        $hold = fn () => usleep((int) $this->option('hold') * 1000);
+        if ($this->option('guarded')) {
+            Event::listen(['eloquent.deleting: '.Partner::class, 'eloquent.deleting: '.Tax::class], $hold);
+        } else {
+            AuditLog::creating($hold);
         }
+        $branch = fn () => Branch::query()->where('code', $code)->firstOrFail();
+        match ($action) {
+            'rename-branch' => app(BranchService::class)->update($branch(), ['code' => $code, 'name' => "{$branch()->name} 2"]),
+            'delete-branch' => app(BranchService::class)->delete($branch()),
+            'delete-partner' => app(PartnerService::class)->delete(Partner::query()->where('code', $code)->firstOrFail()),
+            'delete-tax' => app(TaxService::class)->delete(Tax::query()->where('code', $code)->firstOrFail()),
+            default => throw new InvalidArgumentException('Unknown action.'),
+        };
 
-        return 'renamed '.app(BranchService::class)->update($branch, ['code' => $code, 'name' => "{$branch->name} 2"])->code;
+        return ($action === 'rename-branch' ? 'renamed' : 'deleted')." {$code}";
     }
 
     private function reverse(PostingService $posting, int $entry, string $date): ?string
