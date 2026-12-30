@@ -73,8 +73,8 @@ Route::delete('branches/{branch}', [BranchController::class, 'destroy']);
 // The files of a document (S3-06, PK-07-P3-07), each on the abilities of its document's type (config/attachables.php).
 Route::get('attachments', [AttachmentController::class, 'index']);
 Route::post('attachments', [AttachmentController::class, 'store'])->middleware('throttle:upload');
-Route::get('attachments/{attachment}', [AttachmentController::class, 'show']);
-Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy']);
+Route::get('attachments/{attachment}', [AttachmentController::class, 'show'])->whereNumber('attachment');
+Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->whereNumber('attachment');
 // The audit log of S1-13, read-only: no PUT, PATCH or DELETE route (R-11).
 Route::get('audit-logs', [AuditLogController::class, 'index']);
 Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:verification');

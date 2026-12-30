@@ -6,12 +6,15 @@ use App\Modules\Core\Models\Attachment;
 use App\Support\Exceptions\ApiException;
 use App\Support\TenantContext;
 use App\Support\Uploads\FileCheck;
+use Illuminate\Database\DetectsLostConnections;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -23,11 +26,13 @@ use Throwable;
  * The files of a document (SB-09; docs/packages/PK-07.md section 1; decisions 104 and 161): PDF, JPEG or PNG by their
  * content, on the private disk under tenants/{id}/attachments/ with a random name that leaves the server nowhere, added to a
  * draft and to a booked document, deleted from a draft only. Each change locks the document's row first and reads its files
- * after it. A file is written before its row and removed after the row's delete has committed, so a process killed between
- * the two leaves at most a file with no row, which no route reaches.
+ * after it. A file is written before its row and removed after the row's delete has committed, so a process killed or a
+ * connection lost between the two leaves at most a file with no row, which no route reaches.
  */
 final class AttachmentService
 {
+    use DetectsLostConnections;
+
     public const MAX_FILES = 10;
 
     /** How many times a write runs when a deadlock rolls it back. */
@@ -64,12 +69,14 @@ final class AttachmentService
     public function store(Model $document, UploadedFile $file): Attachment
     {
         $extension = FileCheck::extension($file, FileCheck::ATTACHMENTS) ?? throw FileCheck::invalid();
-        $path = Storage::disk('private')->putFileAs("tenants/{$this->context->id()}/attachments", $file, Str::random(40).".{$extension}");
-        if ($path === false) {
-            throw new RuntimeException('The attachment could not be written to the private disk.');
-        }
+        [$folder, $name] = ["tenants/{$this->context->id()}/attachments", Str::random(40).".{$extension}"];
+        $path = "{$folder}/{$name}";
 
         try {
+            if (Storage::disk('private')->putFileAs($folder, $file, $name) === false) {
+                throw new RuntimeException('The attachment could not be written to the private disk.');
+            }
+
             return DB::transaction(function () use ($document, $file, $path, $extension): Attachment {
                 $locked = self::lock($document->getMorphClass(), (int) $document->getKey());
                 if (self::of($locked)->count() >= self::MAX_FILES) {
@@ -84,16 +91,24 @@ final class AttachmentService
                 return $attachment;
             }, self::ATTEMPTS);
         } catch (Throwable $e) {
-            Storage::disk('private')->delete($path);
+            // A connection lost at the commit may have saved the row, so its file stays: a row never points at nothing.
+            if (! $this->causedByLostConnection($e)) {
+                Storage::disk('private')->delete($path);
+            }
 
-            throw $e;
+            // Its message holds the row's values, the path among them, and goes to the log.
+            throw $e instanceof QueryException ? new RuntimeException('The attachment row could not be saved: '.json_encode(array_slice($e->errorInfo ?? [], 0, 2))) : $e;
         }
     }
 
     /** $attachment as a download, never shown in the browser (decision 104); a file missing from the disk is not found. */
     public function stream(Attachment $attachment): StreamedResponse
     {
-        $stream = Storage::disk($attachment->disk)->readStream($attachment->path) ?? throw new ApiException('not_found', 404);
+        $stream = Storage::disk($attachment->disk)->readStream($attachment->path);
+        if ($stream === null) {
+            Log::error('The file of an attachment could not be read from its disk.', ['attachment' => $attachment->id]);
+            throw new ApiException('not_found', 404);
+        }
         $extension = FileCheck::ATTACHMENTS[$attachment->mime_type];
         $stem = (string) preg_replace('/\.[^.\s]*\z/u', '', $attachment->original_name);
         // 600 bytes hold any 255 Arabic letters, and keep the header, percent-encoded, under the 4 KB nginx reads from PHP.
@@ -129,7 +144,11 @@ final class AttachmentService
     private static function remove(Attachment $attachment): void
     {
         $attachment->delete();
-        DB::afterCommit(fn () => Storage::disk($attachment->disk)->delete($attachment->path));
+        DB::afterCommit(function () use ($attachment): void {
+            if (! Storage::disk($attachment->disk)->delete($attachment->path)) {
+                Log::error('The file of a deleted attachment could not be removed from its disk.', ['attachment' => $attachment->id]);
+            }
+        });
     }
 
     /**

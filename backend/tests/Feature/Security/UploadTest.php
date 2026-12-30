@@ -5,6 +5,7 @@ namespace Tests\Feature\Security\Upload;
 use App\Modules\Core\Models\User;
 use App\Modules\Trade\Models\Invoice;
 use App\Support\TenantContext;
+use App\Support\Uploads\FileCheck;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -114,6 +115,9 @@ it('SB-09 refuses wrong files and serves only to the company', function () {
     $stored = Storage::disk('private')->allFiles();
     call($b, 'GET', "/{$file->id}")->assertNotFound()->assertJsonPath('code', 'not_found');
     call($b, 'DELETE', "/{$file->id}")->assertNotFound();
+    // MySQL reads '5abc' as 5: an id is digits alone.
+    call($a, 'GET', "/{$file->id}abc")->assertNotFound();
+    call($a, 'DELETE', "/{$file->id}abc")->assertNotFound();
     foreach (["/storage/{$file->path}", "/{$file->path}", "/storage/app/private/{$file->path}", "/api/v1/attachments/{$file->path}"] as $url) {
         Auth::forgetGuards();
         actingAs($a, 'web')->get($url)->assertNotFound();
@@ -122,6 +126,19 @@ it('SB-09 refuses wrong files and serves only to the company', function () {
         ->and(Storage::disk('public')->allFiles())->toBe([])
         ->and(Storage::disk('private')->allFiles())->toBe($stored);
     call($a, 'GET', "/{$file->id}")->assertOk();
+});
+
+it('SB-09 a small file that unpacks to a huge one is refused unread, by the logo too', function () {
+    // getimagesize unpacks a compressed Flash file whole: 100 MB in 100 KB would empty a worker's memory.
+    $flash = "CWS\x08".pack('V', 100 * 1024 * 1024).gzcompress(str_repeat("\0", 100 * 1024 * 1024));
+    $file = UploadedFile::fake()->createWithContent('scan.png', $flash);
+    unset($flash);
+
+    foreach ([FileCheck::ATTACHMENTS, FileCheck::IMAGES] as $types) {
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        expect(FileCheck::extension($file, $types))->toBeNull()->and(memory_get_peak_usage() - $before)->toBeLessThan(8 * 1024 * 1024);
+    }
 });
 
 it('SB-09 answers another company\'s document and file as ones that do not exist', function () {

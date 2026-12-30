@@ -64,9 +64,12 @@ final class FileCheck implements ValidationRule
         }
 
         $type = (string) (new finfo(FILEINFO_MIME_TYPE))->file($path);
+        if (! isset($types[$type])) {
+            return null; // before getimagesize sees it: that unpacks a compressed Flash file whole
+        }
         $whole = $type === 'application/pdf' ? self::isPdf($path) : self::fits($file, PHP_INT_MAX);
 
-        return $whole ? $types[$type] ?? null : null;
+        return $whole ? $types[$type] : null;
     }
 
     /** %PDF- at the first byte and %%EOF in the last 1,024: libmagic finds a PDF in the middle of a page too. */

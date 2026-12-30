@@ -15,16 +15,20 @@ use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Mockery;
+use Mockery\MockInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
 use Tests\Support\Locks;
+use Throwable;
 
 use function Pest\Laravel\actingAs;
 
@@ -203,6 +207,54 @@ it('an upload that the disk does not take leaves no row', function () {
 
     attach($draft)->assertStatus(500);
     expect(Attachment::query()->count())->toBe(0)->and(files())->toBe(['tenants']);
+});
+
+it('a file the disk took in part is removed', function () {
+    $draft = draftInvoice();
+    // A full disk: the write fails after its first bytes are down.
+    $disk = Storage::disk('private');
+    Storage::set('private', Mockery::mock($disk, function (MockInterface $mock) use ($disk) {
+        $mock->shouldReceive('putFileAs')->once()->andReturnUsing(function (string $folder, mixed $file, string $name) use ($disk): bool {
+            $disk->put("{$folder}/{$name}", 'the first bytes');
+
+            return false;
+        });
+        $mock->shouldReceive('delete')->andReturnUsing(fn (string $path) => $disk->delete($path));
+    }));
+
+    attach($draft)->assertStatus(500);
+    expect($disk->allFiles())->toBe([])->and(Attachment::query()->count())->toBe(0);
+});
+
+it('an upload whose connection is lost keeps its file, since its row may be saved', function () {
+    $draft = draftInvoice();
+    Event::listen('eloquent.created: '.Attachment::class, fn () => throw new RuntimeException('MySQL server has gone away'));
+
+    attach($draft)->assertStatus(500);
+    expect(files())->toHaveCount(1);
+});
+
+it('the log never holds the path, and tells of a file the disk kept or lost', function () {
+    $draft = draftInvoice();
+    $id = attach($draft)->assertCreated()->json('data.id');
+    $row = Attachment::query()->sole();
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$logged) {
+        $logged[] = $log->message.' '.json_encode($log->context['attachment'] ?? null).(($log->context['exception'] ?? null) instanceof Throwable ? $log->context['exception'] : '');
+    });
+
+    // The insert refused by MySQL: its message holds every value of the row.
+    Event::listen('eloquent.creating: '.Attachment::class, fn (Attachment $new) => $new->setAttribute('uploaded_by', 999_999));
+    attach($draft)->assertStatus(500);
+    expect($logged)->toHaveCount(1)->and($logged[0])->toContain('23000');
+
+    // The file lost from the disk, then one the disk does not let go (a folder in its place).
+    Storage::disk('private')->delete($row->path);
+    ask('GET', "/{$id}")->assertNotFound();
+    Storage::disk('private')->put("{$row->path}/x", 'x');
+    ask('DELETE', "/{$id}")->assertOk();
+    expect($logged)->toHaveCount(3)->and($logged[1])->toContain("{$id}")->and($logged[2])->toContain("{$id}")
+        ->and(implode($logged))->not->toContain("tenants/{$row->tenant_id}/")->and(implode($logged))->not->toContain('عقد');
 });
 
 it('an upload and a delete lock the document alone, before they read its files', function () {
