@@ -163,7 +163,7 @@ it('R-08 vouchers and allocations are scoped to the company', function () {
                 ->and($read->only(['exchange_rate', 'amount', 'base_amount']))->toBe(['exchange_rate' => '1.00000000', 'amount' => '100.0000', 'base_amount' => '100.0000']);
         }
         expect($allocation->amount)->toBe('60.0000')
-            ->and(fn () => Voucher::factory()->create(['amount' => 1.5]))->toThrow(\InvalidArgumentException::class, 'Not an amount')
+            ->and(fn () => new Voucher(['amount' => 1.5]))->toThrow(\InvalidArgumentException::class, 'Not an amount')
             ->and(fn () => VoucherAllocation::factory()->create(['amount' => 1.5]))->toThrow(\InvalidArgumentException::class, 'Not an amount');
 
         // The relations.
