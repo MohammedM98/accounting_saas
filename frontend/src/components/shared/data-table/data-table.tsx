@@ -9,7 +9,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { DocText } from '@/components/shared/doc-text';
@@ -28,7 +28,7 @@ import { formatMoney, type Money } from '@/lib/money';
 import { useMe } from '@/lib/permissions';
 import { cn } from '@/utils/cn';
 import { cellClass } from './cells';
-import { BulkBar, type BulkAction } from './bulk-bar';
+import { BulkBar, type BulkAction, type BulkReport } from './bulk-bar';
 import { BASE_PLACES, isFilterParam, listQuery, valueAt, WIDTH, type Column, type Currency, type DataSource, type ListAnswer, type RowViewSpec, type WholeAnswer } from './columns';
 import { RowView } from './row-view';
 import { Pager, PER_PAGE } from './pager';
@@ -292,7 +292,11 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   }
   if (column.type === 'date') return <span className='num'>{formatDate(value as string)}</span>;
   if (column.type === 'moment') return <span className='num'>{formatMoment(value as string)}</span>;
-  if (column.type === 'status' && column.status) return <StatusBadge kind={column.status} state={(yesNo ? states[value ? 0 : 1] : value) as never} />;
+  if (column.type === 'status' && column.status) {
+    // On a phone card the two badges stand side by side.
+    const overdue = column.overdue ? { overdue: (valueAt(row, column.overdue) === true) as never, stacked: column.stacked && !inLink } : {};
+    return <StatusBadge kind={column.status} state={(yesNo ? states[value ? 0 : 1] : value) as never} {...overdue} />;
+  }
   const tag = column.tag?.(row);
   const to = inLink ? undefined : column.href?.(row);
   const words = column.named ? t(`${column.named}.${String(value)}`, { defaultValue: String(value) }) : String(value);
@@ -305,6 +309,14 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
     // A link is left as it is: its line under the words would stop at a number's box.
     <bdi className='text-text-strong-950'>{to === undefined ? <DocText>{words}</DocText> : words}</bdi>
   );
+  if (column.truncate && !inLink) {
+    return (
+      // The value's own box takes the ellipsis, so a Latin name loses its end, not its beginning.
+      <bdi className='inline-block max-w-full truncate align-middle text-text-strong-950' title={String(value)}>
+        {String(value)}
+      </bdi>
+    );
+  }
   const shown =
     to === undefined ? (
       text
@@ -330,21 +342,34 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
 const tickedCell = 'bg-primary-alpha-10';
 const tickedBar = 'relative before:absolute before:inset-y-1 before:start-0 before:w-0.5 before:rounded-full before:bg-primary-base';
 
-/** The visible-columns choice, per user and table, in this browser; storage may be refused. */
-function useHiddenColumns(userId: number | undefined, table: string) {
+const onResize = (tell: () => void) => {
+  window.addEventListener('resize', tell);
+  return () => window.removeEventListener('resize', tell);
+};
+
+/** The columns the window is too narrow for (`from`), the sorted one kept so its order can be seen and changed, as one string so an unchanged answer draws nothing again. No media queries: a wide screen. */
+function useFolded<Row>(columns: Column<Row>[], sorted: string | undefined): string {
+  return useSyncExternalStore(onResize, () =>
+    typeof window.matchMedia !== 'function' ? '' : columns.filter((c) => c.from !== undefined && c.key !== sorted && !window.matchMedia(`(min-width: ${c.from}px)`).matches).map((c) => c.key).join(' '),
+  );
+}
+
+/** The visible-columns choice, per user and table, in this browser; storage may be refused. Until the user chooses, the folded columns hide. */
+function useHiddenColumns(userId: number | undefined, table: string, folded: string) {
   const key = userId === undefined ? null : `table-columns:${userId}:${table}`;
   const [version, bump] = useReducer((n: number) => n + 1, 0);
   const hidden = useMemo<string[]>(() => {
     void version;
-    // Until /me answers, every column shows; the user's choice then applies once.
-    if (!key) return [];
+    const untouched = folded === '' ? [] : folded.split(' ');
+    // Until /me answers, there is no choice to read; the user's then applies once.
+    if (!key) return untouched;
     try {
-      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-      return Array.isArray(stored) ? stored.filter((k): k is string => typeof k === 'string') : [];
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+      return Array.isArray(stored) ? stored.filter((k): k is string => typeof k === 'string') : untouched;
     } catch {
-      return [];
+      return untouched;
     }
-  }, [key, version]);
+  }, [key, version, folded]);
   const toggle = (column: string) => {
     if (!key) return;
     try {
@@ -457,7 +482,9 @@ export function DataTable<Row extends { id: number | string }>({
   const queryClient = useQueryClient();
   const [sorting, setSorting] = useState<SortingState>(() => toSorting(defaultSort));
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: perPage });
-  const sort = toSort(sorting);
+  // The screen names the sorted column by its key; the server may know it by another name.
+  const sortKey = columns.find((c) => c.key === sorting[0]?.id)?.sortKey;
+  const sort = toSort(sortKey ? [{ ...sorting[0]!, id: sortKey }] : sorting);
 
   // The page's filters, as FilterBar wrote them into the address; a change goes back to page 1.
   const [address] = useSearchParams();
@@ -485,7 +512,7 @@ export function DataTable<Row extends { id: number | string }>({
   // The row whose menu is open: by a click on its button, or by Shift+F10 on the row.
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const byKeyboard = useRef(false);
-  const [hidden, toggleHidden] = useHiddenColumns(me.data?.user.id, `${source.endpoint}:${caption}`);
+  const [hidden, toggleHidden] = useHiddenColumns(me.data?.user.id, `${source.endpoint}:${caption}`, useFolded(columns, sorting[0]?.id));
   // Hiding the sorted column leaves no header to show or change the order: back to the list's own.
   const toggleColumn = (key: string) => {
     if (sorting[0]?.id === key && !hidden.includes(key)) {
@@ -577,7 +604,14 @@ export function DataTable<Row extends { id: number | string }>({
   const pageKey = JSON.stringify([page, pagination.pageSize, sort, filterKey]);
   const [ticked, setTicked] = useState<{ page: string; ids: Set<string> }>({ page: '', ids: new Set() });
   const tickedIds = ticked.page === pageKey ? ticked.ids : new Set<string>();
-  const tick = (ids: Iterable<string>) => setTicked({ page: pageKey, ids: new Set(ids) });
+  const setTicks = (ids: Iterable<string>) => setTicked({ page: pageKey, ids: new Set(ids) });
+  // What the last bulk action could not do, on any page of this list (its rows may have been the last page's); other ticks replace it.
+  const listKey = JSON.stringify([pagination.pageSize, sort, filterKey]);
+  const [bulkReport, setBulkReport] = useState<{ list: string; report: BulkReport | null }>({ list: '', report: null });
+  const tick = (ids: Iterable<string>) => {
+    setBulkReport({ list: '', report: null });
+    setTicks(ids);
+  };
   // An open view or sheet belongs to the page it was opened on.
   const [viewPage, setViewPage] = useState(pageKey);
   if (viewPage !== pageKey) {
@@ -638,8 +672,6 @@ export function DataTable<Row extends { id: number | string }>({
       />
     );
   }
-  if (meta!.total === 0) return <StateBlock state='empty' text={t(empty.text)} action={empty.action} />;
-
   const rows = table.getRowModel().rows;
   // A report's rows around the lines: above every page's, and under the last page's, by the page of the
   // answer shown (the one before while the next loads).
@@ -673,6 +705,39 @@ export function DataTable<Row extends { id: number | string }>({
   const allTicked = rows.length > 0 && tickedRows.length === rows.length;
   const toggleRow = (id: string) => tick(tickedIds.has(id) ? [...tickedIds].filter((k) => k !== id) : [...tickedIds, id]);
   const menuColumn = visible.find((c) => c.type === 'actions');
+
+  const reported = bulkReport.list === listKey ? bulkReport.report : null;
+  const bulkBar = selectable && (tickedRows.length > 0 || reported) && (
+    <BulkBar
+      key={listKey}
+      rows={tickedRows}
+      resting={rows.length === 0}
+      actions={bulkActions!}
+      label={nameOf}
+      report={reported}
+      onReport={(next) => setBulkReport({ list: listKey, report: next })}
+      onClear={() => {
+        tick([]);
+        // The button leaves with the bar.
+        setTimeout(() => region.current?.focus());
+      }}
+      onSettled={(failedIds, reload) => {
+        setTicks(failedIds.map(String));
+        // With nothing left ticked the bar and its buttons leave: the focus goes to the table, not the page's top.
+        if (failedIds.length === 0) setTimeout(() => region.current?.focus());
+        if (reload) void queryClient.invalidateQueries({ queryKey: source.queryKey });
+      }}
+    />
+  );
+  // The same region as the table's, so the focus a bulk delete left on it stays when the last row went.
+  if (meta!.total === 0) {
+    return (
+      <div ref={region} tabIndex={-1} className='flex flex-col gap-3 outline-none'>
+        <StateBlock state='empty' text={t(empty.text)} action={empty.action} />
+        {bulkBar}
+      </div>
+    );
+  }
 
   // The phone's card: the first three columns, and beside the first the first later amount, else the first later status.
   const shown = visible.filter((c) => c.type !== 'actions');
@@ -825,7 +890,7 @@ export function DataTable<Row extends { id: number | string }>({
             <Table.Cell
               key={column.key}
               data-type={column.type}
-              className={cn(cellClass, (isTicked || isMarked || isChosen) && tickedCell, (isMarked || isChosen) && index === 0 && tickedBar, isOpen && 'bg-bg-weak-50')}
+              className={cn(cellClass, column.truncate && 'w-full max-w-0', (isTicked || isMarked || isChosen) && tickedCell, (isMarked || isChosen) && index === 0 && tickedBar, isOpen && 'bg-bg-weak-50')}
             >
               {column.type === 'actions' ? (
                 <RowMenu
@@ -1001,7 +1066,7 @@ export function DataTable<Row extends { id: number | string }>({
           {tickedRows.length > 0 ? t('table.bulk.count', { count: tickedRows.length }) : ''}
         </p>
       )}
-      <div className={cn('flex flex-col gap-3', tickedRows.length > 0 && 'pb-16')}>
+      <div className={cn('flex flex-col gap-3', bulkBar && 'pb-16')}>
         <Table.Root aria-label={t(caption)} className='max-md:hidden'>
           <Table.Header>
             {table.getHeaderGroups().map((group) => (
@@ -1023,7 +1088,7 @@ export function DataTable<Row extends { id: number | string }>({
                       key={h.id}
                       scope='col'
                       aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className={cn('whitespace-nowrap', column.width && WIDTH[column.width], column.type === 'actions' && 'w-12')}
+                      className={cn('whitespace-nowrap', column.width && WIDTH[column.width], column.truncate && 'min-w-32', column.type === 'actions' && 'w-12')}
                     >
                       {column.type === 'actions' ? (
                         <span className='sr-only'>{t(column.header)}</span>
@@ -1106,21 +1171,7 @@ export function DataTable<Row extends { id: number | string }>({
         </Drawer.Root>
       )}
 
-      {selectable && tickedRows.length > 0 && (
-        <BulkBar
-          key={pageKey}
-          rows={tickedRows}
-          actions={bulkActions!}
-          label={nameOf}
-          onClear={() => tick([])}
-          onSettled={(failedIds, reload) => {
-            tick(failedIds.map(String));
-            // With nothing left ticked the bar and its buttons leave: the focus goes to the table, not the page's top.
-            if (failedIds.length === 0) setTimeout(() => region.current?.focus());
-            if (reload) void queryClient.invalidateQueries({ queryKey: source.queryKey });
-          }}
-        />
-      )}
+      {bulkBar}
 
       {paged && (
         <Pager

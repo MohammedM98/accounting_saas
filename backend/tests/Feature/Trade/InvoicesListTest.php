@@ -347,6 +347,11 @@ it('refuses a filter, a sort or a page it does not know', function (array $query
     'per_page' => [['per_page' => 101], 'per_page'],
 ]);
 
+it('says a range that ends before it starts in Arabic, beside its dates', function () {
+    invoices(Books::company(), ['date_from' => '2026-03-02', 'date_to' => '2026-03-01'])->assertUnprocessable()
+        ->assertJsonPath('errors', ['filter.date_to' => ['تاريخ النهاية قبل تاريخ البداية']]);
+});
+
 it('a range whose comparison falls before the first date of the database, or whose change is too large, has none', function () {
     $owner = Books::company();
     sold('0.01', '2026-02-10');

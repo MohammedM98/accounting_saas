@@ -22,14 +22,16 @@ export function bottomBar(bar: HTMLElement | null) {
   const observer = new ResizeObserver(measure);
   observer.observe(bar);
   observer.observe(document.body);
+  // This bar's own listener: with one shared by all, a bar that leaves would take it from those that stay.
+  const again = () => measure();
   // Captured, since a dialog scrolls inside its own layer.
-  window.addEventListener('scroll', measure, { capture: true, passive: true });
-  window.addEventListener('resize', measure);
+  window.addEventListener('scroll', again, { capture: true, passive: true });
+  window.addEventListener('resize', again);
   measure();
   return () => {
     observer.disconnect();
-    window.removeEventListener('scroll', measure, { capture: true });
-    window.removeEventListener('resize', measure);
+    window.removeEventListener('scroll', again, { capture: true });
+    window.removeEventListener('resize', again);
     bars.splice(bars.indexOf(bar), 1);
     measure();
   };

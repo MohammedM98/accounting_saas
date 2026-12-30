@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import type { StatValue } from '@/components/shared/layout/stats-strip';
 import type { Money } from '@/lib/money';
 
 // The calls of S3-01 part 5. The list itself is DataTable's (`GET /api/v1/partners?include=balance`,
@@ -31,9 +32,7 @@ export type PartnerRow = {
   over_limit: boolean;
 };
 
-/** A figure of `meta.stats` (screens S3, 1.1): as of today, so `previous` and `change` are null. */
-export type StatValue = { value: string | number; previous: string | number | null; change: string | null };
-
+/** Each as of today, so `previous` and `change` are null. */
 export type PartnerStats = Record<'active_count' | 'receivables_total' | 'payables_total' | 'over_limit_count', StatValue>;
 
 export type PartnersMeta = { currency_code: string; stats?: PartnerStats };
