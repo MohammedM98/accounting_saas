@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  * The branches of the current company (S1-11). Every write is one transaction that first takes the
  * company's tenants row FOR UPDATE, then its branches, so two moves of the default, or a count of active
  * branches (V-32, PK-10), run one after the other, and no user or document is being saved on a branch meanwhile: every
- * such save takes the company's row FOR SHARE first (decision 163). The default branch is kept twice,
+ * such save takes the company's row first (decision 163). The default branch is kept twice,
  * branches.is_default and the setting default_branch_id, moved together (screens S1, point 15); it
  * is never switched off or deleted (decision 64). A call on a branch already in the state it asks
  * for writes nothing (decision 72). Each write goes through the model, so it has its audit row.

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Core\BranchRace;
 
+use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\BranchService;
@@ -135,3 +136,19 @@ it('a cash account moved to a branch while it is deleted is refused on branch_id
     $answer->assertUnprocessable()->assertJsonPath('code', 'validation_failed')->assertJsonStructure(['errors' => ['branch_id']]);
     expect($deleted)->toBe('deleted RAM')->and($bank->refresh()->branch_id)->toBeNull();
 });
+
+it('a branch saved while its user writes their own row: both land', function (string $method, string $uri, array $body, int $status, string $event) {
+    // The save holds the company row, which the own row's audit row waits for, and its own audit row needs the user: MySQL checks
+    // that key in the index (tenant_id, id), which no write of one's own row locks (each finds it by its id or its email).
+    $before = (int) AuditLog::query()->max('id');
+    [$saved, $answer] = beside('rename-branch', 'RAM', $method, $uri, $body);
+
+    $answer->assertStatus($status);
+    expect($saved)->toBe('renamed RAM')
+        ->and(AuditLog::query()->where('id', '>', $before)->orderBy('auditable_type')->get(['event', 'auditable_type'])->toArray())
+        ->toBe([['event' => 'updated', 'auditable_type' => 'branches'], ['event' => $event, 'auditable_type' => 'users']]);
+})->with([
+    'their profile' => ['PUT', 'me', ['name' => 'سامي خليل', 'phone' => null], 200, 'updated'],
+    'their password' => ['PUT', 'me/password', ['current_password' => 'amal2026pass', 'password' => 'Amal-Pass-2027', 'password_confirmation' => 'Amal-Pass-2027'], 200, 'updated'],
+    'a wrong password at sign-in' => ['POST', 'login', ['email' => 'owner@amal.test', 'password' => 'not-it'], 422, 'login_failed'],
+]);
