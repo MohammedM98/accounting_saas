@@ -253,7 +253,7 @@ it('a user\'s password change beside a cash box\'s save lands, and the box waits
 });
 
 it('a cash account\'s save a deadlock rolled back runs again', function () {
-    // A write that holds a row the save needs, and then needs the company row for its audit row, can meet it (decision 162 (4)).
+    // A period lock beside a post, or the delete of a draft, can meet the save (decision 162 (4)).
     $attempts = 0;
     Event::listen('eloquent.created: '.CashAccount::class, function () use (&$attempts) {
         if (++$attempts === 1) {
