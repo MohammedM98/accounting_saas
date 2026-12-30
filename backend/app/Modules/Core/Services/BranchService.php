@@ -3,10 +3,12 @@
 namespace App\Modules\Core\Services;
 
 use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\TenantSetting;
 use App\Support\Exceptions\ApiException;
 use App\Support\PlanLimits;
 use App\Support\ReferenceGuard;
+use App\Support\TenantContext;
 use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -15,15 +17,16 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The branches of the current company (S1-11). Every write is one transaction that first takes the
- * company's tenants row FOR SHARE (decisions 100 and 162), then its branches FOR UPDATE, so two moves of the default, or a count of active
- * branches (V-32, PK-10), run one after the other. The default branch is kept twice,
+ * company's tenants row FOR UPDATE, then its branches, so two moves of the default, or a count of active
+ * branches (V-32, PK-10), run one after the other, and no user or document is being saved on a branch meanwhile: every
+ * such save takes the company's row FOR SHARE first (decision 163). The default branch is kept twice,
  * branches.is_default and the setting default_branch_id, moved together (screens S1, point 15); it
  * is never switched off or deleted (decision 64). A call on a branch already in the state it asks
  * for writes nothing (decision 72). Each write goes through the model, so it has its audit row.
  */
 final class BranchService
 {
-    public function __construct(private readonly PlanLimits $limits, private readonly ReferenceGuard $references) {}
+    public function __construct(private readonly PlanLimits $limits, private readonly ReferenceGuard $references, private readonly TenantContext $context) {}
 
     /**
      * A page of the company's branches; $activeOnly for a user without branches.manage (decision 72).
@@ -144,13 +147,13 @@ final class BranchService
     }
 
     /**
-     * The company's branches, locked until the transaction ends, after the company's row (decisions 100 and 162).
+     * The company's branches, locked until the transaction ends, after the company's row (decision 163).
      *
      * @return Collection<int, Branch>
      */
     private function lockBranches(): Collection
     {
-        $this->limits->lockCompany();
+        Tenant::query()->lockForUpdate()->findOrFail($this->context->id(), ['id']);
 
         return Branch::query()->lockForUpdate()->get();
     }

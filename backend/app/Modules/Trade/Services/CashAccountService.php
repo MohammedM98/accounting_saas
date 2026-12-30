@@ -9,6 +9,7 @@ use App\Modules\Accounting\Queries\AccountPostings;
 use App\Modules\Accounting\Queries\AccountTree;
 use App\Modules\Accounting\Services\PostingService;
 use App\Modules\Accounting\Support\ControlAccounts;
+use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Trade\Enums\CashAccountType;
 use App\Modules\Trade\Models\CashAccount;
@@ -46,6 +47,7 @@ final class CashAccountService
     public function create(array $data): CashAccount
     {
         return $this->write(function () use ($data): CashAccount {
+            self::assertBranch($data['branch_id'] ?? null);
             $data = self::withBankFields($data);
             $ledger = $this->assertLedger(Account::query()->whereKey($data['account_id'])->lockForUpdate()->first(), (int) $data['currency_id'], null);
             if ($data['type'] === CashAccountType::Cash->value) {
@@ -69,6 +71,7 @@ final class CashAccountService
             }
             $data = self::withBankFields($data + ['type' => $box->type->value, 'currency_id' => $box->currency_id, 'account_id' => $box->account_id,
                 'branch_id' => null]);
+            self::assertBranch($data['branch_id']);
             $changed = array_values(array_filter(self::KEPT_WHEN_USED,
                 fn (string $field) => (string) $data[$field] !== (string) ($field === 'type' ? $box->type->value : $box->{$field})));
             if ($changed !== [] && $this->inUse($box)) {
@@ -127,6 +130,14 @@ final class CashAccountService
     {
         return $this->references->usedKeys([$box]) !== []
             || AccountPostings::booked()->where('journal_lines.account_id', $box->account_id)->exists();
+    }
+
+    /** The branch was not deleted since the form read it: BranchService waits for the company row this save holds (decision 163). */
+    private static function assertBranch(mixed $branch): void
+    {
+        if ($branch !== null && ! Branch::query()->whereKey($branch)->exists()) {
+            throw new ApiException('validation_failed', 422, ['branch_id' => [__('errors.validation_failed', [], 'ar')]]);
+        }
     }
 
     /**
