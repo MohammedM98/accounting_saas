@@ -14,6 +14,7 @@ use App\Modules\Accounting\Policies\ExchangeRatePolicy;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Accounting\Services\PostingService;
 use App\Modules\Core\Abilities;
+use App\Modules\Core\Models\Attachment;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Role;
 use App\Modules\Core\Models\User;
@@ -277,6 +278,16 @@ final class AbilityMap
             'GET /api/v1/invoices/{invoice}/export' => fn (User $caller) => self::needs(['invoices.view'], ['invoice' => self::invoiceOf($caller)], ['format' => 'pdf']),
             'POST /api/v1/invoices/preview' => fn (User $caller) => self::needs(['invoices.create'], body: self::invoiceForm($caller),
                 sees: fn (TestResponse $r) => $r->json('data.total') === '100.0000'),
+            // PK-07-P3-07: the attachments, on the abilities of their document (config/attachables.php), here a draft invoice; the
+            // files go to a fake disk. AttachmentsTest walks the same four on a journal entry's.
+            'GET /api/v1/attachments' => fn (User $caller) => self::needs(['invoices.view'], body: ['filter' => ['attachable_type' => 'invoices', 'attachable_id' => self::invoiceOf($caller)]]),
+            'POST /api/v1/attachments' => function (User $caller) {
+                Storage::fake('private');
+
+                return self::needs(['invoices.create'], body: ['attachable_type' => 'invoices', 'attachable_id' => self::invoiceOf($caller), 'file' => IsolationMap::png()]);
+            },
+            'GET /api/v1/attachments/{attachment}' => fn (User $caller) => self::needs(['invoices.view'], ['attachment' => self::attachmentOf($caller)]),
+            'DELETE /api/v1/attachments/{attachment}' => fn (User $caller) => self::needs(['invoices.create'], ['attachment' => self::attachmentOf($caller)]),
             // PK-06-P3-05: the cash boxes and banks of S3-04, listed by cash-accounts.manage and the voucher and cheque pickers and
             // filters (screens S3-04 part 5), the balance and strip for cash-accounts.manage only; written on cash-accounts.manage,
             // each write on a new cash account of the caller's on a new ledger that nothing points at.
@@ -571,6 +582,16 @@ final class AbilityMap
 
             return $invoice->id;
         });
+    }
+
+    /** A new attachment of a new draft invoice of $user's company, its file on a fake disk; its id. */
+    public static function attachmentOf(User $user): int
+    {
+        Storage::fake('private');
+        $attachment = app(TenantContext::class)->run((int) $user->tenant_id, fn () => Attachment::factory()->create(['attachable_id' => Invoice::factory(), 'uploaded_by' => $user->id]));
+        Storage::disk('private')->put($attachment->path, 'x');
+
+        return $attachment->id;
     }
 
     /** A new draft of $user's company with no line, written by $user; its id. */

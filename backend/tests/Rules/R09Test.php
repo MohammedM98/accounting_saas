@@ -6,6 +6,7 @@ use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\ExchangeRate;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\Tax;
+use App\Modules\Core\Models\Attachment;
 use App\Modules\Core\Models\User;
 use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Invoice;
@@ -211,6 +212,7 @@ it('R-09 every money field of every resource is a four-decimal string', function
     $invoice->refresh()->forceFill(['paid_amount' => '10.5000'])->save();
     $returnForm = ['type' => 'sales_return', 'original_invoice_id' => $invoice->id, 'invoice_date' => '2026-03-20',
         'items' => [['original_item_id' => $invoice->items()->sole()->id, 'quantity' => '0.5']]];
+    Attachment::factory()->create(['attachable_id' => $invoice->id, 'uploaded_by' => $owner->id]);
     // A bank on 1111, so the cash accounts list gives a balance and its strip.
     CashAccount::factory()->bank()->create(['account_id' => Books::acc('1111')->id]);
     [$usd, $bank] = [Books::cur('USD')->id, Books::acc('1111')->id];
@@ -223,7 +225,7 @@ it('R-09 every money field of every resource is a four-decimal string', function
     $platform = User::forSignIn()->findOrFail(DB::table('users')->insertGetId(['tenant_id' => null, 'is_platform_owner' => true, 'name' => 'Owner',
         'email' => 'owner@platform.test', 'password' => bcrypt('password'), 'created_at' => now(), 'updated_at' => now()]));
 
-    // How each GET route of the API is called: its path ids and its query. The exports and the logo answer files, no JSON;
+    // How each GET route of the API is called: its path ids and its query. The exports, the logo and an attachment answer files, no JSON;
     // the e-mail link is public. A new GET route fails here until it has its line.
     $ids = ['account' => $bank, 'costCenter' => $center, 'journalEntry' => $entry->id, 'fiscalYear' => $year,
         'user' => $owner->id, 'id' => $owner->tenant_id, 'partner' => $partner->id, 'invoice' => $invoice->id];
@@ -238,9 +240,10 @@ it('R-09 every money field of every resource is a four-decimal string', function
         'api/v1/partners' => ['include' => 'balance'],
         'api/v1/cash-accounts' => ['include' => 'balance'],
         'api/v1/invoices' => ['filter' => ['type' => 'sales'] + $march],
+        'api/v1/attachments' => ['filter' => ['attachable_type' => 'invoices', 'attachable_id' => $invoice->id]],
         'api/v1/reports/general-ledger' => ['filter' => ['account_id' => $bank] + $march],
     ];
-    $files = '#^api/v1/(.+/export|invoices/print|settings/logo)$#';
+    $files = '#^api/v1/(.+/export|invoices/print|settings/logo|attachments/\{attachment\})$#';
 
     $problems = $seen = [];
     $called = 0;

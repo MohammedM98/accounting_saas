@@ -10,6 +10,7 @@ use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\Period;
 use App\Modules\Accounting\Models\Tax;
+use App\Modules\Core\Models\Attachment;
 use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\DocumentSequence;
@@ -67,6 +68,8 @@ final class AuditLogQuery
         // An invoice or return by its number, a draft by its id as above; a line by its invoice's number and line_no (PK-07-P3-03).
         'invoices' => [Invoice::class, ['number']],
         'invoice_items' => [InvoiceItem::class, ['invoice.number', 'line_no']],
+        // A file by the name it was sent with (PK-07-P3-07).
+        'attachments' => [Attachment::class, ['original_name']],
         // A subscription row by its plan's code and its status, with no link (PK-10, lookahead Q-X-03).
         'subscriptions' => [Subscription::class, ['plan.code', 'status']],
     ];

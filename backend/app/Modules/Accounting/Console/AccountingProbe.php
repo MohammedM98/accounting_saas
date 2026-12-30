@@ -11,13 +11,17 @@ use App\Modules\Accounting\Services\PeriodLockService;
 use App\Modules\Accounting\Services\PostingService;
 use App\Modules\Accounting\Services\TaxService;
 use App\Modules\Accounting\Services\YearCloseService;
+use App\Modules\Core\Models\Attachment;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\AttachmentService;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Services\InvoiceService;
 use App\Support\Exceptions\ApiException;
 use App\Support\Sequence;
 use App\Support\TenantContext;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -25,7 +29,7 @@ use InvalidArgumentException;
 /**
  * Test-only (registered in the testing environment, as accounting:probe): runs an accounting write in
  * its own PHP process and MySQL connection, so FiscalYearsTest, PeriodsTest, R03Test, R07Test,
- * JournalEntriesTest, TaxLockOrderTest, InvoiceApprovalRaceTest and ReturnApprovalRaceTest can race real parallel transactions.
+ * JournalEntriesTest, TaxLockOrderTest, InvoiceApprovalRaceTest, ReturnApprovalRaceTest and AttachmentRaceTest can race real parallel transactions.
  * Each prints its outcome and the milliseconds the call took, and keeps its transaction open --hold
  * milliseconds after its write: create-year {name} {start} {end} ("created <id>"), delete-year {name}
  * ("deleted <name>"), next-number {type} {series} ("numbered <number>", Sequence::next as a posting
@@ -35,7 +39,9 @@ use InvalidArgumentException;
  * as the company's first user), close {year name} ("closed <name>", YearCloseService::close as
  * the company's first user), create-tax {code} ("taxed <id>", TaxService::create on the accounts of the
  * company's first tax), approve-invoice {invoice id} ("approved <number>", InvoiceService::approve as the
- * company's first user); a refusal prints "refused <code>".
+ * company's first user), attach-invoice {invoice id} {file} ("attached <id>", AttachmentService::store) and delete-invoice
+ * {invoice id} ("deleted <id>", InvoiceService::deleteDraft), both in the service's own transaction, held from its last write;
+ * a refusal prints "refused <code>".
  */
 final class AccountingProbe extends Command
 {
@@ -76,6 +82,9 @@ final class AccountingProbe extends Command
     {
         $asked = hrtime(true);
         try {
+            if (in_array($action, ['attach-invoice', 'delete-invoice'], true)) {
+                return $this->files($action, (int) $first, $second).' '.intdiv(hrtime(true) - $asked, 1_000_000);
+            }
             $line = DB::transaction(function () use ($years, $sequence, $locks, $posting, $action, $first, $second, $third) {
                 $line = match ($action) {
                     'create-year' => 'created '.$years->create(['name' => $first, 'start_date' => $second, 'end_date' => $third])->id,
@@ -96,9 +105,31 @@ final class AccountingProbe extends Command
             }, max(1, (int) ($this->option('attempts') ?? PostingService::ATTEMPTS))); // a request runs PostingService's own transaction, which retries a deadlock
         } catch (ApiException $e) {
             $line = "refused {$e->errorCode}";
+        } catch (ModelNotFoundException) {
+            $line = 'refused not_found';
         }
 
         return $line.' '.intdiv(hrtime(true) - $asked, 1_000_000);
+    }
+
+    /**
+     * An upload to an invoice, or the delete of a draft with its files. Not in this command's transaction: its reads would come
+     * before the service's lock and hide what the other process commits, as they never do in a request.
+     */
+    private function files(string $action, int $id, string $path): string
+    {
+        Auth::setUser(User::query()->orderBy('id')->firstOrFail());
+        $invoice = Invoice::query()->findOrFail($id);
+        $hold = fn () => usleep((int) $this->option('hold') * 1000);
+        if ($action === 'attach-invoice') {
+            Attachment::created($hold);
+
+            return 'attached '.app(AttachmentService::class)->store($invoice, new UploadedFile($path, basename($path), test: true))->id;
+        }
+        Invoice::deleted($hold);
+        app(InvoiceService::class)->deleteDraft($invoice);
+
+        return "deleted {$id}";
     }
 
     private function reverse(PostingService $posting, int $entry, string $date): ?string

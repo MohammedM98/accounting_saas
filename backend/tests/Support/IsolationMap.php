@@ -281,6 +281,15 @@ final class IsolationMap
                 ['format' => 'xlsx', 'filter' => ['type' => 'sales', 'partner_id' => self::partnerOfA($c)]]),
             'GET /api/v1/invoices/print' => fn (TwoCompanies $c) => self::refused('filter.ids', [], ['filter' => ['ids' => [self::invoiceOfA($c)]]]),
             'GET /api/v1/invoices/{invoice}/export' => fn (TwoCompanies $c) => self::notFound(['invoice' => self::invoiceOfA($c)], ['format' => 'pdf']),
+            // PK-07-P3-07: A's document takes no file of B and lists none; A's file is not found, to read or to delete.
+            'GET /api/v1/attachments' => fn (TwoCompanies $c) => self::notFound([], ['filter' => ['attachable_type' => 'invoices', 'attachable_id' => self::invoiceOfA($c)]]),
+            'POST /api/v1/attachments' => function (TwoCompanies $c) {
+                Storage::fake('private');
+
+                return self::notFound([], ['attachable_type' => 'invoices', 'attachable_id' => self::invoiceOfA($c), 'file' => self::png()]);
+            },
+            'GET /api/v1/attachments/{attachment}' => fn (TwoCompanies $c) => self::notFound(['attachment' => AbilityMap::attachmentOf($c->a)]),
+            'DELETE /api/v1/attachments/{attachment}' => fn (TwoCompanies $c) => self::notFound(['attachment' => AbilityMap::attachmentOf($c->a)]),
             // PK-05-P3-06: A's account or branch in a filter is no row of B (gate G3); A's entries are not found to post or reverse.
             'GET /api/v1/journal-entries' => fn (TwoCompanies $c) => self::refused('filter.account_id', [], ['filter' => ['account_id' => self::accountOfA($c, '1101')]]),
             'POST /api/v1/journal-entries/{journalEntry}/post' => fn (TwoCompanies $c) => self::notFound(['journalEntry' => AbilityMap::entryOf($c->a, false)]),

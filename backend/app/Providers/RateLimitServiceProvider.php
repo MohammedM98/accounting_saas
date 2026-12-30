@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 /**
  * Every named limiter of SB-05, in one place. Over a limit the answer is 429 too_many_attempts
- * with Retry-After (bootstrap/app.php). PK-02 adds forgot-password and two-factor, PK-11 export; AUDIT-FX-02 the PDF export; SEC-FX-09 the Excel export; PK-10 renewal.
+ * with Retry-After (bootstrap/app.php). PK-02 adds forgot-password and two-factor, PK-11 export; AUDIT-FX-02 the PDF export; SEC-FX-09 the Excel export; PK-07 upload; PK-10 renewal.
  */
 final class RateLimitServiceProvider extends ServiceProvider
 {
@@ -52,6 +52,8 @@ final class RateLimitServiceProvider extends ServiceProvider
         RateLimiter::for('excel-export', fn (Request $request) => $request->input('format') === 'pdf'
             ? Limit::none()
             : Limit::perMinute(20)->by('user|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        // A file of up to 5 MB read, checked and written: 30 a minute per user, a refused one too (decision 161 (6)).
+        RateLimiter::for('upload', fn (Request $request) => Limit::perMinute(30)->by('user|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         // A renewal request (S5-01): 3 in 24 hours per company, the window starting at the first request.
         // Only a user who may send it counts, so another role's 403 never uses up the owner's three.
         RateLimiter::for('renewal', fn (Request $request) => $request->user()?->hasAbility('subscription.manage')
