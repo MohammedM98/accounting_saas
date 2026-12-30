@@ -15,6 +15,7 @@ use App\Modules\Accounting\Models\Tax;
 use App\Modules\Accounting\Policies\ReportPolicy;
 use App\Modules\Accounting\Support\ControlAccounts;
 use App\Modules\Core\Auth\TenantUserProvider;
+use App\Modules\Core\Models\Attachment;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
@@ -86,11 +87,11 @@ class AppServiceProvider extends ServiceProvider
         // (getTable()), so no stored value changes; not enforced, so an unmapped model keeps its class name (decision 146 (1)).
         Relation::morphMap(['invoices' => Invoice::class, 'journal_entries' => JournalEntry::class]);
 
-        // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear}, {period}, {journalEntry}, {costCenter}, {tax}, {partner} or {cashAccount} of a path is read inside the company. The platform owner has
+        // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear}, {period}, {journalEntry}, {costCenter}, {tax}, {partner}, {cashAccount}, {invoice} or {attachment} of a path is read inside the company. The platform owner has
         // none and holds no company ability: 403, before the read would run without a company
         // (MissingTenant, a 500). Here, not in a routes file: a cached route list (route:cache, as on
         // staging) runs no routes file, and Laravel would fall back to the unguarded implicit binding.
-        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class, 'currency' => Currency::class, 'exchangeRate' => ExchangeRate::class, 'fiscalYear' => FiscalYear::class, 'period' => Period::class, 'journalEntry' => JournalEntry::class, 'costCenter' => CostCenter::class, 'tax' => Tax::class, 'partner' => Partner::class, 'cashAccount' => CashAccount::class, 'invoice' => Invoice::class] as $name => $model) {
+        foreach (['user' => User::class, 'branch' => Branch::class, 'account' => Account::class, 'currency' => Currency::class, 'exchangeRate' => ExchangeRate::class, 'fiscalYear' => FiscalYear::class, 'period' => Period::class, 'journalEntry' => JournalEntry::class, 'costCenter' => CostCenter::class, 'tax' => Tax::class, 'partner' => Partner::class, 'cashAccount' => CashAccount::class, 'invoice' => Invoice::class, 'attachment' => Attachment::class] as $name => $model) {
             Route::bind($name, fn (string $id) => app(TenantContext::class)->has()
                 ? $model::query()->findOrFail($id)
                 : throw new AuthorizationException);

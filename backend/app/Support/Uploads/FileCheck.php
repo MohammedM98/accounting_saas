@@ -11,8 +11,9 @@ use Illuminate\Http\UploadedFile;
 /**
  * SB-09: an upload is a file whose type is detected from its content, never from its name or the
  * type the browser sends, and at most 5 MB (rules section 7, point 17). Refused with 422
- * file_invalid on the field. The logo takes PNG and JPEG; PK-07 adds PDF for attachments. An image
- * may also be limited in pixels (the logo, decision 78), read from its header: never decoded.
+ * file_invalid on the field. The logo takes PNG and JPEG, an attachment PDF too. The detected type is
+ * not enough (decision 161 (1)): a PDF must start and end as one, an image must have a header whose
+ * size can be read. An image may also be limited in pixels (the logo, decision 78): never decoded.
  */
 final class FileCheck implements ValidationRule
 {
@@ -22,6 +23,9 @@ final class FileCheck implements ValidationRule
 
     /** Detected type => the extension the file is stored with. */
     public const IMAGES = ['image/png' => 'png', 'image/jpeg' => 'jpg'];
+
+    /** What a document's attachment may be (PK-07-P3-07). */
+    public const ATTACHMENTS = ['application/pdf' => 'pdf', ...self::IMAGES];
 
     /** Runs on a missing field too, so no file is file_invalid, not another code. */
     public bool $implicit = true;
@@ -48,7 +52,7 @@ final class FileCheck implements ValidationRule
 
     /**
      * The extension of $file's type detected from its content, or null when it is not one of
-     * $types, is over 5 MB or did not arrive whole.
+     * $types, has only the signature of its type, is over 5 MB or did not arrive whole.
      *
      * @param  array<string, string>  $types  detected type => extension
      */
@@ -59,7 +63,24 @@ final class FileCheck implements ValidationRule
             return null;
         }
 
-        return $types[(string) (new finfo(FILEINFO_MIME_TYPE))->file($path)] ?? null;
+        $type = (string) (new finfo(FILEINFO_MIME_TYPE))->file($path);
+        if (! isset($types[$type])) {
+            return null; // before getimagesize sees it: that unpacks a compressed Flash file whole
+        }
+        $whole = match (true) {
+            $type === 'application/pdf' => self::isPdf($path),
+            isset(self::IMAGES[$type]) => self::fits($file, PHP_INT_MAX),
+            default => true, // any other type a caller lists has its own reader (PK-11's .xlsx)
+        };
+
+        return $whole ? $types[$type] : null;
+    }
+
+    /** %PDF- at the first byte and %%EOF in the last 1,024: libmagic finds a PDF in the middle of a page too. */
+    private static function isPdf(string $path): bool
+    {
+        return file_get_contents($path, length: 5) === '%PDF-'
+            && str_contains((string) file_get_contents($path, offset: max(0, filesize($path) - 1024)), '%%EOF');
     }
 
     /**

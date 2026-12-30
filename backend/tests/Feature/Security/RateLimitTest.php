@@ -157,6 +157,7 @@ const OWN_LIMITER = [
     'GET /api/v1/invoices/export' => ['pdf-export', 'excel-export'],
     'GET /api/v1/invoices/print' => 'pdf-export',
     'GET /api/v1/invoices/{invoice}/export' => ['pdf-export', 'excel-export'],
+    'POST /api/v1/attachments' => 'upload',
     'POST /api/v1/subscription/renewal-request' => 'renewal',
     'GET /api/v1/platform/companies/export' => ['pdf-export', 'excel-export'],
 ];

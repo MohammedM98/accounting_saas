@@ -19,6 +19,7 @@ use App\Modules\Accounting\Support\ControlAccounts;
 use App\Modules\Accounting\Support\JournalWriteGuard;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
+use App\Modules\Core\Services\AttachmentService;
 use App\Support\Exceptions\ApiException;
 use App\Support\InvalidAmount;
 use App\Support\Money;
@@ -51,6 +52,7 @@ final class PostingService
         private readonly TenantContext $context,
         private readonly CashBoxNotNegative $cashBox,
         private readonly ControlAccounts $control,
+        private readonly AttachmentService $attachments,
     ) {}
 
     /**
@@ -86,12 +88,13 @@ final class PostingService
         });
     }
 
-    /** Deletes a draft, its lines first through their models (decision 98), then its head. */
+    /** Deletes a draft, its lines first through their models (decision 98), its files, then its head. */
     public function deleteDraft(JournalEntry $draft): void
     {
         $this->write(function () use ($draft): void {
             $entry = self::lockDraft($draft);
             $entry->lines()->get()->each(fn (JournalLine $line) => $line->delete());
+            $this->attachments->purge($entry);
             $entry->delete();
         });
     }

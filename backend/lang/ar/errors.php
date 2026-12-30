@@ -153,4 +153,7 @@ return [
     'invoice_tax_invalid' => 'اختر ضريبة نشطة، حسابها لهذا النوع من الفواتير ليس حساب ذمم ولا حساب صندوق أو بنك',
     'invoice_reference_purchase' => 'رقم فاتورة المورد يُكتب على فواتير المشتريات ومرتجعاتها فقط',
     'return_before_invoice' => 'تاريخ المرتجع قبل تاريخ الفاتورة الأصلية',
+
+    // Not a code: the field message of validation_failed on `file`, an 11th file of a document (SB-09, PK-07-P3-07).
+    'attachments_full' => 'على هذا المستند 10 ملفات، وهي الحد الأقصى',
 ];
