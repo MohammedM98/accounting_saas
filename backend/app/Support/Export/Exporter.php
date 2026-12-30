@@ -193,14 +193,15 @@ final class Exporter
 
     /**
      * The headers of a download: an attachment named "$name <the company's date, UTC without a company>.$extension" (an ASCII
-     * name for old clients), never kept by a cache.
+     * name for old clients), never kept by a cache. $name may hold what a user typed, a year's name or an account's code:
+     * a slash, which no file name holds, becomes a hyphen there and nowhere else.
      *
      * @return array<string, string>
      */
     private function download(string $name, string $extension, string $type): array
     {
         // A platform file has no company: it is dated in UTC, the platform's time (decision 110).
-        $file = "{$name} ".now($this->context->has() ? $this->company()->timezone : 'UTC')->format('Y-m-d').".{$extension}";
+        $file = strtr($name, '/\\', '--').' '.now($this->context->has() ? $this->company()->timezone : 'UTC')->format('Y-m-d').".{$extension}";
         $fallback = Str::ascii($file);
 
         return ['Content-Type' => $type, 'Cache-Control' => 'no-store, private',

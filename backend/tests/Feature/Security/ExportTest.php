@@ -5,6 +5,7 @@ namespace Tests\Feature\Security\Export;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Core\Models\User;
+use App\Modules\Trade\Models\Partner;
 use App\Support\Export\Exporter;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -200,4 +201,35 @@ it('SB-10 a party named as markup is printed as its text in the entry and the le
     expect(PdfText::of((string) getFile($owner, "/api/v1/journal-entries/{$entry}/export", ['format' => 'pdf'])->getContent()))->toContain($name)
         ->and($ledger([]))->toContain($name) // the line's column alone
         ->and(substr_count($ledger(['partner_id' => $id]), $name))->toBe(2); // and the filter in words above the table
+});
+
+it('BE-FX-12 a year named 2027/2028 works from its creation to every file, whose name alone has no slash', function () {
+    $owner = Books::company();
+    Auth::forgetGuards();
+    // The name the program itself proposes for a year that ends in a later calendar year (FiscalYearService::nextYear).
+    actingAs($owner, 'web')->postJson('/api/v1/fiscal-years', ['name' => '2027/2028', 'start_date' => '2027-07-01', 'end_date' => '2028-06-30'])->assertCreated();
+    $party = Partner::factory()->customer()->create();
+    $day = '2027-08-10';
+    $invoice = Books::invoices()->approve(Books::invoice('sales', $party, [Books::item('4101', '10')], ['invoice_date' => $day]));
+    $entry = Books::posting()->post(Books::draft([Books::line('1101', '10'), Books::line('3101', '0', '10')], ['entry_date' => $day]));
+    expect($invoice->number)->toBe('SI-2027/2028-00001')->and($entry->number)->toBe('JV-2027/2028-00002');
+    // An account's code is typed too, and names the ledger's files.
+    Books::acc('1101')->update(['code' => '11/01\\1']);
+    $ledger = ['filter' => ['account_id' => $entry->lines()->where('line_no', 1)->value('account_id'), 'date_from' => '2027-08-01', 'date_to' => '2027-08-31']];
+    $date = now('Asia/Hebron')->format('Y-m-d');
+
+    // Each file: what its name holds, and the number still whole inside it.
+    foreach ([
+        ["invoices/{$invoice->id}/export", ['format' => 'pdf'], "فاتورة مبيعات SI-2027-2028-00001 {$date}.pdf", $invoice->number],
+        ['invoices/print', ['filter' => ['ids' => [$invoice->id]]], "{$date}.pdf", $invoice->number],
+        ['invoices/export', ['format' => 'xlsx', 'filter' => ['type' => 'sales']], "{$date}.xlsx", $invoice->number],
+        ["journal-entries/{$entry->id}/export", ['format' => 'pdf'], "قيد يومية JV-2027-2028-00002 {$date}.pdf", $entry->number],
+        ['journal-entries/export', ['format' => 'xlsx'], "{$date}.xlsx", $entry->number],
+        ['reports/general-ledger/export', ['format' => 'pdf'] + $ledger, "11-01-1 {$date}.pdf", $entry->number],
+        ['reports/general-ledger/export', ['format' => 'xlsx'] + $ledger, "11-01-1 {$date}.xlsx", $entry->number],
+    ] as [$path, $query, $name, $number]) {
+        $response = getFile($owner, "/api/v1/{$path}", $query);
+        $text = str_ends_with($name, 'pdf') ? PdfText::of((string) $response->getContent()) : sheetXml($response->streamedContent());
+        expect(rawurldecode((string) $response->headers->get('Content-Disposition')))->toEndWith($name)->and($text)->toContain($number);
+    }
 });

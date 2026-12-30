@@ -136,7 +136,7 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
   // opened by its address, to the list of its kind.
   const { key, state } = useLocation();
   const opened = key !== 'default';
-  // What the document form left with its link (its typed values): handed back as it came (point 34 of the package's Arabic summary).
+  // What the document form left with its link (its typed values): handed back as it came (point 35 of the package's Arabic summary).
   const held = state as Record<string, unknown> | null;
   const back: { to: string | -1 } = { to: opened ? -1 : listOf(partner) };
 

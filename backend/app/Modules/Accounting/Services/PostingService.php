@@ -21,6 +21,7 @@ use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\AttachmentService;
 use App\Support\Exceptions\ApiException;
+use App\Support\ForeignKeyRace;
 use App\Support\InvalidAmount;
 use App\Support\Money;
 use App\Support\Sequence;
@@ -58,13 +59,14 @@ final class PostingService
     /**
      * Saves a new manual draft, or replaces an existing draft's head and every line. The sides are never
      * compared (V-11); base amounts stay 0 and the period unset until posting (database, point 6).
+     * A party deleted meanwhile is refused on its field (ForeignKeyRace).
      *
      * @param  array<string, mixed>  $head  entry_date, branch_id, description, reference
      * @param  array<int, array<string, mixed>>  $lines  account_id, partner_id, cost_center_id, description, currency_id, exchange_rate, debit, credit
      */
     public function saveDraft(array $head, array $lines, ?JournalEntry $draft = null): JournalEntry
     {
-        return $this->write(function () use ($head, $lines, $draft): JournalEntry {
+        return ForeignKeyRace::settle(fn () => $this->write(function () use ($head, $lines, $draft): JournalEntry {
             $this->lockCompany(); // a draft waits for a change of the base currency (V-09), whose lines it reads
             $entry = $draft === null ? new JournalEntry : self::lockDraft($draft);
             self::yearAndPeriod($head['entry_date'] ?? null, lockPeriod: false);
@@ -85,7 +87,7 @@ final class PostingService
             }
 
             return $entry;
-        });
+        }));
     }
 
     /** Deletes a draft, its lines first through their models (decision 98), its files, then its head. */

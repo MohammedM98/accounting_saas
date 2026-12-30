@@ -75,7 +75,9 @@ final class ItemRules
         };
 
         $partner = Partner::query()->find(LineRules::id($head['partner_id'] ?? null));
-        if ($partner === null || (! $return && (! $partner->is_active || ! ($sales ? $partner->is_customer : $partner->is_supplier)))) {
+        if ($partner === null) {
+            $errors['partner_id'] = ['validation_failed', 'validation_failed']; // as the form answers: deleted since it looked, or never the company's
+        } elseif (! $return && (! $partner->is_active || ! ($sales ? $partner->is_customer : $partner->is_supplier))) {
             $errors['partner_id'] = ['partner_kind_mismatch', 'partner_kind_mismatch'];
         } else {
             $usable(Account::query()->find($sales ? $partner->receivable_account_id : $partner->payable_account_id), 'partner_id');

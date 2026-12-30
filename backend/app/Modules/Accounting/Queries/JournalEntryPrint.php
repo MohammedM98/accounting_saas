@@ -6,6 +6,7 @@ use App\Modules\Accounting\Enums\JournalEntryStatus;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalLine;
 use App\Modules\Core\Models\Tenant;
+use App\Support\Export\PrintText;
 use App\Support\TenantContext;
 use Carbon\CarbonInterface;
 
@@ -13,7 +14,8 @@ use Carbon\CarbonInterface;
  * One journal entry as S2-07's print layout shows it (print/journal-entry): the company's legal name
  * and tax number, the number and status, the information, the lines in line_no order, the head's
  * totals. Amounts are the stored four-decimal strings; a draft has no number and no base amounts,
- * which are fixed only at posting (R-06), so they read «—». Moments are in the company's time zone.
+ * which are fixed only at posting (R-06), so they read «—». The foot of every page holds the number
+ * (decision 164). Moments are in the company's time zone.
  */
 final class JournalEntryPrint
 {
@@ -32,6 +34,7 @@ final class JournalEntryPrint
             'taxNumber' => $company->tax_number,
             'draft' => $draft,
             'number' => $entry->number,
+            'foot' => PrintText::foot($entry->number),
             'status' => (string) __("export.journal_entries.statuses.{$entry->status->value}"),
             'info' => [
                 'date' => $entry->entry_date->format('d/m/Y'),

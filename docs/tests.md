@@ -391,7 +391,7 @@ jobs:
           - R03Test R07Test FiscalYearsTest PeriodsTest
           - JournalEntriesTest PartnersTest TaxLockOrderTest
           - CashBoxRaceTest InvoicesTest InvoiceApprovalRaceTest ReturnApprovalRaceTest AttachmentRaceTest VouchersTest ChequesTest ImportTest
-          - BranchRaceTest PostingServicePostTest
+          - BranchRaceTest DeletedRowRaceTest PostingServicePostTest
     services:
       mysql:
         image: mysql:8.0

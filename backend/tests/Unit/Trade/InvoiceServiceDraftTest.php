@@ -168,7 +168,7 @@ it('V-20 refuses no line, quantity 0, price −1 and a discount above the line',
 it('V-21 needs an active customer for sales and an active supplier for purchases', function () {
     refused(fn () => svc()->saveDraft('sales', head(['partner_id' => party('S-001')->id]), [item('4101')]), 'partner_kind_mismatch', 'partner_id');
     refused(fn () => svc()->saveDraft('purchase', buying(['partner_id' => party('C-001')->id]), [item('5101')]), 'partner_kind_mismatch', 'partner_id');
-    refused(fn () => svc()->saveDraft('sales', head(['partner_id' => 999999]), [item('4101')]), 'partner_kind_mismatch', 'partner_id');
+    refused(fn () => svc()->saveDraft('sales', head(['partner_id' => 999999]), [item('4101')]), 'validation_failed', 'partner_id'); // no such party, as the form answers
 
     $customer = party('C-001');
     $customer->forceFill(['is_active' => false])->save();
