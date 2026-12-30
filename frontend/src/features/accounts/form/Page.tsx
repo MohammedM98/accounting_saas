@@ -109,6 +109,12 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
   // A save stays busy until the form has left for S2-01, so a second Ctrl+S sends nothing.
   const [returning, setReturning] = useState(false);
   const busy = save.isPending || returning;
+  // Left from an effect, which runs only while the form is still on the screen: a user who opened
+  // another one while the parents were read stays there.
+  const [leaving, setLeaving] = useState<{ to: string; reveal: Reveal } | null>(null);
+  useEffect(() => {
+    if (leaving) void navigate(leaving.to, { state: { reveal: leaving.reveal } });
+  }, [leaving, navigate]);
 
   // An empty form opens on the code, or on the parent when the address names none (part 4); a refused
   // field takes the focus once the fieldset is enabled again.
@@ -141,9 +147,11 @@ function AccountFormBody({ account, parent: given, currencies }: { account: Acco
           }
           setReturning(true);
           const parents = await parentsOf(queryClient, saved);
-          const reveal: Reveal = { open: parents.ids, mark: String(saved.id) };
           // The tree opens on "نشط"; a switched-off account, or one under a switched-off group, under "الكل".
-          void navigate(`/accounts?${new URLSearchParams({ 'filter[is_active]': saved.is_active && !parents.switchedOff ? '1' : '' })}`, { state: { reveal } });
+          setLeaving({
+            to: `/accounts?${new URLSearchParams({ 'filter[is_active]': saved.is_active && !parents.switchedOff ? '1' : '' })}`,
+            reveal: { open: parents.ids, mark: String(saved.id) },
+          });
         },
         onError: (error) => {
           if (!(error instanceof ApiError && error.status === 422)) return;

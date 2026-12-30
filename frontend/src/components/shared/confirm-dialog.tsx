@@ -92,6 +92,8 @@ export function ConfirmDialog({ open, onOpenChange, title, body, checks, details
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           (returnFocus?.() ?? opener.current)?.focus();
+          // What opened it may be gone (a link of the phone's drawer): the page's title then.
+          if (document.activeElement === document.body) document.querySelector<HTMLElement>('main h1')?.focus();
         }}
         onEscapeKeyDown={(event) => {
           if (busy) event.preventDefault();

@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { resetBackend } from './support/backend';
-import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, newBrowser, newFiscalYear, register } from './support/page';
+import { emailOf, expectArabicPage, expectNoHorizontalScroll, field, get, listOf, newBrowser, newFiscalYear, pick, register } from './support/page';
 
 // PK-05-P6-06: F6 from the journal entry to the period lock (docs/tests.md section 8) in a browser
 // against the real backend. The company registers and its year 2026 is created; S2-08 takes a cost
@@ -34,12 +34,6 @@ test.afterAll(async () => {
   await page?.context().close();
 });
 
-/** The body rows of a named table, or the items of the named list that stands for it on a phone. */
-function listOf(scope: Page | Locator, name: string) {
-  // Both are drawn, one hidden by the width (display: none), which getByRole leaves out.
-  return scope.getByRole('table', { name }).locator('tbody').getByRole('row').or(scope.getByRole('list', { name }).getByRole('listitem'));
-}
-
 /** The lines of S2-06: the table's rows, or the phone's cards. */
 const formLine = (n: number) => listOf(page, 'سطور القيد').nth(n - 1);
 
@@ -56,12 +50,6 @@ async function answer(method: string, path: string | RegExp, act: () => Promise<
   });
   await act();
   return response;
-}
-
-/** The account picker of line n: typed, then the option of that code picked. */
-async function pickAccount(n: number, code: string) {
-  await page.getByRole('combobox', { name: `الحساب، السطر ${n}`, exact: true }).fill(code);
-  await page.getByRole('option', { name: new RegExp(code) }).click();
 }
 
 type Totals = { total_debit: string; total_credit: string; difference: string; balanced: boolean };
@@ -118,13 +106,13 @@ test('an unbalanced entry is refused on posting', async () => {
   await field(page, 'البيان').fill('بيع نقدي بالشيكل والدولار');
 
   // Line 1: the cash box, ILS (the base), debit 500.00, under the cost center.
-  await pickAccount(1, '1101');
+  await pick(page, 'الحساب، السطر 1', '1101');
   await page.getByRole('combobox', { name: 'مركز التكلفة، السطر 1', exact: true }).fill(CENTER.code);
   await page.getByRole('option', { name: new RegExp(CENTER.name) }).click();
   await cell('مدين', 1).fill('500');
 
   // Line 2: sales in USD at a rate typed (the company has no USD rate), credit 100.00.
-  await pickAccount(2, '4101');
+  await pick(page, 'الحساب، السطر 2', '4101');
   await page.getByRole('combobox', { name: 'العملة، السطر 2', exact: true }).click();
   await page.getByRole('option', { name: 'USD', exact: true }).click();
   await expect(cell('سعر الصرف', 2)).toHaveValue('');
@@ -162,7 +150,7 @@ test('F6 posts a balanced entry and lands on its view', async () => {
   // lines as they are now), so the line is added and its account picked while that preview is awaited.
   await previewOf({ total_debit: '500.0000', total_credit: '370.0000', difference: '130.0000', balanced: false }, async () => {
     await page.getByRole('button', { name: 'إضافة سطر' }).click();
-    await pickAccount(3, '4102');
+    await pick(page, 'الحساب، السطر 3', '4102');
   });
   await previewOf({ total_debit: '500.0000', total_credit: '500.0000', difference: '0.0000', balanced: true }, async () => {
     await cell('دائن', 3).focus();
@@ -289,9 +277,9 @@ test('a locked period refuses a new entry', async () => {
   await expect(page.getByRole('heading', { level: 1, name: 'قيد يومية جديد' })).toBeVisible();
   await page.getByRole('textbox', { name: /^التاريخ/ }).fill('20/01/2026');
   await field(page, 'البيان').fill('قيد في فترة مقفلة');
-  await pickAccount(1, '1101');
+  await pick(page, 'الحساب، السطر 1', '1101');
   await cell('مدين', 1).fill('50');
-  await pickAccount(2, '4102');
+  await pick(page, 'الحساب، السطر 2', '4102');
   await previewOf({ total_debit: '50.0000', total_credit: '50.0000', difference: '0.0000', balanced: true }, () => cell('دائن', 2).fill('50'));
   const refused = await answer('POST', '/api/v1/journal-entries', () => page.getByRole('button', { name: 'ترحيل', exact: true }).click());
   expect(refused.status()).toBe(409);
