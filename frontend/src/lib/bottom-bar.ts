@@ -1,27 +1,35 @@
-// The bars that stick to the foot of a phone's screen (a form's actions, the bulk bar, a whole-screen dialog's
-// footer) tell the toasts how much room they take, so a toast stands above the bar in use, never on it.
-// `--bottom-bar` on <html> is the height of the last bar drawn, the one on top; nothing when there is none.
+// The bars at the foot of a phone's screen (a form's actions, the bulk bar, the footer of a dialog or a drawer)
+// tell the toasts how much room they take, so a toast stands above the bar in use, never on it.
+// `--bottom-bar` on <html> is that room for the last bar drawn, the one on top; nothing when there is none.
+
+/** The room of a toast of two lines: a bar that leaves as much under it (a centred dialog's) needs no more. */
+const TOAST = 112;
 
 const bars: HTMLElement[] = [];
 
 function measure() {
-  const bar = bars.at(-1);
-  const root = document.documentElement.style;
-  if (!bar) root.removeProperty('--bottom-bar');
-  // Its own distance from the screen's foot (`bottom-4` of a floating bar) counts too.
-  else root.setProperty('--bottom-bar', `${bar.offsetHeight + (parseFloat(getComputedStyle(bar).bottom) || 0)}px`);
+  const box = bars.at(-1)?.getBoundingClientRect();
+  const foot = window.innerHeight;
+  const room = !box || foot - box.bottom >= TOAST ? 0 : Math.max(0, foot - box.top);
+  document.documentElement.style.setProperty('--bottom-bar', `${room}px`);
 }
 
 /** The `ref` of such a bar: `<div ref={bottomBar}>`. */
 export function bottomBar(bar: HTMLElement | null) {
   if (!bar) return;
   bars.push(bar);
-  // The totals above a form's actions come and go, and a line of text may wrap.
+  // The bar's own height (the totals of a form come and go), and the page's, which moves a bar at rest.
   const observer = new ResizeObserver(measure);
   observer.observe(bar);
+  observer.observe(document.body);
+  // Captured, since a dialog scrolls inside its own layer.
+  window.addEventListener('scroll', measure, { capture: true, passive: true });
+  window.addEventListener('resize', measure);
   measure();
   return () => {
     observer.disconnect();
+    window.removeEventListener('scroll', measure, { capture: true });
+    window.removeEventListener('resize', measure);
     bars.splice(bars.indexOf(bar), 1);
     measure();
   };

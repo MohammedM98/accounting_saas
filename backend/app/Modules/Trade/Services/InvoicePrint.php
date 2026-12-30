@@ -149,7 +149,8 @@ final class InvoicePrint
         return [
             'title' => $text('titles.'.($sale && filled($company->tax_number) ? 'tax' : $invoice->type->value)),
             'draft' => $draft,
-            'foot' => $invoice->number === null ? null : self::css($invoice->number),
+            // Isolated left to right, as the head shows it: an Arabic year's name would turn its parts around.
+            'foot' => $invoice->number === null ? null : self::css("\u{2066}{$invoice->number}\u{2069}"),
             // A line with no value is left out, never an empty label.
             'company' => array_filter(['legal_name' => $company->legal_name, 'tax_number' => $taxNumbers ? $company->tax_number : null,
                 'address' => $settings['company_address'] ?? null, 'phone' => $settings['company_phone'] ?? null], filled(...)),

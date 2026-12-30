@@ -13,7 +13,7 @@
         @page invoice-{{ $loop->index }} {
             counter-increment: page invoice-{{ $loop->index }};
             @bottom-center {
-                content: "{{ $document['foot'] === null ? '' : $document['foot'].' · ' }}{{ __('export.page') }} " counter(invoice-{{ $loop->index }})
+                content: @if ($document['foot'] !== null) "{{ $document['foot'] }}" " · " @endif "{{ __('export.page') }} " counter(invoice-{{ $loop->index }})
                     @if ($loop->count === 1) " {{ __('export.of') }} " counter(pages) @elseif ($pages[$loop->index]) " {{ __('export.of') }} {{ $pages[$loop->index] }}" @endif;
             }
             @if ($document['draft'])

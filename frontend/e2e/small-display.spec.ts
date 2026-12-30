@@ -19,7 +19,7 @@ async function expectClear(page: Page, message: string) {
         const box = element.getBoundingClientRect();
         if (element.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) return ['moving'];
         if (box.top < 0 || box.bottom > window.innerHeight || box.left < 0 || box.right > window.innerWidth) return ['off the screen'];
-        const next = document.querySelectorAll('[aria-label="فتح القائمة"], [data-main-action] :is(button, a), [data-region=bottom-bar] button, [role=dialog] :is(button)');
+        const next = document.querySelectorAll('[aria-label="فتح القائمة"], [data-main-action] :is(button, a), [data-region=bottom-bar] button, body:not(:has([role=alertdialog])) [role=dialog] button, [role=alertdialog] button');
         return [...next]
           .filter((control) => {
             const at = control.getBoundingClientRect();
@@ -51,6 +51,18 @@ test('the toast covers neither the menu button nor the main action', async ({ pa
   const saved = await toast(page, 'نابلس').or(toast(page, 'الفرع')).first().innerText();
   await expectClear(page, saved.trim());
   await page.getByRole('button', { name: 'فرع جديد' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expectClear(page, saved.trim());
+  // A question in the middle of the screen, over the dialog.
+  await field(page, 'الرمز').fill('03');
+  await page.getByRole('dialog').getByRole('button', { name: 'إلغاء' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await expectClear(page, saved.trim());
+  await page.getByRole('button', { name: 'ترك التغييرات' }).click();
+  await expect(page.getByRole('dialog', { includeHidden: true })).toHaveCount(0);
+  // The phone's filters are a sheet with its button at the foot.
+  if (test.info().project.name !== 'phone') return;
+  await page.getByRole('button', { name: 'تصفية' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expectClear(page, saved.trim());
 });

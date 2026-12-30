@@ -289,13 +289,13 @@ function longDraft(Partner $partner, int $lines): Invoice
 }
 
 /**
- * The foot of each page: its line of text that counts the pages.
+ * The foot of each page: its line of text that counts the pages, without the marks that keep a number left to right.
  *
  * @return list<string>
  */
 function feet(string $pdf): array
 {
-    return array_map(fn (string $page) => implode('|', preg_grep('/صفحة/u', explode("\n", $page)) ?: []), PdfText::pages($pdf));
+    return array_map(fn (string $page) => str_replace(["\u{2066}", "\u{2069}"], '', implode('|', preg_grep('/صفحة/u', explode("\n", $page)) ?: [])), PdfText::pages($pdf));
 }
 
 it('every page of an invoice carries its number and its page of the pages, a draft the page alone', function () {
@@ -305,7 +305,9 @@ it('every page of an invoice carries its number and its page of the pages, a dra
 
     expect($print())->toBe(['صفحة 1 من 3', 'صفحة 2 من 3', 'صفحة 3 من 3']);
     Books::invoices()->approve($draft);
-    expect($print())->toBe(['SI-2026-00001 · صفحة 1 من 3', 'SI-2026-00001 · صفحة 2 من 3', 'SI-2026-00001 · صفحة 3 من 3']);
+    expect($print())->toBe(['SI-2026-00001 · صفحة 1 من 3', 'SI-2026-00001 · صفحة 2 من 3', 'SI-2026-00001 · صفحة 3 من 3'])
+        // Left to right as at the head, or an Arabic year's name would turn its parts around.
+        ->and(pdf($owner, $draft))->toContain("\u{2066}SI-2026-00001\u{2069}");
 });
 
 it('in one file each invoice and return counts its own pages', function () {

@@ -27,21 +27,33 @@ describe('DocText', () => {
 
 describe('bottomBar', () => {
   const room = () => document.documentElement.style.getPropertyValue('--bottom-bar');
-  const bar = (height: number, bottom: string) => {
-    const element = document.body.appendChild(document.createElement('div'));
-    Object.defineProperty(element, 'offsetHeight', { value: height });
-    element.style.bottom = bottom;
-    return element;
+  // jsdom's window is 768 px high and lays nothing out.
+  const bar = (top: number, bottom: number) => {
+    const element = document.createElement('div');
+    element.getBoundingClientRect = () => ({ top, bottom }) as DOMRect;
+    return bottomBar(element)!;
   };
 
   it('gives the room of the last bar drawn, and none once they are gone', () => {
-    const form = bottomBar(bar(65, '0px'))!;
-    expect(room()).toBe('65px');
-    const floating = bottomBar(bar(44, '16px'))!;
-    expect(room()).toBe('60px');
+    const form = bar(700, 768);
+    expect(room()).toBe('68px');
+    // A floating bar at rest above a pager, then one still under the fold.
+    const floating = bar(640, 690);
+    expect(room()).toBe('128px');
     floating();
-    expect(room()).toBe('65px');
+    const below = bar(900, 960);
+    expect(room()).toBe('0px');
+    below();
+    expect(room()).toBe('68px');
     form();
-    expect(room()).toBe('');
+    expect(room()).toBe('0px');
+  });
+
+  it('leaves the toast at the foot under a dialog that stands in the middle, whatever bar is behind it', () => {
+    const form = bar(600, 768);
+    const dialog = bar(420, 490);
+    expect(room()).toBe('0px');
+    dialog();
+    form();
   });
 });

@@ -13,6 +13,7 @@ const OUT = fileURLToPath(new URL('../test-results/review', import.meta.url));
 async function screen(page: Page, info: TestInfo, name: string) {
   await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), info.project.use.colorScheme === 'dark');
   await page.locator('ol > [data-state=open]').first().waitFor();
+  await page.waitForTimeout(400); // the colours change over a moment
   await page.screenshot({ path: `${OUT}/${process.env.REVIEW_STEP}/${name}-${info.project.name}.png`, animations: 'disabled' });
 }
 
@@ -32,7 +33,10 @@ test('review: the toast', async ({ page }, info) => {
   await page.getByRole('button', { name: 'فرع جديد' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await screen(page, info, 'toast-dialog');
+  if (!info.project.name.startsWith('390')) return;
   await page.getByRole('dialog').getByRole('button', { name: 'إلغاء' }).click();
+  await page.getByRole('button', { name: 'تصفية' }).click();
+  await screen(page, info, 'toast-filters');
 });
 
 test('review: a document number inside a text', async ({ page }, info) => {
