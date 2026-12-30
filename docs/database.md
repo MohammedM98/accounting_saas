@@ -640,7 +640,7 @@ Keys and indexes:
 
 Checks: `debit >= 0 AND credit >= 0 AND NOT (debit > 0 AND credit > 0)`, `exchange_rate > 0`.
 
-Rounding (conventions C2): when the base debits and base credits of a foreign-currency entry differ by rounding only, `PostingService` adds one base-currency line on the `rounding` account for the difference, then checks the balance. A difference above `0.05` is refused.
+Rounding (conventions C2): when the base debits and base credits of a foreign-currency entry differ by rounding only, `PostingService` adds one base-currency line on the `rounding` account for the difference, then checks the balance. A difference above the limit of conventions C2 is refused: `0.05`, and for an invoice's or a return's entry the larger of `0.05` and half of the base currency's smallest unit a line (decision 165).
 
 Rules: entries balance; a line has a debit or a credit above zero, never both, never neither; every line keeps its currency, rate and base amount; the line's currency matches a single-currency account, and a rate is required when the currency is not the base; a line on a receivables or payables account names a partner; posting only to final, active accounts; one gateway (`PostingService`); amounts are decimal; companies are isolated.
 
