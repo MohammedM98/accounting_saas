@@ -6,11 +6,13 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\CostCenter;
 use App\Modules\Accounting\Models\Currency;
 use App\Modules\Accounting\Models\ExchangeRate;
+use App\Modules\Accounting\Models\Tax;
 use App\Modules\Accounting\Services\FiscalYearService;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\CompanyRoles;
+use App\Modules\Trade\Models\Partner;
 use App\Support\Exceptions\ApiException;
 use App\Support\MissingTenant;
 use App\Support\ReferenceGuard;
@@ -53,7 +55,7 @@ afterEach(function () {
     DB::table('cost_centers')->update(['parent_id' => null]);
     DB::table('journal_entries')->update(['reversal_of_id' => null, 'reversed_by_id' => null]); // an entry and its reversal point at each other
     DB::table('fiscal_years')->update(['closing_entry_id' => null]);
-    foreach (['journal_lines', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
+    foreach (['invoice_items', 'invoices', 'partners', 'journal_lines', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
 });
@@ -225,6 +227,38 @@ it('R-12 an account and a cost center a journal line names, and the user an entr
     $delete("/api/v1/cost-centers/{$center->id}")->assertOk();
     expect(DB::table('accounts')->whereIn('id', [$named->id, $booked->id])->pluck('id')->all())->toBe([$booked->id])
         ->and(DB::table('cost_centers')->where('id', $center->id)->exists())->toBeFalse();
+});
+
+it('R-12 refuses to delete a party, a tax and a cost center an invoice names', function () {
+    $owner = Books::company();
+    $party = Partner::factory()->customer()->create();
+    $tax = Tax::create(['code' => 'VAT0', 'name' => 'معفاة', 'rate' => '0', 'sales_account_id' => Books::acc('2103')->id, 'purchase_account_id' => Books::acc('1105')->id]);
+    $center = CostCenter::create(['code' => '12', 'name' => 'فرع نابلس']);
+    $account = Account::factory()->create(['type' => 'revenue', 'normal_balance' => 'credit']);
+    // A draft, so no journal line names them: the invoice alone does.
+    $invoice = Books::invoice('sales', $party, [Books::item($account->code, '100.00', ['tax_id' => $tax->id, 'cost_center_id' => $center->id])]);
+    $delete = function (string $uri) use ($owner) {
+        Auth::forgetGuards();
+
+        return actingAs($owner, 'web')->deleteJson($uri);
+    };
+    $named = ['partners' => $party, 'taxes' => $tax, 'cost-centers' => $center, 'accounts' => $account];
+
+    foreach ($named as $path => $model) {
+        expect(guard($model))->toBe(HAS_HISTORY)
+            ->and(app(ReferenceGuard::class)->usedKeys([$model]))->toBe([$model->getKey()]);
+        $delete("/api/v1/{$path}/{$model->getKey()}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+        // The restrict key stands behind the guard.
+        expect(fn () => DB::table($model->getTable())->where('id', $model->getKey())->delete())->toThrow(QueryException::class, 'foreign key constraint');
+    }
+    expect(DB::table('journal_lines')->count())->toBe(0);
+
+    // Once the draft is gone, nothing points at them.
+    $delete("/api/v1/invoices/{$invoice->id}")->assertOk();
+    foreach ($named as $path => $model) {
+        $delete("/api/v1/{$path}/{$model->getKey()}")->assertOk();
+        expect(DB::table($model->getTable())->where('id', $model->getKey())->exists())->toBeFalse();
+    }
 });
 
 it('R-12 usedKeys reads which rows of a page are in use in one pass, as assertUnused counts them', function () {
