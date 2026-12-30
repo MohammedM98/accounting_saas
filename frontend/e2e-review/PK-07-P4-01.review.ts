@@ -142,6 +142,7 @@ test('review: S3-05 sales invoices list', async ({ page }, info) => {
   const toast = page.getByRole('region', { name: /^الإشعارات/ }).locator('ol > *');
   await expect(toast).toBeVisible();
   await expect.poll(() => toast.evaluate((element) => element.getAnimations({ subtree: true }).some((a) => a.playState === 'running'))).toBe(false);
+  await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), info.project.use.colorScheme === 'dark');
   const [toastBox, barBox] = [(await toast.boundingBox())!, (await bar.boundingBox())!];
   await page.screenshot({ path: `test-results/review/${process.env.REVIEW_STEP}/report-empty-${info.project.name}.png`, animations: 'disabled' });
   const apart = toastBox.y + toastBox.height <= barBox.y || barBox.y + barBox.height <= toastBox.y || toastBox.x + toastBox.width <= barBox.x || barBox.x + barBox.width <= toastBox.x;
