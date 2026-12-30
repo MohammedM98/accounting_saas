@@ -84,9 +84,10 @@ export function DocumentFormPage({ header, unsaved = false, main, actions, messa
     </span>
   );
 
-  // On a phone every control scrolls clear of the bar at the bottom, as in FormPage.
+  // On a phone every control scrolls clear of the bar at the bottom, as in FormPage, and of a toast above it: a save
+  // refused soon after another would take the focus to a line under "تم حفظ المسودة".
   return (
-    <form ref={form} noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={cn(pageColumn, 'max-md:**:scroll-mb-24')}>
+    <form ref={form} noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={cn(pageColumn, 'max-md:**:scroll-mb-48')}>
       <HeaderRow header={header} mark={mark} main={main} actions={actions} phone={phone} />
       {message && <div data-region='message'>{message}</div>}
       <div data-region='fields' className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>

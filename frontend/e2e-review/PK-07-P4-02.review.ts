@@ -125,6 +125,12 @@ test('review: S3-06 sales invoice form, part 1', async ({ page }, info) => {
   await expect(cell(page, 'حساب الإيراد', 2)).toBeFocused();
   // On the phone the refused line stands clear of the bar at the bottom, as the user sees it.
   await expect(cell(page, 'حساب الإيراد', 2)).toBeInViewport({ ratio: 1 });
+  if (page.viewportSize()!.width < 768) {
+    // Nor under the last save's toast, which stands above that bar: the refusal's words are read too.
+    const words = (await page.locator('[data-region="lines"]').getByText('الحساب معطَّل').boundingBox())!;
+    const toast = (await visible(page, 'تم حفظ المسودة').boundingBox({ timeout: 3000 }))!;
+    expect(words.y + words.height).toBeLessThanOrEqual(toast.y);
+  }
   await still('refused-line-screen');
   await shoot(page, info, 'refused-line');
   await page.unroute(`**/api/v1/invoices/${id}`);
