@@ -184,7 +184,8 @@ async function fillLine() {
   await type(cell('الكمية', 1), '3');
   await type(cell('سعر الوحدة', 1), '333.33');
 }
-const draftForm = () => screen.findByRole('heading', { level: 1, name: 'فاتورة مبيعات' });
+/** The saved draft's form, past its loading state, which has the same title. */
+const draftForm = () => screen.findByRole('button', { name: 'المزيد' });
 const at = (router: ReturnType<typeof open>, path: string) => waitFor(() => expect(router.state.location.pathname).toBe(path));
 const confirm = async (name: string) => fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name }));
 
@@ -444,7 +445,7 @@ describe('S3-06 Sales invoice form, part 1', () => {
     Object.assign(state.invoices[0]!, { status: 'approved', number: 'SI-2026-00004', approved_by: { id: 2, name: 'ليلى حداد' } });
     fireEvent.click(button('حفظ كمسودة'));
     await at(router, '/invoices/5');
-    expect(await screen.findByText(/اعتُمدت هذه الفاتورة برقم SI-2026-00004 \(ليلى حداد\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/اعتُمدت هذه الفاتورة برقم SI-2026-00004 \(⁨ليلى حداد⁩\)/)).toBeInTheDocument();
   });
 
   it('a draft another user deleted meanwhile: what was typed stays, and saving makes a new draft of it', async () => {
@@ -484,7 +485,7 @@ describe('S3-06 Sales invoice form, part 1', () => {
     await type(field('تاريخ الفاتورة'), '15/03/2026');
     expect(screen.queryByLabelText(/^سعر الصرف/)).not.toBeInTheDocument();
     await choose(field('العميل'), 'مؤسسة الريان');
-    expect(await screen.findByRole('combobox', { name: 'العملة' })).toHaveTextContent('USD');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'العملة' })).toHaveTextContent('USD'));
     const rate = await field('سعر الصرف');
     await waitFor(() => expect(rate).toHaveValue('3.70'));
     await type(field('تاريخ الفاتورة'), '20/03/2026');
@@ -532,7 +533,8 @@ describe('S3-06 Sales invoice form, part 1', () => {
     expect(await field('تاريخ الفاتورة')).toHaveValue('15/03/2026');
     expect(await cell('البيان', 1)).toHaveValue('استشارة');
     expect(await cell('حساب الإيراد', 1)).toHaveValue('المبيعات');
-    expect(await cell('سعر الوحدة', 1)).toHaveValue('333.33');
+    // Shown with the three places of the dinar its customer brought.
+    expect(await cell('سعر الوحدة', 1)).toHaveValue('333.330');
     // Its currency and that currency's rate, as for a customer picked from the list.
     await waitFor(async () => expect(await field('سعر الصرف')).toHaveValue('5.20'));
     expect(screen.getByText('تغييرات غير محفوظة')).toBeInTheDocument();

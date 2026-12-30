@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { z } from 'zod';
 import type { Currency as MoneyCurrency } from '@/components/shared/money-input';
+import { NO_BRANCH } from '@/features/branches/api';
 import type { Currency } from '@/features/currencies/api';
 import type { Money } from '@/lib/money';
 import type { JournalEntry } from './api';
@@ -49,9 +50,6 @@ export type PayloadLine = {
 
 /** The body of `POST`, `PUT` and `…/preview`: `line_no` follows the order of `lines`. */
 export type EntryPayload = { entry_date: string; branch_id: number | null; reference: string | null; description: string; lines: PayloadLine[] };
-
-/** The branch select's value for «بلا فرع»: a select item cannot hold an empty value. */
-export const NO_BRANCH = 'none';
 
 /** A new line, in the base currency. */
 export const emptyLine = (base: Currency | undefined): FormLine => ({

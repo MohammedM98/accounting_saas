@@ -17,6 +17,12 @@ export type Branch = {
   is_active: boolean;
 };
 
+/** The branch select's value for «بلا فرع» on a document form: a select item cannot hold an empty value. */
+export const NO_BRANCH = 'none';
+
+/** The branch a new document proposes, when it is an active one; otherwise none, so the select never hides what is sent. */
+export const proposedBranch = (branches: Branch[], id: number | null) => (id !== null && branches.some((branch) => branch.id === id) ? String(id) : NO_BRANCH);
+
 export const branchesQueryKey = ['branches'] as const;
 
 const ACTIVE = `/api/v1/branches?${new URLSearchParams({ 'filter[is_active]': '1', per_page: '100', sort: 'name' })}`;

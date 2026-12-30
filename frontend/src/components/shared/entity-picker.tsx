@@ -31,8 +31,8 @@ export type EntityPickerProps<E extends Entity> = {
   onChange: (entity: E | null) => void;
   /** The fields shown: the code (left to right) and the name. */
   display: { code: keyof E & string; name: keyof E & string };
-  /** The screen's "عميل جديد": already translated, and a link that carries its `returnTo`. */
-  createAction?: { label: string; to: string };
+  /** The screen's "عميل جديد": already translated; a link that carries its `returnTo`, or what the screen does (it keeps its form first). */
+  createAction?: { label: string; to: string | (() => void) };
   /** Opens on mount as if this had been typed ('' opens the first page): a dialog whose only job is to pick. */
   initialSearch?: string;
   size?: 'medium' | 'small' | 'xsmall';
@@ -147,7 +147,11 @@ export function EntityPicker<E extends Entity>({
     if (item === 'more') {
       if (!list.isFetchingNextPage) void list.fetchNextPage();
     }
-    else if (item === 'create') void navigate(createAction!.to);
+    else if (item === 'create') {
+      close();
+      if (typeof createAction!.to === 'function') createAction!.to();
+      else void navigate(createAction!.to);
+    }
     else pick(item);
   };
 

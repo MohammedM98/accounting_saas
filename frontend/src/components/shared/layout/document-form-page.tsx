@@ -1,15 +1,18 @@
-import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BottomDock, HeaderRow, LeaveGuard, usePhone } from './form-page';
 import { pageColumn } from './list-page';
 
 // The document-form foundation (ui-prompts 1.3, S2-06 part 1, the pattern every document form
 // copies): the page header with the state and the unsaved mark, the message area, the header fields
-// in a grid, the lines area in the table style, the totals at the end side under the lines, and the
-// attachments. On a phone the actions move to a bar fixed at the bottom with the totals fixed above it.
+// in a grid, the lines area in the table style, the totals at the end side under the lines, the notes and
+// the attachments. On a phone the actions move to a bar fixed at the bottom with the totals fixed above it.
 //
 // Keyboard first (ui-prompts 1.5): Ctrl+S saves the draft and Ctrl+Enter opens the posting, from any
 // field of the form. The page is one `<form>`; what each action does is the screen's.
+
+/** The controls a refusal marked, in the page's order. */
+export const REFUSED = '[aria-invalid="true"]';
 
 export type DocumentFormPageProps = {
   /** `PageHeader` (PK-00-P4-13): the title, and the `StatusBadge` once the document is a draft. */
@@ -28,6 +31,8 @@ export type DocumentFormPageProps = {
   lines: ReactNode;
   /** `TotalsPanel`, from the server's preview only. */
   totals?: ReactNode;
+  /** The notes, across the width under the totals. */
+  notes?: ReactNode;
   /** The attachments panel (PK-07). */
   attachments?: ReactNode;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -35,11 +40,28 @@ export type DocumentFormPageProps = {
   shortcuts?: { save?: () => void; post?: () => void };
   /** Leaving would lose what was typed (decision 93): pass `isDirty && !saving`, as `FormPage` takes it. */
   leaveGuard?: boolean;
+  /**
+   * The form is sending, its fields and buttons switched off: the browser takes the focus from a switched-off
+   * box, so once this ends the focus goes to the first refused field, else back to where it was.
+   */
+  busy?: boolean;
 };
 
-export function DocumentFormPage({ header, unsaved = false, main, actions, message, fields, lines, totals, attachments, onSubmit, shortcuts, leaveGuard = false }: DocumentFormPageProps) {
+export function DocumentFormPage({ header, unsaved = false, main, actions, message, fields, lines, totals, notes, attachments, onSubmit, shortcuts, leaveGuard = false, busy = false }: DocumentFormPageProps) {
   const { t } = useTranslation();
   const phone = usePhone();
+  const form = useRef<HTMLFormElement>(null);
+  const held = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (busy) {
+      const focused = document.activeElement;
+      held.current = focused instanceof HTMLElement && form.current?.contains(focused) ? focused : null;
+      return;
+    }
+    if (!held.current) return;
+    (form.current?.querySelector<HTMLElement>(REFUSED) ?? held.current).focus();
+    held.current = null;
+  }, [busy]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     // A dialog of the page (the leave guard, a menu) sits in a portal: its keys reach the form through React, never its shortcuts.
@@ -59,7 +81,7 @@ export function DocumentFormPage({ header, unsaved = false, main, actions, messa
   );
 
   return (
-    <form noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={pageColumn}>
+    <form ref={form} noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} className={pageColumn}>
       <HeaderRow header={header} mark={mark} main={main} actions={actions} phone={phone} />
       {message && <div data-region='message'>{message}</div>}
       <div data-region='fields' className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
@@ -74,6 +96,7 @@ export function DocumentFormPage({ header, unsaved = false, main, actions, messa
           <div className='w-full max-w-sm'>{totals}</div>
         </div>
       )}
+      {notes && <div data-region='notes'>{notes}</div>}
       {attachments && <div data-region='attachments'>{attachments}</div>}
       {phone && <BottomDock main={main} actions={actions} above={totals} />}
       {leaveGuard && <LeaveGuard title={t('foundations.form.leaveTitle')} />}

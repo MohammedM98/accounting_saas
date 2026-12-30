@@ -28,7 +28,7 @@ import { BASE_CURRENCY, partnerSchema, type PartnerForm, type PartnerValues } fr
 // section's fields (AccountSection). On edit, the balances strip comes from the API as it is, and a party
 // with booked lines keeps the accounts of its kinds (V-17). An edit goes back to the page that opened it; a
 // new party to S3-01 on the kind's list, or, when the address carries a `returnTo` (a document form's "عميل جديد", PK-07 on), back there with the party in
-// the history state (`{ partner: { id, code, name } }`) for its picker; "حفظ وإضافة آخر" empties the
+// the history state (`{ partner: { id, code, name } }`, beside what that form left there) for its picker; "حفظ وإضافة آخر" empties the
 // form and keeps the kinds. Ctrl+S saves, Enter in a text field saves, Escape is "إلغاء", which asks
 // first when a field changed. "كشف حساب" joins with S3-18 (decision 151).
 
@@ -134,7 +134,10 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
 
   // An edit goes back to the page that opened it (S3-01 with its kind and filters, the audit log), or,
   // opened by its address, to the list of its kind.
-  const opened = useLocation().key !== 'default';
+  const { key, state } = useLocation();
+  const opened = key !== 'default';
+  // What the document form left with its link (its typed values): handed back as it came (decision 166).
+  const held = state as Record<string, unknown> | null;
   const back: { to: string | -1 } = { to: opened ? -1 : listOf(partner) };
 
   // "حفظ" leaves; "حفظ وإضافة آخر" (`stay`) keeps the form for the next party.
@@ -156,7 +159,7 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
             setFocusNext('code');
             return;
           }
-          setLeaving(partner ? back : returnTo ? { to: returnTo, state: { partner: { id: saved.id, code: saved.code, name: saved.name } } } : { to: listOf(saved) });
+          setLeaving(partner ? back : returnTo ? { to: returnTo, state: { ...held, partner: { id: saved.id, code: saved.code, name: saved.name } } } : { to: listOf(saved) });
         },
         onError: (error) => {
           if (!(error instanceof ApiError && error.status === 422)) return;
@@ -172,7 +175,7 @@ function PartnerFormBody({ partner, currencies }: { partner: PartnerRecord | und
     });
 
   // A changed form asks first: FormPage's guard (decision 93).
-  const leave = () => void (partner ? (back.to === -1 ? navigate(-1) : navigate(back.to)) : navigate(returnTo ?? listOf(undefined)));
+  const leave = () => void (partner ? (back.to === -1 ? navigate(-1) : navigate(back.to)) : returnTo ? navigate(returnTo, { state: held }) : navigate(listOf(undefined)));
 
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     // An open select's list and the dialogs sit outside the form in the page, and a picker takes its

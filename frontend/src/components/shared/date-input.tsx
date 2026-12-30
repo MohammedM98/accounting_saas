@@ -19,6 +19,11 @@ export type DateInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' 
   /** `YYYY-MM-DD`, "" when empty. */
   value: string;
   onChange: (value: string) => void;
+  /**
+   * Gives a text that is no date as it was typed, not "": the form of an optional date refuses it, where
+   * "" would save the document without the date the user believes is there.
+   */
+  keepTyped?: boolean;
   size?: 'medium' | 'small' | 'xsmall';
 };
 
@@ -45,7 +50,7 @@ function toDate(value: string): Date | undefined {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
 }
 
-export function DateInput({ value, onChange, size, onBlur, disabled, readOnly, ref, ...rest }: DateInputProps) {
+export function DateInput({ value, onChange, keepTyped = false, size, onBlur, disabled, readOnly, ref, ...rest }: DateInputProps) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -76,11 +81,11 @@ export function DateInput({ value, onChange, size, onBlur, disabled, readOnly, r
   const change = (event: ChangeEvent<HTMLInputElement>) => {
     const typed = westernDigits(event.target.value);
     setText(typed);
-    give(parse(typed));
+    give(parse(typed) || (keepTyped ? typed.trim() : ''));
   };
   // A finished date is written out in full: 1/3/2026 becomes 01/03/2026.
   const blur = (event: FocusEvent<HTMLInputElement>) => {
-    if (value) setText(show(value));
+    if (ISO.test(value)) setText(show(value));
     onBlur?.(event);
   };
   const pick = (date: Date | undefined) => {
