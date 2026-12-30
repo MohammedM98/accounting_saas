@@ -26,7 +26,7 @@ export type Column<Row> = {
    * amounts keeps them in view. "الأعمدة" shows it at any width, and the user's choice then wins (decision 164).
    */
   from?: number;
-  /** text: takes the room the other columns leave (160 px at least) and cuts a longer value with an ellipsis, whole in its tooltip. */
+  /** text: takes the room the other columns leave (128 px at least) and cuts a longer value with an ellipsis, whole in its tooltip. */
   truncate?: boolean;
   width?: 'xs' | 'sm' | 'md' | 'lg' | 'fill';
   /** money: the base currency of /me, named in the header; or one per row, named beside each figure. */

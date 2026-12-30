@@ -306,9 +306,10 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   );
   if (column.truncate && !inLink) {
     return (
-      <span className='block truncate' title={String(value)}>
-        {text}
-      </span>
+      // The value's own box takes the ellipsis, so a Latin name loses its end, not its beginning.
+      <bdi className='inline-block max-w-full truncate align-middle text-text-strong-950' title={String(value)}>
+        {String(value)}
+      </bdi>
     );
   }
   const tag = column.tag?.(row);
@@ -1082,7 +1083,7 @@ export function DataTable<Row extends { id: number | string }>({
                       key={h.id}
                       scope='col'
                       aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className={cn('whitespace-nowrap', column.width && WIDTH[column.width], column.truncate && 'min-w-40', column.type === 'actions' && 'w-12')}
+                      className={cn('whitespace-nowrap', column.width && WIDTH[column.width], column.truncate && 'min-w-32', column.type === 'actions' && 'w-12')}
                     >
                       {column.type === 'actions' ? (
                         <span className='sr-only'>{t(column.header)}</span>

@@ -128,7 +128,7 @@ export function StatusBadge({ kind, state, overdue = false, stacked = false }: S
   );
   if (!overdue) return badge;
   return (
-    <span className={cn('inline-flex', stacked ? 'flex-col items-start gap-0.5' : 'items-center gap-1.5')}>
+    <span className={cn('inline-flex', stacked ? 'flex-col items-start gap-0.5 py-1' : 'items-center gap-1.5')}>
       {badge}
       <Badge.Root variant='light' status='failed'>
         <Badge.Dot />
