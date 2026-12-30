@@ -272,7 +272,7 @@ it('Given a data-entry user, when they open /cash-accounts, then the 403 page sh
 
 // The step's own cases.
 
-it('refuses a cheque account and a control account as ledger', function () {
+it('V-19 refuses a cheque account and a control account as ledger', function () {
     $owner = company();
     $ils = Books::cur('ILS')->id;
     // Cheques in hand (notes_receivable), limited to ILS so only its role refuses it.

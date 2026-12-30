@@ -100,7 +100,7 @@ it('R-08 is scoped to the company', function () {
     expect(fn () => Partner::count())->toThrow(MissingTenant::class);
 });
 
-it('one code per company', function () {
+it('V-17 one code per company', function () {
     $a = Tenant::factory()->create();
     $b = Tenant::factory()->create();
     insertPartner($a->id, 'C-001');
@@ -115,7 +115,7 @@ it('one code per company', function () {
         ]);
 });
 
-it('the database refuses a party with no kind', function () {
+it('V-17 the database refuses a party with no kind', function () {
     $a = Tenant::factory()->create();
 
     expect(fn () => insertPartner($a->id, 'P1', ['is_customer' => false]))->toThrow(QueryException::class, 'partners_kind_check')
@@ -124,7 +124,7 @@ it('the database refuses a party with no kind', function () {
         ->and(DB::table('partners')->pluck('code')->all())->toBe(['P2']);
 });
 
-it('the database refuses a customer without a receivable account', function () {
+it('V-17 the database refuses a customer without a receivable account', function () {
     $a = Tenant::factory()->create();
 
     expect(fn () => insertPartner($a->id, 'C1', ['receivable_account_id' => null]))->toThrow(QueryException::class, 'partners_receivable_check')

@@ -12,6 +12,7 @@ use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\User;
 use App\Modules\Core\Services\CompanyRoles;
+use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Partner;
 use App\Support\Exceptions\ApiException;
 use App\Support\MissingTenant;
@@ -55,7 +56,10 @@ afterEach(function () {
     DB::table('cost_centers')->update(['parent_id' => null]);
     DB::table('journal_entries')->update(['reversal_of_id' => null, 'reversed_by_id' => null]); // an entry and its reversal point at each other
     DB::table('fiscal_years')->update(['closing_entry_id' => null]);
-    foreach (['invoice_items', 'invoices', 'journal_lines', 'partners', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
+    DB::table('invoice_items')->update(['original_item_id' => null]); // a return points at its original, line by line,
+    DB::table('invoice_items')->delete();
+    DB::table('invoices')->whereNotNull('original_invoice_id')->delete(); // and always at its invoice (a check), so it goes first
+    foreach (['invoices', 'journal_lines', 'partners', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'cash_accounts', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
 });
@@ -259,6 +263,76 @@ it('R-12 refuses to delete a party, a tax and a cost center an invoice names', f
         $delete("/api/v1/{$path}/{$model->getKey()}")->assertOk();
         expect(DB::table($model->getTable())->where('id', $model->getKey())->exists())->toBeFalse();
     }
+});
+
+it('R-12 refuses to delete a party, a tax and a cash account with history', function () {
+    $owner = Books::company();
+    $send = function (string $method, string $uri, array $body = []) use ($owner) {
+        Auth::forgetGuards();
+
+        return actingAs($owner, 'web')->json($method, $uri, $body);
+    };
+    $rows = fn () => array_map(fn (string $table) => DB::table($table)->orderBy('id')->get()->toJson(), ['partners', 'taxes', 'cash_accounts']);
+
+    // Parties: one a booked line names on 1102, one on 2101 whose entry was reversed, one a draft's line alone, one nothing names.
+    $customer = Partner::factory()->customer()->create();
+    $supplier = Partner::factory()->supplier()->create();
+    $drafted = Partner::factory()->customer()->create();
+    $unnamed = Partner::factory()->both()->create();
+    $line = fn (Partner $partner, string $account, string $debit, string $credit = '0') => Books::line($account, $debit, $credit, ['partner_id' => $partner->id]);
+    Books::posting()->post(Books::draft([$line($customer, '1102', '100.00'), Books::line('3101', '0', '100.00')]));
+    Books::posting()->reverse(Books::posting()->post(Books::draft([Books::line('3101', '60.00'), $line($supplier, '2101', '0', '60.00')])), '2026-03-11', 'عكس');
+    $draft = Books::draft([$line($drafted, '1102', '40.00'), Books::line('3101', '0', '40.00')]);
+
+    // Taxes: VAT16 on an approved invoice and its return, VAT0 on nothing; each is a default of one side.
+    $vat16 = Tax::query()->where('code', 'VAT16')->sole();
+    $vat0 = Tax::create(['code' => 'VAT0', 'name' => 'معفاة', 'rate' => '0', 'sales_account_id' => Books::acc('2103')->id, 'purchase_account_id' => Books::acc('1105')->id]);
+    $invoice = Books::invoices()->approve(Books::invoice('sales', $customer, [Books::item('4101', '100.00', ['tax_id' => $vat16->id])]));
+    Books::invoices()->approve(Books::returnOf($invoice, [1 => '1']));
+    $send('PUT', '/api/v1/settings', ['settings' => ['default_sales_tax_id' => $vat16->id, 'default_purchase_tax_id' => $vat0->id]])->assertOk();
+
+    // Cash accounts: a bank whose ledger holds an entry and its reversal, a box a row points at (a voucher from PK-08; a probe
+    // table here), a box nothing uses.
+    $bank = CashAccount::factory()->bank()->create(['account_id' => Books::acc('1111')->id]);
+    Books::posting()->reverse(Books::posting()->post(Books::draft([Books::usd('1111', '10.00', '0', '3.7'), Books::line('3101', '0', '37.00')])), '2026-03-11', 'عكس');
+    $pointed = CashAccount::factory()->create();
+    $unused = CashAccount::factory()->create();
+    Schema::create('r12_company_probes', function (Blueprint $table) {
+        $table->id();
+        $table->unsignedBigInteger('tenant_id')->nullable();
+        $table->unsignedBigInteger('cash_account_id');
+        $table->foreign('cash_account_id')->references('id')->on('cash_accounts')->restrictOnDelete();
+    });
+    DB::table('r12_company_probes')->insert(['tenant_id' => $owner->tenant_id, 'cash_account_id' => $pointed->id]);
+    $before = $rows();
+
+    // A default tax is refused on is_default, named by an invoice or not (decision 103): no key sees a value inside the settings.
+    foreach ([$vat16, $vat0] as $tax) {
+        $send('DELETE', "/api/v1/taxes/{$tax->id}")->assertStatus(422)->assertExactJson(['message' => __('errors.validation_failed', [], 'ar'),
+            'code' => 'validation_failed', 'errors' => ['is_default' => [__('errors.default_tax', [], 'ar')]]]);
+    }
+    $send('PUT', '/api/v1/settings', ['settings' => ['default_sales_tax_id' => null, 'default_purchase_tax_id' => null]])->assertOk();
+
+    foreach ([['partners', $customer], ['partners', $supplier], ['partners', $drafted], ['taxes', $vat16], ['cash-accounts', $bank], ['cash-accounts', $pointed]] as [$path, $model]) {
+        $send('DELETE', "/api/v1/{$path}/{$model->getKey()}")->assertStatus(409)->assertExactJson(HAS_HISTORY[1]);
+        // The restrict keys stand behind the guard; no key ties a cash account to the lines of its ledger (decision 103), so only the service holds the bank.
+        if (! $model->is($bank)) {
+            expect(fn () => DB::table($model->getTable())->where('id', $model->getKey())->delete())->toThrow(QueryException::class, 'foreign key constraint');
+        }
+    }
+    expect($rows())->toBe($before);
+
+    // Nothing points at these, or no longer: they go, and the others stay.
+    $send('DELETE', "/api/v1/journal-entries/{$draft->id}")->assertOk();
+    DB::table('r12_company_probes')->delete();
+    foreach (["partners/{$drafted->id}", "partners/{$unnamed->id}", "taxes/{$vat0->id}", "cash-accounts/{$pointed->id}", "cash-accounts/{$unused->id}"] as $path) {
+        $send('DELETE', "/api/v1/{$path}")->assertOk()->assertExactJson(['data' => ['deleted' => true]]);
+    }
+    expect(DB::table('partners')->orderBy('id')->pluck('id')->all())->toBe([$customer->id, $supplier->id])
+        ->and(DB::table('taxes')->pluck('id')->all())->toBe([$vat16->id])
+        ->and(DB::table('cash_accounts')->pluck('id')->all())->toBe([$bank->id])
+        // A cash account goes without its ledger account.
+        ->and(DB::table('accounts')->whereIn('id', [$pointed->account_id, $unused->account_id])->count())->toBe(2);
 });
 
 it('R-12 usedKeys reads which rows of a page are in use in one pass, as assertUnused counts them', function () {

@@ -99,7 +99,7 @@ it('one code per company', function () {
         ->toBe(['id', 'tenant_id,code', 'tenant_id,id']);
 });
 
-it('the database refuses a rate of 100.0001', function () {
+it('V-18 the database refuses a rate of 100.0001', function () {
     $a = Tenant::factory()->create();
 
     expect(fn () => insertTax($a->id, 'T1', ['rate' => '100.0001']))->toThrow(QueryException::class, 'taxes_rate_check')

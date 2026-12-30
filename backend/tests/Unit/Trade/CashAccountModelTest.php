@@ -102,7 +102,7 @@ it('R-08 is scoped to the company', function () {
     expect(fn () => CashAccount::count())->toThrow(MissingTenant::class);
 });
 
-it('the database refuses a second cash account on one ledger account', function () {
+it('V-19 the database refuses a second cash account on one ledger account', function () {
     $a = Tenant::factory()->create();
     $b = Tenant::factory()->create();
     $account = rawAccount($a->id);
