@@ -6,7 +6,9 @@
     outside and runs no script: the policy below allows only the embedded fonts and logo, and the
     inline styles. Every value is escaped by {{ }}; no value of a user goes into the style block:
     the logo there is the server's own base64 of a checked image, written once however many headers a file has.
-    The one exception, the number print.invoice writes there, is escaped for CSS by InvoicePrint.
+    The one exception, the document's number at the foot of its pages (decision 164: $foot, or print.invoice's own),
+    is escaped for CSS by PrintText::foot; a report and a draft have none. PrintText::whole keeps the numbers
+    inside a text on one line.
 --}}
 <!doctype html>
 <html lang="ar" dir="rtl">
@@ -22,7 +24,7 @@
             size: A4;
             margin: 16mm 14mm 18mm;
             @bottom-center {
-                content: "{{ __('export.page') }} " counter(page) " {{ __('export.of') }} " counter(pages);
+                content: @isset($foot) "{{ $foot }}" " · " @endisset "{{ __('export.page') }} " counter(page) " {{ __('export.of') }} " counter(pages);
                 font-family: 'IBM Plex Sans Arabic', sans-serif;
                 font-size: 8pt;
                 color: #5c6670;
@@ -44,6 +46,7 @@
         th, td { padding: 1.2mm 2mm; text-align: start; vertical-align: top; border-bottom: 0.5pt solid #d9dde1; }
         th { font-weight: 600; background: #eef2f2; border-bottom-color: #9aa5ad; }
         .ltr { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+        .number { white-space: nowrap; }
         .empty { padding: 6mm 0; color: #5c6670; text-align: center; }
         @yield('styles')
     </style>

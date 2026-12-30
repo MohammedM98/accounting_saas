@@ -4,6 +4,7 @@
     between the opening row and the closing row, each with its running balance. The frame adds the
     company, the logo and the page numbers. Every figure is GeneralLedgerQuery's, nothing summed here.
 --}}
+@use(App\Support\Export\PrintText)
 @extends('print.layout')
 
 @php
@@ -64,7 +65,7 @@
                 <tr>
                     <td class="ltr">{{ $date($line['entry_date']) }}</td>
                     <td class="ltr">{{ $line['number'] }}</td>
-                    <td>{{ $line['description'] }}</td>
+                    <td>{{ PrintText::whole($line['description']) }}</td>
                     <td>{{ $line['partner']['name'] ?? '' }}</td>
                     <td>{{ $line['cost_center']['name'] ?? '' }}</td>
                     <td class="num"><span class="ltr">{{ $line['base_debit'] }}</span></td>

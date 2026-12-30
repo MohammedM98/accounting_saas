@@ -231,3 +231,32 @@ it('another company\'s entry answers 404', function () {
     expect($descriptions)->toContain('قيدنا')
         ->and($descriptions)->not->toContain('قيد الشركة الأخرى');
 });
+
+/** A draft of $lines lines on 1101 and 3101 by turns, about 25 a page, each with the same description when given. */
+function longEntry(int $lines, ?string $description = null): JournalEntry
+{
+    return Books::draft(array_map(fn (int $n) => Books::line($n % 2 === 1 ? '1101' : '3101', $n % 2 === 1 ? '10' : '0', $n % 2 === 1 ? '0' : '10',
+        ['description' => $description]), range(1, $lines)));
+}
+
+it('every page of an entry carries its number and its page of the pages, a draft the page alone (decision 164)', function () {
+    $owner = Books::company();
+    $entry = longEntry(60);
+    $feet = fn () => array_map(fn (string $page) => implode('|', preg_grep('/صفحة/u', explode("\n", $page)) ?: []),
+        PdfText::pages((string) entryExport($owner, $entry->id)->assertOk()->getContent()));
+
+    $draft = $feet();
+    $pages = count($draft);
+    expect($pages)->toBeGreaterThan(1)->and($draft)->toBe(array_map(fn (int $n) => "صفحة {$n} من {$pages}", range(1, $pages)));
+
+    // Left to right as at the head, or an Arabic year's name would turn its parts around.
+    Books::posting()->post($entry);
+    expect($feet())->toBe(array_map(fn (int $n) => "\u{2066}JV-2026-00001\u{2069} · صفحة {$n} من {$pages}", range(1, $pages)));
+
+    // The number holds the year's name, which a user writes: text in the page's style, never a rule of it.
+    $number = fn (string $number) => JournalEntry::query()->whereKey($entry->id)->toBase()->update(['number' => $number]);
+    $number('JV-"}</style>\\-00001');
+    $foot = $feet()[$pages - 1];
+    $number('JV-2026-00001'); // the books are checked after each test
+    expect($foot)->toBe("\u{2066}JV-\"}</style>\\-00001\u{2069} · صفحة {$pages} من {$pages}");
+});
