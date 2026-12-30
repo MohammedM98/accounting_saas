@@ -1,6 +1,7 @@
 import { RiPrinterLine } from '@remixicon/react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DocText } from '@/components/shared/doc-text';
 import * as Button from '@/components/ui/button';
 import { cn } from '@/utils/cn';
 import { HeaderActions } from './form-page';
@@ -51,7 +52,7 @@ export function InfoGrid({ items }: { items: InfoItem[] }) {
         <div key={item.key} className={cn('flex min-w-0 justify-between gap-3 py-2.5 sm:flex-col sm:justify-start sm:gap-1 sm:py-0', item.wide && 'sm:col-span-full')}>
           <dt className='shrink-0 text-paragraph-sm text-text-sub-600'>{item.label}</dt>
           <dd className='min-w-0 text-end text-paragraph-sm text-text-strong-950 sm:text-start'>
-            {item.value === null || item.value === undefined || item.value === '' || item.value === false ? <span className='text-text-soft-400'>—</span> : item.value}
+            {item.value === null || item.value === undefined || item.value === '' || item.value === false ? <span className='text-text-soft-400'>—</span> : <DocText>{item.value}</DocText>}
           </dd>
         </div>
       ))}

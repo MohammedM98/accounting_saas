@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { bottomBar } from '@/lib/bottom-bar';
 
 // The public-page foundation (ui-prompts 1.3, S1-01 to S1-05 part 1): the plain page ground with one
 // centred card: the product name, the heading, the message area, the form, and the links under it.
@@ -52,6 +53,7 @@ export function AuthPage({ title, line, message, children, footer, wide }: AuthP
 export function AuthPageAction({ children }: { children: ReactNode }) {
   return (
     <div
+      ref={bottomBar}
       data-main-action
       className='sticky bottom-0 z-10 -mx-6 -mb-6 rounded-b-2xl border-t border-stroke-soft-200 bg-bg-white-0 px-6 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] sm:-mx-8 sm:-mb-8 sm:px-8 md:static md:m-0 md:rounded-none md:border-0 md:bg-transparent md:p-0 *:w-full'
     >

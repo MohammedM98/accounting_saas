@@ -37,7 +37,7 @@ test.afterAll(async () => {
   await page?.context().close();
 });
 
-/** The toast of an action, read and closed: on a phone it lies over the button of the sidebar for its five seconds. */
+/** The toast of an action, read and closed. */
 async function said(message: string) {
   const toast = page.getByRole('region', { name: /^الإشعارات/ }).locator('ol > *').filter({ has: page.getByText(message, { exact: true }) });
   await expect(toast).toBeVisible();

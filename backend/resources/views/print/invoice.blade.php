@@ -1,14 +1,26 @@
 {{--
     Invoices and returns as S3-09's print layout (screens S3, S3-09 part 1), each on its own pages under its own header:
     the company, the party, the lines, the totals, the words of a sales total, the notes, the footer and the
-    signatures; the frame adds the page numbers, which run through the whole file. The mark of a draft is in the margin
-    of a page of its own name, so it is on every page of that draft and on no other's. Nothing is calculated here.
+    signatures. Each document has a page name of its own: its margins hold its number and the page of its own pages, counted by
+    a counter of that name (decision 164), and the mark of a draft. The number in the style block is escaped for CSS by
+    InvoicePrint. A document's empty link to itself makes Chromium name in the file the page the document starts on.
+    Nothing is calculated here.
 --}}
 @extends('print.layout')
 
 @section('styles')
-    @page draft { @top-center { content: "{{ __('export.invoice.draft') }}"; font-family: 'IBM Plex Sans Arabic', sans-serif; font-size: 15pt; font-weight: 600; color: #b3261e; } }
-    .draft { page: draft; }
+    @foreach ($documents as $document)
+        @page invoice-{{ $loop->index }} {
+            counter-increment: page invoice-{{ $loop->index }};
+            @bottom-center {
+                content: @if ($document['foot'] !== null) "{{ $document['foot'] }}" " · " @endif "{{ __('export.page') }} " counter(invoice-{{ $loop->index }})
+                    @if ($loop->count === 1) " {{ __('export.of') }} " counter(pages) @elseif ($pages[$loop->index]) " {{ __('export.of') }} {{ $pages[$loop->index] }}" @endif;
+            }
+            @if ($document['draft'])
+                @top-center { content: "{{ __('export.invoice.draft') }}"; font-family: 'IBM Plex Sans Arabic', sans-serif; font-size: 15pt; font-weight: 600; color: #b3261e; }
+            @endif
+        }
+    @endforeach
     .invoice + .invoice { break-before: page; }
     .ids { display: flex; flex-wrap: wrap; gap: 1mm 8mm; margin: -3mm 0 5mm; color: #5c6670; font-size: 8pt; }
     .head { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin-bottom: 5mm; }
@@ -39,7 +51,8 @@
 
 @section('content')
     @foreach ($documents as $document)
-        <section @class(['invoice', 'draft' => $document['draft']])>
+        <section class="invoice" id="invoice-{{ $loop->index }}" style="page: invoice-{{ $loop->index }}">
+            <a href="#invoice-{{ $loop->index }}"></a>
             @include('print.header', ['title' => $document['title']])
             <div class="ids">
                 @foreach ($document['company'] as $key => $value)

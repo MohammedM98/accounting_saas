@@ -126,6 +126,31 @@ test('review: S3-05 sales invoices list', async ({ page }, info) => {
   await expect(page.getByText('تمّ 1، وتعذّر 1')).toBeVisible();
   await page.screenshot({ path: `test-results/review/${process.env.REVIEW_STEP}/report-${info.project.name}.png`, animations: 'disabled' });
 
+  // The draft left is approved meanwhile, so the list of drafts empties: the report stays under it, and the
+  // toast of an export that failed stands clear of the report on a phone (elsewhere it keeps its corner).
+  const [left] = (await (await get(page, '/api/v1/invoices?filter[type]=sales&filter[status]=draft')).json()).data as { id: number }[];
+  await page.goto(`${DECEMBER}&filter[status]=draft`);
+  await page.locator('tbody tr, li').filter({ hasText: 'مسودة', visible: true }).getByRole('checkbox').click();
+  expect((await post(page, `/api/v1/invoices/${left.id}/approve`, {})).ok()).toBe(true);
+  await page.getByRole('button', { name: 'حذف المسودات' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'حذف المسودات' }).click();
+  await expect(page.getByText('لا فواتير تطابق هذه التصفية')).toBeVisible();
+  const bar = page.getByRole('toolbar', { name: 'إجراءات على الصفوف المحددة' });
+  await expect(bar).toContainText('تمّ 0، وتعذّر 1');
+  await page.route('**/api/v1/invoices/export?*', (route) => route.fulfill({ status: 500, json: { message: '', code: 'server_error' } }));
+  await page.getByRole('button', { name: 'تصدير' }).click();
+  const toast = page.getByRole('region', { name: /^الإشعارات/ }).locator('ol > *');
+  await expect(toast).toBeVisible();
+  await expect.poll(() => toast.evaluate((element) => element.getAnimations({ subtree: true }).some((a) => a.playState === 'running'))).toBe(false);
+  await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), info.project.use.colorScheme === 'dark');
+  const [toastBox, barBox] = [(await toast.boundingBox())!, (await bar.boundingBox())!];
+  await page.screenshot({ path: `test-results/review/${process.env.REVIEW_STEP}/report-empty-${info.project.name}.png`, animations: 'disabled' });
+  const apart = toastBox.y + toastBox.height <= barBox.y || barBox.y + barBox.height <= toastBox.y || toastBox.x + toastBox.width <= barBox.x || barBox.x + barBox.width <= toastBox.x;
+  if (phone) expect(apart, 'the toast covers the report').toBe(true);
+  const clear = (await page.locator('main').getByRole('button', { name: 'مسح التصفية' }).last().boundingBox())!;
+  const after = (await bar.boundingBox())!;
+  expect(clear.y + clear.height, 'the report covers what the empty list says').toBeLessThanOrEqual(after.y);
+
   await page.goto('/sales-invoices?filter[date_from]=2026-01-01&filter[date_to]=2026-01-31&filter[branch_id]=');
   await expect(page.getByText('لا فواتير مبيعات في هذه الفترة')).toBeVisible();
   await shoot(page, info, 'empty');

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useSyncExternalStore, type FormEvent, type Ke
 import { useTranslation } from 'react-i18next';
 import { useBlocker } from 'react-router';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
+import { bottomBar } from '@/lib/bottom-bar';
 import { cn } from '@/utils/cn';
 import { pageColumn } from './list-page';
 
@@ -55,7 +56,7 @@ export function BottomDock({ main, actions, above }: { main?: ReactNode; actions
   if (!main && !actions && !above) return null;
   return (
     // The panel's content has px-4 (sm: px-5) and py-5; the dock runs out to the panel's edges.
-    <div className='sticky bottom-0 z-20 -mx-4 -mb-5 mt-auto sm:-mx-5 flex flex-col rounded-b-2xl border-t border-stroke-soft-200 bg-bg-white-0 shadow-regular-md print:hidden'>
+    <div ref={bottomBar} className='sticky bottom-0 z-20 -mx-4 -mb-5 mt-auto sm:-mx-5 flex flex-col rounded-b-2xl border-t border-stroke-soft-200 bg-bg-white-0 shadow-regular-md print:hidden'>
       {above && (
         <div data-region='totals' className='border-b border-stroke-soft-200 px-4 py-3 sm:px-5'>
           {above}
