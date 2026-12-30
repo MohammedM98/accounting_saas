@@ -34,7 +34,7 @@ import { invoiceSchema, newLine, samePayload, toForm, toPayload, type InvoiceFor
 // then the confirmation and the approval. There is one draft whatever happens on the way: a `POST` that got no
 // answer is looked for on the server before another is sent, and a refused approval leaves the saved
 // draft on the form. An invoice that is no draft any more, whoever approved it, opens S3-09. "عميل جديد" leaves
-// the typed values in the history, for S3-02 to hand back (decision 166). No total is shown until
+// the typed values in the history, for S3-02 to hand back (point 34 of the package's Arabic summary). No total is shown until
 // PK-07-P4-03 brings the server's preview; nothing is calculated here.
 
 const HEADER = ['partner_id', 'invoice_date', 'due_date', 'branch_id', 'currency_id', 'exchange_rate', 'prices_include_tax', 'notes'] as const;
