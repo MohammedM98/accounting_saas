@@ -10,6 +10,7 @@ use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\TenantSetting;
 use App\Modules\Core\Settings\SettingKeys;
 use App\Support\Exceptions\ApiException;
+use App\Support\ForeignKeyRace;
 use App\Support\ReferenceGuard;
 use App\Support\TenantContext;
 use Closure;
@@ -71,16 +72,16 @@ final class TaxService
         });
     }
 
-    /** Refused for a default tax (validation_failed on is_default), then for a tax anything points at (R-12). */
+    /** Refused for a default tax (validation_failed on is_default), then for a tax anything points at (R-12), a draft saved meanwhile too (ForeignKeyRace). */
     public function delete(Tax $tax): void
     {
-        $this->write(function () use ($tax): Tax {
+        ForeignKeyRace::settle(fn () => $this->write(function () use ($tax): Tax {
             $tax = $this->lockNotDefault($tax);
             $this->references->assertUnused($tax);
             $tax->delete();
 
             return $tax;
-        });
+        }));
     }
 
     /**
