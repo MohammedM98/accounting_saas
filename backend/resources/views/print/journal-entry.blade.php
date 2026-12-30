@@ -18,7 +18,8 @@
     .info span:first-child, .description span:first-child { color: #5c6670; font-size: 8pt; }
     .description { margin-bottom: 3mm; }
     .info + table { margin-top: 2mm; }
-    .num { text-align: end; white-space: nowrap; }
+    td.num { white-space: nowrap; }
+    .num { text-align: end; }
     .lines td, .lines th { font-size: 8pt; }
     tfoot { display: table-row-group; } /* the grand total once, after the last line, not repeated under every page */
     tfoot td { font-weight: 600; border-top: 0.75pt solid #9aa5ad; border-bottom: none; }
@@ -60,7 +61,7 @@
             </div>
         @endif
     @endforeach
-    <table class="lines">
+    <table class="lines dense">
         <thead>
             <tr>
                 @foreach (__('export.journal_entry.headers') as $header)

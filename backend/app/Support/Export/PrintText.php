@@ -11,9 +11,13 @@ use Illuminate\Support\HtmlString;
  */
 final class PrintText
 {
+    /** The longest number that never breaks: every name the program proposes for a year is within it (`SI-2026/2027-00001`). */
+    private const WHOLE = 20;
+
     /**
-     * $text escaped for HTML, each document number in it kept on one line (print.layout, `.number`): the browser may
-     * break a line after a hyphen. As the screens draw it (frontend DocText).
+     * $text escaped for HTML, each document number in it one box, read left to right, that goes to the next line whole: the
+     * browser may break a line after a hyphen. One past WHOLE, whose year has a long name, breaks when it is wider than its
+     * place, as on the screens (frontend DocText), or it would push the amounts beside it off the page.
      */
     public static function whole(?string $text): HtmlString
     {
@@ -22,7 +26,8 @@ final class PrintText
         $parts = preg_split($numbers, (string) $text, flags: PREG_SPLIT_DELIM_CAPTURE) ?: [(string) $text];
 
         return new HtmlString(implode('', array_map(
-            fn (string $part, int $at) => $at % 2 === 0 ? e($part) : '<span class="number">'.e($part).'</span>', $parts, array_keys($parts))));
+            fn (string $part, int $at) => $at % 2 === 0 ? e($part)
+                : '<bdi class="number'.(mb_strlen($part) > self::WHOLE ? ' long-number' : '').'">'.e($part).'</bdi>', $parts, array_keys($parts))));
     }
 
     /**

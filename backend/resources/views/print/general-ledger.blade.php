@@ -20,7 +20,8 @@
     .strip div { display: flex; flex-direction: column; align-items: flex-start; }
     .strip span:first-child { color: #5c6670; font-size: 8pt; }
     .strip div:not(:first-child) span:last-child { white-space: nowrap; }
-    .num { text-align: end; white-space: nowrap; }
+    td.num { white-space: nowrap; }
+    .num { text-align: end; }
     .lines td, .lines th { font-size: 8pt; }
     .lines td.ltr { white-space: nowrap; } /* a date or an entry number never breaks */
     .edge td { font-weight: 600; background: #f6f8f8; }
@@ -45,7 +46,7 @@
             </div>
         @endforeach
     </div>
-    <table class="lines">
+    <table class="lines dense">
         <thead>
             <tr>
                 @foreach (__('export.general_ledger.headers') as $header)

@@ -260,3 +260,15 @@ it('every page of an entry carries its number and its page of the pages, a draft
     $number('JV-2026-00001'); // the books are checked after each test
     expect($foot)->toBe("\u{2066}JV-\"}</style>\\-00001\u{2069} · صفحة {$pages} من {$pages}");
 });
+
+it('a document number in a description stays on one line in the entry and the ledger, beside amounts of seven digits', function (string $number) {
+    $owner = Books::company();
+    $line = ['description' => "تسوية الفاتورة {$number}"];
+    $entry = Books::posting()->post(Books::draft([Books::line('1101', '1234567.25', '0', $line), Books::line('3101', '0', '1234567.25', $line)]));
+
+    $text = PdfText::of((string) entryExport($owner, $entry->id)->assertOk()->getContent());
+    $ledger = PdfText::of((string) actingAs($owner, 'web')->get('/api/v1/reports/general-ledger/export?'.http_build_query(['format' => 'pdf',
+        'filter' => ['account_id' => Books::acc('1101')->id, 'date_from' => '2026-03-01', 'date_to' => '2026-03-31']]))->assertOk()->getContent());
+
+    expect(substr_count($text, $number))->toBe(2)->and(substr_count($ledger, $number))->toBe(1);
+})->with(['SI-2026-00001', 'SI-2026/2027-00001']);

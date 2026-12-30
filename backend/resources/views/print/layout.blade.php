@@ -47,6 +47,9 @@
         th { font-weight: 600; background: #eef2f2; border-bottom-color: #9aa5ad; }
         .ltr { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
         .number { white-space: nowrap; }
+        .long-number { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+        /* The lines of an entry or a ledger: close columns, their headings wrapped, leave its room to a number in a description. */
+        .dense td, .dense th { padding-inline: 1mm; }
         .empty { padding: 6mm 0; color: #5c6670; text-align: center; }
         @yield('styles')
     </style>
