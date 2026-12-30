@@ -35,7 +35,8 @@ const NotificationViewport = React.forwardRef<
   <NotificationPrimitives.Viewport
     ref={forwardedRef}
     className={cn(
-      'fixed start-0 top-0 z-100 flex max-h-screen w-full flex-col-reverse gap-5 p-4 sm:bottom-0 sm:start-auto sm:end-0 sm:top-auto sm:max-w-[438px] sm:flex-col sm:p-6',
+      // Below md it stands above the bar at the screen's foot, if there is one (lib/bottom-bar).
+      'fixed end-0 bottom-0 z-100 flex max-h-screen w-full flex-col gap-5 p-4 max-md:bottom-(--bottom-bar,0px) sm:max-w-[438px] sm:p-6',
       className,
     )}
     {...rest}
@@ -102,9 +103,9 @@ const Notification = React.forwardRef<
         ref={forwardedRef}
         className={cn(
           // open
-          'data-[state=open]:animate-in max-[639px]:data-[state=open]:slide-in-from-top-full sm:data-[state=open]:slide-in-from-end-full',
+          'data-[state=open]:animate-in max-[639px]:data-[state=open]:slide-in-from-bottom-full sm:data-[state=open]:slide-in-from-end-full',
           // close
-          'data-[state=closed]:animate-out data-[state=closed]:fade-out-80 max-[639px]:data-[state=closed]:slide-out-to-top-full sm:data-[state=closed]:slide-out-to-end-full',
+          'data-[state=closed]:animate-out data-[state=closed]:fade-out-80 max-[639px]:data-[state=closed]:slide-out-to-bottom-full sm:data-[state=closed]:slide-out-to-end-full',
           // swipe
           'data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-(--radix-toast-swipe-end-x) data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x) data-[swipe=move]:transition-none data-[swipe=end]:animate-out',
           className,

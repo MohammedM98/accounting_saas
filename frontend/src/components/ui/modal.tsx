@@ -180,7 +180,7 @@ ModalBody.displayName = 'ModalBody';
 function ModalFooter({
   className,
   ...rest
-}: React.HTMLAttributes<HTMLDivElement>) {
+}: React.ComponentPropsWithRef<'div'>) {
   return (
     <div
       className={cn(

@@ -12,6 +12,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@t
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { DocText } from '@/components/shared/doc-text';
 import { StateBlock } from '@/components/shared/state-block';
 import { STATUS_STATES, StatusBadge } from '@/components/shared/status-badge';
 import * as Badge from '@/components/ui/badge';
@@ -292,16 +293,18 @@ function CellValue<Row>({ column, row, base, inLink = false }: { column: Column<
   if (column.type === 'date') return <span className='num'>{formatDate(value as string)}</span>;
   if (column.type === 'moment') return <span className='num'>{formatMoment(value as string)}</span>;
   if (column.type === 'status' && column.status) return <StatusBadge kind={column.status} state={(yesNo ? states[value ? 0 : 1] : value) as never} />;
+  const tag = column.tag?.(row);
+  const to = inLink ? undefined : column.href?.(row);
+  const words = column.named ? t(`${column.named}.${String(value)}`, { defaultValue: String(value) }) : String(value);
   const text = column.type === 'code' ? (
     <bdi dir='ltr' className='num text-text-strong-950'>
       {String(value)}
       {column.suffix}
     </bdi>
   ) : (
-    <bdi className='text-text-strong-950'>{column.named ? t(`${column.named}.${String(value)}`, { defaultValue: String(value) }) : String(value)}</bdi>
+    // A link is left as it is: its line under the words would stop at a number's box.
+    <bdi className='text-text-strong-950'>{to === undefined ? <DocText>{words}</DocText> : words}</bdi>
   );
-  const tag = column.tag?.(row);
-  const to = inLink ? undefined : column.href?.(row);
   const shown =
     to === undefined ? (
       text

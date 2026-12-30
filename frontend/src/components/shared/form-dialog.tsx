@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import * as Button from '@/components/ui/button';
 import * as Modal from '@/components/ui/modal';
 import { ApiError } from '@/lib/api';
+import { bottomBar } from '@/lib/bottom-bar';
 
 // The dialog form of a list screen (ui-prompts 1.3: S1-11's branch, S2-03's currency and rate, S2-04's new year): the
 // fields in one column, "حفظ" first and "إلغاء". A 422 whose fields are all here shows beside them, with
@@ -114,7 +115,7 @@ export function FormDialog<Form extends FieldValues, Values>({
             </Modal.Body>
           </FormProvider>
           {/* The main action first, at the start side, then "إلغاء". */}
-          <Modal.Footer>
+          <Modal.Footer ref={bottomBar}>
             <Button.Root type='submit' form={id} variant='primary' mode='filled' size='small' className='w-full' disabled={busy} aria-busy={busy}>
               {busy ? (words?.busy ?? t('formDialog.saving')) : (words?.label ?? t('formDialog.save'))}
             </Button.Root>

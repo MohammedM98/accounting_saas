@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DocText } from '@/components/shared/doc-text';
 import { useMe } from '@/lib/permissions';
 import { cn } from '@/utils/cn';
 
@@ -122,7 +123,7 @@ export function PrintTable<Row>({ label, columns, rows, rowKey }: { label: strin
             <tr key={rowKey(row)}>
               {columns.map((column) => (
                 <td key={column.key} className={cn('border-b border-stroke-soft-200 px-1.5 py-1.5 align-top', column.numeric ? 'num text-end whitespace-nowrap' : 'text-start')}>
-                  {column.numeric ? <bdi dir='ltr'>{column.cell(row)}</bdi> : column.cell(row)}
+                  {column.numeric ? <bdi dir='ltr'>{column.cell(row)}</bdi> : <DocText>{column.cell(row)}</DocText>}
                 </td>
               ))}
             </tr>

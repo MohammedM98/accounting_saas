@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { DocText } from '@/components/shared/doc-text';
 import * as Table from '@/components/ui/table';
 
 // A short read-only table whose rows came whole inside a page's own answer (S5-01's plans and history),
@@ -49,7 +50,7 @@ export function WholeTable<Row extends { id: number | string }>({ label, columns
               {rest.map((column) => (
                 <div key={column.key} className='flex min-w-0 flex-col'>
                   <dt className='text-paragraph-xs text-text-sub-600'>{column.header}</dt>
-                  <dd className='text-paragraph-sm text-text-strong-950'>{column.numeric ? <bdi className='num'>{column.cell(row)}</bdi> : column.cell(row)}</dd>
+                  <dd className='text-paragraph-sm text-text-strong-950'>{column.numeric ? <bdi className='num'>{column.cell(row)}</bdi> : <DocText>{column.cell(row)}</DocText>}</dd>
                 </div>
               ))}
             </dl>

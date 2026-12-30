@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { toast } from '@/components/shared/toast';
 import * as Button from '@/components/ui/button';
 import * as CompactButton from '@/components/ui/compact-button';
+import { bottomBar } from '@/lib/bottom-bar';
 
 // The bulk bar of DataTable (R1 region 5, screens S3 section 1.1): it floats over the bottom of the
 // table while rows are ticked, with the count, the actions the screen passed and "إلغاء التحديد".
@@ -84,6 +85,7 @@ export function BulkBar<Row extends { id: number | string }>({ rows, actions, la
 
   return (
     <div
+      ref={bottomBar}
       role='toolbar'
       aria-label={t('table.bulk.label')}
       aria-busy={busy || undefined}
