@@ -55,7 +55,7 @@ afterEach(function () {
     DB::table('cost_centers')->update(['parent_id' => null]);
     DB::table('journal_entries')->update(['reversal_of_id' => null, 'reversed_by_id' => null]); // an entry and its reversal point at each other
     DB::table('fiscal_years')->update(['closing_entry_id' => null]);
-    foreach (['invoice_items', 'invoices', 'partners', 'journal_lines', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
+    foreach (['invoice_items', 'invoices', 'journal_lines', 'partners', 'journal_entries', 'cost_centers', 'audit_logs', 'subscriptions', 'periods', 'fiscal_years', 'taxes', 'accounts', 'exchange_rates', 'tenant_settings', 'document_sequences', 'users', 'permissions', 'roles', 'branches', 'currencies', 'tenants'] as $table) {
         DB::table($table)->delete();
     }
 });
