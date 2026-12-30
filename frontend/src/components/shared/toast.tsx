@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { DocText } from '@/components/shared/doc-text';
 import * as Notification from '@/components/ui/notification';
 
 // Toast (conventions C6, ui-prompts UI-4): a short word that something was done ("حُفظت المسودة"),
@@ -60,7 +61,7 @@ export function Toaster() {
           }}
           status={item.tone}
           variant='stroke'
-          description={item.message}
+          description={<DocText>{item.message}</DocText>}
         />
       ))}
       <Notification.Viewport label={t('toast.region')} />

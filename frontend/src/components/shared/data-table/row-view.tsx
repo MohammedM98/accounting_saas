@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { DocText } from '@/components/shared/doc-text';
 import type { RowViewLine, RowViewFact } from './columns';
 
 // A row's own view, opened under it (DataTable's `expand`, S1-13's before and after): the row's values
@@ -31,7 +32,7 @@ export function RowView({ label, columns, lines, facts, empty }: { label: string
                 </th>
                 {line.values.map((value, index) => (
                   <td key={index} className='py-2 pe-3 break-words text-text-strong-950'>
-                    {value ?? <span className='text-text-soft-400'>—</span>}
+                    <DocText>{value ?? <span className='text-text-soft-400'>—</span>}</DocText>
                   </td>
                 ))}
               </tr>

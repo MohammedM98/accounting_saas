@@ -23,7 +23,7 @@ export type Column<Row> = {
   sortKey?: string;
   /**
    * The least window width, in px, that shows the column: below it the column folds away, so a list with many
-   * amounts keeps them in view. "الأعمدة" shows it at any width, and the user's choice then wins (decision 164).
+   * amounts keeps them in view. "الأعمدة" shows it at any width, and the user's choice then wins (decision 165).
    */
   from?: number;
   /** text: takes the room the other columns leave (128 px at least) and cuts a longer value with an ellipsis, whole in its tooltip. */

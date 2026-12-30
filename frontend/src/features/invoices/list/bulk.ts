@@ -26,7 +26,7 @@ async function deleteDrafts(ids: number[], failed: string) {
     try {
       await deleteInvoice(id);
     } catch (error) {
-      // Gone already (another user deleted it): what was asked for is done (decision 164).
+      // Gone already (another user deleted it): what was asked for is done (decision 165).
       if (error instanceof ApiError && error.status === 404) continue;
       const message = refusal(error) ?? failed;
       // Too many requests: the ones after it would be refused too.

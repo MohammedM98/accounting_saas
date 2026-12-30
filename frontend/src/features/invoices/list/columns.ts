@@ -4,13 +4,13 @@ import type { InvoiceRow } from './api';
 
 // The columns of S3-05 part 2, in its order: the state beside the customer and the money after it, so both
 // are in view at 1280; "الاستحقاق" folds away below 1440 px, the base total, the currency and the branch
-// below 1800 px (decision 164). A draft has no number, open balance or base total yet: "مسودة" and "—".
+// below 1800 px (decision 165). A draft has no number, open balance or base total yet: "مسودة" and "—".
 // The phone's card: number, customer, date, total and the state.
 
 /** The row menu's entries: `print` for everyone, the others for invoices.create in a company that may write. */
 type Menu = { print: (invoice: InvoiceRow) => void; edit?: (invoice: InvoiceRow) => void; remove?: (invoice: InvoiceRow) => void; giveBack?: (invoice: InvoiceRow) => void };
 
-/** Exactly when S3-09's `can.return` is true: a wholly returned invoice is `cancelled` (decision 164). */
+/** Exactly when S3-09's `can.return` is true: a wholly returned invoice is `cancelled` (decision 165). */
 const RETURNABLE: InvoiceRow['status'][] = ['approved', 'partially_paid', 'paid'];
 
 const own = (invoice: InvoiceRow) => invoice.currency;

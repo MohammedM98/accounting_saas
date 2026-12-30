@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorPage } from '@/app/errors/ErrorPage';
+import { DocText } from '@/components/shared/doc-text';
 import { WholeTable } from '@/components/shared/data-table/whole-table';
 import { DocumentViewPage, InfoGrid } from '@/components/shared/layout/document-view-page';
 import { PageHeader } from '@/components/shared/page-header';
@@ -171,7 +172,6 @@ type Row = JournalLine & { id: number };
 
 /** A banner of part 1.2: its words, then the number as a link (plain when the user may not open it), after its document's name if it has one. */
 function Banner({ text, to, link, after }: { text: string; to?: string; link: string; after?: string }) {
-  const number = <bdi>{link}</bdi>;
   return (
     <Alert.Root variant='lighter' status='information' size='small'>
       <Alert.Icon as={RiInformationLine} />
@@ -179,10 +179,14 @@ function Banner({ text, to, link, after }: { text: string; to?: string; link: st
         {text}{' '}
         {to ? (
           <LinkButton.Root asChild variant='black' size='medium' underline>
-            <Link to={to}>{number}</Link>
+            <Link to={to}>
+              <bdi>{link}</bdi>
+            </Link>
           </LinkButton.Root>
         ) : (
-          number
+          <bdi>
+            <DocText>{link}</DocText>
+          </bdi>
         )}
         {after}
       </span>

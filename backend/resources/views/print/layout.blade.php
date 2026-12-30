@@ -6,6 +6,7 @@
     outside and runs no script: the policy below allows only the embedded fonts and logo, and the
     inline styles. Every value is escaped by {{ }}; no value of a user goes into the style block:
     the logo there is the server's own base64 of a checked image, written once however many headers a file has.
+    The one exception, the number print.invoice writes there, is escaped for CSS by InvoicePrint.
 --}}
 <!doctype html>
 <html lang="ar" dir="rtl">

@@ -16,6 +16,16 @@ final class PdfText
     /** The text of every page, one page after another, one line of text a line. */
     public static function of(string $pdf): string
     {
+        return implode("\n", self::pages($pdf));
+    }
+
+    /**
+     * The text of each page, in the file's order.
+     *
+     * @return list<string>
+     */
+    public static function pages(string $pdf): array
+    {
         $objects = self::objects($pdf);
         $pages = [];
         foreach ($objects as [$dict]) {
@@ -24,7 +34,7 @@ final class PdfText
             }
         }
 
-        return implode("\n", $pages);
+        return $pages;
     }
 
     /** The PDF's bytes followed by every stream inflated: what a reader of the file could find in it. */

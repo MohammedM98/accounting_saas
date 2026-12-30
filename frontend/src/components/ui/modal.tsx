@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import * as CompactButton from '@/components/ui/compact-button';
+import { bottomBar } from '@/lib/bottom-bar';
 import { cn } from '@/utils/cn';
 import { type RemixiconComponentType, RiCloseLine } from '@remixicon/react';
 
@@ -183,6 +184,7 @@ function ModalFooter({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
+      ref={bottomBar}
       className={cn(
         'flex items-center justify-between gap-3 border-t border-stroke-soft-200 px-5 py-4',
         className,

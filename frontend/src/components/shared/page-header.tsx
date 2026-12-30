@@ -2,6 +2,7 @@ import { RiMore2Fill, type RemixiconComponentType } from '@remixicon/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { DocText } from '@/components/shared/doc-text';
 import * as Button from '@/components/ui/button';
 import * as Dropdown from '@/components/ui/dropdown';
 
@@ -120,7 +121,9 @@ export function PageHeader({ title, line, status, unsaved = false, mainAction, a
         <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
           <h1 ref={heading} tabIndex={-1} className='text-title-h6 text-balance text-text-strong-950 outline-none'>
             {/* A title can be a name the user typed (S1 section 1.2). */}
-            <bdi>{title}</bdi>
+            <bdi>
+              <DocText>{title}</DocText>
+            </bdi>
           </h1>
           {status}
           {unsaved && <span className='text-paragraph-xs text-text-sub-600'>{t('header.unsaved')}</span>}

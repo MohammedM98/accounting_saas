@@ -1,6 +1,7 @@
 import { RiCheckboxCircleFill, RiCloseCircleFill } from '@remixicon/react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DocText } from '@/components/shared/doc-text';
 import * as Alert from '@/components/ui/alert';
 import * as Button from '@/components/ui/button';
 import * as Input from '@/components/ui/input';
@@ -104,7 +105,9 @@ export function ConfirmDialog({ open, onOpenChange, title, body, checks, details
       >
         <Modal.Header title={title} className='pe-5' />
         <Modal.Body className='flex flex-col gap-4'>
-          <Modal.Description className='text-paragraph-sm text-pretty text-text-sub-600'>{body}</Modal.Description>
+          <Modal.Description className='text-paragraph-sm text-pretty text-text-sub-600'>
+            <DocText>{body}</DocText>
+          </Modal.Description>
           {checks && (
             <ul aria-label={checks.label} className='flex flex-col gap-2 text-paragraph-sm'>
               {checks.items.map((check) => (

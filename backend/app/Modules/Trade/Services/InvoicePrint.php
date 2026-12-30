@@ -21,7 +21,8 @@ use Illuminate\Validation\ValidationException;
  * of the kind, the party, the lines, the totals with the currency named once, the notes, the setting invoice_footer and
  * two signature lines. A sales invoice is «فاتورة ضريبية» only when the company has a tax number (owner's decision 41) and
  * alone prints its total in words; a sales return prints no tax number (docs/packages/PK-07.md section 7, point 16); a
- * draft is marked «مسودة — ليست فاتورة» on each of its pages. Amounts are the stored strings, shown with the
+ * draft is marked «مسودة — ليست فاتورة» on each of its pages. The foot of every page holds the number, which a draft has not, and
+ * the page of the document's own pages (decision 164). Amounts are the stored strings, shown with the
  * currency's places and never a digit less.
  */
 final class InvoicePrint
@@ -57,10 +58,54 @@ final class InvoicePrint
         return $this->pdf($this->documents($ids), (string) __('export.invoice.title', [], 'ar'));
     }
 
-    /** @param  list<array<string, mixed>>  $documents */
+    /**
+     * The file of $documents, each counting its own pages (decision 164). Chromium's total is the whole file's, so the pages
+     * of each document are known only from a first print: several documents, one of them longer than a page, print twice.
+     *
+     * @param  list<array<string, mixed>>  $documents
+     */
     private function pdf(array $documents, string $name): Response
     {
-        return $this->exporter->pdf('print.invoice', ['title' => $name, 'documents' => $documents], $name);
+        $print = fn (array $pages) => $this->exporter->pdf('print.invoice', ['title' => $name, 'documents' => $documents, 'pages' => $pages], $name);
+        $one = array_fill(0, count($documents), 1);
+        $file = $print($one);
+        if (count($documents) === 1) {
+            return $file; // the view takes Chromium's own total
+        }
+        $pages = self::pages((string) $file->getContent(), count($documents));
+
+        return $pages === $one ? $file : $print($pages);
+    }
+
+    /**
+     * The pages of each of the $count documents of $pdf: Chromium names the page each document starts on, as the target of
+     * the view's links to it, and numbers the pages' objects in their order. All null when the file does not say so.
+     *
+     * @return list<int|null>
+     */
+    private static function pages(string $pdf, int $count): array
+    {
+        preg_match_all('/(\d+) 0 obj\s*<<\/Type \/Page\b/', $pdf, $found);
+        $objects = array_map(intval(...), $found[1]);
+        sort($objects);
+        preg_match_all('/\/invoice-(\d+) \[(\d+) 0 R/', $pdf, $found);
+        $starts = array_map(fn (string $object) => array_search((int) $object, $objects, true), array_combine($found[1], $found[2]));
+        ksort($starts);
+        if (count($starts) !== $count || in_array(false, $starts, true)) {
+            return array_fill(0, $count, null);
+        }
+        $ends = [...array_slice($starts, 1), count($objects)];
+
+        return array_map(fn (int $start, int $end) => $end - $start, array_values($starts), $ends);
+    }
+
+    /**
+     * $text as the inside of a CSS string: every character but an ASCII letter, digit or hyphen is escaped, since a number holds
+     * the fiscal year's name, which a user writes.
+     */
+    private static function css(string $text): string
+    {
+        return (string) preg_replace_callback('/[^A-Za-z0-9-]/u', fn (array $char) => sprintf('\\%06X', mb_ord($char[0])), $text);
     }
 
     /**
@@ -104,6 +149,8 @@ final class InvoicePrint
         return [
             'title' => $text('titles.'.($sale && filled($company->tax_number) ? 'tax' : $invoice->type->value)),
             'draft' => $draft,
+            // Isolated left to right, as the head shows it: an Arabic year's name would turn its parts around.
+            'foot' => $invoice->number === null ? null : self::css("\u{2066}{$invoice->number}\u{2069}"),
             // A line with no value is left out, never an empty label.
             'company' => array_filter(['legal_name' => $company->legal_name, 'tax_number' => $taxNumbers ? $company->tax_number : null,
                 'address' => $settings['company_address'] ?? null, 'phone' => $settings['company_phone'] ?? null], filled(...)),
