@@ -218,7 +218,7 @@ test('a control-account line needs its partner', async () => {
 
 test("the party's balance shows in the list", async () => {
   await open('العملاء');
-  await expectRow(listOf(page, 'العملاء'), ['C-001', '1,000.00', 'مدين', ...(isPhone() ? [] : ['800.00', 'تجاوز الحد'])]);
+  await expectRow(listOf(page, 'العملاء'), ['C-001', '1,000.00', 'مدين', 'تجاوز الحد']);
   const strip = page.getByRole('group', { name: 'إحصاءات القائمة' });
   await expect(strip.getByText('1,000.00', { exact: true })).toBeVisible();
   await expectNoHorizontalScroll(page);
