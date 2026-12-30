@@ -203,7 +203,7 @@ it('fills an empty control account with the system account', function () {
     call($owner, 'PUT', "/api/v1/partners/{$id}", form())->assertOk()->assertJsonPath('data.receivable_account.code', '1102');
 });
 
-it('refuses a cheque account, a cash ledger and an account of the wrong type as control account', function () {
+it('V-17 refuses a cheque account, a cash ledger and an account of the wrong type as control account', function () {
     $owner = Books::company();
     CashAccount::factory()->create(['account_id' => Books::acc('1101')->id]);
     Account::create(['parent_id' => Books::acc('21')->id, 'code' => '2106', 'name_ar' => 'ذمم متوقفة', 'type' => 'liability', 'normal_balance' => 'credit', 'level' => 3])
@@ -242,7 +242,7 @@ it('refuses a control account whose booked lines name no partner', function () {
     call($owner, 'POST', '/api/v1/partners', form(['code' => 'C-003', 'receivable_account_id' => Books::acc('1107')->id]))->assertCreated();
 });
 
-it('refuses turning a kind off once booked lines name the party under it', function () {
+it('V-17 refuses turning a kind off once booked lines name the party under it', function () {
     $owner = Books::company();
     $id = call($owner, 'POST', '/api/v1/partners', form(['is_supplier' => true]))->assertCreated()->json('data.id');
     book('1102', '1000', partner('C-001'));
@@ -359,7 +359,7 @@ it('another company\'s party answers 404', function () {
     expect(Partner::withoutGlobalScopes()->whereKey($id)->value('name'))->not->toBe('شركة النور');
 });
 
-it('a party whose control account was switched off since is still edited on that account', function () {
+it('V-17 a party whose control account was switched off since is still edited on that account', function () {
     $owner = Books::company();
     $id = call($owner, 'POST', '/api/v1/partners', form(['receivable_account_id' => Books::acc('1106')->id]))->assertCreated()->json('data.id');
     Books::acc('1106')->forceFill(['is_active' => false])->save();

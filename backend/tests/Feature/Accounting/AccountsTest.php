@@ -195,7 +195,7 @@ it('V-03 keeps type, group flag and currency of an account with postings', funct
         'parent_id' => Books::acc('42')->id, 'currency_id' => Books::cur('USD')->id])), 'account_currency_not_allowed', ['currency_id']);
 });
 
-it('refuses the currency change of a cash ledger and the type change of a control account', function () {
+it('V-17 V-19 refuses the currency change of a cash ledger and the type change of a control account', function () {
     $owner = Books::company();
     // 1108 "صندوق المحل" limited to ILS is a cash box's ledger (V-19); 1106 is customer C-001's receivable account (V-17).
     $shop = Account::create(['parent_id' => Books::acc('11')->id, 'code' => '1108', 'name_ar' => 'صندوق المحل', 'type' => 'asset',

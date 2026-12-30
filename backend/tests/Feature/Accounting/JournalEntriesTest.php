@@ -635,7 +635,7 @@ it('V-15 asks for the partner on control accounts', function () {
     refusedOn(save($owner, body([Books::line('1107', '1.00', '0', ['partner_id' => 999999]), Books::line('4202', '0', '1.00')])), 'validation_failed', 'lines.0.partner_id');
 });
 
-it('postNew checks the partner too', function () {
+it('V-15 postNew checks the partner too', function () {
     Books::company();
     [$customer, $supplier] = parties();
     $opening = fn (array $lines) => Books::posting()->postNew(new EntryData(JournalEntryType::Opening, '2026-01-01', 'أرصدة افتتاحية', $lines));
@@ -652,7 +652,7 @@ it('postNew checks the partner too', function () {
     expect(JournalLine::query()->where('journal_entry_id', $entry->id)->where('line_no', 1)->value('partner_id'))->toBe($customer->id);
 });
 
-it('a switched-off partner cannot be named on a manual line', function () {
+it('V-15 a switched-off partner cannot be named on a manual line', function () {
     $owner = Books::company();
     [$customer] = parties();
     $lines = [partnerLine('1107', '100.00', '0', $customer), Books::line('4202', '0', '100.00')];

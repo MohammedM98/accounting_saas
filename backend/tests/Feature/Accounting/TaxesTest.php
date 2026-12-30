@@ -318,7 +318,7 @@ it('another company\'s tax answers 404', function () {
     });
 });
 
-it('the accounts of a tax keep their type and final flag', function () {
+it('V-18 the accounts of a tax keep their type and final flag', function () {
     $owner = Books::company();
     // 2104 and 1107 are ordinary final accounts, no system key, that a new tax names (V-18 wants them final and of their type).
     call($owner, 'POST', '/api/v1/taxes', taxForm(['sales_account_id' => Books::acc('2104')->id, 'purchase_account_id' => Books::acc('1107')->id]))->assertCreated();

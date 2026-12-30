@@ -102,7 +102,7 @@ it('R-08 is scoped to the company', function () {
     expect(fn () => CashAccount::count())->toThrow(MissingTenant::class);
 });
 
-it('the database refuses a second cash account on one ledger account', function () {
+it('V-19 the database refuses a second cash account on one ledger account', function () {
     $a = Tenant::factory()->create();
     $b = Tenant::factory()->create();
     $account = rawAccount($a->id);
@@ -126,7 +126,7 @@ it('the database refuses a second cash account on one ledger account', function 
         ])->values()->all());
 });
 
-it('a ledger account of another company is refused by the composite key', function () {
+it('V-19 a ledger account of another company is refused by the composite key', function () {
     $a = Tenant::factory()->create();
     $b = Tenant::factory()->create();
     $theirBranch = DB::table('branches')->insertGetId(['tenant_id' => $b->id, 'code' => 'B9', 'name' => 'فرع']);

@@ -142,7 +142,7 @@ it('a retried approval reads again what another request changed since the first 
     expect($attempts)->toBe(1)->and([next('purchase_invoice'), next('journal_entry')])->toBe([1, 1]);
 });
 
-it('a party moved to another control account during its approval is refused', function () {
+it('V-15 a party moved to another control account during its approval is refused', function () {
     $supplier = Partner::factory()->supplier()->create();
     $draft = Books::invoice('purchase', $supplier, [Books::item('5101', '100.00')]);
     // The entry's first line is the item's: the party has no booked line yet, so PartnerService would let its account change (V-17).
