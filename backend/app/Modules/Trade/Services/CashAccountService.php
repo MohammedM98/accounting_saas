@@ -179,7 +179,7 @@ final class CashAccountService
     /**
      * Runs $write in one transaction under the company's tenants row FOR UPDATE (see the class). Saves on one ledger so run
      * one after the other; the unique key would answer a second one as the check does. MySQL can still roll it back for a
-     * deadlock (beside a period lock and a post at once, or the delete of a draft); it then runs again.
+     * deadlock (a period lock beside a post, the delete of a draft, a file of an entry on the ledger); it then runs again.
      *
      * @template T of CashAccount|null
      *
