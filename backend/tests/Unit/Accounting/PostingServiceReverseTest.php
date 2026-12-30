@@ -267,6 +267,19 @@ it('reverseForDocument sets the new source and refuses a manual entry', function
     Books::refused(fn () => Books::posting()->reverseForDocument($invoice, '2026-03-20', 'عكس', source('vouchers', 14)), 'already_reversed', status: 409);
 });
 
+it('an invoice\'s entry whose rounding line is above 0.05 is reversed line for line', function () {
+    // 20 credits of 33.33 USD at 3.7055, 123.50 each, against 666.60 USD, 2,470.09: a rounding credit of 0.09 (decision 167).
+    $invoice = invoiceEntry([Books::usd('1111', '666.60', '0', '3.7055'), ...array_fill(0, 20, Books::usd('4101', '0', '33.33', '3.7055'))]);
+    $swapped = array_map(fn (array $row) => [$row['line_no'], $row['account_id'], $row['credit'], $row['debit'], $row['base_credit'], $row['base_debit']], rows($invoice));
+
+    $reversal = Books::posting()->reverseForDocument($invoice, '2026-03-20', 'إلغاء الفاتورة', source('vouchers', 9));
+
+    expect(array_map(fn (array $row) => [$row['line_no'], $row['account_id'], $row['debit'], $row['credit'], $row['base_debit'], $row['base_credit']], rows($reversal)))->toBe($swapped)
+        ->and($swapped[21])->toBe([22, Books::acc('5302')->id, '0.0900', '0.0000', '0.0900', '0.0000'])
+        ->and([$reversal->total_debit, $reversal->total_credit])->toBe(['2470.0900', '2470.0900'])
+        ->and([balance('1111'), balance('4101'), balance('5302')])->toBe(['0.0000', '0.0000', '0.0000']);
+});
+
 it('a line whose account was switched off after posting is still reversed', function () {
     $cc = CostCenter::query()->where('code', '11')->firstOrFail();
     $original = posted([[...Books::line('5206', '100.00'), 'cost_center_id' => $cc->id], Books::line('1101', '0', '100.00')]);
