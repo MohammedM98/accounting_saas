@@ -161,6 +161,7 @@ final class PartnerService
     {
         try {
             return DB::transaction(function () use ($write): Partner {
+                $this->control->forget($this->context->id()); // another request may have moved a control account since this one read them
                 Tenant::query()->sharedLock()->findOrFail($this->context->id());
 
                 return $write();
