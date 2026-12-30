@@ -448,6 +448,25 @@ describe('the app shell', () => {
     }
   });
 
+  it('a changed form left from the drawer and kept takes the focus back to the page', async () => {
+    as('owner');
+    const router = open('/partners/new?kind=supplier');
+    fireEvent.change(await screen.findByRole('textbox', { name: 'الاسم' }), { target: { value: 'مطبعة الأمل' } });
+    const toggle = screen.getByRole('button', { name: 'فتح القائمة' });
+    toggle.focus();
+    fireEvent.click(toggle);
+    const link = within(await screen.findByRole('dialog', { name: 'القائمة الرئيسية' })).getByRole('link', { name: 'العملاء' });
+    link.focus();
+    fireEvent.click(link);
+    const ask = await screen.findByRole('alertdialog');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'القائمة الرئيسية' })).not.toBeInTheDocument());
+    fireEvent.click(within(ask).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    // The link that asked went with the drawer.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    expect(router.state.location.pathname).toBe('/partners/new');
+  });
+
   it('the section of the current page stays open', async () => {
     as('owner');
     open('/vouchers');
