@@ -507,3 +507,24 @@ it('a party\'s save a deadlock rolled back runs again', function () {
     app(PartnerService::class)->create(form());
     expect($attempts)->toBe(2)->and(Partner::query()->pluck('code')->all())->toBe(['C-001']);
 });
+
+it('V-15 a party\'s save a deadlock rolled back reads the control accounts again', function () {
+    Books::company();
+    $holder = Partner::factory()->create();
+    // 1106 holds a booked line with no party, so only its being a control account already lets a new party name it.
+    Books::posting()->post(Books::draft([Books::line('1106', '100.00'), Books::line('4202', '0', '100.00')]));
+    $holder->update(['receivable_account_id' => Books::acc('1106')->id]);
+    config(['database.connections.elsewhere' => config('database.connections.'.DB::getDefaultConnection())]);
+    $attempts = 0;
+    Event::listen('eloquent.created: '.Partner::class, function () use (&$attempts, $holder) {
+        if (++$attempts === 1) {
+            // Another request moves the one party of 1106 off it and commits; then MySQL rolls this attempt back.
+            DB::connection('elsewhere')->table('partners')->where('id', $holder->id)->update(['receivable_account_id' => Books::acc('1102')->id]);
+            throw new RuntimeException('Deadlock found when trying to get lock; try restarting transaction');
+        }
+    });
+
+    Books::refused(fn () => app(PartnerService::class)->create(form(['receivable_account_id' => Books::acc('1106')->id])),
+        'validation_failed', 'receivable_account_id');
+    expect($attempts)->toBe(1)->and(Partner::query()->pluck('id')->all())->toBe([$holder->id]);
+});
