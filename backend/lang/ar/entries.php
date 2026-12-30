@@ -4,4 +4,6 @@
 return [
     'sales_invoice' => 'فاتورة مبيعات :number',
     'purchase_invoice' => 'فاتورة مشتريات :number',
+    'sales_return' => 'مرتجع مبيعات :number',
+    'purchase_return' => 'مرتجع مشتريات :number',
 ];

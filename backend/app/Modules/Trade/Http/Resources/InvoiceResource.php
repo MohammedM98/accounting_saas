@@ -4,11 +4,10 @@ namespace App\Modules\Trade\Http\Resources;
 
 use App\Modules\Core\Models\User;
 use App\Modules\Trade\Enums\InvoiceStatus;
-use App\Modules\Trade\Enums\InvoiceType;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
+use App\Modules\Trade\Services\ReturnLines;
 use App\Support\AmountInWords;
-use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -33,9 +32,8 @@ final class InvoiceResource extends JsonResource
     {
         /** @var User $user */
         $user = $request->user();
-        $returned = $this->returnedQuantities();
-        $returnable = array_map(fn (InvoiceItem $item) => Money::sub($item->quantity, $returned[$item->id] ?? '0'),
-            $returned === null ? [] : $this->items->all());
+        // What is left of each line, on a sales or purchase invoice past draft only.
+        $returnable = $this->type->isReturn() || $this->status === InvoiceStatus::Draft ? [] : app(ReturnLines::class)->returnable($this->resource);
 
         return [
             'id' => $this->id,
@@ -75,29 +73,9 @@ final class InvoiceResource extends JsonResource
                 'return' => $user->can('return', [$this->resource, $returnable]),
                 'settle' => $user->can('settle', $this->resource),
             ],
-            'items' => $this->items->map(fn (InvoiceItem $item) => new InvoiceItemResource($item,
-                $returned === null ? null : Money::format($returned[$item->id] ?? '0')))->all(),
+            'items' => $this->items->map(fn (InvoiceItem $item) => new InvoiceItemResource($item, $returnable[$item->id] ?? null))->all(),
             'returns' => $this->returns->map(fn (Invoice $return) => ['id' => $return->id, 'number' => $return->number,
                 'invoice_date' => $return->invoice_date->toDateString(), 'total' => $return->total, 'status' => $return->status->value])->all(),
         ];
-    }
-
-    /**
-     * The quantity of each line on approved returns, by line id: every return past draft (approved, then settled
-     * as partially_paid or paid; cancelled marks a fully returned original, never a return), as ReturnLines::returnable
-     * of PK-07-P3-06 will count it; null unless this is a sales or purchase invoice past draft.
-     *
-     * @return array<int, string>|null
-     */
-    private function returnedQuantities(): ?array
-    {
-        if (! in_array($this->type, [InvoiceType::Sales, InvoiceType::Purchase], true) || $this->status === InvoiceStatus::Draft) {
-            return null;
-        }
-
-        return InvoiceItem::query()->whereIn('original_item_id', $this->items->modelKeys())
-            ->whereHas('invoice', fn ($return) => $return->where('original_invoice_id', $this->id)->where('status', '!=', InvoiceStatus::Draft->value))
-            ->groupBy('original_item_id')->selectRaw('original_item_id, SUM(quantity) AS returned')
-            ->pluck('returned', 'original_item_id')->map(fn (mixed $sum) => Money::format((string) $sum))->all();
     }
 }

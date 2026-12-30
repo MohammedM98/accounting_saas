@@ -16,7 +16,6 @@ use App\Modules\Core\Services\RegistrationService;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\InvoiceItem;
 use App\Modules\Trade\Models\Partner;
-use App\Support\Sequence;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -512,24 +511,11 @@ it('an approval takes its locks in decision 94\'s order', function () {
         ->toBe(['tenants s', 'invoices x', 'fiscal_years s', 'periods x', 'document_sequences x', 'journal_entries x', 'partners s']);
 });
 
-it('refuses to approve a return until returns are built', function () {
-    $draft = Invoice::factory()->salesReturn(approvedInvoice())->create(['created_by' => owner()->id]);
-
-    refusedApproval($draft->id, 'validation_failed', ['type']);
-});
-
 it('GET answers the invoice with can, its items with the returned quantities, and its returns', function () {
     $invoice = approvedInvoice('5');
     $line = $invoice->items()->sole();
-    // The factory makes the return until PK-07-P3-06 approves one; its number is taken from its sequence (invariant 9).
-    $number = DB::transaction(fn () => app(Sequence::class)->next('sales_return', '2026'));
-    $returned = Invoice::factory()->salesReturn($invoice)->approved()->create(['number' => $number, 'invoice_date' => '2026-03-20',
-        'created_by' => owner()->id]);
-    InvoiceItem::factory()->for($returned)->create(['account_id' => Books::acc('4101')->id, 'original_item_id' => $line->id, 'quantity' => '2']);
-    $draft = Invoice::factory()->salesReturn($invoice)->create(['created_by' => owner()->id]);
-    InvoiceItem::factory()->for($draft)->create(['account_id' => Books::acc('4101')->id, 'original_item_id' => $line->id, 'quantity' => '1']);
-    $returned->forceFill(['total' => '232.0000'])->save();
-    $invoice->forceFill(['returned_total' => '232.0000'])->save();
+    $returned = Books::invoices()->approve(Books::returnOf($invoice, [1 => '2']));
+    $draft = Books::returnOf($invoice, [1 => '1']);
 
     $data = show($invoice->id)->assertOk()->json('data');
 

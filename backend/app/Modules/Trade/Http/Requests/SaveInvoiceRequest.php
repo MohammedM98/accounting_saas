@@ -19,6 +19,8 @@ use Illuminate\Validation\Rule;
  * 152 (2)), the Amount rule on the quantity (decimal(18,4) like money) and each amount, the company's rows by
  * id, so another company's id does not exist (R-08). The line rules of ItemRules (V-20, V-21, R-05, V-04,
  * V-13, V-14) answer from the service on items.n.field, and the date's year and period (V-12, R-03) on invoice_date.
+ * A return sends its original and a quantity per line of it (V-25, decision 159); any other field is not read, but a
+ * partner or currency that is not the original's is refused. The original and its lines are the service's to find.
  */
 final class SaveInvoiceRequest extends FormRequest
 {
@@ -44,30 +46,43 @@ final class SaveInvoiceRequest extends FormRequest
     public function rules(): array
     {
         $id = fn (string $table) => ['nullable', 'integer', 'bail', TenantRules::exists($table)];
+        $invoice = $this->route('invoice');
+        $type = $this->input('type');
+        $kind = $invoice instanceof Invoice ? $invoice->type : InvoiceType::tryFrom(is_string($type) ? $type : '');
+        $both = [
+            ...($invoice === null ? ['type' => ['required', Rule::in(array_column(InvoiceType::cases(), 'value'))]] : []),
+            'invoice_date' => ['required', 'date_format:Y-m-d'],
+            'branch_id' => $id('branches'),
+            'reference' => ['nullable', 'string', 'max:50'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'items' => ['present', new InvoiceLines],
+            'items.*' => ['array'],
+            'items.*.quantity' => ['required', new Amount],
+        ];
+        if ($kind?->isReturn()) {
+            return [
+                ...$both,
+                'original_invoice_id' => [$invoice === null ? 'required' : 'nullable', 'integer'],
+                'partner_id' => ['nullable', 'integer'],
+                'currency_id' => ['nullable', 'integer'],
+                'items.*.original_item_id' => ['required', 'integer'],
+            ];
+        }
 
         return [
-            ...($this->route('invoice') === null ? ['type' => ['required', Rule::in(array_column(InvoiceType::cases(), 'value'))]] : []),
+            ...$both,
             'partner_id' => ['required', 'integer', 'bail', TenantRules::exists('partners')],
-            'invoice_date' => ['required', 'date_format:Y-m-d'],
             'due_date' => ['nullable', 'date_format:Y-m-d'],
-            'branch_id' => $id('branches'),
             'currency_id' => ['required', 'integer', 'bail', TenantRules::exists('currencies')],
             // The rate's own checks (rate_required, rate_invalid, eight decimals) are ItemRules', which knows the base currency.
             'exchange_rate' => ['nullable', 'string'],
             'prices_include_tax' => ['nullable', 'boolean'],
-            'reference' => ['nullable', 'string', 'max:50'],
-            'notes' => ['nullable', 'string', 'max:5000'],
-            'original_invoice_id' => $id('invoices'),
-            'items' => ['present', new InvoiceLines],
-            'items.*' => ['array'],
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.account_id' => ['required', 'integer', 'bail', TenantRules::exists('accounts')],
             'items.*.cost_center_id' => $id('cost_centers'),
-            'items.*.quantity' => ['required', new Amount],
             'items.*.unit_price' => ['required', new Amount],
             'items.*.discount_amount' => ['nullable', new Amount],
             'items.*.tax_id' => $id('taxes'),
-            'items.*.original_item_id' => $id('invoice_items'),
         ];
     }
 

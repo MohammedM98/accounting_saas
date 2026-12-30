@@ -15,8 +15,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 final class InvoiceItemResource extends JsonResource
 {
-    /** @param  string|null  $returned  the quantity on approved returns, null when the line cannot be returned from */
-    public function __construct(InvoiceItem $resource, private readonly ?string $returned = null)
+    /** @param  string|null  $returnable  the quantity on no approved return yet, null when the line cannot be returned from */
+    public function __construct(InvoiceItem $resource, private readonly ?string $returnable = null)
     {
         parent::__construct($resource);
     }
@@ -39,8 +39,8 @@ final class InvoiceItemResource extends JsonResource
             'tax_amount' => $this->tax_amount,
             'line_total' => $this->line_total,
             'original_item_id' => $this->original_item_id,
-            'returned_quantity' => $this->returned,
-            'returnable_quantity' => $this->returned === null ? null : Money::sub($this->quantity, $this->returned),
+            'returned_quantity' => $this->returnable === null ? null : Money::sub($this->quantity, $this->returnable),
+            'returnable_quantity' => $this->returnable,
         ];
     }
 }
