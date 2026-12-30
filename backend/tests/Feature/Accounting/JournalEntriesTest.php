@@ -17,11 +17,14 @@ use App\Modules\Core\Models\AuditLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\User;
 use App\Modules\Trade\Models\Partner;
+use App\Modules\Trade\Services\PartnerService;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
@@ -29,6 +32,7 @@ use Illuminate\Testing\TestResponse;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Books;
+use Tests\Support\Probe;
 use Tests\Support\StarterPlan;
 
 use function Pest\Laravel\actingAs;
@@ -411,14 +415,7 @@ it('V-16 reverses once and never a document\'s entry', function () {
     reverse($owner, $entry->id, '2026-03-01')->assertStatus(409)->assertJsonPath('code', 'already_reversed');
     // A document's entry, through its document only.
     $invoice = Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-10', 'فاتورة مبيعات',
-        [Books::line('1101', '50.00'), Books::line('4101', '0', '50.00')], source: new class extends Model
-        {
-            protected $table = 'invoices';
-
-            public $exists = true;
-
-            protected $attributes = ['id' => 7];
-        }));
+        [Books::line('1101', '50.00'), Books::line('4101', '0', '50.00')], source: document('invoices', 7)));
     reverse($owner, $invoice->id)->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
     reverse($owner, $invoice->id, '2026-03-01')->assertStatus(409)->assertJsonPath('code', 'reverse_through_document');
     // A date before the original's is validation_failed on entry_date, from the request; a locked period is period_locked.
@@ -695,4 +692,131 @@ it('filter[partner_id] lists the entries with a line naming the party', function
     // The export takes the same filter.
     actingAs($owner)->getJson('/api/v1/journal-entries/export?'.http_build_query(['format' => 'xlsx', 'filter' => ['partner_id' => $theirs->id]]))
         ->assertUnprocessable()->assertJsonValidationErrors('filter.partner_id');
+});
+
+// PK-06-P6-01: V-15 from the doors the cases above leave out: the service, PUT, the post of a draft gone wrong, a document's
+// entry and its reversal, the model and raw SQL, and a party saved while an entry is posted.
+
+/** A saved document of $table, the source of a document's entry. */
+function document(string $table, int $id): Model
+{
+    $source = (new class extends Model {})->setTable($table)->forceFill(['id' => $id]);
+    $source->exists = true;
+
+    return $source;
+}
+
+it('V-15 refuses at the draft, the post and postNew', function () {
+    Books::company('owner@other.test');
+    $theirs = Partner::factory()->create(['code' => 'C-009']);
+    $owner = Books::company();
+    [$customer, $supplier] = parties();
+    $against = Books::line('4202', '0', '100.00');
+    $refused = [
+        'partner_required' => [Books::line('1102', '100.00'), Books::line('1107', '100.00'), Books::line('2101', '100.00')],
+        'partner_account_mismatch' => [partnerLine('1107', '100.00', '0', $supplier), partnerLine('1102', '100.00', '0', $customer), partnerLine('5201', '100.00', '0', $customer)],
+        'validation_failed' => [partnerLine('1102', '100.00', '0', $theirs)],
+    ];
+
+    // The draft, a new one and an edit, by the service on its own and by PUT; the draft keeps its lines.
+    $draft = Books::draft([partnerLine('1107', '100.00', '0', $customer), $against]);
+    foreach ($refused as $code => $lines) {
+        foreach ($lines as $line) {
+            Books::refused(fn () => Books::draft([$line, $against]), $code, 'lines.0.partner_id');
+            Books::refused(fn () => Books::posting()->saveDraft(Books::head(), [$line, $against], $draft), $code, 'lines.0.partner_id');
+            refusedOn(save($owner, body([$line, $against]), $draft->id), $code, 'lines.0.partner_id');
+            // A document's entry, on either side.
+            foreach ([JournalEntryType::SalesInvoice, JournalEntryType::PurchaseInvoice] as $type) {
+                Books::refused(fn () => Books::posting()->postNew(new EntryData($type, '2026-03-10', 'فاتورة', [$line, $against], source: document('invoices', 7))),
+                    $code, 'lines.0.partner_id');
+            }
+        }
+    }
+    expect($draft->lines()->orderBy('line_no')->pluck('partner_id')->all())->toBe([$customer->id, null]);
+
+    // Drafts that were right when saved: a party now names 1106, and C-001 moved there from 1107.
+    $unnamed = Books::draft([Books::line('1106', '100.00'), $against]);
+    $form = ['code' => 'C-001', 'name' => 'شركة النور', 'is_customer' => true, 'is_supplier' => false, 'receivable_account_id' => Books::acc('1106')->id];
+    app(PartnerService::class)->update($customer, $form);
+    foreach ([[$unnamed, 'partner_required'], [$draft, 'partner_account_mismatch']] as [$entry, $code]) {
+        Books::refused(fn () => Books::posting()->post($entry), $code, 'lines.0.partner_id');
+        refusedOn(post($owner, $entry->id), $code, 'lines.0.partner_id');
+        expect($entry->refresh()->status->value)->toBe('draft')->and($entry->number)->toBeNull();
+    }
+});
+
+it('V-15 a reversal copies the original\'s partner', function () {
+    Books::company();
+    [$customer, $supplier] = parties();
+    $lines = [partnerLine('1107', '100.00', '0', $customer), partnerLine('2101', '0', '60.00', $supplier), Books::line('4202', '0', '40.00')];
+    $opening = Books::posting()->postNew(new EntryData(JournalEntryType::Opening, '2026-03-10', 'أرصدة افتتاحية', $lines));
+    $invoice = Books::posting()->postNew(new EntryData(JournalEntryType::SalesInvoice, '2026-03-10', 'فاتورة مبيعات', $lines, source: document('invoices', 7)));
+
+    // Both parties switched off since: neither the journal's reversal nor the document's is refused.
+    foreach ([$customer, $supplier] as $party) {
+        app(PartnerService::class)->deactivate($party);
+    }
+    $reversals = [Books::posting()->reverse($opening, '2026-03-10', 'عكس'),
+        Books::posting()->reverseForDocument($invoice, '2026-03-20', 'عكس', document('invoices', 8))];
+
+    foreach ($reversals as $reversal) {
+        expect($reversal->lines()->orderBy('line_no')->get()->map->only(['account_id', 'partner_id', 'debit', 'credit'])->all())->toBe([
+            ['account_id' => Books::acc('1107')->id, 'partner_id' => $customer->id, 'debit' => '0.0000', 'credit' => '100.0000'],
+            ['account_id' => Books::acc('2101')->id, 'partner_id' => $supplier->id, 'debit' => '60.0000', 'credit' => '0.0000'],
+            ['account_id' => Books::acc('4202')->id, 'partner_id' => null, 'debit' => '40.0000', 'credit' => '0.0000'],
+        ]);
+    }
+});
+
+it('V-15 the database refuses a new line naming another company\'s partner', function () {
+    Books::company('owner@other.test');
+    $theirs = Partner::factory()->create(['code' => 'C-009']);
+    Books::company();
+    $draft = Books::draft([Books::line('1101', '100.00')]);
+    $line = ['journal_entry_id' => $draft->id, 'line_no' => 2, 'account_id' => Books::acc('1102')->id, 'partner_id' => $theirs->id,
+        'currency_id' => Books::cur('ILS')->id, 'exchange_rate' => '1', 'debit' => '0', 'credit' => '100', 'base_debit' => '0', 'base_credit' => '0'];
+
+    // The model inside the guard, past PostingService's checks, and raw SQL. (A raw update: PartnerModelTest.)
+    expect(fn () => JournalWriteGuard::run(fn () => (new JournalLine)->forceFill($line)->save()))->toThrow(QueryException::class, 'journal_lines_tenant_id_partner_id_foreign')
+        ->and(fn () => DB::table('journal_lines')->insert(['tenant_id' => $draft->tenant_id, ...$line]))->toThrow(QueryException::class, 'journal_lines_tenant_id_partner_id_foreign')
+        ->and($draft->lines()->count())->toBe(1);
+});
+
+it('V-15 a draft posted while a party names its account leaves no line without its partner', function () {
+    Books::company();
+    $draft = Books::draft([Books::line('1106', '100.00'), Books::line('4202', '0', '100.00')]);
+    $later = Books::draft([Books::line('1107', '100.00'), Books::line('4202', '0', '100.00')]);
+    $name = fn () => app(PartnerService::class)->create(['code' => 'C-001', 'name' => 'شركة النور', 'is_customer' => true,
+        'is_supplier' => false, 'receivable_account_id' => Books::acc('1106')->id]);
+
+    Books::crowd($later);
+
+    // The post first, kept open 1,500 ms: the party's save waits for it, then finds a booked line on 1106 with no partner.
+    [$posted, $waited] = Probe::beside('post', [(string) $draft->id],
+        fn () => Books::refused($name, 'validation_failed', 'receivable_account_id'));
+    expect($posted)->toBe('posted JV-2026-00001')->and($waited)->toBeGreaterThan(200)->and(Partner::count())->toBe(0);
+
+    // The party first, kept open 1,500 ms: the post waits for it, then reads 1107 as a control account.
+    [$created, $waited] = Probe::beside('create-partner', ['C-002', '1107'],
+        fn () => Books::refused(fn () => Books::posting()->post($later), 'partner_required', 'lines.0.partner_id'));
+    expect($created)->toStartWith('created ')->and($waited)->toBeGreaterThan(200)
+        ->and($later->refresh()->status->value)->toBe('draft');
+});
+
+it('V-15 a post a deadlock rolled back reads the control accounts again', function () {
+    Books::company();
+    $party = Partner::factory()->create();
+    $draft = Books::draft([Books::line('1106', '100.00'), Books::line('4202', '0', '100.00')]);
+    config(['database.connections.elsewhere' => config('database.connections.'.DB::getDefaultConnection())]);
+    $attempts = 0;
+    Event::listen('eloquent.updated: '.JournalLine::class, function () use (&$attempts, $party) {
+        if (++$attempts === 1) {
+            // Another request makes 1106 the party's account and commits; then MySQL rolls this attempt back.
+            DB::connection('elsewhere')->table('partners')->where('id', $party->id)->update(['receivable_account_id' => Books::acc('1106')->id]);
+            throw new RuntimeException('Deadlock found when trying to get lock; try restarting transaction');
+        }
+    });
+
+    Books::refused(fn () => Books::posting()->post($draft), 'partner_required', 'lines.0.partner_id');
+    expect($attempts)->toBe(1)->and($draft->refresh()->status->value)->toBe('draft');
 });
