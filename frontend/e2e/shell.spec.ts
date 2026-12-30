@@ -68,7 +68,10 @@ async function signedIn(page: Page, answer: object | 'offline') {
   await page.route('**/api/v1/fiscal-years?*', (route) =>
     route.fulfill({ json: { data: [], meta: { next_year: { start_date: '2026-01-01', end_date: '2026-12-31', name: '2026' } } } }),
   );
-  // And the sales invoices, the home of data entry (PK-07-P4-01): a company with none yet.
+  // And the home of data entry, the sales invoices (PK-07-P4-01): the currencies of its filter, and no invoice yet.
+  await page.route('**/api/v1/currencies*', (route) =>
+    route.fulfill({ json: { data: [{ id: 1, code: 'ILS', name_ar: 'شيكل' }], meta: { page: 1, per_page: 100, total: 1 } } }),
+  );
   const figure = { value: '0.0000', previous: null, change: null };
   await page.route('**/api/v1/invoices?*', (route) =>
     route.fulfill({
