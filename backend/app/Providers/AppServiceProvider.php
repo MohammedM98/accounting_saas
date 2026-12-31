@@ -26,6 +26,7 @@ use App\Modules\Trade\Console\PartnerlessLines;
 use App\Modules\Trade\Models\CashAccount;
 use App\Modules\Trade\Models\Invoice;
 use App\Modules\Trade\Models\Partner;
+use App\Modules\Trade\Models\Voucher;
 use App\Support\Console\SequenceProbe;
 use App\Support\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -85,7 +86,7 @@ class AppServiceProvider extends ServiceProvider
 
         // The morph map names a polymorphic source by its table, as source_type and auditable_type have always been written
         // (getTable()), so no stored value changes; not enforced, so an unmapped model keeps its class name (decision 146 (1)).
-        Relation::morphMap(['invoices' => Invoice::class, 'journal_entries' => JournalEntry::class]);
+        Relation::morphMap(['invoices' => Invoice::class, 'journal_entries' => JournalEntry::class, 'vouchers' => Voucher::class]);
 
         // A {user}, {branch}, {account}, {currency}, {exchangeRate}, {fiscalYear}, {period}, {journalEntry}, {costCenter}, {tax}, {partner}, {cashAccount}, {invoice} or {attachment} of a path is read inside the company. The platform owner has
         // none and holds no company ability: 403, before the read would run without a company

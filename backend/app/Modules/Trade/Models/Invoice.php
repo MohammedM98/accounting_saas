@@ -139,6 +139,16 @@ class Invoice extends Model
         return $this->hasMany(Invoice::class, 'original_invoice_id')->orderBy('id');
     }
 
+    /**
+     * The parts of vouchers that settle it, drafts' included.
+     *
+     * @return HasMany<VoucherAllocation, $this>
+     */
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(VoucherAllocation::class)->orderBy('id');
+    }
+
     /** @return BelongsTo<JournalEntry, $this> */
     public function journalEntry(): BelongsTo
     {

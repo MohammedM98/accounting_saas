@@ -163,11 +163,11 @@ it('--tenant checks one company', function () {
         ->and($output)->not->toContain("tenant {$clean->tenant_id} ");
 })->group('books-unchecked');
 
-it('query 9 runs with no vouchers table', function () {
+it('query 9 runs with no voucher', function () {
     $owner = Books::company();
     posted();
 
-    expect(Schema::hasTable('vouchers'))->toBeFalse()->and(DB::table('invoices')->count())->toBe(0)
+    expect(DB::table('vouchers')->count())->toBe(0)->and(DB::table('invoices')->count())->toBe(0)
         ->and(config('numbered_documents'))->toBe(['journal_entries', 'invoices']);
     [$code, $output] = check();
     expect($code)->toBe(0)->and(trim($output))->toBe('');
@@ -250,15 +250,14 @@ function moneyAccounts(): array
         CashAccount::create(['type' => 'bank', 'name' => 'بنك فلسطين', 'account_id' => Books::acc('1111')->id, 'currency_id' => Books::cur('USD')->id])];
 }
 
-it('query 3 runs with no voucher or cheque table', function () {
+it('query 3 runs with no voucher and no cheque table', function () {
     $owner = Books::company();
     $customer = Partner::factory()->customer()->create();
     $supplier = Partner::factory()->supplier()->create();
 
-    foreach (['vouchers', 'cheques'] as $table) {
-        expect(Schema::hasTable($table))->toBeFalse();
-    }
-    expect(DB::table('invoices')->count())->toBe(0);
+    expect(Schema::hasTable('cheques'))->toBeFalse()
+        ->and(DB::table('vouchers')->count())->toBe(0)
+        ->and(DB::table('invoices')->count())->toBe(0);
     expect(config('invariant_parts.03-partner-receivables'))->toBe(['03-invoices-receivable'])
         ->and(config('invariant_parts.03-partner-payables'))->toBe(['03-invoices-payable']);
     [$code, $output] = check();
@@ -363,13 +362,14 @@ it('query 7 finds a cash box below zero at the end of a day', function () {
         ->and(CashBoxNotNegative::lowestDay((int) $box->account_id))->toBe('-50.0000');
 })->group('books-unchecked');
 
-it('query 7 runs with no voucher or cheque table', function () {
+it('query 7 runs with no voucher and no cheque table', function () {
     $owner = Books::company();
     [$box] = moneyAccounts();
 
-    foreach (['vouchers', 'cheques', 'cheque_events'] as $table) {
+    foreach (['cheques', 'cheque_events'] as $table) {
         expect(Schema::hasTable($table))->toBeFalse();
     }
+    expect(DB::table('vouchers')->count())->toBe(0);
     expect(config('invariant_parts.07-cash-accounts'))->toBe([]);
     posted('100.00', '2026-03-10');
     [$code, $output] = check();
